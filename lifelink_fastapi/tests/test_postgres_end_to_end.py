@@ -852,16 +852,20 @@ def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
         assert edited.json()["request_id"] == request_id
         assert edited.json()["notifications_created"] == 0
 
+        update_payload["units"] = 4
+        repeated_edit = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert repeated_edit.status_code == 200, repeated_edit.text
+
         rows = await run_sql(
             "SELECT units, urgency, status, idempotency_key FROM emergency_requests "
             f"WHERE id = '{request_id}'"
         )
-        assert rows[0][0:3] == (3, "planned", "awaiting_responses")
+        assert rows[0][0:3] == (4, "planned", "awaiting_responses")
         assert rows[0][3]
 
         history = await client.get("/v1/emergency-requests")
         item = next(row for row in history.json() if row["request_id"] == request_id)
-        assert item["units"] == 3
+        assert item["units"] == 4
         assert item["urgency"] == "planned"
 
         contacted = await client.post(
