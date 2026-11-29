@@ -183,6 +183,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "WHERE (delivery.status IN ('queued', 'failed') "
             "OR (delivery.status = 'sending' AND delivery.updated_at <= now() - interval '2 minutes')) "
             "AND delivery.next_attempt_at <= now() AND delivery.attempt_count < :max_attempts "
+            "AND delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown' "
             "AND subscription.revoked_at IS NULL "
             "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
             "ORDER BY delivery.next_attempt_at, delivery.created_at "
@@ -275,6 +276,22 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 {"subscription_id": subscription_id},
             )
             delivered += 1
+        except asyncio.CancelledError:
+            # The provider call runs in a worker thread and may finish after this
+            # coroutine is cancelled. Its delivery outcome is therefore unknown;
+            # make the row terminal so a later sweep cannot duplicate the push.
+            await asyncio.shield(session.execute(
+                text(
+                    "UPDATE lifelink_admin_notification_deliveries "
+                    "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+                    "last_error_code = 'delivery_outcome_unknown' "
+                    "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
+                ),
+                {"delivery_id": delivery_id, "attempt": attempt},
+            ))
+            await asyncio.shield(session.commit())
+            logger.warning("Admin push delivery cancelled; outcome is unknown")
+            raise
         except Exception as exc:
             response = getattr(exc, "response", None)
             status_code = getattr(response, "status_code", None)
