@@ -67,6 +67,9 @@ def _encode_password(url: str) -> str:
 engine = create_async_engine(
     async_database_url(),
     pool_pre_ping=True,
+    # Database exceptions can include SQL parameters; keep user/contact data out
+    # of SQLAlchemy logs and exception representations.
+    hide_parameters=True,
     pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
     max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
 )
