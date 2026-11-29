@@ -409,7 +409,9 @@ class SqlAlchemyRequestStore(RequestStore):
             )
         await self.session.commit()
 
-    async def set_manual_broadcast_async(self, request_id: str) -> RequestRecord:
+    async def set_manual_broadcast_async(
+        self, request_id: str, *, audit_actor_id: str | None = None
+    ) -> RequestRecord:
         """Move a live request into manual-broadcast mode and return it refreshed."""
         row = await self.session.scalar(
             select(EmergencyRequestRow)
@@ -428,11 +430,43 @@ class SqlAlchemyRequestStore(RequestStore):
         }:
             raise ValueError("This request is no longer active and cannot be broadcast")
         if _enum_value(row.status) == RequestStatusEnum.MANUAL_BROADCAST.value:
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_manual_broadcast",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_manual_broadcast",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+                    await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
                 raise KeyError(request_id)
             return refreshed
         row.status = RequestStatusEnum.MANUAL_BROADCAST
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="request_manual_broadcast",
+                    request_id=request_id,
+                    event_metadata={},
+                )
+            )
         await self.session.commit()
         refreshed = await self.get_by_id_async(request_id)
         if refreshed is None:
