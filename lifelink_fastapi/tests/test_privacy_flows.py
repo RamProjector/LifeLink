@@ -224,9 +224,9 @@ def test_emergency_request_creation_is_audited_without_sensitive_payload(pg_url)
         assert envelope[0][2] == "emergency request created"
         assert envelope[0][3] == f"test-session-{requester}"
         assert envelope[0][4] is not None
-        assert envelope[0][5] == envelope[0][6] or envelope[0][5] is not None
+        assert envelope[0][5] is not None
+        assert envelope[0][5] == envelope[0][7]
         assert envelope[0][6] == "Unknown device"
-        assert envelope[0][5] is not None and envelope[0][7] is not None
 
         # Idempotent retries return the original request and must not add a
         # second creation event.
