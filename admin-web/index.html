@@ -1968,7 +1968,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <p id="mfa-factor-count" class="mfa-help" aria-live="polite"></p>
   <div id="mfa-factor-list" class="mfa-factor-list" aria-live="polite"></div>
   <div class="mfa-actions"><button id="mfa-manage-add" type="button">Add replacement authenticator</button><button id="mfa-manage-back" type="button" class="secondary">Back to admin console</button></div>
-  <div class="mfa-recovery-receipt"><label for="mfa-recovery-ticket">Approved recovery ticket</label><input id="mfa-recovery-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><button id="mfa-recovery-record" type="button" class="secondary">Record approved recovery</button><p class="mfa-help">Use only after a two-operator recovery has been approved and both authenticators are verified. This records a client-reported receipt for operator reconciliation.</p></div>
+  <div class="mfa-recovery-receipt"><label for="mfa-recovery-ticket">Incident ticket reference</label><input id="mfa-recovery-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><button id="mfa-recovery-record" type="button" class="secondary">Record reconciliation receipt</button><p class="mfa-help">This records a receipt only. LifeLink does not approve the recovery or verify operator identities. Two authorized operators must independently reconcile the ticket and Supabase Auth audit log before recovery is considered complete.</p></div>
  </section>
  <div id="mfa-message" class="notice hidden" role="status" aria-live="polite"></div>
  <button id="mfa-audit-retry" type="button" class="secondary hidden" style="width:100%;margin-top:12px">Retry authenticator verification record</button>
@@ -2255,7 +2255,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  }
  async function recordMfaRecoveryReceipt(){
     const ticket=$("mfa-recovery-ticket").value.trim(),count=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length,button=$("mfa-recovery-record");
-    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){message("mfa-message","Enter the approved recovery ticket reference.",true);return;}
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){message("mfa-message","Enter the incident ticket reference.",true);return;}
     if(count<2){message("mfa-message","Verify two authenticators before recording recovery.",true);return;}
     button.disabled=true;
     try{
