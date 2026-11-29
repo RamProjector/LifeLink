@@ -2382,6 +2382,7 @@ def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(mon
                 session_id="operator-session",
                 assurance_level="aal2",
             ),
+            x_correlation_id="test:recovery-approval",
         )
         assert result == {"recorded": True, "distinct_approvals": 2, "required_approvals": 2}
         assert "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING" in session.statements[0]
