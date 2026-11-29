@@ -1346,7 +1346,6 @@ async def edit_pending_emergency_request(
     old_by_donor = {match.donor_id: match for match in old_matches}
     for old_match in old_matches:
         old_match.status = MatchStatusEnum.WITHDRAWN
-        old_match.responded_at = old_match.responded_at or now
     if updated.blood_type.value != "UNKNOWN":
         for rank, match in enumerate(matches, start=1):
             prior = old_by_donor.get(match.donor_id)
