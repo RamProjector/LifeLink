@@ -36,7 +36,7 @@ async def connect(pg_url: str):
     return await asyncpg.connect(user="postgres", database="postgres", host=host)
 
 
-async def reset_database(conn) -> None:
+async def reset_database(conn, *, seed_legacy_audit: bool = False) -> None:
     # Roles are cluster-scoped; create the Supabase-like roles once per server.
     for role_sql in (
         "CREATE ROLE anon NOLOGIN",
@@ -62,8 +62,19 @@ async def reset_database(conn) -> None:
     """)
 
     # Recreate the actual application prerequisites used by migrations 017-027.
+    await conn.execute((ROOT / "sql" / "005_audit_events.sql").read_text(encoding="utf-8"))
+    if seed_legacy_audit:
+        await conn.execute("""
+            INSERT INTO public.audit_events
+                (id, actor_id, action, metadata, created_at)
+            VALUES
+                ('legacy-created', 'synthetic-user', 'user.created',
+                 '{"session_id":"legacy-session","correlation_id":"legacy-correlation"}',
+                 '2026-01-02T03:04:05Z'),
+                ('legacy-viewed', 'synthetic-user', 'request.viewed', '{}',
+                 '2026-01-02T03:05:05Z')
+        """)
     for filename in (
-        "005_audit_events.sql",
         "017_ids_ips_audit_foundation.sql",
         "018_user_session_registry.sql",
         "019_security_alerts.sql",
@@ -80,20 +91,8 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
-            await reset_database(conn)
-
-            # A historical row deliberately has no new audit envelope. Migration
-            # 017 supplies actions='OTHER'; migration 026 must still classify it.
-            await conn.execute("""
-                INSERT INTO public.audit_events
-                    (id, actor_id, action, metadata, created_at)
-                VALUES
-                    ('legacy-created', 'synthetic-user', 'user.created',
-                     '{"session_id":"legacy-session","correlation_id":"legacy-correlation"}',
-                     '2026-01-02T03:04:05Z'),
-                    ('legacy-viewed', 'synthetic-user', 'request.viewed', '{}',
-                     '2026-01-02T03:05:05Z')
-            """)
+            # Seed legacy rows before 017 adds NOT NULL envelope columns.
+            await reset_database(conn, seed_legacy_audit=True)
 
             migrations = [f"{number:03d}_{name}.sql" for number, name in (
                 (21, "role_policy_integrity_findings"),
