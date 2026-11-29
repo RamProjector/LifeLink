@@ -240,7 +240,7 @@ class MainActivity : ComponentActivity() {
                         key = "emergency-request-$accountUserId",
                         factory = EmergencyRequestViewModelFactory(
                             account.emergencyRequestRepository,
-                            launchDurableWrite = { block -> app.launchAccountWrite(accountUserId, block) },
+                            durableWriteLauncher = { block -> app.launchAccountWrite(accountUserId, block) },
                         ),
                     )
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
