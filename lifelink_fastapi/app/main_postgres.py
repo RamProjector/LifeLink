@@ -1424,6 +1424,26 @@ async def repost_inactive_emergency_request(
         raise HTTPException(status_code=404, detail="Request not found")
     if previous.payload.requester_id != principal.subject:
         raise HTTPException(status_code=403, detail="Not allowed to repost this request")
+    repost_idempotency_key = f"repost:{request_id}"
+    existing_repost = await store.get_by_idempotency_key_async(repost_idempotency_key)
+    if existing_repost is not None:
+        if existing_repost.payload.requester_id != principal.subject:
+            raise HTTPException(status_code=409, detail="Repost idempotency key is already in use")
+        if existing_repost.payload.blood_type.value == "UNKNOWN":
+            return ManualFallbackOut(
+                request_id=existing_repost.request_id,
+                reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+                eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+            )
+        return EmergencyRequestOut(
+            request_id=existing_repost.request_id,
+            status=existing_repost.status,
+            created_at=existing_repost.created_at,
+            expires_at=existing_repost.expires_at,
+            matches=existing_repost.matches,
+            matching_version="v1-explainable-weighted" if existing_repost.payload.ai_matching_enabled else "v1-distance-only",
+            notifications_created=0,
+        )
     old_row = await session.scalar(
         select(EmergencyRequestRow)
         .where(EmergencyRequestRow.id == request_id)
@@ -1441,6 +1461,25 @@ async def repost_inactive_emergency_request(
         text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
         {"lock_key": f"lifelink:requester-active-request:{principal.subject}"},
     )
+    existing_repost = await store.get_by_idempotency_key_async(repost_idempotency_key)
+    if existing_repost is not None:
+        if existing_repost.payload.requester_id != principal.subject:
+            raise HTTPException(status_code=409, detail="Repost idempotency key is already in use")
+        if existing_repost.payload.blood_type.value == "UNKNOWN":
+            return ManualFallbackOut(
+                request_id=existing_repost.request_id,
+                reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+                eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+            )
+        return EmergencyRequestOut(
+            request_id=existing_repost.request_id,
+            status=existing_repost.status,
+            created_at=existing_repost.created_at,
+            expires_at=existing_repost.expires_at,
+            matches=existing_repost.matches,
+            matching_version="v1-explainable-weighted" if existing_repost.payload.ai_matching_enabled else "v1-distance-only",
+            notifications_created=0,
+        )
     now = datetime.now(timezone.utc)
     expired_result = await session.execute(
         update(EmergencyRequestRow)
@@ -1470,7 +1509,7 @@ async def repost_inactive_emergency_request(
 
     copied = previous.payload.model_dump(mode="json")
     copied["response_deadline"] = payload.response_deadline.isoformat()
-    copied["idempotency_key"] = uuid4().hex
+    copied["idempotency_key"] = repost_idempotency_key
     reposted = EmergencyRequestIn.model_validate(copied)
     if reposted.location.facility_id:
         facility = await session.scalar(select(Facility).where(Facility.id == reposted.location.facility_id))
