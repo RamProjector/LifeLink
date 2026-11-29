@@ -53,6 +53,7 @@ async def reset_database(conn) -> None:
     await conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
     await conn.execute("CREATE SCHEMA auth")
     await conn.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+    await conn.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role")
     await conn.execute("""
         CREATE TABLE auth.users (
             id UUID PRIMARY KEY,
@@ -150,12 +151,16 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 ) is False, f"authenticated can SELECT {table}"
 
             assert await conn.fetchval("""
-                SELECT has_table_privilege(
-                    'service_role',
-                    'public.lifelink_admin_mfa_recovery_approvals',
-                    'SELECT,INSERT,UPDATE'
-                )
+                SELECT
+                    has_table_privilege('service_role', 'public.lifelink_admin_mfa_recovery_approvals', 'SELECT')
+                    AND has_table_privilege('service_role', 'public.lifelink_admin_mfa_recovery_approvals', 'INSERT')
+                    AND has_table_privilege('service_role', 'public.lifelink_admin_mfa_recovery_approvals', 'UPDATE')
             """) is True
+            for table in ("lifelink_role_security_findings", "lifelink_security_scanner_runs"):
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('service_role', $1, 'SELECT')",
+                    f"public.{table}",
+                ) is True, f"service_role cannot SELECT {table}"
 
             # The push triggers must enqueue one durable delivery per active
             # subscription and remain deduplicated on repeated source inserts.
@@ -254,7 +259,7 @@ def test_three_role_migration_refuses_assigned_legacy_role(pg_url):
             migration = (ROOT / "sql" / "024_three_product_roles.sql").read_text(
                 encoding="utf-8"
             )
-            with pytest.raises(asyncpg.RaiseError, match="legacy role assignments require reviewed mapping"):
+            with pytest.raises(asyncpg.PostgresError, match="legacy role assignments require reviewed mapping"):
                 await conn.execute(migration)
 
             # Transaction rollback must preserve the legacy assignment and role.
