@@ -112,11 +112,25 @@ The free public architecture is:
 Android app → Render Free FastAPI → Supabase Free PostgreSQL
 ```
 
-Outbound push notifications are enabled by setting `FIREBASE_SERVICE_ACCOUNT_JSON` in the Render dashboard to the complete JSON service-account key for the Firebase project used by the Android app. The API registers Android tokens at `PUT /v1/push-token` and sends notifications for requester contact selections and donor responses. Submitting a request does **not** broadcast it: matches are computed and stored for the requester to review, and donors are notified only when the requester contacts selected donors. Delivery is skipped safely when the secret is absent, so local development remains usable.
+Outbound Android push notifications are enabled by setting `FIREBASE_SERVICE_ACCOUNT_JSON` in the Render dashboard to the complete JSON service-account key for the Firebase project used by the Android app. The API registers Android tokens at `PUT /v1/push-token` and sends notifications for requester contact selections and donor responses. Submitting a request does **not** broadcast it: matches are computed and stored for the requester to review, and donors are notified only when the requester contacts selected donors. Delivery is skipped safely when the secret is absent, so local development remains usable.
+
+### Optional background push for the web-only Admin Console
+
+The Admin Console supports standards-based Web Push through a service worker; unlike the former foreground polling, the browser can receive generic security-event notifications while the console tab is closed. The API stores each browser subscription encrypted with AES-256-GCM and queues alert/role-policy deliveries transactionally. Delivery attempts are bounded to five with exponential retry, stale worker-claim recovery, invalid-subscription revocation, and an Admin Console delivery-health view. Push text intentionally contains no alert evidence or personal information.
+
+To enable it in a hosted environment:
+
+1. Apply migration `025_admin_web_push_delivery.sql` only after the existing migration ledger/schema has been reconciled and the migration has been rehearsed in non-production. Do not run it against production without explicit approval.
+2. Generate a VAPID key pair with a trusted Web Push implementation. Set `LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY` to the URL-safe base64 public key.
+3. Store the VAPID private key as a PEM secret file and set `LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY` to that file's path. Never commit the private key.
+4. Generate a random 32-byte key and encode it as unpadded URL-safe base64 for `LIFELINK_WEB_PUSH_ENCRYPTION_KEY`. Keep this key stable and backed up securely; losing it makes existing encrypted subscriptions unreadable.
+5. Set `LIFELINK_WEB_PUSH_VAPID_SUBJECT` to a monitored `mailto:` contact. Then enable background notifications from the Admin Console after signing in with the required AAL2 session and two verified TOTP factors.
+
+The API intentionally reports push configuration as unavailable until the required keys exist. A queued delivery is not proof of receipt: the delivery-health view distinguishes queued, sending, sent-to-provider, and failed states. Provider acceptance is not proof that a person saw the notification. Browser permission, service-worker support, migration application, provider configuration, and a real test receipt must be verified in non-production before production rollout.
 
 ## PostgreSQL package
 
-- `sql/001_initial_schema.sql`–`sql/024_three_product_roles.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, and the three-role registry normalization. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
+- `sql/001_initial_schema.sql`–`sql/025_admin_web_push_delivery.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, and encrypted administrator Web Push subscriptions with a durable delivery outbox. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
 - `app/db_models.py` — SQLAlchemy 2.0 typed models.
 - `app/db.py` — async engine and session dependency.
 - `app/repositories.py` — PostgreSQL donor and request repositories.
@@ -126,6 +140,8 @@ Outbound push notifications are enabled by setting `FIREBASE_SERVICE_ACCOUNT_JSO
 
 ```text
 POST /v1/emergency-requests
+PATCH /v1/emergency-requests/{request_id}
+POST /v1/emergency-requests/{request_id}/repost
 GET  /v1/emergency-requests/{request_id}
 POST /v1/emergency-requests/{request_id}/manual-broadcast
 POST /v1/emergency-requests/{request_id}/cancel
@@ -148,7 +164,7 @@ The endpoint:
 
 Blood-type compatibility is deliberately rule-based. The prioritization score is not a medical eligibility decision and must be reviewed against local blood-bank policy before production use.
 
-The status endpoint is used by the Android active-request screen for polling. Cancellation changes the request to the terminal `cancelled` state and should be protected by authenticated coordinator identity in production.
+The status endpoint is used by the Android active-request screen for polling. The PostgreSQL API now supports editing an owned pending request only before any donor contact/response, and reposting only cancelled/expired requests as a new request with a server-generated ID and idempotency key. Repost preserves the old terminal history. Cancellation changes the request to the terminal `cancelled` state. These API capabilities still require Android UI wiring and end-to-end device acceptance.
 
 Donor devices use the donor endpoints to register a profile, set availability, view only their eligible request matches, and accept, decline, or mark arrival. The demo app identifies callers by path IDs; production must enforce Firebase or equivalent authentication and ownership checks.
 
