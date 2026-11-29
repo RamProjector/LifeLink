@@ -238,7 +238,10 @@ class MainActivity : ComponentActivity() {
                     viewModel(
                         viewModelStoreOwner = accountModels,
                         key = "emergency-request-$accountUserId",
-                        factory = EmergencyRequestViewModelFactory(account.emergencyRequestRepository),
+                        factory = EmergencyRequestViewModelFactory(
+                            account.emergencyRequestRepository,
+                            launchDurableWrite = { block -> app.launchAccountWrite(accountUserId, block) },
+                        ),
                     )
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val donorViewModel: DonorViewModel =
