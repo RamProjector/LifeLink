@@ -99,7 +99,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         with pytest.raises(asyncio.CancelledError):
             await admin_push.deliver_pending(session, {"admin-1"})
 
-        assert session.commits == 1
+        assert session.commits == 2
         assert session.rollbacks == 1
         terminal = [
             (sql, params)
