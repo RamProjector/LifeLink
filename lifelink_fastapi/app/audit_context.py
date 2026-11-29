@@ -67,7 +67,7 @@ def normalized_audit_action(action: str) -> str:
         {
             "edit", "edited", "update", "updated", "patch", "patched", "change", "changed", "toggle", "toggled",
             "cancel", "cancelled", "expire", "expired", "fulfill", "fulfilled", "respond", "response", "presence",
-            "availability", "broadcast", "acknowledge", "acknowledged", "resolve", "resolved",
+            "availability", "broadcast", "suspend", "suspended", "unsuspend", "unsuspended", "acknowledge", "acknowledged", "resolve", "resolved",
         }
     ):
         return "EDIT"
@@ -76,7 +76,7 @@ def normalized_audit_action(action: str) -> str:
     if tokens.intersection(
         {
             "add", "added", "create", "created", "insert", "inserted", "request", "requested", "share", "shared",
-            "send", "sent", "save", "saved", "block", "blocked", "report", "reported",
+            "send", "sent", "save", "saved", "block", "blocked", "report", "reported", "assign", "assigned", "enroll", "enrolled",
         }
     ):
         return "ADD"
