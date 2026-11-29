@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
 from typing import Any
+from uuid import UUID, uuid4
 
 from sqlalchemy import (
     JSON,
+    Uuid,
+    event,
     BigInteger,
     Boolean,
     CheckConstraint,
@@ -325,12 +328,44 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    log_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False, unique=True, default=uuid4)
     actor_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     action: Mapped[str] = mapped_column(String(64), nullable=False)
+    actions: Mapped[str] = mapped_column(String(16), nullable=False, default="OTHER")
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    session_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    ip_address: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    device_used: Mapped[str] = mapped_column(String(255), nullable=False, default="unknown")
     request_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     donor_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     event_metadata: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    outcome: Mapped[str] = mapped_column(String(16), nullable=False, default="success")
+    target_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    correlation_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+
+
+@event.listens_for(AuditEvent, "before_insert")
+def _populate_audit_event_contract(_mapper, _connection, target: AuditEvent) -> None:
+    from .audit_context import get_audit_request_context, normalized_audit_action
+
+    context = get_audit_request_context()
+    if target.log_id is None:
+        target.log_id = uuid4()
+    if not target.actions or target.actions == "OTHER":
+        target.actions = normalized_audit_action(target.action)
+    if not target.description:
+        target.description = target.action.replace(".", " ").replace("_", " ")[:500]
+    if target.session_id is None:
+        target.session_id = context.session_id
+    if target.ip_address is None:
+        target.ip_address = context.ip_address
+    if not target.device_used or target.device_used == "unknown":
+        target.device_used = context.device_used or "unknown"
+    if target.timestamp is None:
+        target.timestamp = target.created_at or datetime.now(timezone.utc)
 
 
 class DonorLocationShare(Base):
