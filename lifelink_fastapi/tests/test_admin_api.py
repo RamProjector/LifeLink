@@ -2198,3 +2198,31 @@ def test_normalized_audit_action_uses_event_verb_not_resource_name(action, expec
     from app.audit_context import normalized_audit_action
 
     assert normalized_audit_action(action) == expected
+
+
+def test_audit_request_context_propagates_correlation_to_orm_events():
+    from app.audit_context import reset_audit_request_context, set_audit_request_context
+    from app.db_models import AuditEvent, _populate_audit_event_contract
+
+    token = set_audit_request_context(
+        session_id="session-1",
+        ip_address="192.0.2.10",
+        device_used="android",
+        correlation_id="corr-123",
+    )
+    try:
+        event = AuditEvent(
+            id="audit-1",
+            actor_id="user-1",
+            action="request_cancelled",
+            request_id="request-1",
+        )
+        _populate_audit_event_contract(None, None, event)
+        assert event.actions == "EDIT"
+        assert event.session_id == "session-1"
+        assert event.ip_address == "192.0.2.10"
+        assert event.device_used == "android"
+        assert event.correlation_id == "corr-123"
+        assert event.timestamp == event.created_at
+    finally:
+        reset_audit_request_context(token)
