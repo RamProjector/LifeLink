@@ -1042,6 +1042,9 @@ async def admin_web_push_delivery_health(
         )
     )
     counts = {row["status"]: int(row["total"]) for row in counts_result.mappings().all()}
+    active_subscriptions = int(await session.scalar(
+        text("SELECT count(*) FROM lifelink_admin_push_subscriptions WHERE revoked_at IS NULL")
+    ) or 0)
     rows_result = await session.execute(
         text(
             "SELECT source_type, status, attempt_count, last_error_code, created_at, sent_at "
@@ -1060,6 +1063,7 @@ async def admin_web_push_delivery_health(
     await session.commit()
     return {
         "counts": counts,
+        "active_subscriptions": active_subscriptions,
         "items": [
             {
                 **dict(row),
