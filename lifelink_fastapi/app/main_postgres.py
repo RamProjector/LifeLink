@@ -41,6 +41,7 @@ from . import admin_push
 from .main import (
     EmergencyRequestIn,
     EmergencyRequestUpdateIn,
+    EmergencyRequestEditableOut,
     EmergencyRequestRepostIn,
     EmergencyRequestOut,
     EmergencyRequestStatusOut,
@@ -1172,6 +1173,64 @@ async def get_emergency_request_status(
             else None
         ),
         matches=record.matches,
+    )
+
+
+@app.get("/v1/emergency-requests/{request_id}/editable", response_model=EmergencyRequestEditableOut)
+async def get_editable_emergency_request(
+    request_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return private edit details only to the owner while the request is safely editable."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    store = SqlAlchemyRequestStore(session)
+    record = await store.get_by_id_async(request_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if record.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+    row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if row.response_deadline <= datetime.now(timezone.utc) or row.status not in {
+        RequestStatusEnum.MATCHING,
+        RequestStatusEnum.AWAITING_RESPONSES,
+    }:
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
+    contact_exists = await session.scalar(
+        select(DonorContactRequest.id)
+        .where(DonorContactRequest.request_id == request_id)
+        .limit(1)
+    )
+    response_exists = await session.scalar(
+        select(RequestMatchRow.id)
+        .where(
+            RequestMatchRow.request_id == request_id,
+            RequestMatchRow.status.in_([
+                MatchStatusEnum.NOTIFIED,
+                MatchStatusEnum.CONSIDERING,
+                MatchStatusEnum.CONFIRMED,
+                MatchStatusEnum.DECLINED,
+            ]),
+        )
+        .limit(1)
+    )
+    if contact_exists or response_exists:
+        raise HTTPException(status_code=409, detail="This request can no longer be edited after donor contact or response")
+    editable_payload = EmergencyRequestUpdateIn.model_validate(
+        record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
+    )
+    return EmergencyRequestEditableOut(
+        request_id=request_id,
+        status=record.status,
+        payload=editable_payload,
     )
 
 
