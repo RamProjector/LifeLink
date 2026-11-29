@@ -560,14 +560,23 @@ async def admin_mfa_event(
                 status_code=409,
                 detail="Two distinct, unexpired operator approvals are required before recovery can be recorded.",
             )
-        await session.execute(
+        consumed = await session.execute(
             text(
                 "UPDATE lifelink_admin_mfa_recovery_approvals SET consumed_at = statement_timestamp() "
                 "WHERE ticket_reference = :ticket AND target_user_id = CAST(:target AS uuid) "
-                "AND consumed_at IS NULL AND expires_at > statement_timestamp()"
+                "AND operator_user_id <> CAST(:target AS uuid) "
+                "AND consumed_at IS NULL AND expires_at > statement_timestamp() "
+                "RETURNING operator_user_id"
             ),
             {"ticket": payload.ticket_reference, "target": principal.subject},
         )
+        consumed_operators = {str(row[0]) for row in consumed.fetchall()}
+        if len(consumed_operators) < 2:
+            await session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Two distinct, unexpired operator approvals are required before recovery can be recorded.",
+            )
 
     action = {
         "factor_enrollment_verified": "admin.mfa.factor_enrollment_verified",
