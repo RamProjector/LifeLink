@@ -17,6 +17,14 @@ services:
         sync: false
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
+      - key: LIFELINK_WEB_PUSH_ENCRYPTION_KEY
+        sync: false
+      - key: LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY
+        sync: false
+      - key: LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY
+        sync: false
+      - key: LIFELINK_WEB_PUSH_VAPID_SUBJECT
+        sync: false
       - key: LIFELINK_REQUIRE_VERIFIED_DONORS
         value: "false"
       - key: LIFELINK_DONOR_LOCATION_MAX_AGE_MINUTES
