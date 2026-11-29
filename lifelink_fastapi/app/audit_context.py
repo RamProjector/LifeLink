@@ -67,6 +67,10 @@ def get_audit_request_context() -> AuditRequestContext:
 def normalized_audit_action(action: str) -> str:
     """Map detailed event names to the normalized CRUD action vocabulary."""
     tokens = set(re.split(r"[^a-z]+", action.lower()))
+    # Read events take precedence over resource nouns such as "saved" in
+    # conversation_saved_messages_viewed. They must never become ADD events.
+    if tokens.intersection({"view", "viewed", "read", "listed", "retrieved", "fetched", "opened"}):
+        return "OTHER"
     if tokens.intersection(
         {
             "edit",
