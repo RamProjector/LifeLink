@@ -1,6 +1,7 @@
 package com.lifelink.app.data.remote
 
 import com.google.gson.annotations.SerializedName
+import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.EmergencyRequestDraft
 import okhttp3.ResponseBody
 import retrofit2.Response
@@ -57,6 +58,23 @@ interface LifeLinkApi {
     suspend fun getEmergencyRequest(
         @Path("requestId") requestId: String,
     ): Response<EmergencyRequestStatusResponse>
+
+    @GET("v1/emergency-requests/{requestId}/editable")
+    suspend fun getEditableEmergencyRequest(
+        @Path("requestId") requestId: String,
+    ): Response<EmergencyRequestEditableResponse>
+
+    @PATCH("v1/emergency-requests/{requestId}")
+    suspend fun editEmergencyRequest(
+        @Path("requestId") requestId: String,
+        @Body request: EmergencyRequestUpdateRequest,
+    ): Response<EmergencyRequestResponse>
+
+    @POST("v1/emergency-requests/{requestId}/repost")
+    suspend fun repostEmergencyRequest(
+        @Path("requestId") requestId: String,
+        @Body request: EmergencyRequestRepostRequest,
+    ): Response<EmergencyRequestResponse>
 
     @POST("v1/emergency-requests/{requestId}/cancel")
     suspend fun cancelEmergencyRequest(
@@ -309,6 +327,54 @@ data class EmergencyRequestRequest(
             )
     }
 }
+
+data class EmergencyRequestUpdateRequest(
+    @SerializedName("blood_type") val bloodType: String,
+    val units: Int,
+    val urgency: String,
+    @SerializedName("response_deadline") val responseDeadline: String,
+    val location: LocationRequest,
+    @SerializedName("contact_method") val contactMethod: String,
+    val note: String,
+    @SerializedName("genuine_request_confirmed") val genuineRequestConfirmed: Boolean,
+    @SerializedName("sharing_consent_confirmed") val sharingConsentConfirmed: Boolean,
+    @SerializedName("ai_matching_enabled") val aiMatchingEnabled: Boolean,
+) {
+    companion object {
+        fun from(draft: EmergencyRequestDraft): EmergencyRequestUpdateRequest =
+            EmergencyRequestUpdateRequest(
+                bloodType = draft.bloodType?.label?.replace('−', '-') ?: "UNKNOWN",
+                units = draft.units,
+                urgency = draft.urgency.name.lowercase(),
+                responseDeadline = normalizeDeadline(draft),
+                location = LocationRequest(
+                    facilityId = draft.facility?.id,
+                    facilityName = draft.facility?.name ?: "Requester location",
+                    area = draft.facility?.area ?: "Approximate area",
+                    latitude = requireNotNull(draft.requesterLatitude) { "Request location is unavailable." },
+                    longitude = requireNotNull(draft.requesterLongitude) { "Request location is unavailable." },
+                    precisionMeters = draft.locationPrecisionMeters,
+                    verified = draft.facility?.verified == true,
+                    source = draft.locationSource,
+                ),
+                contactMethod = draft.contactMethod.name.lowercase(),
+                note = draft.note,
+                genuineRequestConfirmed = draft.genuineRequestConfirmed,
+                sharingConsentConfirmed = draft.sharingConsentConfirmed,
+                aiMatchingEnabled = draft.aiMatchingEnabled,
+            )
+    }
+}
+
+data class EmergencyRequestEditableResponse(
+    @SerializedName("request_id") val requestId: String,
+    val status: String,
+    val payload: EmergencyRequestUpdateRequest,
+)
+
+data class EmergencyRequestRepostRequest(
+    @SerializedName("response_deadline") val responseDeadline: String,
+)
 
 private fun normalizeDeadline(draft: EmergencyRequestDraft): String {
     val value = draft.responseDeadline.trim()
