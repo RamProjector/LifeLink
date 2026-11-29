@@ -526,6 +526,7 @@ def test_admin_audit_metadata_is_bounded():
         ("GET", "/v1/admin/security/notifications", None),
         ("GET", "/v1/admin/security/push/public-key", None),
         ("GET", "/v1/admin/security/push/deliveries", None),
+        ("GET", "/v1/admin/security/push/subscriptions", None),
         ("PUT", "/v1/admin/security/push/subscription", {
             "endpoint": "https://fcm.googleapis.com/fcm/send/test-endpoint",
             "keys": {"p256dh": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "auth": "BBBBBBBBBBBBBBBB"},
