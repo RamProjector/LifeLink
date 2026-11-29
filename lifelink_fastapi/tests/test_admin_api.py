@@ -2237,7 +2237,6 @@ def test_audit_request_context_propagates_correlation_to_orm_events():
         reset_audit_request_context(token)
 
 
-
 def test_authenticated_startup_validates_schema_without_running_ddl(monkeypatch):
     from unittest.mock import AsyncMock
 
