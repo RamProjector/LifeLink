@@ -2051,3 +2051,111 @@ def test_audit_event_envelope_migration_is_idempotent_and_backfills_legacy_rows(
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_url: str):
+    import asyncio
+
+    import asyncpg
+
+    async def check():
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+        try:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.execute("""
+                DO $roles$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                        CREATE ROLE anon;
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                        CREATE ROLE authenticated;
+                    END IF;
+                END;
+                $roles$;
+                CREATE TABLE public.audit_events (
+                    id VARCHAR(128) PRIMARY KEY,
+                    actor_id VARCHAR(128) NOT NULL,
+                    action VARCHAR(64) NOT NULL,
+                    request_id VARCHAR(128),
+                    donor_id VARCHAR(128),
+                    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            """)
+            await connection.execute("""
+                INSERT INTO public.audit_events
+                    (id, actor_id, action, request_id, metadata, created_at)
+                VALUES
+                    ('old-1', 'user-1', 'request_cancelled', 'req-1',
+                     '{"session_id":"session-1","correlation_id":"corr-1"}'::jsonb,
+                     '2026-11-01T10:00:00Z'),
+                    ('old-2', 'user-2', 'session_revoked', NULL, '{}'::jsonb,
+                     '2026-11-02T10:00:00Z'),
+                    ('old-3', 'user-3', 'conversation_messages_viewed', NULL, '{}'::jsonb,
+                     '2026-11-03T10:00:00Z'),
+                    ('old-4', 'user-4', 'role_assigned', NULL, '{}'::jsonb,
+                     '2026-11-04T10:00:00Z');
+            """)
+            migration = (ROOT / "sql" / "026_audit_event_contract.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            await connection.execute(migration)
+
+            rows = await connection.fetch("""
+                SELECT id, log_id, actions, description, session_id, ip_address,
+                       "timestamp", device_used, outcome, target_type, target_id, correlation_id
+                FROM public.audit_events
+                ORDER BY id
+            """)
+            by_id = {row["id"]: row for row in rows}
+            assert by_id["old-1"]["actions"] == "EDIT"
+            assert by_id["old-1"]["description"] == "request cancelled"
+            assert by_id["old-1"]["session_id"] == "session-1"
+            assert by_id["old-1"]["ip_address"] is None
+            assert by_id["old-1"]["device_used"] == "unknown"
+            assert by_id["old-1"]["target_type"] == "request"
+            assert by_id["old-1"]["target_id"] == "req-1"
+            assert by_id["old-1"]["correlation_id"] == "corr-1"
+            assert by_id["old-2"]["actions"] == "DELETE"
+            assert by_id["old-3"]["actions"] == "OTHER"
+            assert by_id["old-4"]["actions"] == "ADD"
+            assert all(row["log_id"] is not None for row in rows)
+            assert len({row["log_id"] for row in rows}) == len(rows)
+            assert all(row["timestamp"] == row["timestamp"].replace(tzinfo=None).replace(tzinfo=row["timestamp"].tzinfo) for row in rows)
+
+            rls_enabled = await connection.fetchval("""
+                SELECT relrowsecurity FROM pg_class
+                WHERE oid = 'public.audit_events'::regclass
+            """)
+            assert rls_enabled is True
+            policies = await connection.fetchval("""
+                SELECT count(*) FROM pg_policies WHERE tablename = 'audit_events'
+            """)
+            assert policies == 0
+            assert await connection.fetchval(
+                "SELECT has_table_privilege('anon', 'public.audit_events', 'SELECT')"
+            ) is False
+            assert await connection.fetchval(
+                "SELECT has_table_privilege('authenticated', 'public.audit_events', 'SELECT')"
+            ) is False
+
+            inserted_id = await connection.fetchval("""
+                INSERT INTO public.audit_events (id, actor_id, action)
+                VALUES ('new-1', 'user-5', 'request_created')
+                RETURNING log_id
+            """)
+            assert inserted_id is not None
+            defaults = await connection.fetchrow("""
+                SELECT actions, description, device_used, outcome, "timestamp"
+                FROM public.audit_events WHERE id = 'new-1'
+            """)
+            assert defaults["actions"] == "OTHER"
+            assert defaults["description"] == ""
+            assert defaults["device_used"] == "unknown"
+            assert defaults["outcome"] == "success"
+            assert defaults["timestamp"] is not None
+        finally:
+            await connection.close()
+
+    asyncio.run(check())
