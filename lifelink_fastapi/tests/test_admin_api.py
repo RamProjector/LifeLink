@@ -2257,3 +2257,39 @@ def test_render_startup_rejects_schema_bootstrap_override(monkeypatch):
 
     with pytest.raises(RuntimeError, match="schema bootstrap is forbidden on Render"):
         asyncio.run(db.create_all_tables())
+
+
+
+def test_production_schema_verification_reports_missing_tables_and_columns(monkeypatch):
+    class Result:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def fetchall(self):
+            return self.rows
+
+    class Connection:
+        async def execute(self, statement, parameters=None):
+            sql = str(statement)
+            if "to_regclass" in sql:
+                return Result([("messages",)])
+            return Result([("log_id",)])
+
+    class ConnectionContext:
+        async def __aenter__(self):
+            return Connection()
+
+        async def __aexit__(self, *_args):
+            return False
+
+    class Engine:
+        def connect(self):
+            return ConnectionContext()
+
+    monkeypatch.setattr(db, "engine", Engine())
+
+    with pytest.raises(RuntimeError) as error:
+        asyncio.run(db.verify_production_schema())
+
+    assert "table:messages" in str(error.value)
+    assert "column:audit_events.log_id" in str(error.value)
