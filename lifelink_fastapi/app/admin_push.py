@@ -112,14 +112,23 @@ async def deliver_pending(session: AsyncSession) -> int:
         try:
             subscription = decrypt_subscription(row["encrypted_subscription"])
             payload = row["payload"] if isinstance(row["payload"], dict) else {}
-            await asyncio.to_thread(
-                webpush,
-                subscription_info=subscription,
-                data=json.dumps(payload, separators=(",", ":")),
-                vapid_private_key=private_key,
-                vapid_claims={"sub": subject},
-                ttl=300,
-            )
+            def send_push() -> None:
+                import requests
+
+                with requests.Session() as push_session:
+                    # Do not follow a push-service redirect to an arbitrary host.
+                    push_session.max_redirects = 0
+                    webpush(
+                        subscription_info=subscription,
+                        data=json.dumps(payload, separators=(",", ":")),
+                        vapid_private_key=private_key,
+                        vapid_claims={"sub": subject},
+                        ttl=300,
+                        timeout=15,
+                        requests_session=push_session,
+                    )
+
+            await asyncio.to_thread(send_push)
             await session.execute(
                 text(
                     "UPDATE lifelink_admin_notification_deliveries "
