@@ -862,6 +862,10 @@ def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
         )
         assert rows[0][0:3] == (4, "planned", "awaiting_responses")
         assert rows[0][3]
+        match_rows = await run_sql(
+            "SELECT count(*) FROM request_matches WHERE request_id = '" + request_id + "'"
+        )
+        assert match_rows[0][0] == 1
 
         history = await client.get("/v1/emergency-requests")
         item = next(row for row in history.json() if row["request_id"] == request_id)
