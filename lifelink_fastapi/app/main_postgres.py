@@ -2312,7 +2312,7 @@ async def list_saved_conversation_messages(
     """List only the authenticated participant's saved messages in this conversation."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
@@ -2472,7 +2472,7 @@ async def list_contact_shares(
     """List the contact disclosures made in a conversation the caller is in."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
