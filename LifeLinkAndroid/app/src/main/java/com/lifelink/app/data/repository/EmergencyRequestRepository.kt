@@ -25,8 +25,8 @@ import com.lifelink.app.data.remote.EmergencyRequestRepostRequest
 import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.ActiveRequestSnapshot
-import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.ActiveRequestStatus
+import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorProfileRepository
