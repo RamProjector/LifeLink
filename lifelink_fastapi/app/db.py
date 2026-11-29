@@ -140,6 +140,7 @@ async def verify_production_schema() -> None:
         "lifelink_role_permissions",
         "lifelink_permissions",
         "lifelink_user_roles",
+        "lifelink_admin_mfa_recovery_approvals",
     }
     async with engine.connect() as connection:
         missing_tables = await connection.execute(
