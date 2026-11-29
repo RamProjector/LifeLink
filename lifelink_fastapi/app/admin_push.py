@@ -150,7 +150,7 @@ async def deliver_pending(session: AsyncSession) -> int:
                 error_code = "subscription_gone"
                 next_attempt = None
             else:
-                error_code = "provider_error" if exc.__class__.__name__ != "WebPushException" else "provider_rejected"
+                error_code = "provider_rejected" if isinstance(exc, WebPushException) else "provider_error"
                 delay_seconds = min(3600, 30 * (2 ** (int(row["attempt"]) - 1)))
                 next_attempt = f"{delay_seconds} seconds" if int(row["attempt"]) < _MAX_ATTEMPTS else None
             if next_attempt is None:
