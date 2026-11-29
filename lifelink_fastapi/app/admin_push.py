@@ -285,7 +285,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 await asyncio.shield(session.rollback())
             except BaseException:
                 logger.warning("Could not roll back cancelled push transaction; using a fresh session")
-            async def mark_unknown_outcome() -> None:
+            async def mark_unknown_outcome(delivery_id=delivery_id, attempt=attempt) -> None:
                 from .db import AsyncSessionLocal
 
                 async with AsyncSessionLocal() as cleanup_session:
