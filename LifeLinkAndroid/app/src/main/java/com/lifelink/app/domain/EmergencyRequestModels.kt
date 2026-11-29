@@ -120,7 +120,8 @@ interface EmergencyRequestContactRepository {
     suspend fun blockContact(requestId: String, donorId: String): String
 }
 
-interface EmergencyRequestLifecycleRepository {
+interface EmergencyRequestSubmissionRepository {
+    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
     suspend fun sendManualBroadcast(requestId: String): SubmitResult
     suspend fun cancelRequest(requestId: String): SubmitResult
     suspend fun fulfillRequest(requestId: String): SubmitResult
@@ -131,13 +132,15 @@ interface EmergencyRequestLifecycleRepository {
         SubmitResult.Error("Request reposting is not available in this repository.")
 }
 
-interface EmergencyRequestRepository :
-    EmergencyRequestDraftRepository,
-    EmergencyRequestContactRepository,
-    EmergencyRequestLifecycleRepository {
-    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
+interface EmergencyRequestObservationRepository {
     fun observeActiveRequest(): Flow<ActiveRequestSnapshot?>
     fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>>
     suspend fun refreshRequestHistory(): List<RequestHistoryItem>
     suspend fun refreshActiveRequest(requestId: String): ActiveRequestSnapshot?
 }
+
+interface EmergencyRequestRepository :
+    EmergencyRequestDraftRepository,
+    EmergencyRequestContactRepository,
+    EmergencyRequestSubmissionRepository,
+    EmergencyRequestObservationRepository
