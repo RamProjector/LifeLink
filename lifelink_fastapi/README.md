@@ -130,7 +130,7 @@ The API intentionally reports push configuration as unavailable until the requir
 
 ## PostgreSQL package
 
-- `sql/001_initial_schema.sql`–`sql/025_admin_web_push_delivery.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, and encrypted administrator Web Push subscriptions with a durable delivery outbox. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
+- `sql/001_initial_schema.sql`–`sql/026_audit_event_contract.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, encrypted administrator Web Push subscriptions with a durable delivery outbox, and the normalized audit-event contract. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
 - `app/db_models.py` — SQLAlchemy 2.0 typed models.
 - `app/db.py` — async engine and session dependency.
 - `app/repositories.py` — PostgreSQL donor and request repositories.
@@ -164,11 +164,11 @@ The endpoint:
 
 Blood-type compatibility is deliberately rule-based. The prioritization score is not a medical eligibility decision and must be reviewed against local blood-bank policy before production use.
 
-The status endpoint is used by the Android active-request screen for polling. The PostgreSQL API now supports editing an owned pending request only before any donor contact/response, and reposting only cancelled/expired requests as a new request with a server-generated ID and idempotency key. Repost preserves the old terminal history. Cancellation changes the request to the terminal `cancelled` state. These API capabilities still require Android UI wiring and end-to-end device acceptance.
+The status endpoint is used by the Android active-request screen for polling. The PostgreSQL API now supports editing an owned pending request only before any donor contact/response, and reposting only cancelled/expired requests as a new request with a server-generated ID and idempotency key. Repost preserves the old terminal history. Cancellation changes the request to the terminal `cancelled` state. Android now includes Retrofit contracts, repository/ViewModel actions, a pending-request edit dialog, a history repost action, and regression tests for these operations. Exact-head CI has passed; emulator/physical-device acceptance and live backend acceptance remain outstanding.
 
-Donor devices use the donor endpoints to register a profile, set availability, view only their eligible request matches, and accept, decline, or mark arrival. The demo app identifies callers by path IDs; production must enforce Firebase or equivalent authentication and ownership checks.
+Donor devices use the donor endpoints to register a profile, set availability, view only their eligible request matches, and accept, decline, or mark arrival. The in-memory demo adapter uses caller-supplied path IDs and is not a production authorization boundary. Use the PostgreSQL-backed adapter for authenticated deployments; it validates the Supabase-authenticated principal and enforces server-side ownership and role checks.
 
-Set `LIFELINK_AUTH_REQUIRED=true` in a deployed environment to reject anonymous mutation requests. The current dependency validates the Bearer shape as a development seam; replace it with Firebase/JWT signature verification and subject-to-resource ownership checks before production.
+The in-memory demo adapter's bearer check is only a development seam and must not be treated as authentication. For authenticated deployments, run `app.main_postgres` with Supabase JWT verification enabled (`LIFELINK_AUTH_REQUIRED=true`), and retain its subject-to-resource ownership checks. Do not expose the in-memory demo adapter as a production API.
 
 ## Existing demo route
 
@@ -176,4 +176,4 @@ Set `LIFELINK_AUTH_REQUIRED=true` in a deployed environment to reject anonymous 
 
 ## Production integration points
 
-Add Firebase Authentication/JWT verification for requester identity, a queue/worker for high-volume push notifications, an audit log for request lifecycle changes, and a real routing provider for travel-time estimates. Run schema changes through Alembic after the initial migration rather than calling `Base.metadata.create_all()` in production.
+Before production rollout, verify the deployed Supabase JWT verification and runtime database identity, complete the approved migration-ledger reconciliation, and perform requester/donor multi-account acceptance. A real routing provider may replace the current explainable travel-time estimate when approved. Run schema changes through the reviewed versioned migration process; never call `Base.metadata.create_all()` as a production migration mechanism.
