@@ -624,6 +624,7 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 ### Administrator background notification implementation
 
 - Added migration `025_admin_web_push_delivery.sql`: encrypted subscription records, per-subscription delivery outbox, RLS/backend-only access, and transactional triggers for inserted security alerts and RBAC findings.
+- Added migration `027_admin_mfa_two_operator_recovery.sql`: a backend-only RLS-protected ledger for distinct, expiring operator approvals required before an administrator MFA recovery receipt can be accepted.
 - Added AES-256-GCM subscription encryption, authenticated Admin Console subscription/inventory/revocation endpoints, an audited subscription inventory read, and a bounded asynchronous worker. The worker re-reads the current server-managed Admin allowlist before claiming deliveries, fails closed when no Admins are configured, revokes subscriptions and queued attempts for removed Admins, uses a 15-second default sweep and provider timeout, suppresses redirects, retries up to five times with bounded backoff, recovers stale claims, and revokes 404/410 endpoints.
 - Added a same-origin service worker that displays generic notifications only, preloads its VAPID key/registration before the permission gesture, detects server-revoked local subscriptions, and supports safe re-registration; the Admin Console exposes active-device and per-delivery health telemetry. The Web Push library is pinned to `pywebpush==2.5.0`.
 - The static Admin Web check now verifies the service-worker script, push endpoints, same-origin worker CSP, and the updated inline-script CSP hash. The RLS checker explicitly inventories both new tables as backend-only.
@@ -686,7 +687,7 @@ The exact-head validation is now green. This is automated source/CI evidence, no
 
 ### Remaining release gates (not code-completion claims)
 
-- **Supabase:** the last read-only snapshot (2026-11-28) reported only migrations 007 and 020 in the ledger, existing schema objects ahead of that ledger, seven legacy role definitions, and zero user-role assignments. This continuation performed no production DDL, migration, grant, role assignment, or Auth setting change. Migrations 021–026 remain source-only and must be reconciled/rehearsed in a non-production database before rollout; do not replay against production blindly.
+- **Supabase:** the last read-only snapshot (2026-11-28) reported only migrations 007 and 020 in the ledger, existing schema objects ahead of that ledger, seven legacy role definitions, and zero user-role assignments. This continuation performed no production DDL, migration, grant, role assignment, or Auth setting change. Migrations 021–027 remain source-only and must be reconciled/rehearsed in a non-production database before rollout; do not replay against production blindly.
 - **RBAC:** keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe` until the migration history, admin assignment provisioning, exact route permission matrix, and non-production enforcement rehearsal are complete.
 - **Render/Web Push:** the VAPID public key, private-key secret file path, encryption key, subject, actual API runtime database identity, and background worker behavior have not been verified in the deployed Render environment. No actual browser push receipt is evidenced.
 - **Recovery and acceptance:** MFA backup/recovery rehearsal, live scanner lifecycle verification, browser acceptance, Android emulator/physical-device acceptance, and donor/requester multi-account live acceptance remain outstanding.
@@ -739,13 +740,13 @@ The connected LifeLink project `nphbhlxnujmylhubzmne` is the production project.
 - No Supabase preview branches exist for this project.
 - The existing schema and migration ledger remain inconsistent; the presence of individual legacy tables is not proof that their migrations were recorded or safely replayable.
 
-No migration, DDL, grant, role assignment, Auth setting, or production data change was performed. A non-production Supabase branch was not created because branch creation may incur cost and requires explicit cost/workspace approval. Do not run migrations 021–026 against this production project to force the ledger into alignment.
+No migration, DDL, grant, role assignment, Auth setting, or production data change was performed. A non-production Supabase branch was not created because branch creation may incur cost and requires explicit cost/workspace approval. Do not run migrations 021–027 against this production project to force the ledger into alignment.
 
 ### Source completion versus production acceptance
 
 The current source implements the requester pending-edit/repost flows, Admin Web Push outbox and delivery worker, audit normalization/correlation fixes, and Android requester integration. The exact-head automated checks above passed. Remaining release gates are still environmental/manual:
 
-- Create or designate an approved non-production Supabase environment and reconcile/rehearse migrations 021–026 against a database snapshot, including the existing legacy role registry.
+- Create or designate an approved non-production Supabase environment and reconcile/rehearse migrations 021–027 against a database snapshot, including the existing legacy role registry.
 - Identify the deployed Render API's effective database role and verify least-privilege grants without exposing secrets.
 - Configure and verify the Web Push VAPID PEM file, encryption key, subject, and worker in non-production; capture a real browser provider-delivery receipt.
 - Rehearse MFA recovery and administrator continuity with authorized test accounts.
@@ -772,6 +773,6 @@ This section supersedes prior current-head and CI claims in sections 19–23. Ol
 
 ### Remaining release blockers
 
-The connected production Supabase migration ledger still records only 007 and 020 while schema objects from later migrations exist; migrations 021–026 must not be blindly replayed. Seven legacy role definitions and zero user-role assignments remain; keep RBAC enforcement in `observe`. The deployed Render API database identity and least-privilege grants remain unverified. Migration 025, Web Push VAPID/encryption configuration, and real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain fresh independent review and explicit rollout authorization before merge/deployment.
+The connected production Supabase migration ledger still records only 007 and 020 while schema objects from later migrations exist; migrations 021–027 must not be blindly replayed. Seven legacy role definitions and zero user-role assignments remain; keep RBAC enforcement in `observe`. The deployed Render API database identity and least-privilege grants remain unverified. Migration 025, Web Push VAPID/encryption configuration, and real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain fresh independent review and explicit rollout authorization before merge/deployment.
 
 **Disposition:** exact-head automated CI is green; source/CI completion is not production or manual-acceptance completion. Keep PR #227 open and unmerged.
