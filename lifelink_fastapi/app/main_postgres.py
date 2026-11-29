@@ -106,7 +106,7 @@ from .facility_api import NearbyFacilitiesOut, nearby_facilities, validate_nearb
 async def lifespan(_: FastAPI):
     """Create tables and run expiry sweepers until application shutdown.
 
-    Cancel and await both background tasks when the lifespan context exits.
+    Cancel and await every background task when the lifespan context exits.
     Table-creation errors and non-cancellation failures from awaited tasks
     propagate to the caller.
     """
@@ -130,7 +130,14 @@ async def lifespan(_: FastAPI):
 
 async def _deliver_admin_push_forever() -> None:
     """Deliver queued admin Web Push events with durable retry state."""
-    interval = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+    try:
+        configured_interval = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+        if not math.isfinite(configured_interval):
+            raise ValueError("push sweep interval must be finite")
+        interval = min(300.0, max(5.0, configured_interval))
+    except (ValueError, OverflowError):
+        logger.warning("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS is invalid; using 15 seconds")
+        interval = 15.0
     while True:
         try:
             async with AsyncSessionLocal() as session:
@@ -139,7 +146,7 @@ async def _deliver_admin_push_forever() -> None:
             raise
         except Exception:
             logger.exception("Administrator Web Push delivery sweep failed")
-        await asyncio.sleep(max(5.0, min(300.0, interval)))
+        await asyncio.sleep(interval)
 
 
 async def _expire_stale_donor_presence_forever() -> None:
