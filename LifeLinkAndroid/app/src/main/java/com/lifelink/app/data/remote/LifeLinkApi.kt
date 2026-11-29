@@ -1,7 +1,6 @@
 package com.lifelink.app.data.remote
 
 import com.google.gson.annotations.SerializedName
-import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.EmergencyRequestDraft
 import okhttp3.ResponseBody
 import retrofit2.Response
