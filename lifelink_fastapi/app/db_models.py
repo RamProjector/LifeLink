@@ -372,6 +372,8 @@ def _populate_audit_event_contract(_mapper, _connection, target: AuditEvent) -> 
         target.created_at = datetime.now(timezone.utc)
     if target.timestamp is None:
         target.timestamp = target.created_at
+    if target.correlation_id is None:
+        target.correlation_id = context.correlation_id
 
 
 class DonorLocationShare(Base):
