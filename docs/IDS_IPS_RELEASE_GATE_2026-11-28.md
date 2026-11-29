@@ -798,3 +798,44 @@ This section supersedes the prior current-head SHA and CI snapshot in section 24
 The production Supabase migration ledger/schema mismatch remains unresolved; do not blindly replay migrations 021–027. The registry still has legacy role definitions and zero user-role assignments, so RBAC enforcement must remain `observe`. Render's deployed API database identity and least-privilege grants remain unverified. Production migration 025, Web Push VAPID/encryption configuration, and a real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/Admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain a fresh independent review and explicit rollout authorization before merge or deployment.
 
 **Disposition:** automated source validation is green on the exact current PR head, and all inline review threads are resolved. This does not establish production deployment, live integration, manual acceptance, or release approval. Keep PR #227 open and unmerged.
+
+
+## 9. PostgreSQL migration rehearsal and exact-head CI — 2026-11-29
+
+**Verified branch head:** `9d711ccbc9ba8699984fb6a21dbdeeb2163a1ab5`  
+**PR:** [#227](https://github.com/RamProjector/LifeLink/pull/227) (open; not merged)
+
+A disposable PostgreSQL integration fixture was added at `lifelink_fastapi/tests/test_security_migrations_postgres.py`. It starts an isolated PostgreSQL server through `pgserver`, creates synthetic Supabase-like roles and a minimal synthetic `auth.users` table, and never connects to the hosted Supabase project. It applies migrations 021–027 twice, then checks the three-role registry, legacy audit-envelope backfill, RLS and client-role denial, service-role grants, alert/finding push enqueue triggers, and two-operator MFA recovery approval constraints. A separate scenario confirms migration 024 refuses to remove an assigned legacy role and rolls back without losing that assignment.
+
+The rehearsal exposed a real backfill defect in migration 026: migration 017 had already populated the new non-null `actions` column with `OTHER`, so a later `COALESCE` did not classify legacy action strings. Migration 026 now reclassifies NULL or placeholder `OTHER` values from the original action while preserving explicit classifications. The fixture also verifies this using legacy rows seeded before migration 017. A follow-up test-only correction explicitly casts a catalog-query parameter to text to avoid PostgreSQL's ambiguous-parameter error.
+
+All five required workflow runs for the exact head above completed successfully:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Validate cloud package (Android quality, backend, backend lint, Dockerfile) | [46256057793](https://github.com/RamProjector/LifeLink/actions/runs/46256057793) | Passed |
+| Build Android APKs | [46256057784](https://github.com/RamProjector/LifeLink/actions/runs/46256057784) | Passed |
+| Security scan | [46256057822](https://github.com/RamProjector/LifeLink/actions/runs/46256057822) | Passed |
+| CodeQL | [46256057804](https://github.com/RamProjector/LifeLink/actions/runs/46256057804) | Passed |
+| Android UI test APK (fake backend) | [46256057794](https://github.com/RamProjector/LifeLink/actions/runs/46256057794) | Passed |
+
+The backend job reported **408 passed**, one upstream Starlette/AnyIO deprecation warning, and **64.38% coverage** (above the configured 60% threshold). Its PostgreSQL migration integration test ran as part of that suite. RLS-decision validation reported 27 tables, all explicitly documented as backend-only, with no unaccounted tables. The security scan and CodeQL completed successfully.
+
+This is a successful clean-room migration rehearsal, not proof that the hosted production schema matches the migration assumptions. The fixture does not reproduce the full production data/schema drift, and it does not substitute for a verified pre-change backup, a production drift rehearsal, or an approved rollout.
+
+### Current correction to older recovery-runbook text
+
+The two-operator approval control is now application-enforced by migration 027 and the AAL2-protected backend recovery workflow. The recovery approval ledger requires two distinct operator identities, binds approvals to a target and incident-ticket reference, expires approvals, prevents self-approval and duplicate operator/ticket approvals, and consumes approvals transactionally when the recovery receipt is recorded. Older paragraphs in the original runbook describing this as documentation-only or saying the endpoint does not enforce two-person approval are superseded by the implementation and migration 027. External identity proof and independent incident-ticket verification remain out-of-band operational duties; the application does not claim to verify an external ticketing system.
+
+### Remaining production/release gates
+
+- Obtain and verify a full pre-migration logical database backup through a secure channel. No backup was created by this CI run.
+- Reconcile the hosted schema and migration ledger before applying any migration; do not blindly replay 021–027 against the drifted project.
+- Rehearse the exact migration plan against a sanitized production-shape clone, including the legacy role definitions and audit-event data shape.
+- Verify the actual Render runtime database identity and least-privilege Auth-schema access without exposing connection secrets.
+- Verify VAPID configuration, worker execution, provider receipts, and scanner health in non-production.
+- Exercise the operator recovery process with authorized test identities and validate the external ticket/identity-proof controls.
+- Complete manual browser, Android emulator/physical-device, and cross-account acceptance; obtain fresh independent review.
+- Keep RBAC enforcement in `observe` until administrator assignments are provisioned and verified. No production migration, deployment, or merge is authorized by this CI result.
+
+**Exact-head CI status is green. Production release status remains blocked.**
