@@ -834,6 +834,12 @@ def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
         created = await submit_request(client, current, requester)
         request_id = created["request_id"]
 
+        current["id"] = requester
+        editable = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert editable.status_code == 200, editable.text
+        assert editable.json()["payload"]["units"] == 2
+        assert editable.json()["payload"]["location"]["latitude"] == 11.2433
+
         update_payload = request_payload(requester)
         update_payload.pop("requester_id")
         update_payload.pop("idempotency_key")
@@ -865,10 +871,14 @@ def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
         assert contacted.status_code == 200, contacted.text
         blocked_edit = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
         assert blocked_edit.status_code == 409
+        blocked_details = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert blocked_details.status_code == 409
 
         current["id"] = new_user("unrelated")
         denied = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
         assert denied.status_code == 403
+        denied_details = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert denied_details.status_code == 403
 
     run_scenario(pg_url, scenario)
 
