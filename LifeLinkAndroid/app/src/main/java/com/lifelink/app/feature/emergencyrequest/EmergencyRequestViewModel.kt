@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lifelink.app.domain.ActiveRequestSnapshot
 import com.lifelink.app.domain.ActiveRequestStatus
+import com.lifelink.app.domain.BloodType
+import com.lifelink.app.domain.Urgency
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.EmergencyRequestRepository
@@ -68,6 +70,11 @@ data class EmergencyRequestUiState(
     val nearbyFacilities: List<NearbyFacility> = emptyList(),
     val nearbyFacilitiesLoading: Boolean = false,
     val nearbyFacilitiesError: String? = null,
+    val editDraft: EmergencyRequestDraft? = null,
+    val editLoading: Boolean = false,
+    val editSaving: Boolean = false,
+    val editError: String? = null,
+    val repostInFlight: Boolean = false,
 ) {
     val hasActiveRequest: Boolean
         get() = activeRequest?.let { !it.isTerminal } ?: requestHistory.any { request ->
@@ -115,6 +122,16 @@ sealed interface EmergencyRequestAction {
     data object CancelHandled : EmergencyRequestAction
 
     data object FulfillRequest : EmergencyRequestAction
+
+    data object PrepareEditRequest : EmergencyRequestAction
+
+    data class UpdateEditDraft(val update: (EmergencyRequestDraft) -> EmergencyRequestDraft) : EmergencyRequestAction
+
+    data object SaveEditRequest : EmergencyRequestAction
+
+    data object DismissEditRequest : EmergencyRequestAction
+
+    data object RepostRequest : EmergencyRequestAction
 
     data object Retry : EmergencyRequestAction
 
@@ -227,6 +244,11 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
             EmergencyRequestAction.CancelRequest -> cancelRequest()
             EmergencyRequestAction.CancelHandled -> _uiState.update { it.copy(cancelCompleted = false) }
             EmergencyRequestAction.FulfillRequest -> fulfillRequest()
+            EmergencyRequestAction.PrepareEditRequest -> prepareEditRequest()
+            is EmergencyRequestAction.UpdateEditDraft -> updateEditDraft(action.update)
+            EmergencyRequestAction.SaveEditRequest -> saveEditRequest()
+            EmergencyRequestAction.DismissEditRequest -> _uiState.update { it.copy(editDraft = null, editError = null) }
+            EmergencyRequestAction.RepostRequest -> repostRequest()
             EmergencyRequestAction.Retry -> if ((_uiState.value.submission as? SubmissionState.Error)?.retryable == true) submit()
             is EmergencyRequestAction.ToggleDonorSelection -> toggleDonor(action.donorId)
             EmergencyRequestAction.ContactSelectedDonors -> contactSelectedDonors()
@@ -267,6 +289,126 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
                         locationSource = "facility",
                     )
                 }
+        }
+    }
+
+    private fun prepareEditRequest() {
+        val requestId = _uiState.value.activeRequest?.requestId ?: return
+        if (_uiState.value.editLoading || _uiState.value.editSaving) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(editLoading = true, editError = null) }
+            try {
+                val draft = repository.loadEditableRequest(requestId)
+                if (draft == null) {
+                    _uiState.update {
+                        it.copy(editLoading = false, editError = "This request is no longer eligible for editing.")
+                    }
+                } else {
+                    _uiState.update { it.copy(editDraft = draft, editLoading = false, editError = null) }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                _uiState.update {
+                    it.copy(
+                        editLoading = false,
+                        editError = error.message ?: "Request details could not be loaded. Refresh and retry.",
+                    )
+                }
+            }
+        }
+    }
+
+    private fun updateEditDraft(update: (EmergencyRequestDraft) -> EmergencyRequestDraft) {
+        _uiState.update { state ->
+            state.copy(editDraft = state.editDraft?.let(update), editError = null)
+        }
+    }
+
+    private fun saveEditRequest() {
+        val request = _uiState.value.activeRequest ?: return
+        val draft = _uiState.value.editDraft ?: return
+        if (draft.units !in 1..20) {
+            _uiState.update { it.copy(editError = "Enter between 1 and 20 units.") }
+            return
+        }
+        if (!draft.typeUnknown && draft.bloodType == null) {
+            _uiState.update { it.copy(editError = "Select a blood type or choose unknown for manual review.") }
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(editSaving = true, editError = null) }
+            when (val result = repository.editRequest(request.requestId, draft)) {
+                is SubmitResult.MatchingStarted -> {
+                    _uiState.update {
+                        it.copy(
+                            editDraft = null,
+                            editSaving = false,
+                            editError = null,
+                            submission = SubmissionState.Matching(result.requestId),
+                            discoveredDonors = result.donors,
+                            resultsRequestId = result.requestId,
+                        )
+                    }
+                    repository.refreshActiveRequest(result.requestId)
+                    refreshHistory()
+                }
+                is SubmitResult.ManualFallback -> {
+                    _uiState.update {
+                        it.copy(
+                            editDraft = null,
+                            editSaving = false,
+                            editError = null,
+                            submission = SubmissionState.ManualFallback(result.requestId, result.reason),
+                        )
+                    }
+                    repository.refreshActiveRequest(result.requestId)
+                    refreshHistory()
+                }
+                is SubmitResult.Error -> _uiState.update {
+                    it.copy(editSaving = false, editError = result.message)
+                }
+                else -> _uiState.update {
+                    it.copy(editSaving = false, editError = "The request update could not be confirmed.")
+                }
+            }
+        }
+    }
+
+    private fun repostRequest() {
+        val request = _uiState.value.activeRequest ?: return
+        if (request.status !in setOf(ActiveRequestStatus.CANCELLED, ActiveRequestStatus.EXPIRED)) return
+        if (_uiState.value.repostInFlight) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(repostInFlight = true, editError = null) }
+            when (val result = repository.repostRequest(request.requestId)) {
+                is SubmitResult.MatchingStarted -> {
+                    _uiState.update {
+                        it.copy(
+                            repostInFlight = false,
+                            submission = SubmissionState.Matching(result.requestId),
+                            resultsRequestId = result.requestId,
+                            discoveredDonors = result.donors,
+                        )
+                    }
+                    refreshHistory()
+                }
+                is SubmitResult.ManualFallback -> {
+                    _uiState.update {
+                        it.copy(
+                            repostInFlight = false,
+                            submission = SubmissionState.ManualFallback(result.requestId, result.reason),
+                        )
+                    }
+                    refreshHistory()
+                }
+                is SubmitResult.Error -> _uiState.update {
+                    it.copy(repostInFlight = false, editError = result.message)
+                }
+                else -> _uiState.update {
+                    it.copy(repostInFlight = false, editError = "The repost could not be confirmed.")
+                }
+            }
         }
     }
 
