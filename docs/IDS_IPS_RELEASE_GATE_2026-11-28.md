@@ -636,3 +636,21 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 - **Android:** no emulator/device acceptance has been performed for edit/repost. The branch has not incorporated the user's `main` Android quality commit `5e50a80fd6220cec456437c4e9095d901901fc10`; preserve that work while reconciling the branch before release.
 - **Production:** no migration, privilege grant, role assignment, Auth setting change, merge, or Render deployment was performed. Keep RBAC enforcement in observe mode and production release blocked pending explicit approval.
 
+
+
+## 20. Continuation implementation and hardening — 2026-11-29
+
+### Requester lifecycle and Admin Web Push
+
+The current PR source contains requester-only pending-request edit and cancelled/expired repost endpoints, Android requester repository/ViewModel/UI wiring, a fresh server-generated repost ID/idempotency key, and PostgreSQL regression coverage for ownership, donor-contact blocking, terminal state, retry identity, and active-request conflict behavior. The Admin Console contains opt-in service-worker Web Push registration, subscription revocation, and delivery-health display. The API encrypts subscription material, and migration 025 adds transactional outbox triggers for security alerts and role-policy findings.
+
+A subsequent review identified and fixed two delivery-worker issues on the existing PR branch:
+
+- PostgreSQL claim SQL now places `LIMIT` before `FOR UPDATE ... SKIP LOCKED`.
+- Delivery is restricted to the current server-managed Admin allowlist. An empty allowlist fails closed; subscriptions for users removed from the allowlist are revoked and their outstanding deliveries receive the terminal `admin_access_revoked` outcome.
+
+Regression coverage was added to `lifelink_fastapi/tests/test_admin_api.py` for empty-allowlist fail-closed behavior, active-allowlist SQL filtering, stale-subscription revocation, and claim-query clause ordering.
+
+### Validation boundary
+
+These are source changes and committed regression tests, not a production release. Check GitHub Actions on the exact latest PR head before treating the tests as passing. Migration 025 is not applied to Supabase; the VAPID public/private key, encryption key, and monitored subject are not confirmed configured in Render; no real browser push receipt has been captured. The requester UI has not received physical-device acceptance. PR #227 remains open and unmerged; do not merge or deploy without the required approvals.
