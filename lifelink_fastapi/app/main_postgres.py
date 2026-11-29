@@ -43,6 +43,7 @@ from .main import (
     EmergencyRequestIn,
     EmergencyRequestUpdateIn,
     EmergencyRequestEditableOut,
+    EmergencyRequestEditablePayloadOut,
     EmergencyRequestRepostIn,
     EmergencyRequestOut,
     EmergencyRequestStatusOut,
@@ -1259,8 +1260,8 @@ async def get_editable_emergency_request(
         raise HTTPException(status_code=409, detail="This request can no longer be edited after donor contact or response")
     # The stored request was validated on creation. Do not re-run the
     # input-only future-deadline validator while serializing existing data.
-    editable_payload = EmergencyRequestUpdateIn.model_construct(
-        **record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
+    editable_payload = EmergencyRequestEditablePayloadOut.model_validate(
+        record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
     )
     if row.response_deadline <= datetime.now(timezone.utc):
         raise HTTPException(status_code=409, detail="Only a pending request can be edited")
