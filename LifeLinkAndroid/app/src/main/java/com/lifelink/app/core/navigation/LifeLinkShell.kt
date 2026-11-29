@@ -904,7 +904,6 @@ private fun RequestsContent(
 
 /** Summarizes a saved request and labels terminal requests as past requests. */
 @Composable
-@Suppress("LongMethod")
 private fun RequestHistoryCard(
     request: RequestHistoryItem,
     onOpen: () -> Unit,
@@ -920,78 +919,107 @@ private fun RequestHistoryCard(
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(request.status.label, modifier = Modifier.weight(1f).padding(end = 12.dp), fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (request.status in
-                        setOf(
-                            com.lifelink.app.domain.ActiveRequestStatus.FULFILLED,
-                            com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
-                            com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
-                        )
-                    ) {
-                        "Past"
-                    } else {
-                        "Active"
-                    },
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    request.status.label,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    fontWeight = FontWeight.SemiBold,
                 )
-            }
-            Text("Request ${request.requestId.take(12)}", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-            request.createdAt?.takeIf { it.isNotBlank() }?.let {
-                Text("Created $it", style = MaterialTheme.typography.bodySmall)
-            }
-            request.expiresAt?.takeIf { it.isNotBlank() }?.let {
-                Text("Response deadline $it", style = MaterialTheme.typography.bodySmall)
+                RequestHistoryStateLabel(request)
             }
             Text(
-                "${request.bloodType ?: "Request"} · ${request.units?.let {
-                    "$it unit${if (it == 1) "" else "s"}"
-                } ?: "Details unavailable"}",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                "Request ${request.requestId.take(12)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                "${request.matchesResponded} donor response${if (request.matchesResponded == 1) "" else "s"} · " +
-                    "${request.notificationsCreated} notified",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            request.facilityName?.let {
-                Text(
-                    "$it${request.area?.let { area ->
-                        " · $area"
-                    } ?: ""}",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (request.contactStatuses.isNotEmpty()) {
-                Text(
-                    "Contacts: ${request.contactStatuses.joinToString()}",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            RequestHistoryMetadata(request)
             Text(
                 "View request details",
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelLarge,
             )
-            if (request.status in setOf(
-                    com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
-                    com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
-                )
-            ) {
-                OutlinedButton(
-                    onClick = onRepost,
-                    enabled = !reposting,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(if (reposting) "Reposting…" else "Repost request")
-                }
-            }
+            RequestHistoryRepostButton(request, reposting, onRepost)
         }
     }
 }
+
+@Composable
+private fun RequestHistoryStateLabel(request: RequestHistoryItem) {
+    Text(
+        if (request.isPastRequest()) "Past" else "Active",
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun RequestHistoryMetadata(request: RequestHistoryItem) {
+    request.createdAt?.takeIf { it.isNotBlank() }?.let {
+        Text("Created $it", style = MaterialTheme.typography.bodySmall)
+    }
+    request.expiresAt?.takeIf { it.isNotBlank() }?.let {
+        Text("Response deadline $it", style = MaterialTheme.typography.bodySmall)
+    }
+    Text(request.bloodAndUnitsSummary(), style = MaterialTheme.typography.bodySmall)
+    Text(
+        request.responseSummary(),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    request.facilitySummary()?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall)
+    }
+    request.contactStatuses.takeIf { it.isNotEmpty() }?.let { statuses ->
+        Text(
+            "Contacts: ${statuses.joinToString()}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun RequestHistoryRepostButton(
+    request: RequestHistoryItem,
+    reposting: Boolean,
+    onRepost: () -> Unit,
+) {
+    if (request.canBeReposted()) {
+        OutlinedButton(
+            onClick = onRepost,
+            enabled = !reposting,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (reposting) "Reposting…" else "Repost request")
+        }
+    }
+}
+
+private fun RequestHistoryItem.isPastRequest(): Boolean =
+    status in setOf(
+        com.lifelink.app.domain.ActiveRequestStatus.FULFILLED,
+        com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
+        com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
+    )
+
+private fun RequestHistoryItem.canBeReposted(): Boolean =
+    status == com.lifelink.app.domain.ActiveRequestStatus.CANCELLED ||
+        status == com.lifelink.app.domain.ActiveRequestStatus.EXPIRED
+
+private fun RequestHistoryItem.bloodAndUnitsSummary(): String {
+    val blood = bloodType ?: "Request"
+    val unitsSummary = units?.let { count ->
+        "$count unit${if (count == 1) "" else "s"}"
+    } ?: "Details unavailable"
+    return "$blood · $unitsSummary"
+}
+
+private fun RequestHistoryItem.responseSummary(): String =
+    "$matchesResponded donor response${if (matchesResponded == 1) "" else "s"} · " +
+        "$notificationsCreated notified"
+
+private fun RequestHistoryItem.facilitySummary(): String? =
+    facilityName?.let { name ->
+        area?.takeIf { it.isNotBlank() }?.let { "$name · $it" } ?: name
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
