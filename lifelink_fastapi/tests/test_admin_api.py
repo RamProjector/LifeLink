@@ -2174,3 +2174,27 @@ def test_admin_web_push_public_key_requires_complete_delivery_configuration(monk
     monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", mismatched_public)
     with pytest.raises(RuntimeError, match="web_push_vapid_keypair_invalid"):
         public_vapid_key()
+
+
+@pytest.mark.parametrize(
+    ("action", "expected"),
+    [
+        ("emergency_request_created", "ADD"),
+        ("contact_requested", "ADD"),
+        ("emergency_request_reposted", "ADD"),
+        ("role_assigned", "ADD"),
+        ("request_updated", "EDIT"),
+        ("request_cancelled", "EDIT"),
+        ("request_fulfilled", "EDIT"),
+        ("request_expired", "EDIT"),
+        ("request_manual_broadcast", "EDIT"),
+        ("security_alert_acknowledged", "EDIT"),
+        ("session_revoked", "DELETE"),
+        ("user_deleted", "DELETE"),
+        ("conversation_messages_viewed", "OTHER"),
+    ],
+)
+def test_normalized_audit_action_uses_event_verb_not_resource_name(action, expected):
+    from app.audit_context import normalized_audit_action
+
+    assert normalized_audit_action(action) == expected
