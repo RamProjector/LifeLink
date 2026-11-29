@@ -10,6 +10,8 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,8 +62,27 @@ def public_vapid_key() -> str:
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
     if not value or not private_key_path or not subject:
         raise RuntimeError("web_push_delivery_configuration_incomplete")
+    if not (subject.startswith("mailto:") or subject.startswith("https://")):
+        raise RuntimeError("web_push_vapid_subject_invalid")
     if not Path(private_key_path).is_file() or not os.access(private_key_path, os.R_OK):
         raise RuntimeError("web_push_vapid_private_key_unavailable")
+    try:
+        private_key = serialization.load_pem_private_key(
+            Path(private_key_path).read_bytes(),
+            password=None,
+        )
+        public_bytes = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
+        if not isinstance(private_key, ec.EllipticCurvePrivateKey) or not isinstance(private_key.curve, ec.SECP256R1):
+            raise ValueError("unsupported_vapid_private_key")
+        if len(public_bytes) != 65 or public_bytes[0] != 4:
+            raise ValueError("invalid_vapid_public_key")
+        configured_public_key = ec.EllipticCurvePublicKey.from_encoded_point(
+            ec.SECP256R1(), public_bytes
+        )
+        if configured_public_key.public_numbers() != private_key.public_key().public_numbers():
+            raise ValueError("vapid_keypair_mismatch")
+    except Exception as exc:
+        raise RuntimeError("web_push_vapid_keypair_invalid") from exc
     _encryption_key()
     return value
 
