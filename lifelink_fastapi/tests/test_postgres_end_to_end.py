@@ -86,6 +86,17 @@ def run_scenario(pg_url: str, scenario):
                         CHECK (status IN ('active', 'revoked', 'expired'))
                 )
             """))
+        import asyncpg
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        migration_connection = await asyncpg.connect(
+            user="postgres", database="postgres", host=host
+        )
+        try:
+            await migration_connection.execute(
+                (ROOT / "sql" / "026_audit_event_contract.sql").read_text(encoding="utf-8")
+            )
+        finally:
+            await migration_connection.close()
         sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         current = {"id": "nobody", "sessions": sessions, "engine": engine}
 
@@ -1968,89 +1979,6 @@ def test_requester_opening_chat_commits_contact_and_audit_together(pg_url, monke
         assert audit_rows == [("contact_requested", requester, "1")]
 
     run_scenario(pg_url, scenario)
-
-
-def test_audit_event_envelope_migration_is_idempotent_and_backfills_legacy_rows(pg_url):
-    async def scenario():
-        engine = create_async_engine(pg_url)
-        try:
-            async with engine.begin() as connection:
-                await connection.execute(
-                    text(
-                        """
-                        CREATE TABLE audit_events (
-                            id VARCHAR(128) PRIMARY KEY,
-                            actor_id VARCHAR(128) NOT NULL,
-                            action VARCHAR(64) NOT NULL,
-                            request_id VARCHAR(128),
-                            donor_id VARCHAR(128),
-                            metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
-                            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-                        )
-                        """
-                    )
-                )
-                legacy_time = datetime(2026, 11, 20, tzinfo=UTC)
-                await connection.execute(
-                    text(
-                        "INSERT INTO audit_events (id, actor_id, action, created_at) "
-                        "VALUES (:id, :actor_id, :action, :created_at)"
-                    ),
-                    {
-                        "id": "legacy-1",
-                        "actor_id": "requester-1",
-                        "action": "request_cancelled",
-                        "created_at": legacy_time,
-                    },
-                )
-                migration = (ROOT / "sql" / "026_audit_event_envelope_completion.sql").read_text(encoding="utf-8")
-                await connection.exec_driver_sql(migration)
-                await connection.exec_driver_sql(migration)
-
-            async with engine.connect() as connection:
-                legacy = (
-                    await connection.execute(
-                        text(
-                            "SELECT log_id, actions, description, session_id, ip_address, timestamp, "
-                            "device_used, created_at FROM audit_events WHERE id = 'legacy-1'"
-                        )
-                    )
-                ).mappings().one()
-                assert legacy["log_id"] is not None
-                assert legacy["actions"] == "EDIT"
-                assert legacy["description"] == "request cancelled"
-                assert legacy["session_id"] is None
-                assert legacy["ip_address"] is None
-                assert legacy["timestamp"] == legacy_time
-                assert legacy["device_used"] == "unknown"
-                assert legacy["created_at"] == legacy_time
-
-            async with engine.begin() as connection:
-                await connection.execute(
-                    text("INSERT INTO audit_events (id, actor_id, action) VALUES (:id, :actor_id, :action)"),
-                    {
-                        "id": "legacy-writer-2",
-                        "actor_id": "requester-2",
-                        "action": "emergency_request_created",
-                    },
-                )
-                inserted = (
-                    await connection.execute(
-                        text(
-                            "SELECT log_id, actions, description, timestamp, device_used "
-                            "FROM audit_events WHERE id = 'legacy-writer-2'"
-                        )
-                    )
-                ).mappings().one()
-                assert inserted["log_id"] is not None
-                assert inserted["actions"] == "ADD"
-                assert inserted["description"] == "emergency request created"
-                assert inserted["timestamp"] is not None
-                assert inserted["device_used"] == "unknown"
-        finally:
-            await engine.dispose()
-
-    asyncio.run(scenario())
 
 
 def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_url: str):
