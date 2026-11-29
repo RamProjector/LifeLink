@@ -29,6 +29,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         def __init__(self):
             self.calls = []
             self.commits = 0
+            self.rollbacks = 0
 
         async def execute(self, statement, params=None):
             sql = str(statement)
@@ -51,6 +52,9 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
 
         async def commit(self):
             self.commits += 1
+
+        async def rollback(self):
+            self.rollbacks += 1
 
     class FakeWebPushException(Exception):
         pass
@@ -78,18 +82,32 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
 
     monkeypatch.setattr(admin_push.asyncio, "to_thread", cancelled_to_thread)
 
+    cleanup_session = FakeSession()
+
+    class CleanupContext:
+        async def __aenter__(self):
+            return cleanup_session
+
+        async def __aexit__(self, *_args):
+            return False
+
+    from app import db
+    monkeypatch.setattr(db, "AsyncSessionLocal", lambda: CleanupContext())
+
     async def run():
         session = FakeSession()
         with pytest.raises(asyncio.CancelledError):
             await admin_push.deliver_pending(session, {"admin-1"})
 
-        assert session.commits == 3
+        assert session.commits == 1
+        assert session.rollbacks == 1
         terminal = [
             (sql, params)
-            for sql, params in session.calls
+            for sql, params in cleanup_session.calls
             if "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt" in sql and "last_error_code = 'delivery_outcome_unknown'" in sql
         ]
         assert len(terminal) == 1
+        assert cleanup_session.commits == 1
         assert terminal[0][1] == {
             "delivery_id": "delivery-cancelled",
             "attempt": 1,
