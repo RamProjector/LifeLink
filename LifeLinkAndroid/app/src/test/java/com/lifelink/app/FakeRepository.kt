@@ -34,6 +34,13 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
     var lastRefreshedActiveRequestId: String? = null
     var contacts: List<RequesterContact> = emptyList()
     var nearbyFacilities: List<NearbyFacility> = emptyList()
+    var editableDraft: EmergencyRequestDraft? = null
+    var editResult: SubmitResult = SubmitResult.Error("edit not configured")
+    var repostResult: SubmitResult = SubmitResult.Error("repost not configured")
+    var editCalls = 0
+    var repostCalls = 0
+    var lastEditedRequestId: String? = null
+    var lastRepostedRequestId: String? = null
 
     override suspend fun saveDraft(draft: EmergencyRequestDraft) {
         savedDrafts++
@@ -71,6 +78,20 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
             }
             else -> result
         }
+    }
+
+    override suspend fun loadEditableRequest(requestId: String): EmergencyRequestDraft? = editableDraft
+
+    override suspend fun editRequest(requestId: String, draft: EmergencyRequestDraft): SubmitResult {
+        editCalls++
+        lastEditedRequestId = requestId
+        return editResult
+    }
+
+    override suspend fun repostRequest(requestId: String): SubmitResult {
+        repostCalls++
+        lastRepostedRequestId = requestId
+        return repostResult
     }
 
     override suspend fun sendManualBroadcast(requestId: String): SubmitResult = SubmitResult.MatchingStarted(requestId)
