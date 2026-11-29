@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .audit_context import reset_audit_request_context, set_audit_request_context
+from .audit_context import get_audit_request_context, reset_audit_request_context, set_audit_request_context
 from .db import AsyncSessionLocal, create_all_tables, get_db_session
 from .db_models import (
     AuditEvent,
@@ -375,7 +375,7 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
                 outcome=outcome,
                 target_type="api_route",
                 target_id=str(route_path)[:128],
-                correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
+                correlation_id=get_audit_request_context().correlation_id,
                 metadata={
                     "error_type": type(exc).__name__[:120],
                     "status_code": getattr(exc, "status_code", 500),
@@ -485,7 +485,7 @@ async def audit_authenticated_application_activity(request: Request, call_next):
                 session_id=principal.session_id, session_expires_at=principal.session_expires_at,
                 outcome="success" if response.status_code < 400 else "denied",
                 target_type=resource.replace(" ", "_")[:64],
-                correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
+                correlation_id=get_audit_request_context().correlation_id,
                 metadata={"method": request.method, "route": route_path[:160],
                           "status_code": response.status_code, "actions": action_kind,
                           "description": description},
