@@ -869,3 +869,56 @@ This section supersedes earlier current-head and automated-validation claims. Ea
 - Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe` until role assignments and the enforcement rehearsal are complete.
 
 **Disposition:** automated source validation is green on this exact head, and GitHub reports the PR mergeable/clean. Production release remains blocked. Keep PR #227 open and unmerged pending the gates above and explicit rollout authorization.
+
+
+## 27. Superseding CI and production catalog reconciliation — 2026-11-29
+
+This section supersedes earlier current-head CI snapshots and records a fresh read-only Supabase catalog inspection. No production writes were issued.
+
+### Exact-head CI and review state
+
+- Branch: `security/ids-ips-consolidated-completion`
+- Exact head: `a379d95dc31818dc531307ad16a036c71a98b653`
+- PR [#227](https://github.com/RamProjector/LifeLink/pull/227) is open, unmerged, and GitHub reports `mergeable=true`, `mergeable_state=clean`.
+- All 11 exact-head check runs are completed: 10 successful and CodeRabbit skipped. Successful workflows/jobs include backend/PostgreSQL (411 passed, 64.51% coverage), backend lint, Dockerfile, Android quality/debug APK, fake-backend Android UI APK, Python CodeQL, Java/Kotlin CodeQL, and Gitleaks.
+  - [Validate cloud package run 46264604216](https://github.com/RamProjector/LifeLink/actions/runs/46264604216)
+  - [CodeQL run 46264604256](https://github.com/RamProjector/LifeLink/actions/runs/46264604256)
+  - [Android APK run 46264604277](https://github.com/RamProjector/LifeLink/actions/runs/46264604277)
+  - [Fake-backend UI APK run 46264604266](https://github.com/RamProjector/LifeLink/actions/runs/46264604266)
+  - [Gitleaks run 46264604279](https://github.com/RamProjector/LifeLink/actions/runs/46264604279)
+- GitHub currently reports 67/67 inline review threads resolved and zero active threads. This does not erase the historical `CHANGES_REQUESTED` review submissions. A fresh independent approval is still absent.
+
+### Supabase production catalog snapshot (read-only)
+
+Observed against project `nphbhlxnujmylhubzmne` on 2026-11-29 at approximately 13:11 UTC. Project status was `ACTIVE_HEALTHY`, PostgreSQL 17.6. The SQL inspection connection identified itself as `postgres`; this is the inspection connection, **not evidence of the Render API runtime identity**.
+
+Migration ledger contains only:
+
+- `20260929040902` — `007_donor_map_chat_contact_sharing`
+- `20261125234130` — `020_rbac_role_permission_registry`
+
+The catalog is not equivalent to a clean database at migration 020. Selected expected objects were mixed:
+
+| Migration/object | Read-only observation |
+|---|---|
+| 021 `lifelink_role_security_findings` | Present |
+| 022 `lifelink_security_scanner_runs` | Absent |
+| 023 `ix_lifelink_user_roles_assigned_by` | Absent |
+| 020/024 base registry `lifelink_roles`, `lifelink_permissions`, `lifelink_role_permissions` | Present |
+| 025 `lifelink_admin_push_subscriptions` | Absent |
+| 025 `lifelink_admin_notification_deliveries` | Absent |
+| 027 `lifelink_admin_mfa_recovery_approvals` | Absent |
+| 028 dedicated permission | Not yet verified independently; migration ledger does not record 028 |
+
+Current legacy registry counts: 7 role definitions, 19 permission definitions, 19 role-permission mappings, and 0 user-role assignments. Other sampled counts: 394 audit events, 26 user-session rows, and 0 security-alert rows. These counts do not prove that a migration is safe to apply: migration 024 rewrites role definitions and permission mappings, while later migrations add tables, triggers, grants, and permissions.
+
+Supabase advisors at the same observation time reported 18 RLS-enabled tables without policies (INFO; backend-only tables require explicit access-model review), leaked-password protection disabled (WARN), 1 unindexed foreign key, 12 auth RLS init-plan warnings, 37 unused-index notices, and no health lints. No advisor remediation was applied.
+
+### Required next migration-preparation work
+
+- Treat this as migration drift, not as a missing-ledger-only problem. Build a per-migration preflight from exact catalog definitions, constraints, indexes, triggers, grants, RLS state, functions, and seed rows. Do not replay 021–028 as a batch.
+- In particular, reconcile migration 021's existing findings table, the absent 022 scanner table and 023 index, the 024 role normalization and its permission-map changes, the absent 025 push tables/triggers, the absent 027 recovery ledger, and the 028 permission mapping.
+- Obtain a verified full logical backup and a secure restore test before any DDL. No backup artifact or restore rehearsal is evidenced here.
+- Verify Render runtime DB identity separately; the inspection connection's `postgres` identity cannot establish application least privilege.
+
+**Disposition:** exact-head CI is green and all inline threads are resolved, but the live schema is demonstrably mixed relative to the migration sequence. Production migration, merge, and deployment remain blocked pending backup, catalog reconciliation, non-production rehearsal, independent review, manual acceptance, and explicit authorization.
