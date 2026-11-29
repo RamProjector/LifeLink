@@ -1736,5 +1736,8 @@ def test_admin_web_push_migration_is_backend_only_and_queues_security_events():
     assert "REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM authenticated" in migration
     assert "trg_lifelink_alert_admin_push" in migration
     assert "trg_lifelink_role_finding_admin_push" in migration
+    assert "SECURITY DEFINER" in migration
+    assert "SET search_path = public, pg_temp" in migration
+    assert "REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM PUBLIC" in migration
     assert "ON CONFLICT (source_type, source_id, subscription_id) DO NOTHING" in migration
     assert "A new security event requires review in the Admin Console." in migration
