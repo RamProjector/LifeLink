@@ -288,6 +288,11 @@ def test_submit_does_not_broadcast_but_contact_does(pg_url, monkeypatch):
         assert contacted.status_code == 200, contacted.text
         assert pushes, "contacting a selected donor is the intended broadcast trigger"
         assert pushes[-1]["data"]["type"] == "contact_request"
+        audit_rows = await run_sql(
+            "SELECT action, actor_id, metadata->>'donor_count' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'contact_requested'"
+        )
+        assert audit_rows == [("contact_requested", requester, "1")]
 
     run_scenario(pg_url, scenario)
 
