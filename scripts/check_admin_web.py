@@ -409,6 +409,11 @@ def main() -> None:
         or "Two distinct, unexpired operator approvals are required" not in recovery_api
         or "pg_advisory_xact_lock" not in recovery_api
         or "UPDATE lifelink_admin_mfa_recovery_approvals SET consumed_at" not in recovery_api
+        or 'id="mfa-recovery-approval-panel"' not in html
+        or 'id="recovery-approval-submit"' not in html
+        or 'async function submitMfaRecoveryApproval()' not in html
+        or '/v1/admin/mfa/recovery-approvals' not in html
+        or "distinct operator approvals recorded" not in html
         or not recovery_migration.is_file()
         or "lifelink_admin_mfa_recovery_approvals" not in database_bootstrap
     ):
