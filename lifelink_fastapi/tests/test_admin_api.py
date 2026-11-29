@@ -524,6 +524,13 @@ def test_admin_audit_metadata_is_bounded():
         ("GET", "/v1/admin/security/role-integrity", None),
         ("GET", "/v1/admin/security/scanner", None),
         ("GET", "/v1/admin/security/notifications", None),
+        ("GET", "/v1/admin/security/push/public-key", None),
+        ("GET", "/v1/admin/security/push/deliveries", None),
+        ("PUT", "/v1/admin/security/push/subscription", {
+            "endpoint": "https://fcm.googleapis.com/fcm/send/test-endpoint",
+            "keys": {"p256dh": "A".repeat(32), "auth": "B".repeat(16)},
+        }),
+        ("DELETE", "/v1/admin/security/push/subscriptions/" + "a" * 64, None),
         ("PATCH", "/v1/admin/security/alerts/00000000-0000-0000-0000-000000000001", {"status": "resolved"}),
         ("GET", "/v1/admin/errors", None),
         ("PATCH", "/v1/admin/users/another-user", {
@@ -1904,3 +1911,38 @@ def test_rbac_role_policy_integrity_resolves_removed_unapproved_role():
         and params["role_key"] == "legacy_admin"
         for sql, params in session.calls
     )
+
+
+def test_admin_web_push_endpoint_allowlist_rejects_arbitrary_hosts():
+    from app.admin_api import _supported_push_endpoint
+
+    assert _supported_push_endpoint("https://fcm.googleapis.com/fcm/send/example")
+    assert _supported_push_endpoint("https://updates.push.services.mozilla.com/wpush/v2/example")
+    assert not _supported_push_endpoint("http://fcm.googleapis.com/fcm/send/example")
+    assert not _supported_push_endpoint("https://127.0.0.1/admin")
+    assert not _supported_push_endpoint("https://attacker.example/push")
+
+
+def test_admin_web_push_subscription_encryption_round_trip(monkeypatch):
+    import base64
+    import json
+
+    from app.admin_push import decrypt_subscription, encrypt_subscription
+
+    key = base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("=")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", key)
+    subscription = {
+        "endpoint": "https://fcm.googleapis.com/fcm/send/example",
+        "keys": {"p256dh": "public-key-material", "auth": "auth-secret"},
+    }
+    encrypted = encrypt_subscription(subscription)
+    assert "auth-secret" not in encrypted
+    assert decrypt_subscription(encrypted) == subscription
+
+
+def test_admin_web_push_encryption_fails_closed_without_key(monkeypatch):
+    from app.admin_push import encrypt_subscription
+
+    monkeypatch.delenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="web_push_encryption_key_missing"):
+        encrypt_subscription({"endpoint": "https://fcm.googleapis.com/example"})
