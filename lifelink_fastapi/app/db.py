@@ -96,7 +96,73 @@ async def _ensure_rbac_assigned_by_index(connection) -> None:
         ))
 
 
+async def verify_production_schema() -> None:
+    """Fail closed when an authenticated deployment is missing reviewed migrations.
+
+    Production startup must never create or alter application tables. Schema
+    changes are applied explicitly from the versioned SQL migration directory.
+    """
+    required_columns = {
+        "audit_events": {
+            "log_id", "actions", "description", "session_id", "ip_address",
+            "timestamp", "device_used", "outcome", "target_type", "target_id",
+            "correlation_id",
+        },
+    }
+    required_tables = {
+        "lifelink_user_sessions",
+        "lifelink_security_alerts",
+        "lifelink_role_security_findings",
+        "lifelink_security_scanner_runs",
+        "lifelink_admin_push_subscriptions",
+        "lifelink_admin_notification_deliveries",
+        "lifelink_roles",
+        "lifelink_role_permissions",
+        "lifelink_permissions",
+        "lifelink_user_roles",
+    }
+    async with engine.connect() as connection:
+        missing_tables = await connection.execute(
+            text(
+                "SELECT required.table_name FROM unnest(CAST(:table_names AS text[])) "
+                "AS required(table_name) "
+                "WHERE to_regclass('public.' || required.table_name) IS NULL "
+                "ORDER BY required.table_name"
+            ),
+            {"table_names": sorted(required_tables)},
+        )
+        missing = [f"table:{row[0]}" for row in missing_tables.fetchall()]
+        for table_name, columns in required_columns.items():
+            result = await connection.execute(
+                text(
+                    "SELECT required.column_name FROM unnest(CAST(:column_names AS text[])) "
+                    "AS required(column_name) "
+                    "WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = :table_name "
+                    "AND column_name = required.column_name) "
+                    "ORDER BY required.column_name"
+                ),
+                {"table_name": table_name, "column_names": sorted(columns)},
+            )
+            missing.extend(f"column:{table_name}.{row[0]}" for row in result.fetchall())
+    if missing:
+        details = ", ".join(missing)
+        raise RuntimeError(
+            "LifeLink production database schema is incomplete. Apply and reconcile "
+            "the reviewed SQL migrations before starting the authenticated API. "
+            f"Missing objects: {details}"
+        )
+
+
 async def create_all_tables() -> None:
+    # An authenticated deployment is treated as production. It may opt into
+    # schema bootstrap only through an explicit emergency/development override.
+    # The default production path validates the reviewed schema and performs no DDL.
+    auth_required = os.getenv("LIFELINK_AUTH_REQUIRED", "false").strip().lower() in {"1", "true", "yes", "on"}
+    bootstrap_allowed = os.getenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "false").strip().lower() in {"1", "true", "yes", "on"}
+    if auth_required and not bootstrap_allowed:
+        await verify_production_schema()
+        return
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
         # A fresh database may not have applied the RBAC registry migration yet.
