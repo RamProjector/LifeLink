@@ -126,9 +126,14 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     # Web Push is optional. Check configuration before touching the optional
     # outbox schema so deployments with the feature disabled remain bootable.
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
+    private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+    if not subject.startswith(("mailto:", "https://")) or not private_key:
+        return 0
     try:
-        public_vapid_key()
-        private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+        # Validate that the configured PEM file is present/readable, then pass
+        # its path to pywebpush, which loads the PEM using its file interface.
+        _vapid_private_key_pem()
+        _encryption_key()
         from pywebpush import WebPushException, webpush
     except (RuntimeError, ImportError):
         return 0
