@@ -131,7 +131,7 @@ sealed interface EmergencyRequestAction {
 
     data object DismissEditRequest : EmergencyRequestAction
 
-    data object RepostRequest : EmergencyRequestAction
+    data class RepostRequest(val requestId: String) : EmergencyRequestAction
 
     data object Retry : EmergencyRequestAction
 
@@ -248,7 +248,7 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
             is EmergencyRequestAction.UpdateEditDraft -> updateEditDraft(action.update)
             EmergencyRequestAction.SaveEditRequest -> saveEditRequest()
             EmergencyRequestAction.DismissEditRequest -> _uiState.update { it.copy(editDraft = null, editError = null) }
-            EmergencyRequestAction.RepostRequest -> repostRequest()
+            is EmergencyRequestAction.RepostRequest -> repostRequest(action.requestId)
             EmergencyRequestAction.Retry -> if ((_uiState.value.submission as? SubmissionState.Error)?.retryable == true) submit()
             is EmergencyRequestAction.ToggleDonorSelection -> toggleDonor(action.donorId)
             EmergencyRequestAction.ContactSelectedDonors -> contactSelectedDonors()
@@ -375,13 +375,17 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
         }
     }
 
-    private fun repostRequest() {
-        val request = _uiState.value.activeRequest ?: return
+    private fun repostRequest(requestId: String) {
+        val request = _uiState.value.requestHistory.firstOrNull { it.requestId == requestId }
+            ?: _uiState.value.activeRequest?.takeIf { it.requestId == requestId }?.let {
+                RequestHistoryItem(requestId = it.requestId, status = it.status)
+            }
+            ?: return
         if (request.status !in setOf(ActiveRequestStatus.CANCELLED, ActiveRequestStatus.EXPIRED)) return
         if (_uiState.value.repostInFlight) return
         viewModelScope.launch {
             _uiState.update { it.copy(repostInFlight = true, editError = null) }
-            when (val result = repository.repostRequest(request.requestId)) {
+            when (val result = repository.repostRequest(requestId)) {
                 is SubmitResult.MatchingStarted -> {
                     _uiState.update {
                         it.copy(
