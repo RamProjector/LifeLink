@@ -20,8 +20,8 @@ import com.lifelink.app.data.remote.ContactSelectedDonorsRequest
 import com.lifelink.app.data.remote.ContactSelectedDonorsResponse
 import com.lifelink.app.data.remote.ContactStatusUpdateRequest
 import com.lifelink.app.data.remote.DonorMatchResponse
-import com.lifelink.app.data.remote.EmergencyRequestRequest
 import com.lifelink.app.data.remote.EmergencyRequestRepostRequest
+import com.lifelink.app.data.remote.EmergencyRequestRequest
 import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.ActiveRequestSnapshot
@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.net.HttpURLConnection
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -543,8 +544,8 @@ private class EmergencyRequestSubmissionRepositoryImpl(
             runCatching { Gson().fromJson(it, ApiErrorResponse::class.java)?.detail }.getOrNull()
         }?.takeIf { it.isNotBlank() }
         return detail ?: when (code) {
-            409 -> "This request conflicts with current server data. Refresh and submit again."
-            503 -> "LifeLink could not save the request right now. Please retry."
+            HttpURLConnection.HTTP_CONFLICT -> "This request conflicts with current server data. Refresh and submit again."
+            HttpURLConnection.HTTP_UNAVAILABLE -> "LifeLink could not save the request right now. Please retry."
             else -> "The server rejected the request ($code). Check the details and try again."
         }
     }
