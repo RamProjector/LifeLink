@@ -20,14 +20,21 @@ from app.security import Principal
 
 
 class FakeSession:
-    def __init__(self, scalar_values=None):
+    def __init__(self, scalar_values=None, execute_rows=None):
         self.scalar_values = list(scalar_values or [0])
+        self.execute_rows = list(execute_rows if execute_rows is not None else [
+            ("00000000-0000-0000-0000-000000000011",),
+            ("00000000-0000-0000-0000-000000000012",),
+        ])
         self.statements = []
         self.scalar_statements = []
         self.scalar_parameters = []
 
     async def execute(self, statement, params=None):
-        self.statements.append(str(statement))
+        sql = str(statement)
+        self.statements.append(sql)
+        if "RETURNING operator_user_id" in sql:
+            return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
         return None
 
     async def scalar(self, statement, params=None):
@@ -406,6 +413,37 @@ def test_mfa_lifecycle_audit_ignores_forged_client_factor_count():
         assert error.value.status_code == 409
         assert "Supabase's verified authenticator inventory" in error.value.detail
         assert "FROM auth.mfa_factors" in session.scalar_statements[0]
+
+    asyncio.run(check())
+
+
+def test_mfa_recovery_receipt_rolls_back_if_fewer_than_two_approvals_are_consumed():
+    from app import admin_api
+
+    async def check():
+        session = FakeSession(
+            [2, None, 2],
+            execute_rows=[("00000000-0000-0000-0000-000000000011",)],
+        )
+        with pytest.raises(HTTPException) as error:
+            await admin_api.admin_mfa_event(
+                payload=admin_api.AdminMfaAuditEvent(
+                    event_type="recovery_reenrollment_verified",
+                    verified_factor_count=2,
+                    ticket_reference="SEC-2026-104",
+                ),
+                request=_request_context(),
+                session=session,
+                principal=Principal(
+                    subject="00000000-0000-0000-0000-000000000001",
+                    email_verified=True,
+                    session_id="session-1",
+                    assurance_level="aal2",
+                ),
+            )
+        assert error.value.status_code == 409
+        assert "Two distinct" in error.value.detail
+        assert any("RETURNING operator_user_id" in statement for statement in session.statements)
 
     asyncio.run(check())
 
