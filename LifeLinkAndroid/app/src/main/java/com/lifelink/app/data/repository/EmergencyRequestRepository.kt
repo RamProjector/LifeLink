@@ -179,9 +179,7 @@ private class EmergencyRequestObservationRepositoryImpl(
         requesterIdProvider()?.takeIf { it.isNotBlank() } ?: error("Sign in before using emergency requests.")
 }
 
-private class EmergencyRequestContactRepositoryImpl(
-    private val api: LifeLinkApi,
-) : EmergencyRequestContactRepository {
+private class EmergencyRequestContactRepositoryImpl(private val api: LifeLinkApi) : EmergencyRequestContactRepository {
     override suspend fun contactSelectedDonors(requestId: String, donorIds: List<String>): SubmitResult = withContext(Dispatchers.IO) {
         try {
             val response = api.contactSelectedDonors(requestId, ContactSelectedDonorsRequest(donorIds))
