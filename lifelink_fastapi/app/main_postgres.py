@@ -2276,7 +2276,7 @@ async def list_conversation_messages(
     """List the messages of a conversation the caller participates in."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
@@ -2286,8 +2286,9 @@ async def list_conversation_messages(
     await store.record_audit_async(
         principal.subject,
         "conversation_messages_viewed",
-        conversation_id=conversation_id,
-        metadata={"message_count": len(messages)},
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "message_count": len(messages)},
     )
     return [
         MessageOut(
@@ -2320,8 +2321,9 @@ async def list_saved_conversation_messages(
     await store.record_audit_async(
         principal.subject,
         "conversation_saved_messages_viewed",
-        conversation_id=conversation_id,
-        metadata={"message_count": len(saved_messages)},
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "message_count": len(saved_messages)},
     )
     return [
         SavedMessageOut(
@@ -2479,8 +2481,9 @@ async def list_contact_shares(
     await store.record_audit_async(
         principal.subject,
         "contact_shares_viewed",
-        shares[0].request_id if shares else None,
-        metadata={"conversation_id": conversation_id, "share_count": len(shares)},
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "share_count": len(shares)},
     )
     return [
         ContactShareOut(
