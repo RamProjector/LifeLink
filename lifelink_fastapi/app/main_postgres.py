@@ -1436,7 +1436,7 @@ async def repost_inactive_emergency_request(
             text(
                 "SELECT request_id FROM audit_events "
                 "WHERE actor_id = :actor_id AND action = 'emergency_request_reposted' "
-                "AND event_metadata->>'source_request_id' = :source_request_id LIMIT 1"
+                "AND metadata->>'source_request_id' = :source_request_id LIMIT 1"
             ),
             {"actor_id": principal.subject, "source_request_id": request_id},
         )
