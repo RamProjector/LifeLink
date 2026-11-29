@@ -2117,7 +2117,7 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
             failure = next(
                 (sql, params)
                 for sql, params in session.calls
-                if "SET status = 'failed'" in sql
+                if "last_error_code = :error_code" in sql
             )
             assert failure[1]["error_code"] == expected_error
             if expected_delay is not None:
