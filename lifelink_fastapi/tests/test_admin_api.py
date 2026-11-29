@@ -2423,7 +2423,9 @@ def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(mon
             x_correlation_id="test:recovery-approval",
         )
         assert result == {"recorded": True, "distinct_approvals": 2, "required_approvals": 2}
-        assert "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING" in session.statements[0]
+        assert "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO UPDATE" in session.statements[0]
+        assert "consumed_at IS NULL" in session.statements[0]
+        assert "expires_at <= statement_timestamp()" in session.statements[0]
         assert recorded["action"] == "admin.mfa.recovery_operator_approved"
         assert recorded["metadata"]["distinct_operator_approvals"] == 2
 
