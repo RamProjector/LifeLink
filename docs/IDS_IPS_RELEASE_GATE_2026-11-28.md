@@ -633,7 +633,7 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 - **CI:** pending. Run backend/PostgreSQL, Admin static/CSP, RLS, Python lint/type/security, Android Detekt/Spotless/Lint/unit tests/APK build, CodeQL and secret scanning against the exact latest PR head.
 - **Database:** migration 025 is source-only and not applied. Reconcile the existing live migration ledger/catalog mismatch before any deployment; rehearse migrations 021–025 in non-production.
 - **Push runtime:** `LIFELINK_WEB_PUSH_ENCRYPTION_KEY`, VAPID public key, private-key PEM secret-file path, and VAPID subject are not configured or verified in Render. No real browser receipt is evidenced. Provider acceptance must not be represented as a human-read receipt.
-- **Android:** no emulator/device acceptance has been performed for edit/repost. The branch has not incorporated the user's `main` Android quality commit `5e50a80fd6220cec456437c4e9095d901901fc10`; preserve that work while reconciling the branch before release.
+- **Android (historical snapshot note):** no emulator/device acceptance had been performed for edit/repost at this snapshot. The later branch incorporated the `main` Android quality commit `5e50a80fd6220cec456437c4e9095d901901fc10`; this reconciliation must not be repeated.
 - **Production:** no migration, privilege grant, role assignment, Auth setting change, merge, or Render deployment was performed. Keep RBAC enforcement in observe mode and production release blocked pending explicit approval.
 
 
@@ -660,7 +660,7 @@ These are source changes and committed regression tests, not a production releas
 
 ### Repository state
 
-- PR #227 is open and unmerged on `security/ids-ips-consolidated-completion`, current source head `db05332674ccdf874f7f464299d084a15393ecd6`, base `main` at `5e50a80fd6220cec456437c4e9095d901901fc10`.
+- PR #227 was open and unmerged on `security/ids-ips-consolidated-completion` at this historical snapshot, source head `db05332674ccdf874f7f464299d084a15393ecd6`, base `main` at `5e50a80fd6220cec456437c4e9095d901901fc10`. The current branch head is tracked in the continuation update below.
 - The branch is 498 commits ahead and 0 behind; merge base is the current `main` SHA and GitHub reports `mergeable=true`. The PR body has been rewritten to describe the actual three-role, web-only Admin product boundary and release limitations.
 - All 20 historical inline review threads have been resolved after verifying the corresponding source or documentation fixes. A fresh CodeRabbit review was requested against this head; the previously submitted CodeRabbit review state remains `CHANGES_REQUESTED` until a new review is returned. Do not represent resolved threads as independent approval.
 
@@ -691,3 +691,20 @@ The exact-head validation is now green. This is automated source/CI evidence, no
 - **Render/Web Push:** the VAPID public key, private-key secret file path, encryption key, subject, actual API runtime database identity, and background worker behavior have not been verified in the deployed Render environment. No actual browser push receipt is evidenced.
 - **Recovery and acceptance:** MFA backup/recovery rehearsal, live scanner lifecycle verification, browser acceptance, Android emulator/physical-device acceptance, and donor/requester multi-account live acceptance remain outstanding.
 - **Review and rollout:** all 20 inline threads are resolved, but a fresh independent CodeRabbit review/approval is still pending. PR #227 must remain unmerged until that review, non-production rehearsals, manual acceptance, and explicit production merge/deployment approval are complete. No merge or deployment was performed.
+
+
+## 22. 2026-11-29 review-driven continuation
+
+Current source branch: `security/ids-ips-consolidated-completion`  
+Current source head at the time of this note: `d39c52929fc6c34469c470254351049e8daa00ad`  
+Existing pull request: #227 (no additional PR created)
+
+The continuation addresses review findings across the PostgreSQL API, audit contract, Web Push delivery, Admin Console browser lifecycle, and Android requester lifecycle:
+
+- Web Push now checks optional-feature configuration before accessing outbox tables, passes the configured PEM file path to `pywebpush`, recovers stale claims at the retry ceiling, rechecks subscription ownership under row locks immediately before each send, and terminates queued deliveries when an endpoint returns 410.
+- Admin Console subscription registration sends only the accepted endpoint/key fields; stale inventory responses are ignored after sign-out/MFA cancellation; revocation is best-effort and no longer blocks sign-out; notification clicks navigate to the actual Alerts view.
+- Audit classification keeps read-only saved-message views out of ADD events and request audit records reuse the middleware correlation ID.
+- Request edit/repost handling returns validation conflicts for deadlines that expire during lock waits. Stored edit payloads use a response model that permits reading expired deadlines, while the route rechecks edit eligibility before returning.
+- Android preserves location facility labels without a recognized facility ID, binds edit drafts to their original request, routes writes through account-owned coordination, resets request-specific contact state after repost, and restarts polling for the new active request.
+
+Verification status: the security scan passed for the source head immediately preceding this note; the latest exact-head backend, Android, and CodeQL runs are in progress or awaiting a final run after the latest formatting/test corrections. Do not treat this note as a release approval. Production migration reconciliation, Render secret configuration, live browser push receipt, and emulator/physical-device acceptance remain outstanding.
