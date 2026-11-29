@@ -3,6 +3,7 @@ package com.lifelink.app.feature.emergencyrequest
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.google.gson.JsonParseException
 import com.lifelink.app.domain.ActiveRequestSnapshot
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.DiscoveredDonor
@@ -13,7 +14,6 @@ import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.RequesterContact
-import com.google.gson.JsonParseException
 import com.lifelink.app.domain.SubmitResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
