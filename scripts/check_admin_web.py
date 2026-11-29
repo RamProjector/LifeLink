@@ -159,7 +159,7 @@ def main() -> None:
     if (
         "AdminConsoleScreen" in android_main
         or "AdminMfaGateScreen" in android_main
-        or "/v1/admin/" in android_api
+        or re.search(r"""["']/?v1/admin/""", android_api) is not None
         or "adminPreflight" in android_api
         or "adminMfaEvent" in android_api
     ):
