@@ -2235,3 +2235,17 @@ def test_audit_request_context_propagates_correlation_to_orm_events():
         assert event.timestamp == event.created_at
     finally:
         reset_audit_request_context(token)
+
+
+
+def test_authenticated_startup_validates_schema_without_running_ddl(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", "true")
+    monkeypatch.delenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", raising=False)
+    validator = AsyncMock()
+    monkeypatch.setattr(db, "verify_production_schema", validator)
+
+    asyncio.run(db.create_all_tables())
+
+    validator.assert_awaited_once()
