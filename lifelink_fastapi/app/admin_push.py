@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import secrets
+from pathlib import Path
 from typing import Any
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -55,8 +56,13 @@ def decrypt_subscription(encrypted: str) -> dict[str, Any]:
 
 def public_vapid_key() -> str:
     value = os.getenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
-    if not value:
-        raise RuntimeError("web_push_vapid_public_key_missing")
+    private_key_path = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+    subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
+    if not value or not private_key_path or not subject:
+        raise RuntimeError("web_push_delivery_configuration_incomplete")
+    if not Path(private_key_path).is_file() or not os.access(private_key_path, os.R_OK):
+        raise RuntimeError("web_push_vapid_private_key_unavailable")
+    _encryption_key()
     return value
 
 
