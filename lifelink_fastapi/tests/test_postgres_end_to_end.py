@@ -1913,6 +1913,7 @@ def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: 
             assert function["prosecdef"] is True
             assert "search_path=public, pg_temp" in function["proconfig"]
         finally:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
             await connection.close()
 
     asyncio.run(check())
@@ -2091,6 +2092,7 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
                 "SELECT outcome FROM public.audit_events WHERE id = 'new-error'"
             ) == "error"
         finally:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
             await connection.close()
 
     asyncio.run(check())
