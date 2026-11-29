@@ -152,6 +152,10 @@ def main() -> None:
     if "localStorage" in mfa_source or "sessionStorage" in mfa_source:
         fail("admin MFA tokens must remain in memory and never use browser storage")
 
+    android_admin_screens = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "feature" / "admin"
+    if android_admin_screens.exists():
+        fail("administrator screens must remain web-only and must not ship in the Android app")
+
     if (
         "AdminConsoleScreen" in android_main
         or "AdminMfaGateScreen" in android_main
