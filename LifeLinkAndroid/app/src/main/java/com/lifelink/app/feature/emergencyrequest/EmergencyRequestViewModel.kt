@@ -1,8 +1,5 @@
 package com.lifelink.app.feature.emergencyrequest
 
-import java.io.IOException
-import com.squareup.moshi.JsonDataException
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -17,6 +14,8 @@ import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.SubmitResult
+import com.squareup.moshi.JsonDataException
+import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
