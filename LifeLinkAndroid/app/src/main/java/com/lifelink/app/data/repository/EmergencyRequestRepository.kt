@@ -31,8 +31,12 @@ import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorProfileRepository
 import com.lifelink.app.domain.DonorRepository
+import com.lifelink.app.domain.EmergencyRequestContactRepository
 import com.lifelink.app.domain.EmergencyRequestDraft
+import com.lifelink.app.domain.EmergencyRequestDraftRepository
+import com.lifelink.app.domain.EmergencyRequestObservationRepository
 import com.lifelink.app.domain.EmergencyRequestRepository
+import com.lifelink.app.domain.EmergencyRequestSubmissionRepository
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.PrivacyRepository
