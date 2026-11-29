@@ -574,4 +574,31 @@ class EmergencyRequestViewModelTest {
         assertEquals(SubmissionState.Matching("reposted-request"), viewModel.uiState.value.submission)
         assertTrue(!viewModel.uiState.value.repostInFlight)
     }
+
+    @Test
+    fun editable_request_payload_preserves_location_and_normalizes_negative_blood_type() {
+        val payload = com.lifelink.app.data.remote.EmergencyRequestUpdateRequest.from(
+            EmergencyRequestDraft(
+                bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                units = 4,
+                responseDeadline = "2026-11-30T12:00:00Z",
+                facility = facility,
+                requesterLatitude = 14.6466,
+                requesterLongitude = 121.0437,
+                locationPrecisionMeters = 35,
+                locationSource = "gps",
+                genuineRequestConfirmed = true,
+                sharingConsentConfirmed = true,
+            ),
+        )
+
+        assertEquals("O-", payload.bloodType)
+        assertEquals(4, payload.units)
+        assertEquals(14.6466, payload.location.latitude, 0.000001)
+        assertEquals(121.0437, payload.location.longitude, 0.000001)
+        assertEquals(35, payload.location.precisionMeters)
+        assertEquals("gps", payload.location.source)
+        assertEquals("2026-11-30T12:00:00Z", payload.responseDeadline)
+    }
+
 }
