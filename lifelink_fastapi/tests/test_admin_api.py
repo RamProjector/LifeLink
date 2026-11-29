@@ -1954,7 +1954,7 @@ def test_admin_web_push_encryption_fails_closed_without_key(monkeypatch):
         encrypt_subscription({"endpoint": "https://fcm.googleapis.com/example"})
 
 
-def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatch):
+def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatch, tmp_path):
     import base64
     import sys
     from types import SimpleNamespace
@@ -1982,7 +1982,9 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
         async def commit(self):
             self.commits += 1
 
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "test-private-key")
+    private_key_file = tmp_path / "vapid-private.pem"
+    private_key_file.write_text("test-private-key", encoding="utf-8")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
     monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
     monkeypatch.setenv(
         "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
@@ -2021,7 +2023,7 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
     ],
 )
 def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
-    monkeypatch, provider_status, expected_delivered, expected_error, expected_delay
+    monkeypatch, tmp_path, provider_status, expected_delivered, expected_error, expected_delay
 ):
     import asyncio
     import base64
@@ -2056,7 +2058,9 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         SimpleNamespace(WebPushException=FakeWebPushException, webpush=fake_webpush),
     )
     monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(Session=FakeRequestsSession))
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "test-private-key")
+    private_key_file = tmp_path / "vapid-private.pem"
+    private_key_file.write_text("test-private-key", encoding="utf-8")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
     monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
     monkeypatch.setenv(
         "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
