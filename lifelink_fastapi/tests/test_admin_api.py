@@ -1931,6 +1931,7 @@ def test_admin_web_push_endpoint_allowlist_rejects_arbitrary_hosts():
 
 def test_admin_web_push_subscription_encryption_round_trip(monkeypatch):
     import base64
+
     from app.admin_push import decrypt_subscription, encrypt_subscription
 
     key = base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("=")
