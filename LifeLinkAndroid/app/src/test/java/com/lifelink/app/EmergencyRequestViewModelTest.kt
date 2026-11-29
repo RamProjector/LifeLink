@@ -600,5 +600,4 @@ class EmergencyRequestViewModelTest {
         assertEquals("gps", payload.location.source)
         assertEquals("2026-11-30T12:00:00Z", payload.responseDeadline)
     }
-
 }
