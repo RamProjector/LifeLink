@@ -515,8 +515,6 @@ class EmergencyRequestViewModelTest {
         assertEquals("facility", viewModel.uiState.value.draft.locationSource)
         assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
     }
-}
-
 
     @Test
     fun requester_can_load_and_save_an_editable_pending_request() = runTest {
@@ -576,3 +574,4 @@ class EmergencyRequestViewModelTest {
         assertEquals(SubmissionState.Matching("reposted-request"), viewModel.uiState.value.submission)
         assertTrue(!viewModel.uiState.value.repostInFlight)
     }
+}
