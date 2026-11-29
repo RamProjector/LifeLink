@@ -1795,7 +1795,7 @@ async def register_donor_postgres(
         previous_values = {
             "display_name": previous.display_name if previous is not None else None,
             "blood_type": enum_value(previous.blood_type) if previous is not None else None,
-            "service_radius_km": str(previous.service_radius_km) if previous is not None else None,
+            "service_radius_km": previous.service_radius_km if previous is not None else None,
             "donor_note": previous.donor_note if previous is not None else None,
             "preferred_contact_method": previous.preferred_contact_method if previous is not None else None,
             "pause_reason": previous.pause_reason if previous is not None else None,
@@ -1811,7 +1811,7 @@ async def register_donor_postgres(
             for field, previous_value, current_value in (
                 ("display_name", previous_values["display_name"], payload.display_name),
                 ("blood_type", previous_values["blood_type"], payload.blood_type.value),
-                ("service_radius_km", previous_values["service_radius_km"], str(Decimal(str(payload.service_radius_km)))),
+                ("service_radius_km", previous_values["service_radius_km"], Decimal(str(payload.service_radius_km))),
                 ("donor_note", previous_values["donor_note"], payload.donor_note),
                 ("preferred_contact_method", previous_values["preferred_contact_method"], payload.preferred_contact_method),
                 ("pause_reason", previous_values["pause_reason"], payload.pause_reason),
