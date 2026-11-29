@@ -1,0 +1,271 @@
+"""Real PostgreSQL integration tests for LifeLink security migrations 021-027.
+
+Run locally from lifelink_fastapi with:
+    pip install -r requirements-dev.txt
+    pip install pgserver
+    pytest -q tests/test_security_migrations_postgres.py
+
+The fixture starts an isolated, temporary PostgreSQL server. It creates only
+synthetic auth identities and audit rows; it never connects to Supabase.
+"""
+from __future__ import annotations
+
+import asyncio
+import tempfile
+import uuid
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+pgserver = pytest.importorskip("pgserver")
+import asyncpg
+
+
+@pytest.fixture(scope="module")
+def pg_url():
+    server = pgserver.get_server(tempfile.mkdtemp(prefix="lifelink-migrations-"))
+    host = parse_qs(urlsplit(server.get_uri()).query)["host"][0]
+    yield f"postgresql://postgres@/postgres?host={host}"
+    server.cleanup()
+
+
+async def connect(pg_url: str):
+    host = parse_qs(urlsplit(pg_url).query)["host"][0]
+    return await asyncpg.connect(user="postgres", database="postgres", host=host)
+
+
+async def reset_database(conn) -> None:
+    # Roles are cluster-scoped; create the Supabase-like roles once per server.
+    for role_sql in (
+        "CREATE ROLE anon NOLOGIN",
+        "CREATE ROLE authenticated NOLOGIN",
+        "CREATE ROLE service_role NOLOGIN BYPASSRLS",
+    ):
+        role_name = role_sql.split()[2]
+        exists = await conn.fetchval("SELECT 1 FROM pg_roles WHERE rolname = $1", role_name)
+        if not exists:
+            await conn.execute(role_sql)
+
+    await conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
+    await conn.execute("CREATE SCHEMA public")
+    await conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
+    await conn.execute("CREATE SCHEMA auth")
+    await conn.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
+    await conn.execute("""
+        CREATE TABLE auth.users (
+            id UUID PRIMARY KEY,
+            email TEXT UNIQUE,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+        )
+    """)
+
+    # Recreate the actual application prerequisites used by migrations 017-027.
+    for filename in (
+        "005_audit_events.sql",
+        "017_ids_ips_audit_foundation.sql",
+        "018_user_session_registry.sql",
+        "019_security_alerts.sql",
+        "020_rbac_role_permission_registry.sql",
+    ):
+        await conn.execute((ROOT / "sql" / filename).read_text(encoding="utf-8"))
+
+
+async def apply(conn, filename: str) -> None:
+    await conn.execute((ROOT / "sql" / filename).read_text(encoding="utf-8"))
+
+
+def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+
+            # A historical row deliberately has no new audit envelope. Migration
+            # 017 supplies actions='OTHER'; migration 026 must still classify it.
+            await conn.execute("""
+                INSERT INTO public.audit_events
+                    (id, actor_id, action, metadata, created_at)
+                VALUES
+                    ('legacy-created', 'synthetic-user', 'user.created',
+                     '{"session_id":"legacy-session","correlation_id":"legacy-correlation"}',
+                     '2026-01-02T03:04:05Z'),
+                    ('legacy-viewed', 'synthetic-user', 'request.viewed', '{}',
+                     '2026-01-02T03:05:05Z')
+            """)
+
+            migrations = [f"{number:03d}_{name}.sql" for number, name in (
+                (21, "role_policy_integrity_findings"),
+                (22, "security_scanner_health"),
+                (23, "rbac_assigned_by_index"),
+                (24, "three_product_roles"),
+                (25, "admin_web_push_delivery"),
+                (26, "audit_event_contract"),
+                (27, "admin_mfa_two_operator_recovery"),
+            )]
+            for filename in migrations:
+                await apply(conn, filename)
+
+            # All seven migrations must be safe to replay on the same schema.
+            for filename in migrations:
+                await apply(conn, filename)
+
+            role_keys = await conn.fetch(
+                "SELECT role_key FROM public.lifelink_roles ORDER BY role_key"
+            )
+            assert [row["role_key"] for row in role_keys] == ["admin", "donor", "requester"]
+
+            audit = await conn.fetch("""
+                SELECT id, actions, description, session_id, correlation_id, outcome
+                FROM public.audit_events ORDER BY id
+            """)
+            by_id = {row["id"]: row for row in audit}
+            assert by_id["legacy-created"]["actions"] == "ADD"
+            assert by_id["legacy-created"]["session_id"] == "legacy-session"
+            assert by_id["legacy-created"]["correlation_id"] == "legacy-correlation"
+            assert by_id["legacy-viewed"]["actions"] == "OTHER"
+            assert by_id["legacy-created"]["outcome"] == "success"
+
+            protected_tables = (
+                "lifelink_role_security_findings",
+                "lifelink_security_scanner_runs",
+                "lifelink_admin_push_subscriptions",
+                "lifelink_admin_notification_deliveries",
+                "audit_events",
+                "lifelink_admin_mfa_recovery_approvals",
+            )
+            for table in protected_tables:
+                enabled = await conn.fetchval("""
+                    SELECT relrowsecurity FROM pg_class
+                    WHERE oid = format('public.%s', $1)::regclass
+                """, table)
+                assert enabled is True, f"RLS is disabled on {table}"
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('anon', $1, 'SELECT')", f"public.{table}"
+                ) is False, f"anon can SELECT {table}"
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('authenticated', $1, 'SELECT')",
+                    f"public.{table}",
+                ) is False, f"authenticated can SELECT {table}"
+
+            assert await conn.fetchval("""
+                SELECT has_table_privilege(
+                    'service_role',
+                    'public.lifelink_admin_mfa_recovery_approvals',
+                    'SELECT,INSERT,UPDATE'
+                )
+            """) is True
+
+            # The push triggers must enqueue one durable delivery per active
+            # subscription and remain deduplicated on repeated source inserts.
+            subscription_id = await conn.fetchval("""
+                INSERT INTO public.lifelink_admin_push_subscriptions
+                    (user_id, endpoint_hash, encrypted_subscription)
+                VALUES ('synthetic-admin', repeat('a', 64), 'encrypted-fixture')
+                RETURNING id
+            """)
+            alert_id = await conn.fetchval("""
+                INSERT INTO public.lifelink_security_alerts
+                    (rule_id, severity, user_id, summary)
+                VALUES ('test-rule', 'high', 'synthetic-user', 'Synthetic alert')
+                RETURNING id
+            """)
+            deliveries = await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_admin_notification_deliveries
+                WHERE source_type = 'security_alert' AND source_id = $1
+                  AND subscription_id = $2
+            """, str(alert_id), subscription_id)
+            assert deliveries == 1
+
+            finding_id = await conn.fetchval("""
+                INSERT INTO public.lifelink_role_security_findings
+                    (rule_id, role_key, severity, summary)
+                VALUES ('test-role-rule', 'admin', 'medium', 'Synthetic role finding')
+                RETURNING id
+            """)
+            role_deliveries = await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_admin_notification_deliveries
+                WHERE source_type = 'role_policy' AND source_id = $1
+                  AND subscription_id = $2
+            """, str(finding_id), subscription_id)
+            assert role_deliveries == 1
+
+            # Two distinct operators can approve one target; the target cannot
+            # approve itself and duplicate operator/ticket approvals are blocked.
+            target, operator_a, operator_b = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+            await conn.executemany(
+                "INSERT INTO auth.users (id, email) VALUES ($1, $2)",
+                [
+                    (target, "target@example.test"),
+                    (operator_a, "operator-a@example.test"),
+                    (operator_b, "operator-b@example.test"),
+                ],
+            )
+            ticket = "INC-LOCAL-001"
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, expires_at)
+                VALUES ($1, $2, $3, now() + interval '1 day'),
+                       ($1, $2, $4, now() + interval '1 day')
+            """, ticket, target, operator_a, operator_b)
+            approvals = await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2
+                  AND consumed_at IS NULL AND expires_at > now()
+            """, ticket, target)
+            assert approvals == 2
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await conn.execute("""
+                    INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                        (ticket_reference, target_user_id, operator_user_id, expires_at)
+                    VALUES ($1, $2, $2, now() + interval '1 day')
+                """, "INC-LOCAL-SELF", target)
+
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await conn.execute("""
+                    INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                        (ticket_reference, target_user_id, operator_user_id, expires_at)
+                    VALUES ($1, $2, $3, now() + interval '1 day')
+                """, ticket, target, operator_a)
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_three_role_migration_refuses_assigned_legacy_role(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            legacy_user, operator = uuid.uuid4(), uuid.uuid4()
+            await conn.executemany(
+                "INSERT INTO auth.users (id, email) VALUES ($1, $2)",
+                [(legacy_user, "legacy@example.test"), (operator, "operator@example.test")],
+            )
+            await conn.execute("""
+                INSERT INTO public.lifelink_user_roles (user_id, role_id, assigned_by)
+                SELECT $1, id, $2 FROM public.lifelink_roles
+                WHERE role_key = 'security_admin'
+            """, legacy_user, operator)
+
+            migration = (ROOT / "sql" / "024_three_product_roles.sql").read_text(
+                encoding="utf-8"
+            )
+            with pytest.raises(asyncpg.RaiseError, match="legacy role assignments require reviewed mapping"):
+                await conn.execute(migration)
+
+            # Transaction rollback must preserve the legacy assignment and role.
+            assert await conn.fetchval(
+                "SELECT count(*) FROM public.lifelink_user_roles WHERE user_id = $1",
+                legacy_user,
+            ) == 1
+            assert await conn.fetchval(
+                "SELECT count(*) FROM public.lifelink_roles WHERE role_key = 'security_admin'"
+            ) == 1
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
