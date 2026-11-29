@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -34,7 +34,6 @@ from .db_models import (
     RequestMatch as RequestMatchRow,
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
-from .privacy_repositories import SqlAlchemyPrivacyStore
 from .main import (
     Donor,
     DonorMatch,
@@ -47,6 +46,7 @@ from .main import (
     donor_location_max_age_minutes,
     require_verified_donors,
 )
+from .privacy_repositories import SqlAlchemyPrivacyStore
 
 logger = logging.getLogger("lifelink.repositories")
 
