@@ -18,7 +18,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .audit_context import get_audit_request_context, reset_audit_request_context, set_audit_request_context
@@ -1257,9 +1257,13 @@ async def get_editable_emergency_request(
     )
     if contact_exists or response_exists:
         raise HTTPException(status_code=409, detail="This request can no longer be edited after donor contact or response")
-    editable_payload = EmergencyRequestUpdateIn.model_validate(
-        record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
+    # The stored request was validated on creation. Do not re-run the
+    # input-only future-deadline validator while serializing existing data.
+    editable_payload = EmergencyRequestUpdateIn.model_construct(
+        **record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
     )
+    if row.response_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
     return EmergencyRequestEditableOut(
         request_id=request_id,
         status=record.status,
@@ -1328,12 +1332,15 @@ async def edit_pending_emergency_request(
             detail="This request can no longer be edited because a donor has been contacted or has responded",
         )
 
-    updated = EmergencyRequestIn(
-        requester_id=principal.subject,
-        **payload.model_dump(),
-        idempotency_key=existing.payload.idempotency_key,
-    )
-    validate_business_rules(updated)
+    try:
+        updated = EmergencyRequestIn(
+            requester_id=principal.subject,
+            **payload.model_dump(),
+            idempotency_key=existing.payload.idempotency_key,
+        )
+        validate_business_rules(updated)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
     if updated.location.facility_id:
         facility = await session.scalar(select(Facility).where(Facility.id == updated.location.facility_id))
         if facility is None:
@@ -1539,15 +1546,17 @@ async def repost_inactive_emergency_request(
     copied = previous.payload.model_dump(mode="json")
     copied["response_deadline"] = payload.response_deadline.isoformat()
     copied["idempotency_key"] = uuid4().hex
-    reposted = EmergencyRequestIn.model_validate(copied)
+    try:
+        reposted = EmergencyRequestIn.model_validate(copied)
+        validate_business_rules(reposted)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=exc.errors()) from exc
     if reposted.location.facility_id:
         facility = await session.scalar(select(Facility).where(Facility.id == reposted.location.facility_id))
         if facility is None:
             reposted = reposted.model_copy(update={
                 "location": reposted.location.model_copy(update={"facility_id": None, "verified": False})
             })
-    validate_business_rules(reposted)
-
     donors = await SqlAlchemyDonorRepository(session).list_active_donors(excluded_user_id=principal.subject)
     matches = [
         scored for donor in donors
