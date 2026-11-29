@@ -362,6 +362,12 @@ def _populate_audit_event_contract(_mapper, _connection, target: AuditEvent) -> 
         target.ip_address = context.ip_address
     if not target.device_used or target.device_used == "unknown":
         target.device_used = context.device_used or "unknown"
+    if not target.outcome or target.outcome == "success":
+        action_tokens = set(target.action.lower().replace(".", "_").split("_"))
+        if "denied" in action_tokens:
+            target.outcome = "denied"
+        elif action_tokens.intersection({"failed", "failure", "error", "rejected"}):
+            target.outcome = "failed"
     if target.created_at is None:
         target.created_at = datetime.now(timezone.utc)
     if target.timestamp is None:
