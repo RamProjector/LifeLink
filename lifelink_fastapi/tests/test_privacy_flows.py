@@ -1103,6 +1103,14 @@ def test_contact_details_are_hidden_until_explicitly_shared_and_audited(pg_url):
                 text("SELECT action FROM audit_events WHERE action = 'contact_share_phone'")
             )
             assert result.all() == [("contact_share_phone",)]
+            reads = await conn.execute(
+                text(
+                    "SELECT actor_id FROM audit_events "
+                    "WHERE action = 'contact_shares_viewed' AND metadata->>'conversation_id' = :conversation_id"
+                ),
+                {"conversation_id": conversation_id},
+            )
+            assert len(reads.all()) == 2
 
     run_scenario(pg_url, scenario)
 
