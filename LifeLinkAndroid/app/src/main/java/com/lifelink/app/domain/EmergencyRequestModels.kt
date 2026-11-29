@@ -103,12 +103,14 @@ sealed interface SubmitResult {
     data class Error(val message: String, val retryable: Boolean = false) : SubmitResult
 }
 
-interface EmergencyRequestRepository {
+interface EmergencyRequestDraftRepository {
     suspend fun saveDraft(draft: EmergencyRequestDraft)
     suspend fun loadDraft(id: String): EmergencyRequestDraft?
     suspend fun loadLatestDraft(): EmergencyRequestDraft? = null
     suspend fun deleteDraft(id: String) {}
-    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
+}
+
+interface EmergencyRequestContactRepository {
     suspend fun contactSelectedDonors(requestId: String, donorIds: List<String>): SubmitResult
     suspend fun refreshMatches(requestId: String): List<DiscoveredDonor>
     suspend fun findNearbyFacilities(latitude: Double, longitude: Double): List<NearbyFacility> = emptyList()
@@ -116,6 +118,9 @@ interface EmergencyRequestRepository {
     suspend fun updateContactStatus(requestId: String, donorId: String, status: String): RequesterContact
     suspend fun reportContact(requestId: String, donorId: String, reason: String): String
     suspend fun blockContact(requestId: String, donorId: String): String
+}
+
+interface EmergencyRequestLifecycleRepository {
     suspend fun sendManualBroadcast(requestId: String): SubmitResult
     suspend fun cancelRequest(requestId: String): SubmitResult
     suspend fun fulfillRequest(requestId: String): SubmitResult
@@ -124,6 +129,13 @@ interface EmergencyRequestRepository {
         SubmitResult.Error("Request editing is not available in this repository.")
     suspend fun repostRequest(requestId: String): SubmitResult =
         SubmitResult.Error("Request reposting is not available in this repository.")
+}
+
+interface EmergencyRequestRepository :
+    EmergencyRequestDraftRepository,
+    EmergencyRequestContactRepository,
+    EmergencyRequestLifecycleRepository {
+    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
     fun observeActiveRequest(): Flow<ActiveRequestSnapshot?>
     fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>>
     suspend fun refreshRequestHistory(): List<RequestHistoryItem>
