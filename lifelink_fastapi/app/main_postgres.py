@@ -1004,7 +1004,16 @@ async def requester_contacts_postgres(
         raise HTTPException(status_code=404, detail="Request not found")
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to view contacts for this request")
-    return [RequesterContactOut(**item) for item in await store.requester_contacts_async(request_id, record.payload.requester_id)]
+    contacts = await store.requester_contacts_async(request_id, record.payload.requester_id)
+    disclosed_email_count = sum(item["contact_email"] is not None for item in contacts)
+    if disclosed_email_count:
+        await store.record_audit_async(
+            principal.subject,
+            "requester_contact_details_viewed",
+            request_id,
+            metadata={"contact_email_count": disclosed_email_count},
+        )
+    return [RequesterContactOut(**item) for item in contacts]
 
 
 @app.patch("/v1/emergency-requests/{request_id}/contacts/{donor_id}", response_model=RequesterContactOut)
@@ -2273,6 +2282,13 @@ async def list_conversation_messages(
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
     saved_ids = await store.saved_message_ids(principal.subject, conversation_id)
+    messages = await store.list_messages(conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "conversation_messages_viewed",
+        conversation_id=conversation_id,
+        metadata={"message_count": len(messages)},
+    )
     return [
         MessageOut(
             message_id=message.id,
@@ -2282,7 +2298,7 @@ async def list_conversation_messages(
             created_at=message.created_at,
             saved_by_me=message.id in saved_ids,
         )
-        for message in await store.list_messages(conversation_id)
+        for message in messages
     ]
 
 
@@ -2300,6 +2316,13 @@ async def list_saved_conversation_messages(
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    saved_messages = await store.list_saved_messages(principal.subject, conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "conversation_saved_messages_viewed",
+        conversation_id=conversation_id,
+        metadata={"message_count": len(saved_messages)},
+    )
     return [
         SavedMessageOut(
             message_id=message.id,
@@ -2309,7 +2332,7 @@ async def list_saved_conversation_messages(
             created_at=message.created_at,
             saved_at=saved.saved_at,
         )
-        for saved, message in await store.list_saved_messages(principal.subject, conversation_id)
+        for saved, message in saved_messages
     ]
 
 
@@ -2452,6 +2475,13 @@ async def list_contact_shares(
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    shares = await store.list_contact_shares(conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "contact_shares_viewed",
+        shares[0].request_id if shares else None,
+        metadata={"conversation_id": conversation_id, "share_count": len(shares)},
+    )
     return [
         ContactShareOut(
             share_id=share.id,
@@ -2461,7 +2491,7 @@ async def list_contact_shares(
             value=share.value,
             created_at=share.created_at,
         )
-        for share in await store.list_contact_shares(conversation_id)
+        for share in shares
     ]
 
 
