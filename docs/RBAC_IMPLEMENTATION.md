@@ -17,7 +17,7 @@ Administrative functional areas are represented as permissions attached to the s
 - Dashboard: dashboard.read
 - User administration: users.read, users.update, users.suspend
 - Operational visibility: requests.read, operations.read
-- Audit and security: audit.read, security.alerts.read, security.alerts.manage, security.sessions.read, security.sessions.revoke
+- Audit and security: audit.read, security.alerts.read, security.alerts.manage, security.sessions.read, security.sessions.revoke, security.mfa.recovery.approve
 - Role visibility and reporting: roles.read, reports.read
 
 The admin role does not receive permissions.manage or settings.update by default. Any future grant requires a separate reviewed policy change. Requester and donor have no administrative permission grants; their application authorization remains governed by capabilities, resource ownership, contact consent, and conversation-participant checks.
@@ -35,7 +35,7 @@ Therefore `users.read` explicitly includes the limited summary disclosure shown 
 
 ## Registry migration
 
-Migration 020 originally seeded multiple administrator subroles. Migration 024 normalizes the registry to exactly requester, donor, and admin. It:
+Migration 020 originally seeded multiple administrator subroles. Migration 024 normalizes the registry to exactly requester, donor, and admin. Migration 028 adds the dedicated `security.mfa.recovery.approve` permission to the admin role; recovery-approval writes use this route-specific guard in enforce mode. It:
 
 - Ensures the three canonical role definitions exist.
 - Reconciles the admin permission set to the reviewed union of administrative capabilities.
