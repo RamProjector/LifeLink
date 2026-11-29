@@ -516,3 +516,63 @@ class EmergencyRequestViewModelTest {
         assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
     }
 }
+
+
+    @Test
+    fun requester_can_load_and_save_an_editable_pending_request() = runTest {
+        val editable = EmergencyRequestDraft(
+            bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+            units = 2,
+            facility = facility,
+            requesterLatitude = 14.6466,
+            requesterLongitude = 121.0437,
+            genuineRequestConfirmed = true,
+            sharingConsentConfirmed = true,
+        )
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "editable-request",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableDraft = editable
+            editResult = SubmitResult.MatchingStarted("editable-request")
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        advanceUntilIdle()
+        assertEquals(editable.units, viewModel.uiState.value.editDraft?.units)
+
+        viewModel.onAction(EmergencyRequestAction.UpdateEditDraft { it.copy(units = 3) })
+        viewModel.onAction(EmergencyRequestAction.SaveEditRequest)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.editCalls)
+        assertEquals("editable-request", repository.lastEditedRequestId)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+        assertEquals(SubmissionState.Matching("editable-request"), viewModel.uiState.value.submission)
+    }
+
+    @Test
+    fun cancelled_history_request_can_be_reposted_with_a_fresh_request_id() = runTest {
+        val repository = FakeRepository().apply {
+            history = listOf(
+                RequestHistoryItem(
+                    "cancelled-request",
+                    com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
+                ),
+            )
+            repostResult = SubmitResult.MatchingStarted("reposted-request")
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.RepostRequest("cancelled-request"))
+        advanceUntilIdle()
+
+        assertEquals(1, repository.repostCalls)
+        assertEquals("cancelled-request", repository.lastRepostedRequestId)
+        assertEquals(SubmissionState.Matching("reposted-request"), viewModel.uiState.value.submission)
+        assertTrue(!viewModel.uiState.value.repostInFlight)
+    }
