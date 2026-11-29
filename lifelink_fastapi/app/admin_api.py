@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import math
 import os
 import re
+from urllib.parse import urlsplit
 from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID, uuid4
@@ -13,6 +15,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db import get_db_session
+from . import admin_push
 from .db_models import Donor, EmergencyRequest, LifeLinkProfile
 from .security import Principal, device_class, get_active_postgres_principal, require_verified_email
 
@@ -908,6 +911,115 @@ async def admin_security_scanner_health(
                 "running_age_seconds": None, "success_age_seconds": None,
                 "scan_interval_seconds": scan_interval_seconds}
     return {**dict(row), "scan_interval_seconds": scan_interval_seconds}
+
+
+class AdminWebPushKeys(BaseModel):
+    p256dh: str = Field(min_length=16, max_length=256)
+    auth: str = Field(min_length=8, max_length=256)
+
+
+class AdminWebPushSubscriptionIn(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    endpoint: str = Field(min_length=32, max_length=2048)
+    keys: AdminWebPushKeys
+
+
+def _supported_push_endpoint(endpoint: str) -> bool:
+    parsed = urlsplit(endpoint)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password:
+        return False
+    return (
+        host == "fcm.googleapis.com"
+        or host == "push.services.mozilla.com"
+        or host.endswith(".push.services.mozilla.com")
+        or host == "web.push.apple.com"
+        or host.endswith(".push.apple.com")
+        or host.endswith(".notify.windows.com")
+    )
+
+
+@router.get("/security/push/public-key")
+async def admin_web_push_public_key(
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    try:
+        return {"public_key": admin_push.public_vapid_key()}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Administrator push notifications are not configured") from exc
+
+
+@router.put("/security/push/subscription")
+async def register_admin_web_push_subscription(
+    payload: AdminWebPushSubscriptionIn,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    if not _supported_push_endpoint(payload.endpoint):
+        raise HTTPException(status_code=422, detail="Unsupported browser push endpoint")
+    try:
+        encrypted = admin_push.encrypt_subscription({
+            "endpoint": payload.endpoint,
+            "keys": payload.keys.model_dump(),
+        })
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail="Administrator push subscription encryption is not configured") from exc
+    endpoint_hash = hashlib.sha256(payload.endpoint.encode("utf-8")).hexdigest()
+    result = await session.execute(
+        text(
+            "INSERT INTO lifelink_admin_push_subscriptions "
+            "(user_id, endpoint_hash, encrypted_subscription) "
+            "VALUES (:user_id, :endpoint_hash, :encrypted_subscription) "
+            "ON CONFLICT (endpoint_hash) DO UPDATE SET "
+            "user_id = EXCLUDED.user_id, encrypted_subscription = EXCLUDED.encrypted_subscription, "
+            "last_seen_at = now(), revoked_at = NULL RETURNING id"
+        ),
+        {
+            "user_id": principal.subject,
+            "endpoint_hash": endpoint_hash,
+            "encrypted_subscription": encrypted,
+        },
+    )
+    subscription_id = result.scalar_one()
+    await _write_audit(
+        session, principal.subject, "admin.security.push.subscription_registered",
+        request=request, session_id=principal.session_id,
+        target_type="admin_push_subscription", target_id=str(subscription_id),
+        metadata={"provider_host": urlsplit(payload.endpoint).hostname},
+    )
+    await session.commit()
+    return {"subscription_id": str(subscription_id), "enabled": True}
+
+
+@router.delete("/security/push/subscriptions/{endpoint_hash}")
+async def revoke_admin_web_push_subscription(
+    endpoint_hash: str,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    if not re.fullmatch(r"[a-f0-9]{64}", endpoint_hash):
+        raise HTTPException(status_code=422, detail="Invalid subscription reference")
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_admin_push_subscriptions SET revoked_at = COALESCE(revoked_at, now()) "
+            "WHERE user_id = :user_id AND endpoint_hash = :endpoint_hash "
+            "RETURNING id"
+        ),
+        {"user_id": principal.subject, "endpoint_hash": endpoint_hash},
+    )
+    subscription_id = result.scalar_one_or_none()
+    if subscription_id is None:
+        raise HTTPException(status_code=404, detail="Push subscription not found")
+    await _write_audit(
+        session, principal.subject, "admin.security.push.subscription_revoked",
+        request=request, session_id=principal.session_id,
+        target_type="admin_push_subscription", target_id=str(subscription_id),
+    )
+    await session.commit()
+    return {"enabled": False}
 
 
 @router.get("/security/notifications")
