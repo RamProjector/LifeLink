@@ -2104,7 +2104,7 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
 
             rows = await connection.fetch("""
                 SELECT id, log_id, actions, description, session_id, ip_address,
-                       "timestamp", device_used, outcome, target_type, target_id, correlation_id
+                       "timestamp", created_at, device_used, outcome, target_type, target_id, correlation_id
                 FROM public.audit_events
                 ORDER BY id
             """)
@@ -2122,7 +2122,7 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
             assert by_id["old-4"]["actions"] == "ADD"
             assert all(row["log_id"] is not None for row in rows)
             assert len({row["log_id"] for row in rows}) == len(rows)
-            assert all(row["timestamp"] == row["timestamp"].replace(tzinfo=None).replace(tzinfo=row["timestamp"].tzinfo) for row in rows)
+            assert all(row["timestamp"] == row["created_at"] for row in rows)
 
             rls_enabled = await connection.fetchval("""
                 SELECT relrowsecurity FROM pg_class
@@ -2155,6 +2155,13 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
             assert defaults["device_used"] == "unknown"
             assert defaults["outcome"] == "success"
             assert defaults["timestamp"] is not None
+            await connection.execute("""
+                INSERT INTO public.audit_events (id, actor_id, action, outcome)
+                VALUES ('new-error', 'system', 'error.api', 'error')
+            """)
+            assert await connection.fetchval(
+                "SELECT outcome FROM public.audit_events WHERE id = 'new-error'"
+            ) == "error"
         finally:
             await connection.close()
 
