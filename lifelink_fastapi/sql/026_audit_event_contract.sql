@@ -140,6 +140,7 @@ BEGIN
         left(replace(replace(NEW.action, '.', ' '), '_', ' '), 500)
     );
     NEW.device_used := COALESCE(NULLIF(NEW.device_used, ''), 'unknown');
+    tokens := regexp_split_to_array(lower(COALESCE(NEW.action, '')), '[^a-z]+');
     IF NEW.outcome IS NULL OR NEW.outcome IN ('', 'success') THEN
         IF tokens && ARRAY['denied'] THEN
             NEW.outcome := 'denied';
@@ -156,7 +157,6 @@ BEGIN
              ELSE NULL END
     );
     NEW.target_id := COALESCE(NEW.target_id, NEW.request_id, NEW.donor_id);
-    tokens := regexp_split_to_array(lower(COALESCE(NEW.action, '')), '[^a-z]+');
     IF NEW.actions IS NULL OR NEW.actions = 'OTHER' THEN
         IF tokens && ARRAY[
             'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
