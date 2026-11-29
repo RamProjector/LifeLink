@@ -1,5 +1,8 @@
 package com.lifelink.app.feature.emergencyrequest
 
+import java.io.IOException
+import com.squareup.moshi.JsonDataException
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -306,14 +309,22 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (error: Exception) {
-                _uiState.update {
-                    it.copy(
-                        editLoading = false,
-                        editError = error.message ?: "Request details could not be loaded. Refresh and retry.",
-                    )
-                }
+            } catch (error: IOException) {
+                showEditLoadError(error)
+            } catch (error: JsonDataException) {
+                showEditLoadError(error)
+            } catch (error: IllegalArgumentException) {
+                showEditLoadError(error)
             }
+        }
+    }
+
+    private fun showEditLoadError(error: Throwable) {
+        _uiState.update {
+            it.copy(
+                editLoading = false,
+                editError = error.message ?: "Request details could not be loaded. Refresh and retry.",
+            )
         }
     }
 
