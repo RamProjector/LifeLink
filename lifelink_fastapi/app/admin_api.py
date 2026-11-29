@@ -457,7 +457,7 @@ async def admin_mfa_recovery_approval(
     payload: AdminMfaRecoveryApproval,
     request: Request,
     session: AsyncSession = Depends(get_db_session),
-    principal: Principal = Depends(require_admin),
+    principal: Principal = Depends(require_admin_permission("security.mfa.recovery.approve")),
     x_correlation_id: str | None = Header(default=None),
 ):
     """Record one distinct AAL2 administrator approval for another admin's recovery."""
