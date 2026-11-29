@@ -670,6 +670,11 @@ private fun RequestsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { LifeLinkPageHeader("Requests") }
+            state.editError?.let { error ->
+                item {
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             item {
                 if (state.step == com.lifelink.app.domain.RequestStep.RESULTS &&
                     state.submission is com.lifelink.app.feature.emergencyrequest.SubmissionState.Matching
