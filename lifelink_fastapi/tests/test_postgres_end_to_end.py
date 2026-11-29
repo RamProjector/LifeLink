@@ -827,6 +827,97 @@ def test_requester_cannot_create_two_active_requests_concurrently(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor)
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+
+        update_payload = request_payload(requester)
+        update_payload.pop("requester_id")
+        update_payload.pop("idempotency_key")
+        update_payload["units"] = 3
+        update_payload["urgency"] = "planned"
+        update_payload["note"] = "Updated verified blood-bank requirement"
+        current["id"] = requester
+        edited = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["request_id"] == request_id
+        assert edited.json()["notifications_created"] == 0
+
+        rows = await run_sql(
+            "SELECT units, urgency, status, idempotency_key FROM emergency_requests "
+            f"WHERE id = '{request_id}'"
+        )
+        assert rows[0][0:3] == (3, "planned", "awaiting_responses")
+        assert rows[0][3]
+
+        history = await client.get("/v1/emergency-requests")
+        item = next(row for row in history.json() if row["request_id"] == request_id)
+        assert item["units"] == 3
+        assert item["urgency"] == "planned"
+
+        contacted = await client.post(
+            f"/v1/emergency-requests/{request_id}/contact",
+            json={"donor_ids": [donor]},
+        )
+        assert contacted.status_code == 200, contacted.text
+        blocked_edit = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert blocked_edit.status_code == 409
+
+        current["id"] = new_user("unrelated")
+        denied = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert denied.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
+def test_cancelled_request_can_be_reposted_with_fresh_identity_and_idempotency(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        old_key = await run_sql(
+            "SELECT idempotency_key FROM emergency_requests "
+            f"WHERE id = '{old_id}'"
+        )
+        cancelled = await client.post(f"/v1/emergency-requests/{old_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        assert new_id != old_id
+        new_key = await run_sql(
+            "SELECT idempotency_key FROM emergency_requests "
+            f"WHERE id = '{new_id}'"
+        )
+        assert old_key[0][0] != new_key[0][0]
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + old_id + "'"
+        ) == [("cancelled",)]
+
+        duplicate_active = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert duplicate_active.status_code == 409
+
+        current["id"] = new_user("unrelated")
+        denied = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert denied.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
 def test_overdue_active_request_is_expired_before_replacement(pg_url):
     async def scenario(client, current, run_sql):
         requester = new_user("requester")
