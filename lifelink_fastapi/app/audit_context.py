@@ -13,9 +13,9 @@ class AuditRequestContext:
     correlation_id: str | None = None
 
 
-_CONTEXT: ContextVar[AuditRequestContext] = ContextVar(
+_CONTEXT: ContextVar[AuditRequestContext | None] = ContextVar(
     "lifelink_audit_request_context",
-    default=AuditRequestContext(),
+    default=None,
 )
 
 
@@ -44,7 +44,7 @@ def update_audit_request_context(
     device_used: str | None = None,
     correlation_id: str | None = None,
 ) -> None:
-    current = _CONTEXT.get()
+    current = _CONTEXT.get() or AuditRequestContext()
     _CONTEXT.set(
         replace(
             current,
@@ -61,7 +61,7 @@ def reset_audit_request_context(token: Token[AuditRequestContext]) -> None:
 
 
 def get_audit_request_context() -> AuditRequestContext:
-    return _CONTEXT.get()
+    return _CONTEXT.get() or AuditRequestContext()
 
 
 def normalized_audit_action(action: str) -> str:
