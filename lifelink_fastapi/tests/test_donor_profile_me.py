@@ -378,6 +378,41 @@ def test_availability_mirror_failure_rolls_back_profile_preference(pg_url, monke
     run_scenario(pg_url, scenario)
 
 
+def test_repeated_available_request_retries_failed_match_recomputation(pg_url, monkeypatch):
+    calls = 0
+
+    async def flaky_recompute(self, donor_id: str):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise RuntimeError("synthetic transient match recomputation failure")
+
+    async def scenario(client, current, run_sql):
+        user = new_user("donor-recompute-retry")
+        await create_account(client, current, user)
+        await opt_in_donor(client, current, user, availability="offline")
+        monkeypatch.setattr(SqlAlchemyDonorStore, "recompute_matches_for_donor", flaky_recompute)
+        current["id"] = user
+
+        first = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert first.status_code == 200, first.text
+        assert calls == 1
+
+        # The availability write already committed; retrying the same state
+        # must retry the best-effort match recomputation after its transient failure.
+        second = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert second.status_code == 200, second.text
+        assert calls == 2
+
+    run_scenario(pg_url, scenario)
+
+
 def test_unverified_profile_donor_is_never_matched(pg_url):
     """The core gating rule: an unverified profile donor is excluded."""
 
