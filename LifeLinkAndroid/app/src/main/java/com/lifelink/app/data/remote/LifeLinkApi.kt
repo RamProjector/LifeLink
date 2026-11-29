@@ -371,9 +371,7 @@ data class EmergencyRequestEditableResponse(
     val payload: EmergencyRequestUpdateRequest,
 )
 
-data class EmergencyRequestRepostRequest(
-    @SerializedName("response_deadline") val responseDeadline: String,
-)
+data class EmergencyRequestRepostRequest(@SerializedName("response_deadline") val responseDeadline: String)
 
 private fun normalizeDeadline(draft: EmergencyRequestDraft): String {
     val value = draft.responseDeadline.trim()
