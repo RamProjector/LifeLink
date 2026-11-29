@@ -59,6 +59,8 @@ BACKEND_ONLY_TABLES: dict[str, str] = {
     "lifelink_role_permissions": "RBAC role-permission mappings; RLS is enabled and all reads/writes are mediated by FastAPI using the backend database identity; no client role receives direct access.",
     "lifelink_role_security_findings": "RBAC-03 role policy findings; RLS is enabled and the table is accessible only through FastAPI using the backend database identity; no client role receives direct access.",
     "lifelink_security_scanner_runs": "IDS/IPS scanner health telemetry; RLS is enabled and status is exposed only through the authenticated Admin API; no client role receives direct table access.",
+    "lifelink_admin_push_subscriptions": "Encrypted browser push endpoints and subscription keys; RLS is enabled and subscription lifecycle is mediated only by the authenticated Admin API.",
+    "lifelink_admin_notification_deliveries": "Private administrator notification outbox and provider delivery state; RLS is enabled and worker/API access is backend-only.",
 }
 
 # SQL comments must be removed before matching: a commented-out
