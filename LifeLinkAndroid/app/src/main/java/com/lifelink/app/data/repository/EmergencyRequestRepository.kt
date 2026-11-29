@@ -59,14 +59,34 @@ import java.util.UUID
 private const val REPOST_RESPONSE_WINDOW_HOURS = 24
 
 class EmergencyRequestRepositoryImpl(
+    draftDao: EmergencyRequestDraftDao,
+    pendingSubmissionDao: PendingSubmissionDao,
+    activeRequestDao: ActiveRequestDao,
+    api: LifeLinkApi,
+    workManager: WorkManager,
+    requesterIdProvider: () -> String? = { null },
+    networkAvailable: () -> Boolean = { true },
+) : EmergencyRequestRepository,
+    EmergencyRequestDraftRepository by EmergencyRequestDraftRepositoryImpl(draftDao, requesterIdProvider),
+    EmergencyRequestContactRepository by EmergencyRequestContactRepositoryImpl(api),
+    EmergencyRequestSubmissionRepository by EmergencyRequestSubmissionRepositoryImpl(
+        pendingSubmissionDao,
+        activeRequestDao,
+        api,
+        workManager,
+        requesterIdProvider,
+        networkAvailable,
+    ),
+    EmergencyRequestObservationRepository by EmergencyRequestObservationRepositoryImpl(
+        activeRequestDao,
+        api,
+        requesterIdProvider,
+    )
+
+private class EmergencyRequestDraftRepositoryImpl(
     private val draftDao: EmergencyRequestDraftDao,
-    private val pendingSubmissionDao: PendingSubmissionDao,
-    private val activeRequestDao: ActiveRequestDao,
-    private val api: LifeLinkApi,
-    private val workManager: WorkManager,
-    private val requesterIdProvider: () -> String? = { null },
-    private val networkAvailable: () -> Boolean = { true },
-) : EmergencyRequestRepository {
+    private val requesterIdProvider: () -> String?,
+) : EmergencyRequestDraftRepository {
     override suspend fun saveDraft(draft: EmergencyRequestDraft) = draftDao.upsert(draft.toEntity(requireRequesterId()))
 
     override suspend fun loadDraft(id: String): EmergencyRequestDraft? = draftDao.findById(requireRequesterId(), id)?.toDomain()
@@ -77,7 +97,15 @@ class EmergencyRequestRepositoryImpl(
     }
 
     override suspend fun deleteDraft(id: String) = draftDao.deleteById(requireRequesterId(), id)
+    private fun requireRequesterId(): String =
+        requesterIdProvider()?.takeIf { it.isNotBlank() } ?: error("Sign in before using emergency requests.")
+}
 
+private class EmergencyRequestObservationRepositoryImpl(
+    private val activeRequestDao: ActiveRequestDao,
+    private val api: LifeLinkApi,
+    private val requesterIdProvider: () -> String?,
+) : EmergencyRequestObservationRepository {
     override fun observeActiveRequest(): Flow<ActiveRequestSnapshot?> =
         activeRequestDao.observeLatest(requireRequesterId()).map { it?.toDomain() }
 
@@ -142,85 +170,13 @@ class EmergencyRequestRepositoryImpl(
         }
     }
 
-    override suspend fun submit(draft: EmergencyRequestDraft): SubmitResult = withContext(Dispatchers.IO) {
-        try {
-            val response = api.submitEmergencyRequest(draft.id, EmergencyRequestRequest.from(draft, requesterIdProvider()))
-            if (!response.isSuccessful) {
-                SubmitResult.Error(
-                    serverError(response.code(), response.errorBody()?.string()),
-                    retryable =
-                    response.code() == 408 || response.code() == 429 || response.code() >= 500,
-                )
-            } else {
-                val body = response.body()
-                if (body == null) {
-                    SubmitResult.Error("The server returned an empty response. Your draft is still saved.")
-                } else if (body.status.equals("manual_broadcast", ignoreCase = true)) {
-                    val fallback = SubmitResult.ManualFallback(
-                        body.requestId,
-                        body.reason ?: "Automatic matching is unavailable for this request.",
-                    )
-                    activeRequestDao.upsert(
-                        ActiveRequestSnapshot(
-                            body.requestId,
-                            ActiveRequestStatus.MANUAL_BROADCAST,
-                            reason = body.reason,
-                        ).toEntity(requireRequesterId()),
-                    )
-                    pendingSubmissionDao.delete(requireRequesterId(), draft.id)
-                    fallback
-                } else {
-                    activeRequestDao.upsert(
-                        ActiveRequestSnapshot(
-                            body.requestId,
-                            ActiveRequestStatus.AWAITING_RESPONSES,
-                            body.notificationsCreated,
-                        ).toEntity(requireRequesterId()),
-                    )
-                    pendingSubmissionDao.delete(requireRequesterId(), draft.id)
-                    SubmitResult.MatchingStarted(
-                        body.requestId,
-                        body.matches.map { it.toDiscoveredDonor() },
-                    )
-                }
-            }
-        } catch (_: IOException) {
-            if (networkAvailable()) {
-                SubmitResult.Error(
-                    "LifeLink is taking longer than expected to respond. Your draft is saved; please retry in a moment.",
-                    retryable = true,
-                )
-            } else {
-                queueForRetry(draft)
-                SubmitResult.OfflineQueued(draft.id)
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            SubmitResult.Error("We couldn’t reach LifeLink right now. Your draft is still saved.")
-        }
-    }
+    private fun requireRequesterId(): String =
+        requesterIdProvider()?.takeIf { it.isNotBlank() } ?: error("Sign in before using emergency requests.")
+}
 
-    override suspend fun sendManualBroadcast(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
-        try {
-            val response = api.sendManualBroadcast(requestId)
-            if (response.isSuccessful) {
-                activeRequestDao.upsert(
-                    ActiveRequestSnapshot(requestId, ActiveRequestStatus.AWAITING_RESPONSES).toEntity(requireRequesterId()),
-                )
-                SubmitResult.MatchingStarted(response.body()?.requestId ?: requestId)
-            } else {
-                SubmitResult.Error("Manual broadcast could not be sent (${response.code()}).")
-            }
-        } catch (_: IOException) {
-            SubmitResult.Error("You’re offline. No manual broadcast was sent.")
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            SubmitResult.Error("Manual broadcast could not be sent. Please retry.")
-        }
-    }
-
+private class EmergencyRequestContactRepositoryImpl(
+    private val api: LifeLinkApi,
+) : EmergencyRequestContactRepository {
     override suspend fun contactSelectedDonors(requestId: String, donorIds: List<String>): SubmitResult = withContext(Dispatchers.IO) {
         try {
             val response = api.contactSelectedDonors(requestId, ContactSelectedDonorsRequest(donorIds))
@@ -309,6 +265,94 @@ class EmergencyRequestRepositoryImpl(
         val response = api.blockContact(requestId, donorId)
         if (!response.isSuccessful) throw IOException("Contact could not be blocked (${response.code()}).")
         response.body()?.action ?: "blocked"
+    }
+}
+
+private class EmergencyRequestSubmissionRepositoryImpl(
+    private val pendingSubmissionDao: PendingSubmissionDao,
+    private val activeRequestDao: ActiveRequestDao,
+    private val api: LifeLinkApi,
+    private val workManager: WorkManager,
+    private val requesterIdProvider: () -> String?,
+    private val networkAvailable: () -> Boolean,
+) : EmergencyRequestSubmissionRepository {
+    override suspend fun submit(draft: EmergencyRequestDraft): SubmitResult = withContext(Dispatchers.IO) {
+        try {
+            val response = api.submitEmergencyRequest(draft.id, EmergencyRequestRequest.from(draft, requesterIdProvider()))
+            if (!response.isSuccessful) {
+                SubmitResult.Error(
+                    serverError(response.code(), response.errorBody()?.string()),
+                    retryable =
+                    response.code() == 408 || response.code() == 429 || response.code() >= 500,
+                )
+            } else {
+                val body = response.body()
+                if (body == null) {
+                    SubmitResult.Error("The server returned an empty response. Your draft is still saved.")
+                } else if (body.status.equals("manual_broadcast", ignoreCase = true)) {
+                    val fallback = SubmitResult.ManualFallback(
+                        body.requestId,
+                        body.reason ?: "Automatic matching is unavailable for this request.",
+                    )
+                    activeRequestDao.upsert(
+                        ActiveRequestSnapshot(
+                            body.requestId,
+                            ActiveRequestStatus.MANUAL_BROADCAST,
+                            reason = body.reason,
+                        ).toEntity(requireRequesterId()),
+                    )
+                    pendingSubmissionDao.delete(requireRequesterId(), draft.id)
+                    fallback
+                } else {
+                    activeRequestDao.upsert(
+                        ActiveRequestSnapshot(
+                            body.requestId,
+                            ActiveRequestStatus.AWAITING_RESPONSES,
+                            body.notificationsCreated,
+                        ).toEntity(requireRequesterId()),
+                    )
+                    pendingSubmissionDao.delete(requireRequesterId(), draft.id)
+                    SubmitResult.MatchingStarted(
+                        body.requestId,
+                        body.matches.map { it.toDiscoveredDonor() },
+                    )
+                }
+            }
+        } catch (_: IOException) {
+            if (networkAvailable()) {
+                SubmitResult.Error(
+                    "LifeLink is taking longer than expected to respond. Your draft is saved; please retry in a moment.",
+                    retryable = true,
+                )
+            } else {
+                queueForRetry(draft)
+                SubmitResult.OfflineQueued(draft.id)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            SubmitResult.Error("We couldn’t reach LifeLink right now. Your draft is still saved.")
+        }
+    }
+
+    override suspend fun sendManualBroadcast(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
+        try {
+            val response = api.sendManualBroadcast(requestId)
+            if (response.isSuccessful) {
+                activeRequestDao.upsert(
+                    ActiveRequestSnapshot(requestId, ActiveRequestStatus.AWAITING_RESPONSES).toEntity(requireRequesterId()),
+                )
+                SubmitResult.MatchingStarted(response.body()?.requestId ?: requestId)
+            } else {
+                SubmitResult.Error("Manual broadcast could not be sent (${response.code()}).")
+            }
+        } catch (_: IOException) {
+            SubmitResult.Error("You’re offline. No manual broadcast was sent.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            SubmitResult.Error("Manual broadcast could not be sent. Please retry.")
+        }
     }
 
     override suspend fun cancelRequest(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
