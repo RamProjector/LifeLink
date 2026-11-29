@@ -31,9 +31,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = REPO_ROOT / "lifelink_fastapi" / "sql"
 
 # Tables that are intentionally reachable only through the FastAPI service and
-# are NOT exposed to PostgREST. They still rely on the API's ownership checks;
-# RLS is not enabled because no client role is ever granted access to them.
-# Keep this list small and justified — it is the documented gap.
+# are NOT exposed to PostgREST. They rely on the API's ownership checks and
+# explicit database grants; RLS may be enabled without client policies as an
+# additional defense. Keep this list small and justified.
 BACKEND_ONLY_TABLES: dict[str, str] = {
     "facilities": "Reference data; read-only through the API, never queried by a client role.",
     "donors": "Donor rows are matched and filtered server-side; a client role must never read them directly.",
