@@ -193,7 +193,20 @@ class EmergencyRequestViewModel(
         }
         viewModelScope.launch {
             repository.observeActiveRequest().collect { active ->
-                _uiState.update { it.copy(activeRequest = active) }
+                _uiState.update { state ->
+                    if (state.activeRequest?.requestId == active?.requestId) {
+                        state.copy(activeRequest = active)
+                    } else {
+                        state.copy(
+                            activeRequest = active,
+                            editTargetRequestId = null,
+                            editDraft = null,
+                            editLoading = false,
+                            editSaving = false,
+                            editError = null,
+                        )
+                    }
+                }
             }
         }
         viewModelScope.launch {
@@ -404,7 +417,7 @@ class EmergencyRequestViewModel(
         when (result) {
             is SubmitResult.MatchingStarted -> {
                 _uiState.update { state ->
-                    if (state.editTargetRequestId != requestId) {
+                    if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
                         state
                     } else {
                         state.copy(
@@ -423,7 +436,7 @@ class EmergencyRequestViewModel(
             }
             is SubmitResult.ManualFallback -> {
                 _uiState.update { state ->
-                    if (state.editTargetRequestId != requestId) {
+                    if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
                         state
                     } else {
                         state.copy(
@@ -439,14 +452,14 @@ class EmergencyRequestViewModel(
                 refreshHistory()
             }
             is SubmitResult.Error -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId) {
+                if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
                     state
                 } else {
                     state.copy(editSaving = false, editError = result.message)
                 }
             }
             else -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId) {
+                if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
                     state
                 } else {
                     state.copy(editSaving = false, editError = "The request update could not be confirmed.")
