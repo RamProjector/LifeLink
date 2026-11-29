@@ -489,7 +489,7 @@ async def audit_authenticated_application_activity(request: Request, call_next):
                 session_id=principal.session_id, session_expires_at=principal.session_expires_at,
                 outcome="success" if response.status_code < 400 else "denied",
                 target_type=resource.replace(" ", "_")[:64],
-                correlation_id=get_audit_request_context().correlation_id,
+                correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
                 metadata={"method": request.method, "route": route_path[:160],
                           "status_code": response.status_code, "actions": action_kind,
                           "description": description},
@@ -1554,7 +1554,7 @@ async def repost_inactive_emergency_request(
         reposted = EmergencyRequestIn.model_validate(copied)
         validate_business_rules(reposted)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
     if reposted.location.facility_id:
         facility = await session.scalar(select(Facility).where(Facility.id == reposted.location.facility_id))
         if facility is None:
