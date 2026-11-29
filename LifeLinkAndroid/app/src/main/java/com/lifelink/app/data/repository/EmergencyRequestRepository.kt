@@ -21,8 +21,11 @@ import com.lifelink.app.data.remote.ContactSelectedDonorsResponse
 import com.lifelink.app.data.remote.ContactStatusUpdateRequest
 import com.lifelink.app.data.remote.DonorMatchResponse
 import com.lifelink.app.data.remote.EmergencyRequestRequest
+import com.lifelink.app.data.remote.EmergencyRequestRepostRequest
+import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.ActiveRequestSnapshot
+import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.DiscoveredDonor
@@ -44,6 +47,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
 
 // This repository is the single boundary for the request lifecycle; keep its cohesive
 // API together rather than splitting persistence, matching, and contact operations.
@@ -346,6 +352,118 @@ class EmergencyRequestRepositoryImpl(
             throw cancelled
         } catch (_: Exception) {
             SubmitResult.Error("The request could not be marked fulfilled. Please retry.")
+        }
+    }
+
+    override suspend fun loadEditableRequest(requestId: String): EmergencyRequestDraft = withContext(Dispatchers.IO) {
+        val response = api.getEditableEmergencyRequest(requestId)
+        if (!response.isSuccessful) {
+            throw IOException(serverError(response.code(), response.errorBody()?.string()))
+        }
+        val payload = response.body()?.payload ?: throw IOException("Editable request details were empty.")
+        val bloodType = BloodType.entries.firstOrNull {
+            it.label.replace('−', '-') == payload.bloodType
+        }
+        EmergencyRequestDraft(
+            id = UUID.randomUUID().toString(),
+            bloodType = bloodType,
+            units = payload.units,
+            typeUnknown = payload.bloodType.equals("UNKNOWN", ignoreCase = true),
+            urgency = runCatching { enumValueOf<Urgency>(payload.urgency.uppercase()) }.getOrDefault(Urgency.URGENT),
+            responseDeadline = payload.responseDeadline,
+            note = payload.note,
+            facility = payload.location.facilityId?.let {
+                Facility(
+                    id = it,
+                    name = payload.location.facilityName,
+                    area = payload.location.area,
+                    verified = payload.location.verified,
+                )
+            },
+            requesterLatitude = payload.location.latitude,
+            requesterLongitude = payload.location.longitude,
+            locationPrecisionMeters = payload.location.precisionMeters,
+            locationSource = payload.location.source,
+            contactMethod = runCatching {
+                enumValueOf<ContactMethod>(payload.contactMethod.uppercase())
+            }.getOrDefault(ContactMethod.IN_APP),
+            genuineRequestConfirmed = payload.genuineRequestConfirmed,
+            sharingConsentConfirmed = payload.sharingConsentConfirmed,
+            aiMatchingEnabled = payload.aiMatchingEnabled,
+        )
+    }
+
+    override suspend fun editRequest(requestId: String, draft: EmergencyRequestDraft): SubmitResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val response = api.editEmergencyRequest(requestId, EmergencyRequestUpdateRequest.from(draft))
+                if (!response.isSuccessful) {
+                    return@withContext SubmitResult.Error(
+                        serverError(response.code(), response.errorBody()?.string()),
+                        retryable = response.code() == 408 || response.code() == 429 || response.code() >= 500,
+                    )
+                }
+                val body = response.body() ?: return@withContext SubmitResult.Error("The updated request response was empty.")
+                val status = runCatching { ActiveRequestStatus.valueOf(body.status.uppercase()) }
+                    .getOrDefault(ActiveRequestStatus.AWAITING_RESPONSES)
+                activeRequestDao.upsert(
+                    ActiveRequestSnapshot(
+                        requestId = body.requestId,
+                        status = status,
+                        reason = body.reason,
+                    ).toEntity(requireRequesterId()),
+                )
+                if (status == ActiveRequestStatus.MANUAL_BROADCAST) {
+                    SubmitResult.ManualFallback(
+                        body.requestId,
+                        body.reason ?: "Manual review is required before matching can continue.",
+                    )
+                } else {
+                    SubmitResult.MatchingStarted(body.requestId, body.matches.map { it.toDiscoveredDonor() })
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IOException) {
+                SubmitResult.Error("The request update could not be confirmed. Refresh the request before retrying.", retryable = true)
+            } catch (_: Exception) {
+                SubmitResult.Error("The request could not be updated. Please retry.")
+            }
+        }
+
+    override suspend fun repostRequest(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
+        try {
+            val deadline = Instant.now().plus(Duration.ofHours(24)).toString()
+            val response = api.repostEmergencyRequest(requestId, EmergencyRequestRepostRequest(deadline))
+            if (!response.isSuccessful) {
+                return@withContext SubmitResult.Error(
+                    serverError(response.code(), response.errorBody()?.string()),
+                    retryable = response.code() == 408 || response.code() == 429 || response.code() >= 500,
+                )
+            }
+            val body = response.body() ?: return@withContext SubmitResult.Error("The repost response was empty.")
+            val status = runCatching { ActiveRequestStatus.valueOf(body.status.uppercase()) }
+                .getOrDefault(ActiveRequestStatus.AWAITING_RESPONSES)
+            activeRequestDao.upsert(
+                ActiveRequestSnapshot(
+                    requestId = body.requestId,
+                    status = status,
+                    reason = body.reason,
+                ).toEntity(requireRequesterId()),
+            )
+            if (status == ActiveRequestStatus.MANUAL_BROADCAST) {
+                SubmitResult.ManualFallback(
+                    body.requestId,
+                    body.reason ?: "Manual review is required before matching can continue.",
+                )
+            } else {
+                SubmitResult.MatchingStarted(body.requestId, body.matches.map { it.toDiscoveredDonor() })
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: IOException) {
+            SubmitResult.Error("The repost could not be confirmed. Refresh request history before retrying.", retryable = true)
+        } catch (_: Exception) {
+            SubmitResult.Error("The request could not be reposted. Please retry.")
         }
     }
 
