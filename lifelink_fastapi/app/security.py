@@ -12,6 +12,7 @@ from jwt import PyJWKClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .audit_context import update_audit_request_context
 from .db import get_db_session
 
 
@@ -188,6 +189,13 @@ async def get_active_postgres_principal(
     expired. The Supabase session table rejects signed-out sessions, while the application
     registry adds immediate administrator revocation across all protected API routes.
     """
+    device_used = device_class(request.headers.get("user-agent"))
+    peer_ip = request.client.host if request.client else None
+    update_audit_request_context(
+        session_id=principal.session_id,
+        ip_address=peer_ip,
+        device_used=device_used,
+    )
     if principal.subject == "development-user":
         return principal
     if not principal.session_id:
@@ -198,8 +206,6 @@ async def get_active_postgres_principal(
         )
 
     now = datetime.now(timezone.utc)
-    device_used = device_class(request.headers.get("user-agent"))
-    peer_ip = request.client.host if request.client else None
     result = await session.execute(
         text(
             "INSERT INTO lifelink_user_sessions "
