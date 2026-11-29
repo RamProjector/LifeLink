@@ -926,9 +926,13 @@ class AdminWebPushSubscriptionIn(BaseModel):
 
 
 def _supported_push_endpoint(endpoint: str) -> bool:
-    parsed = urlsplit(endpoint)
+    try:
+        parsed = urlsplit(endpoint)
+        port = parsed.port
+    except ValueError:
+        return False
     host = (parsed.hostname or "").lower().rstrip(".")
-    if parsed.scheme != "https" or not host or parsed.username or parsed.password:
+    if parsed.scheme != "https" or port not in (None, 443) or not host or parsed.username or parsed.password:
         return False
     return (
         host == "fcm.googleapis.com"
@@ -936,6 +940,7 @@ def _supported_push_endpoint(endpoint: str) -> bool:
         or host.endswith(".push.services.mozilla.com")
         or host == "web.push.apple.com"
         or host.endswith(".push.apple.com")
+        or host == "notify.windows.com"
         or host.endswith(".notify.windows.com")
     )
 
