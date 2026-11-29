@@ -2341,7 +2341,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
      const data=await response.json().catch(()=>({}));
      if(!response.ok) { const error=new Error("Password reset request failed"); error.status=response.status; throw error; }
      message("login-message","If this email belongs to a LifeLink account, a password-reset link has been sent. Check your inbox and spam folder.");
-   } catch(e) { message("login-message",safeError(e,"Could not send the reset email. Check the Supabase Auth redirect allowlist."),true); }
+   } catch(e) { message("login-message","We could not confirm the reset request. If this address belongs to a LifeLink account, a reset link may be sent. Wait before retrying, and check your inbox and spam folder.",true); }
    finally { $("recovery-submit").disabled=false; }
  }
  async function updateRecoveredPassword() {
