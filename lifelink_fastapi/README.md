@@ -136,6 +136,20 @@ The API intentionally reports push configuration as unavailable until the requir
 - `app/repositories.py` — PostgreSQL donor and request repositories.
 - `app/main_postgres.py` — async FastAPI route adapter using PostgreSQL.
 
+## Production schema startup safety
+
+When `LIFELINK_AUTH_REQUIRED=true`, API startup validates the required RBAC,
+audit, IDS/IPS scanner, and administrator Web Push schema and performs **no
+automatic table creation or schema alteration**. Missing required objects stop
+startup with an explicit migration-readiness error. Apply the reviewed SQL
+migrations in order, reconcile the migration ledger, and verify the schema
+before deploying the authenticated service.
+
+`LIFELINK_ALLOW_SCHEMA_BOOTSTRAP=true` is an explicit development/test escape
+hatch for local disposable databases only. Do not enable it on Render or against
+a hosted Supabase project. Production schema changes must be performed by the
+reviewed migration process, never by API startup.
+
 ## Endpoint
 
 ```text
