@@ -182,12 +182,17 @@ async def create_all_tables() -> None:
     is_render = bool(os.getenv("RENDER_SERVICE_ID")) or (
         os.getenv("RENDER", "").strip().lower() in {"1", "true", "yes", "on"}
     )
+    if auth_required and bootstrap_allowed:
+        raise RuntimeError(
+            "LifeLink schema bootstrap is forbidden when authentication is required. "
+            "Apply reviewed SQL migrations before starting the authenticated API."
+        )
     if is_render and bootstrap_allowed:
         raise RuntimeError(
             "LifeLink schema bootstrap is forbidden on Render. Apply reviewed SQL "
             "migrations before deployment instead."
         )
-    if (auth_required or is_render) and not bootstrap_allowed:
+    if auth_required or is_render:
         await verify_production_schema()
         return
     async with engine.begin() as connection:
