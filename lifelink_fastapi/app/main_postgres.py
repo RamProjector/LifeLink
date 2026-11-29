@@ -21,6 +21,7 @@ from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .audit_context import reset_audit_request_context, set_audit_request_context
 from .db import AsyncSessionLocal, create_all_tables, get_db_session
 from .db_models import (
     AuditEvent,
@@ -96,7 +97,13 @@ from .privacy_repositories import (
     SqlAlchemyPrivacyStore,
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
-from .security import Principal, get_active_postgres_principal, get_postgres_principal, require_verified_email
+from .security import (
+    Principal,
+    device_class,
+    get_active_postgres_principal,
+    get_postgres_principal,
+    require_verified_email,
+)
 from .rate_limit import enforce_rate_limit
 from .admin_api import _correlation_id, _write_audit, router as admin_router
 from .audit_api import router as audit_router
@@ -337,6 +344,19 @@ app.add_middleware(
 app.include_router(admin_router)
 app.include_router(audit_router)
 logger = logging.getLogger("lifelink.api")
+
+
+@app.middleware("http")
+async def audit_request_context_middleware(request: Request, call_next):
+    """Capture only the trusted socket peer and a coarse device label for audit rows."""
+    token = set_audit_request_context(
+        ip_address=request.client.host if request.client else None,
+        device_used=device_class(request.headers.get("user-agent")),
+    )
+    try:
+        return await call_next(request)
+    finally:
+        reset_audit_request_context(token)
 
 
 async def _record_api_error(request: Request, exc: Exception, outcome: str = "error") -> None:
