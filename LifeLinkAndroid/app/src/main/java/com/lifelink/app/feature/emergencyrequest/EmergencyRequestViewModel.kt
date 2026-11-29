@@ -15,7 +15,6 @@ import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.RequesterContact
 import com.google.gson.JsonParseException
 import com.lifelink.app.domain.SubmitResult
-import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -25,6 +24,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.IOException
 
 sealed interface SubmissionState {
     data object Idle : SubmissionState
