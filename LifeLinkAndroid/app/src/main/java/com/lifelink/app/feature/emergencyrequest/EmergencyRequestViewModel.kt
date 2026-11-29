@@ -357,8 +357,11 @@ class EmergencyRequestViewModel(
 
     private fun updateEditDraft(update: (EmergencyRequestDraft) -> EmergencyRequestDraft) {
         _uiState.update { state ->
-            if (state.editTargetRequestId != state.activeRequest?.requestId) state
-            else state.copy(editDraft = state.editDraft?.let(update), editError = null)
+            if (state.editTargetRequestId != state.activeRequest?.requestId) {
+                state
+            } else {
+                state.copy(editDraft = state.editDraft?.let(update), editError = null)
+            }
         }
     }
 
@@ -436,12 +439,18 @@ class EmergencyRequestViewModel(
                 refreshHistory()
             }
             is SubmitResult.Error -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId) state
-                else state.copy(editSaving = false, editError = result.message)
+                if (state.editTargetRequestId != requestId) {
+                    state
+                } else {
+                    state.copy(editSaving = false, editError = result.message)
+                }
             }
             else -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId) state
-                else state.copy(editSaving = false, editError = "The request update could not be confirmed.")
+                if (state.editTargetRequestId != requestId) {
+                    state
+                } else {
+                    state.copy(editSaving = false, editError = "The request update could not be confirmed.")
+                }
             }
         }
     }
