@@ -331,7 +331,7 @@ def test_availability_toggle(pg_url):
             audit_count = await audit_session.scalar(
                 text(
                     "SELECT count(*) FROM audit_events "
-                    "WHERE actor_id = :user_id AND action = 'donor_availability_updated'"
+                    "WHERE actor_id = :user_id AND action = 'donor_availability_changed'"
                 ),
                 {"user_id": user},
             )
