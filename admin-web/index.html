@@ -2031,6 +2031,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  <section id="page-alerts" aria-labelledby="page-title" class="panel hidden">
   <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable background notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Background push delivery</h2><p class="muted small">Durable queue state, provider retries, and delivery outcomes. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
   <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
   <div id="alerts-table" class="tablewrap" aria-live="polite"><div class="empty">Select Security alerts to load incidents.</div></div>
   <div class="actions alerts-pagination"><button id="alerts-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="alerts-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="alerts-page" class="muted small" aria-live="polite"></span></div>
@@ -2482,7 +2483,29 @@ async function loadUsers() {
       if(token===pageLoadToken)tableEl.removeAttribute("aria-busy");
     }
   }
-  async function loadAlerts() {
+  async function loadPushDeliveryHealth() {
+   const target=$("push-delivery-health");
+   try {
+     const data=await api("/v1/admin/security/push/deliveries?limit=20");
+     const counts=data?.counts||{};
+     const statuses=["queued","sending","sent","failed"];
+     const summary=statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ");
+     const items=Array.isArray(data?.items)?data.items:[];
+     target.innerHTML='<div class="actions" aria-label="Push delivery totals">'+summary+'</div>'+table(items,[
+       {label:"Source",render:item=>esc(item.source_type||"—")},
+       {label:"Delivery state",render:item=>'<span class="tag">'+esc(item.status||"unknown")+'</span>'},
+       {label:"Attempts",render:item=>esc(item.attempt_count??0)},
+       {label:"Last error",render:item=>esc(item.last_error_code||"—")},
+       {label:"Queued",render:item=>esc(item.created_at?new Date(item.created_at).toLocaleString():"—")},
+       {label:"Delivered",render:item=>esc(item.sent_at?new Date(item.sent_at).toLocaleString():"—")},
+     ],{disableLocalStatusFilter:true});
+     renderIcons(target);wireTableTools(target);
+   } catch(error) {
+     target.innerHTML='<div class="empty"><strong>Push delivery health unavailable</strong><span class="muted small">'+esc(safeError(error,"Delivery telemetry could not be retrieved."))+'</span><button id="push-health-retry" class="secondary" type="button">Retry</button></div>';
+     $("push-health-retry")?.addEventListener("click",loadPushDeliveryHealth);
+   }
+ }
+ async function loadAlerts() {
    const token=pageLoadToken,offset=offsets.alerts;
    const tableEl=$("alerts-table");
    tableEl.setAttribute("aria-busy","true");
@@ -2754,7 +2777,7 @@ async function loadUsers() {
       if(page==="roles") await loadRoles();
       if(page==="audit") await loadEvents("audit");
       if(page==="sessions") await loadSessions();
-      if(page==="alerts"){ await loadAlerts(); await loadRoleIntegrity(); await loadScannerHealth(); }
+      if(page==="alerts"){ await loadAlerts(); await loadRoleIntegrity(); await loadScannerHealth(); await loadPushDeliveryHealth(); }
       if(page==="errors") await loadEvents("errors");
     } catch(e) {
       if(token!==pageLoadToken||activePage!==page)return;
