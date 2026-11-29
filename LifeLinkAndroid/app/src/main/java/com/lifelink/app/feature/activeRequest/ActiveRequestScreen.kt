@@ -558,7 +558,7 @@ private fun EditPendingRequestDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = !saving && units in 1..20,
+                enabled = !saving && units != null && units in 1..20,
                 onClick = {
                     onUpdate { current ->
                         current.copy(
