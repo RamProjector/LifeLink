@@ -47,8 +47,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
-import java.time.Duration
-import java.time.Instant
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+import java.util.TimeZone
 import java.util.UUID
 
 // This repository is the single boundary for the request lifecycle; keep its cohesive
@@ -432,7 +434,12 @@ class EmergencyRequestRepositoryImpl(
 
     override suspend fun repostRequest(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
         try {
-            val deadline = Instant.now().plus(Duration.ofHours(24)).toString()
+            val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                add(Calendar.HOUR_OF_DAY, 24)
+            }
+            val deadline = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
+                timeZone = TimeZone.getTimeZone("UTC")
+            }.format(calendar.time)
             val response = api.repostEmergencyRequest(requestId, EmergencyRequestRepostRequest(deadline))
             if (!response.isSuccessful) {
                 return@withContext SubmitResult.Error(
