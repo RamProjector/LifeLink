@@ -384,6 +384,14 @@ def main() -> None:
     ):
         fail("web MFA enrollment must retry factor inventory/audit receipts and block admin entry until the receipt is saved")
 
+    reset_flow = html[html.index("async function requestPasswordReset()"):html.index("async function updateRecoveredPassword()")]
+    if (
+        "safeError(e" in reset_flow
+        or "If this address belongs to a LifeLink account" not in reset_flow
+        or "We could not confirm the reset request" not in reset_flow
+    ):
+        fail("password-reset failures must not expose account-aware throttling or account-existence signals")
+
     print(f"Admin website integrity passed: {len(parser.ids)} unique IDs, {len(set(parser.icon_names))} SVG icon types.")
 
 
