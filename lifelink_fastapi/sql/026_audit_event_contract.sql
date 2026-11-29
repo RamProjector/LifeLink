@@ -105,7 +105,7 @@ BEGIN
     ) THEN
         ALTER TABLE public.audit_events
             ADD CONSTRAINT ck_audit_events_outcome
-            CHECK (outcome IN ('success', 'denied', 'failed'));
+            CHECK (outcome IN ('success', 'denied', 'failed', 'error'));
     END IF;
 END;
 $constraints$;
