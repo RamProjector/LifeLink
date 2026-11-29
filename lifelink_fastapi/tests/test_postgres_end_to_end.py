@@ -1723,3 +1723,18 @@ def test_three_product_role_migration_refuses_legacy_assignments(pg_url: str):
             await connection.close()
 
     asyncio.run(check())
+
+
+def test_admin_web_push_migration_is_backend_only_and_queues_security_events():
+    migration = (ROOT / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS lifelink_admin_push_subscriptions" in migration
+    assert "CREATE TABLE IF NOT EXISTS lifelink_admin_notification_deliveries" in migration
+    assert "ENABLE ROW LEVEL SECURITY" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_push_subscriptions FROM PUBLIC" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM PUBLIC" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_push_subscriptions FROM authenticated" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM authenticated" in migration
+    assert "trg_lifelink_alert_admin_push" in migration
+    assert "trg_lifelink_role_finding_admin_push" in migration
+    assert "ON CONFLICT (source_type, source_id, subscription_id) DO NOTHING" in migration
+    assert "A new security event requires review in the Admin Console." in migration
