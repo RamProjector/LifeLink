@@ -2456,7 +2456,8 @@ def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypa
                 }])
             return Rows([])
 
-        async def scalar(self, _statement):
+        async def scalar(self, statement):
+            self.statements.append(str(statement))
             return next(self.scalar_values)
 
         async def commit(self):
