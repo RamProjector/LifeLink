@@ -111,6 +111,8 @@ async def verify_production_schema() -> None:
             "timestamp", "device_used", "outcome", "target_type", "target_id",
             "correlation_id",
         },
+        # Request create/update paths require this migration-owned column.
+        "emergency_requests": {"requester_location_source"},
     }
     required_triggers = {
         ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
