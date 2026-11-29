@@ -2014,6 +2014,11 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
             "user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))" in sql
             for sql in session.statements
         )
+        assert any("admin_access_revoked" in sql for sql in session.statements)
+        assert any(
+            "delivery_outcome_unknown" in sql and "attempt_count >= :max_attempts" in sql
+            for sql in session.statements
+        )
         selection = next(sql for sql in session.statements if "FROM lifelink_admin_notification_deliveries AS delivery" in sql)
         assert "subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[]))" in selection
         assert selection.index("LIMIT :batch_size") < selection.index("FOR UPDATE OF delivery SKIP LOCKED")
@@ -2026,6 +2031,7 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
     [
         (None, 1, None, None),
         (503, 0, "provider_rejected", "30 seconds"),
+        (404, 0, "subscription_gone", None),
         (410, 0, "subscription_gone", None),
     ],
 )
@@ -2137,8 +2143,13 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
             assert failure[1]["error_code"] == expected_error
             if expected_delay is not None:
                 assert failure[1]["delay"] == expected_delay
-            if provider_status == 410:
+            if provider_status in (404, 410):
                 assert any("SET revoked_at = now()" in sql for sql, _ in session.calls)
+                gone_cleanup = next(
+                    sql for sql, _ in session.calls
+                    if "WHERE subscription_id = :subscription_id AND status <> 'sent'" in sql
+                )
+                assert "last_error_code = 'subscription_gone'" in gone_cleanup
 
     asyncio.run(check())
 
