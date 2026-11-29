@@ -2126,3 +2126,26 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
                 assert any("SET revoked_at = now()" in sql for sql, _ in session.calls)
 
     asyncio.run(check())
+
+
+def test_admin_web_push_public_key_requires_complete_delivery_configuration(monkeypatch, tmp_path):
+    import base64
+
+    from app.admin_push import public_vapid_key
+
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "public-vapid-key")
+    monkeypatch.delenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", raising=False)
+    monkeypatch.delenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", raising=False)
+    monkeypatch.delenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", raising=False)
+    with pytest.raises(RuntimeError, match="web_push_delivery_configuration_incomplete"):
+        public_vapid_key()
+
+    private_key = tmp_path / "vapid-private.pem"
+    private_key.write_text("test-only-private-key", encoding="utf-8")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
+    assert public_vapid_key() == "public-vapid-key"
