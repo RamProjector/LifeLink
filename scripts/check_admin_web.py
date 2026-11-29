@@ -256,6 +256,8 @@ def main() -> None:
         or 'async function initializeBrowserNotificationState()' not in html
         or 'function pushEndpointHash(endpoint)' not in html
         or 'navigator.serviceWorker.register("/service-worker.js"' not in html
+        or 'const [keyResult,registration]=await Promise.all([' not in html
+        or 'browserPushPublicKey=keyResult.public_key;' not in html
         or 'registration.pushManager.subscribe({' not in html
         or 'await api("/v1/admin/security/push/subscription"' not in html
         or 'await api("/v1/admin/security/push/subscriptions/"+hash' not in html
