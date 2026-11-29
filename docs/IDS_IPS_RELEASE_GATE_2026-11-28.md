@@ -922,3 +922,34 @@ Supabase advisors at the same observation time reported 18 RLS-enabled tables wi
 - Verify Render runtime DB identity separately; the inspection connection's `postgres` identity cannot establish application least privilege.
 
 **Disposition:** exact-head CI is green and all inline threads are resolved, but the live schema is demonstrably mixed relative to the migration sequence. Production migration, merge, and deployment remain blocked pending backup, catalog reconciliation, non-production rehearsal, independent review, manual acceptance, and explicit authorization.
+
+
+## 28. Render runtime and RBAC catalog reconciliation — 2026-11-29
+
+This section records read-only inspection of the explicitly selected Render workspace and a follow-up read-only Supabase catalog check. No Render settings, environment variables, deployments, database objects, grants, assignments, or production data were changed.
+
+### Render service state
+
+- **LifeLink-API** is a Python web service in Singapore, configured from repository `RamProjector/LifeLink`, branch `main`, root directory `lifelink_fastapi/`, start command `uvicorn app.main_postgres:app --host 0.0.0.0 --port $PORT`, and health path `/health`.
+- Its latest live deploy at inspection time was commit `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a` (November 27, 2026), with a successful deploy event. Render reports the service as not suspended.
+- **LifeLink-Admin-Console** is a static site from the same repository and `main`, publishing `admin-web` with build command `true`. Its latest live deploy was commit `5e50a80fd6220cec456437c4e9095d901901fc10` (November 29, 2026), and the build/deploy events succeeded.
+- Both services have automatic deploy on commits to `main`. No deployment was triggered during this inspection. No Render-managed PostgreSQL instance exists in the selected workspace.
+- The available Render read-only service APIs do not expose environment-variable names or values. Therefore the actual PostgreSQL login role used by LifeLink-API remains **unverified**. The Supabase SQL inspection role `postgres` is not evidence of the Render runtime identity.
+
+### Historical RBAC route failure and current schema
+
+- Render application logs contain a November 25, 2026 23:10:49 UTC failure on `GET /v1/admin/security/alerts`, in `admin_security_alerts`, with PostgreSQL `UndefinedTableError: relation "lifelink_user_roles" does not exist`.
+- The hosted migration ledger records migration `20261125234130` (`020_rbac_role_permission_registry`) at 23:41:30 UTC on the same date. That migration creates `lifelink_user_roles`. The table is present in the current catalog. The timing is consistent with the route failure occurring before migration 020 was applied; it does not establish a current missing-table defect.
+- A read-only request-log query for HTTP 5xx responses returned no matching records for November 22–29. Render logs also show successful `/health` checks on November 28. These observations do not replace an authenticated live acceptance test of the admin security-alert route.
+- Current catalog counts for the RBAC registry are 7 role definitions, 19 role-permission mappings, and 0 user-role assignments.
+- `lifelink_roles`, `lifelink_role_permissions`, and `lifelink_user_roles` currently have RLS enabled and no policies. This matches the repository's documented backend-only model, which requires access through FastAPI and denies direct client-role access.
+- Current table grants list only `postgres` and `service_role`; `anon` and `authenticated` are not listed. The `service_role` grants include DELETE and TRUNCATE as well as read/write privileges. This is a broad trusted-backend grant, not proof that the Render process uses that role. Do not reduce or alter grants until the actual runtime identity and every required backend operation have been verified.
+
+### Updated release-gate disposition
+
+- The November 25 missing-table incident is historically explained by the migration 020 timeline and the table is present now. Keep the event in the incident evidence; do not recreate the table or replay migration 020.
+- Render API runtime DB identity and least-privilege posture remain unverified. Confirm them through an approved, secret-safe runtime diagnostic or controlled non-production connection test; never expose database credentials in chat or logs.
+- The admin security-alert endpoint still requires authenticated end-to-end acceptance. A healthy `/health` endpoint is insufficient.
+- Production migrations 021–028, backup/restore rehearsal, RBAC assignment/enforcement, Web Push provider verification, MFA recovery rehearsal, manual browser/Android acceptance, and fresh independent review remain outstanding as stated above.
+
+**Disposition:** Render service configuration and deployment state were inspected read-only. No production changes were made. Keep PR #227 open and unmerged pending the existing release gates and explicit rollout authorization.
