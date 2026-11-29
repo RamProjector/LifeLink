@@ -37,6 +37,7 @@ from .db_models import (
     RequestStatusEnum,
 )
 from .fcm import send_push_safely
+from . import admin_push
 from .main import (
     EmergencyRequestIn,
     EmergencyRequestUpdateIn,
@@ -114,6 +115,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(_expire_stale_donor_presence_forever()),
         asyncio.create_task(_expire_timed_out_requests_forever()),
         asyncio.create_task(_scan_rbac_discrepancies_forever()),
+        asyncio.create_task(_deliver_admin_push_forever()),
     ]
     try:
         yield
@@ -123,6 +125,20 @@ async def lifespan(_: FastAPI):
         for sweeper in sweepers:
             with contextlib.suppress(asyncio.CancelledError):
                 await sweeper
+
+
+async def _deliver_admin_push_forever() -> None:
+    """Deliver queued admin Web Push events with durable retry state."""
+    interval = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+    while True:
+        try:
+            async with AsyncSessionLocal() as session:
+                await admin_push.deliver_pending(session)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Administrator Web Push delivery sweep failed")
+        await asyncio.sleep(max(5.0, min(300.0, interval)))
 
 
 async def _expire_stale_donor_presence_forever() -> None:
