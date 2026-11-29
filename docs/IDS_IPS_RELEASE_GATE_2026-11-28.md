@@ -910,7 +910,7 @@ The catalog is not equivalent to a clean database at migration 020. Selected exp
 | 027 `lifelink_admin_mfa_recovery_approvals` | Absent |
 | 028 dedicated permission | Not yet verified independently; migration ledger does not record 028 |
 
-Current legacy registry counts: 7 role definitions, 19 permission definitions, 19 role-permission mappings, and 0 user-role assignments. Other sampled counts: 394 audit events, 26 user-session rows, and 0 security-alert rows. These counts do not prove that a migration is safe to apply: migration 024 rewrites role definitions and permission mappings, while later migrations add tables, triggers, grants, and permissions.
+Current legacy registry counts: 7 role definitions, 19 permission definitions, 19 role-permission mappings, and 0 user-role assignments. Other sampled counts: 394 audit events, 26 user-session rows, and 0 security-alert rows. These counts do not prove that a migration is safe to apply: migration 024 rewrites role definitions and permission mappings, while later migrations add tables, triggers, grants, and permissions. The seven current role keys are `auditor` (3 mapped permissions), `donor` (0), `operations_admin` (5), `requester` (0), `security_admin` (6), `super_admin` (0), and `user_admin` (5); each currently has zero assigned users. The migration-028 permission key `security.mfa.recovery.approve` is absent from the live permission registry.
 
 Supabase advisors at the same observation time reported 18 RLS-enabled tables without policies (INFO; backend-only tables require explicit access-model review), leaked-password protection disabled (WARN), 1 unindexed foreign key, 12 auth RLS init-plan warnings, 37 unused-index notices, and no health lints. No advisor remediation was applied.
 
