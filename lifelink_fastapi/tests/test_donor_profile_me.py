@@ -943,10 +943,10 @@ def test_legacy_donor_profile_audit_failure_rolls_back_profile_write(pg_url):
         await create_account(client, current, donor)
         await run_sql(
             "CREATE OR REPLACE FUNCTION reject_legacy_donor_profile_audit() RETURNS trigger "
-            "LANGUAGE plpgsql AS $ BEGIN "
-            "IF NEW.action IN ('donor_profile_created', 'donor_profile_updated') THEN "
-            "RAISE EXCEPTION 'forced legacy donor profile audit failure'; "
-            "END IF; RETURN NEW; END $"
+            "LANGUAGE plpgsql AS 'BEGIN "
+            "IF NEW.action IN (''donor_profile_created'', ''donor_profile_updated'') THEN "
+            "RAISE EXCEPTION ''forced legacy donor profile audit failure''; "
+            "END IF; RETURN NEW; END;'"
         )
         await run_sql(
             "CREATE TRIGGER reject_legacy_donor_profile_audit_trigger "
