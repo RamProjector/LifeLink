@@ -18,6 +18,7 @@ HTML_PATH = ROOT / "admin-web" / "index.html"
 ICONS_PATH = ROOT / "admin-web" / "icons.js"
 MFA_JS_PATH = ROOT / "admin-web" / "mfa.js"
 MFA_TEST_PATH = ROOT / "scripts" / "test_admin_mfa.js"
+SERVICE_WORKER_PATH = ROOT / "admin-web" / "service-worker.js"
 ADMIN_API_PATH = ROOT / "lifelink_fastapi" / "app" / "admin_api.py"
 ANDROID_MAIN_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "MainActivity.kt"
 ANDROID_API_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "data" / "remote" / "LifeLinkApi.kt"
@@ -51,7 +52,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH)):
+    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH)):
         fail("admin website entry point, SVG icon library, or MFA module/tests are missing")
 
     html = HTML_PATH.read_text(encoding="utf-8")
@@ -91,6 +92,8 @@ def main() -> None:
         fail("inline application scripts must be hash-authorized, not allowed with unsafe-inline")
     if "object-src 'none'" not in csp:
         fail("Content Security Policy must disable embedded object content")
+    if "worker-src 'self'" not in csp:
+        fail("service workers must be restricted to the same origin")
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
     if "localStorage" in html or "sessionStorage" in html:
@@ -127,7 +130,7 @@ def main() -> None:
         fail("index.html does not load the reusable ./icons.js module")
     if not parser.mfa_script_found:
         fail("index.html does not load the admin MFA transport module")
-    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH):
+    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
         result = subprocess.run(
             ["node", "--check", str(javascript_path)],
             capture_output=True,
@@ -237,6 +240,15 @@ def main() -> None:
 
     if 'id="role-integrity-table"' not in html or '/v1/admin/security/role-integrity?limit=50&offset=0&status=open' not in html or "async function loadRoleIntegrity()" not in html:
         fail("security center must display role-level RBAC-03 findings from the protected role-integrity endpoint")
+
+    service_worker = SERVICE_WORKER_PATH.read_text(encoding="utf-8")
+    if (
+        'addEventListener("push"' not in service_worker
+        or "showNotification" not in service_worker
+        or 'addEventListener("notificationclick"' not in service_worker
+        or "openWindow" not in service_worker
+    ):
+        fail("Admin service worker must display generic push events and safely open the same-origin console")
 
     if (
         'function stopBrowserNotifications(statusText="Off") {' not in html
