@@ -1152,6 +1152,12 @@ async def admin_web_push_delivery_health(
         )
     )
     counts = {row["status"]: int(row["total"]) for row in counts_result.mappings().all()}
+    unknown_outcomes = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM lifelink_admin_notification_deliveries "
+            "WHERE last_error_code = 'delivery_outcome_unknown'"
+        )
+    ) or 0)
     active_subscriptions = int(await session.scalar(
         text("SELECT count(*) FROM lifelink_admin_push_subscriptions WHERE revoked_at IS NULL")
     ) or 0)
@@ -1173,6 +1179,7 @@ async def admin_web_push_delivery_health(
     await session.commit()
     return {
         "counts": counts,
+        "unknown_outcomes": unknown_outcomes,
         "active_subscriptions": active_subscriptions,
         "items": [
             {
