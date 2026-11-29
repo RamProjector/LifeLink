@@ -152,10 +152,8 @@ async def verify_production_schema() -> None:
         missing_triggers = await connection.execute(
             text(
                 "SELECT required.table_name, required.trigger_name "
-                "FROM (VALUES "
-                "('lifelink_security_alerts', 'trg_lifelink_alert_admin_push'), "
-                "('lifelink_role_security_findings', 'trg_lifelink_role_finding_admin_push')"
-                ") AS required(table_name, trigger_name) "
+                "FROM unnest(CAST(:trigger_table_names AS text[]), "
+                "CAST(:trigger_names AS text[])) AS required(table_name, trigger_name) "
                 "WHERE NOT EXISTS ("
                 "SELECT 1 FROM pg_trigger AS trigger_row "
                 "JOIN pg_class AS relation ON relation.oid = trigger_row.tgrelid "
@@ -165,7 +163,11 @@ async def verify_production_schema() -> None:
                 "AND trigger_row.tgname = required.trigger_name "
                 "AND NOT trigger_row.tgisinternal"
                 ") ORDER BY required.table_name, required.trigger_name"
-            )
+            ),
+            {
+                "trigger_table_names": [item[0] for item in sorted(required_triggers)],
+                "trigger_names": [item[1] for item in sorted(required_triggers)],
+            },
         )
         missing.extend(
             f"trigger:{row[0]}.{row[1]}" for row in missing_triggers.fetchall()
