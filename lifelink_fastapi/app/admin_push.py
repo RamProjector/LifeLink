@@ -123,6 +123,16 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
         # Fail closed without mutating subscriptions if the server allowlist is absent.
         return 0
 
+    # Web Push is optional. Check configuration before touching the optional
+    # outbox schema so deployments with the feature disabled remain bootable.
+    subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
+    try:
+        public_vapid_key()
+        private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+        from pywebpush import WebPushException, webpush
+    except (RuntimeError, ImportError):
+        return 0
+
     # Revoke stale subscriptions and terminate their queued deliveries before any
     # provider call. A user removed from the server-managed Admin allowlist must
     # not continue receiving security-event notifications.
@@ -145,19 +155,6 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
         {"allowed_admin_ids": allowed_ids},
     )
     await session.commit()
-
-    subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
-    if not subject:
-        return 0
-    try:
-        # pywebpush accepts a PEM file path (or its Vapid object), not PEM
-        # contents passed as a string. Validate the configured file first.
-        _vapid_private_key_pem()
-        private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
-        _encryption_key()
-        from pywebpush import WebPushException, webpush
-    except (RuntimeError, ImportError, UnicodeDecodeError):
-        return 0
 
     # A crashed worker may leave a delivery in 'sending'. Once its final
     # attempt is stale, do not silently strand it forever or send it again:
