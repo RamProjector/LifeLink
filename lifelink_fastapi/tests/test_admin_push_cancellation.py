@@ -1,0 +1,100 @@
+"""Regression tests for Web Push worker cancellation and duplicate suppression."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import sys
+from types import SimpleNamespace
+
+import pytest
+
+
+def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_path):
+    from app import admin_push
+
+    class FakeRows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+        def first(self):
+            return self.values[0] if self.values else None
+
+    class FakeSession:
+        def __init__(self):
+            self.calls = []
+            self.commits = 0
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.calls.append((sql, values))
+            if "ORDER BY delivery.next_attempt_at" in sql:
+                return FakeRows([{
+                    "id": "delivery-cancelled",
+                    "payload": {"title": "Security alert", "body": "Review the Admin Console."},
+                    "attempt_count": 0,
+                    "subscription_id": "subscription-1",
+                    "encrypted_subscription": encrypted_subscription,
+                }])
+            if "SELECT delivery.id, subscription.encrypted_subscription" in sql:
+                return FakeRows([{
+                    "id": "delivery-cancelled",
+                    "encrypted_subscription": encrypted_subscription,
+                }])
+            return FakeRows([])
+
+        async def commit(self):
+            self.commits += 1
+
+    class FakeWebPushException(Exception):
+        pass
+
+    private_key_file = tmp_path / "vapid-private.pem"
+    private_key_file.write_text("test-key", encoding="utf-8")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
+    encrypted_subscription = admin_push.encrypt_subscription({
+        "endpoint": "https://push.example.invalid/send/token",
+        "keys": {"p256dh": "public", "auth": "secret"},
+    })
+    monkeypatch.setitem(
+        sys.modules,
+        "pywebpush",
+        SimpleNamespace(WebPushException=FakeWebPushException, webpush=lambda **_kwargs: None),
+    )
+
+    async def cancelled_to_thread(*_args, **_kwargs):
+        raise asyncio.CancelledError()
+
+    monkeypatch.setattr(admin_push.asyncio, "to_thread", cancelled_to_thread)
+
+    async def run():
+        session = FakeSession()
+        with pytest.raises(asyncio.CancelledError):
+            await admin_push.deliver_pending(session, {"admin-1"})
+
+        assert session.commits == 3
+        terminal = [
+            (sql, params)
+            for sql, params in session.calls
+            if "delivery_outcome_unknown" in sql
+        ]
+        assert len(terminal) == 1
+        assert terminal[0][1] == {
+            "delivery_id": "delivery-cancelled",
+            "attempt": 1,
+        }
+        claim = next(sql for sql, _ in session.calls if "ORDER BY delivery.next_attempt_at" in sql)
+        assert "delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown'" in claim
+
+    asyncio.run(run())
