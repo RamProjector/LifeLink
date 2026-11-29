@@ -878,6 +878,109 @@ def test_donor_presence_audit_failure_rolls_back_location_update(pg_url):
 
     run_scenario(pg_url, scenario)
 
+def test_legacy_donor_profile_create_and_update_are_audited_without_values(pg_url):
+    async def scenario(client, current, run_sql):
+        donor = new_user("legacy-profile-audit")
+        await create_account(client, current, donor)
+        payload = {
+            "donor_id": donor,
+            "display_name": "Private Donor Name",
+            "blood_type": "O+",
+            "latitude": 11.2440,
+            "longitude": 125.0010,
+            "service_radius_km": 15,
+            "donor_note": "Private donor note",
+            "preferred_contact_method": "in_app",
+            "pause_reason": None,
+            "profile_visible": True,
+        }
+        current["id"] = donor
+        created = await client.put(f"/v1/donors/{donor}", json=payload)
+        assert created.status_code == 200, created.text
+        async with current["_session_factory"]() as session:
+            created_event = await session.scalar(
+                select(db_models.AuditEvent).where(
+                    db_models.AuditEvent.actor_id == donor,
+                    db_models.AuditEvent.action == "donor_profile_created",
+                )
+            )
+        assert created_event is not None
+        assert created_event.donor_id == donor
+        assert set(created_event.event_metadata["changed_fields"]) == {
+            "blood_type",
+            "can_donate",
+            "display_name",
+            "donor_note",
+            "pause_reason",
+            "preferred_contact_method",
+            "profile_visible",
+            "service_radius_km",
+        }
+        assert "Private Donor Name" not in str(created_event.event_metadata)
+        assert "Private donor note" not in str(created_event.event_metadata)
+
+        payload["display_name"] = "Updated Private Name"
+        current["id"] = donor
+        updated = await client.put(f"/v1/donors/{donor}", json=payload)
+        assert updated.status_code == 200, updated.text
+        async with current["_session_factory"]() as session:
+            updated_event = await session.scalar(
+                select(db_models.AuditEvent).where(
+                    db_models.AuditEvent.actor_id == donor,
+                    db_models.AuditEvent.action == "donor_profile_updated",
+                )
+            )
+        assert updated_event is not None
+        assert updated_event.event_metadata == {"changed_fields": ["display_name"]}
+        assert "Updated Private Name" not in str(updated_event.event_metadata)
+
+    run_scenario(pg_url, scenario)
+
+
+def test_legacy_donor_profile_audit_failure_rolls_back_profile_write(pg_url):
+    async def scenario(client, current, run_sql):
+        donor = new_user("legacy-profile-rollback")
+        await create_account(client, current, donor)
+        await run_sql(
+            "CREATE OR REPLACE FUNCTION reject_legacy_donor_profile_audit() RETURNS trigger "
+            "LANGUAGE plpgsql AS $ BEGIN "
+            "IF NEW.action IN ('donor_profile_created', 'donor_profile_updated') THEN "
+            "RAISE EXCEPTION 'forced legacy donor profile audit failure'; "
+            "END IF; RETURN NEW; END $"
+        )
+        await run_sql(
+            "CREATE TRIGGER reject_legacy_donor_profile_audit_trigger "
+            "BEFORE INSERT ON audit_events FOR EACH ROW "
+            "EXECUTE FUNCTION reject_legacy_donor_profile_audit()"
+        )
+        current["id"] = donor
+        response = await client.put(
+            f"/v1/donors/{donor}",
+            json={
+                "donor_id": donor,
+                "display_name": "Rollback Donor",
+                "blood_type": "O+",
+                "latitude": 11.2440,
+                "longitude": 125.0010,
+                "service_radius_km": 15,
+                "donor_note": "",
+                "preferred_contact_method": "in_app",
+                "pause_reason": None,
+                "profile_visible": True,
+            },
+        )
+        assert response.status_code == 503, response.text
+        async with current["_session_factory"]() as session:
+            donor_row = await session.scalar(
+                select(db_models.Donor).where(db_models.Donor.user_id == donor)
+            )
+            profile = await session.get(db_models.LifeLinkProfile, donor)
+        assert donor_row is None
+        assert profile is not None and profile.can_donate is False
+
+    run_scenario(pg_url, scenario)
+
+
 def test_legacy_donor_presence_is_audited_without_location_data(pg_url):
     async def scenario(client, current, run_sql):
         donor = new_user("legacy-presence")
