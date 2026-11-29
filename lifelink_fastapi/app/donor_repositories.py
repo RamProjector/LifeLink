@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from .db_models import (
+    AuditEvent,
     Donor as DonorRow,
 )
 from .db_models import (
@@ -235,13 +236,29 @@ class SqlAlchemyDonorStore:
 
         await self.session.commit()
 
-    async def set_availability(self, donor_id: str, availability: DonorAvailability) -> DonorRow:
+    async def set_availability(
+        self,
+        donor_id: str,
+        availability: DonorAvailability,
+        *,
+        audit_actor_id: str | None = None,
+    ) -> DonorRow:
         """Persist availability and, when going available, re-evaluate open requests."""
         row = await self.get_by_identity(donor_id)
         if row is None:
             raise KeyError(donor_id)
         row.available = availability == DonorAvailability.AVAILABLE
         row.availability_updated_at = datetime.now(UTC)
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="donor_availability_updated",
+                    donor_id=row.id,
+                    event_metadata={"available": row.available},
+                )
+            )
         await self.session.commit()
         # Matching runs when a request is submitted, so a donor who was offline
         # at that moment has no stored match. Going available must re-evaluate
@@ -277,7 +294,14 @@ class SqlAlchemyDonorStore:
         )
         return list(result.unique().all())
 
-    async def respond(self, donor_id: str, request_id: str, response: DonorResponseIn) -> MatchRow:
+    async def respond(
+        self,
+        donor_id: str,
+        request_id: str,
+        response: DonorResponseIn,
+        *,
+        audit_actor_id: str | None = None,
+    ) -> MatchRow:
         """Record a donor's accept/decline/arrive response, rejecting stale requests."""
         # All request-scoped mutations acquire the parent request lock first.
         # This serializes donor responses with requester cancellation, fulfillment,
@@ -331,5 +355,16 @@ class SqlAlchemyDonorStore:
         )
         if contact is not None:
             apply_donor_response_to_contact(contact, response, now)
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action=f"donor_response_{response.response}",
+                    request_id=request_id,
+                    donor_id=donor_id,
+                    event_metadata={"response": response.response},
+                )
+            )
         await self.session.commit()
         return match
