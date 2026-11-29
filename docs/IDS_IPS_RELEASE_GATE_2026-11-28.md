@@ -610,16 +610,16 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 
 ### Exact repository state
 
-- PR #227 remains open and unmerged. Latest observed PR head: `bee153e7501b1caf8b099280ac7dc6aeabdf37eb`.
-- `main` remains at `5e50a80fd6220cec456437c4e9095d901901fc10`. The PR is still based on the earlier merge-base snapshot and is one commit behind current `main`; it is reported mergeable, but it has not been synchronized with that Android commit.
-- The latest-head combined status endpoint returned no status entries, and the workflow-run lookup returned no workflow runs for `bee153e7501b1caf8b099280ac7dc6aeabdf37eb`. Therefore the new source/test changes have **not** been CI-verified on this exact SHA. Prior five successful runs belong to the earlier PR head recorded in section 19.
+- PR #227 remains open and unmerged. The requester lifecycle, Android integration, and Web Push source changes were committed through `7bde3dc1138ccb5b27026f31628accc0b7fcb56b`; subsequent commits on this branch are documentation/evidence updates. Query the current PR head before CI or merge decisions.
+- `main` remains at `5e50a80fd6220cec456437c4e9095d901901fc10`. The PR is still one commit behind current `main`; it is reported mergeable. The relevant Android quality changes from that commit (AuthSessionStore, Detekt JVM target 17, Gradle Java 17 property, donor GPS test formatting, and the decomposed ActiveRequestScreen) have been ported into the PR branch, with the requester edit UI integrated into the refactored screen. `.idea` metadata and the JDK 27 Gradle daemon configuration were intentionally not copied.
+- The latest-head combined status endpoint returned no status entries, and the workflow-run lookup returned no workflow runs for the latest source snapshot checked during this continuation. Therefore the new source/test changes have **not** been CI-verified on an exact resulting SHA. Prior five successful runs belong to the earlier PR head recorded in section 19.
 
 ### Requester lifecycle implementation
 
 - Added owner-only `GET /v1/emergency-requests/{request_id}/editable` with the same pending/no-contact/no-response gate as edit.
 - Added `PATCH /v1/emergency-requests/{request_id}`. The route locks the request row, checks the authenticated owner and active pending state, rejects any donor contact or notified/considering/confirmed/declined match, updates only editable fields, recalculates eligible matches, retains old match history, and writes a field-name-only audit event in the same transaction.
-- Added `POST /v1/emergency-requests/{request_id}/repost`. Only cancelled/expired source requests are accepted. The server uses a deterministic `repost:<source-request-id>` idempotency key, so a retry returns the same new request rather than creating duplicates. A requester-scoped advisory lock, overdue-request expiry, and one-active-request check remain enforced. The original request remains terminal history.
-- Android source now includes Retrofit contracts, repository mapping, ViewModel actions, a pending-request edit dialog, a cancelled/expired history repost action, and ViewModel regression tests. Location, response deadline, contact method, and consent settings are preserved during the current edit UI; users can change blood type, units, urgency, and note.
+- Added `POST /v1/emergency-requests/{request_id}/repost`. Only cancelled/expired source requests are accepted. A source-linked audit event is committed atomically with the new request; retries resolve that audit mapping and return the same new request. The new request receives a random server-generated idempotency key, avoiding predictable-key preemption. A requester-scoped advisory lock, overdue-request expiry, and one-active-request check remain enforced. The original request remains terminal history.
+- Android source now includes the verified `main` quality refactor plus Retrofit contracts, repository mapping, ViewModel actions, a pending-request edit dialog, a cancelled/expired history repost action, and ViewModel regression tests. Location, response deadline, contact method, and consent settings are preserved during the current edit UI; users can change blood type, units, urgency, and note.
 
 ### Administrator background notification implementation
 
