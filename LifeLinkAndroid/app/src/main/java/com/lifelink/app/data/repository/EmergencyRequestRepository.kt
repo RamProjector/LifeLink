@@ -56,6 +56,8 @@ import java.util.UUID
 // This repository is the single boundary for the request lifecycle; keep its cohesive
 // API together rather than splitting persistence, matching, and contact operations.
 @Suppress("TooManyFunctions")
+private const val REPOST_RESPONSE_WINDOW_HOURS = 24
+
 class EmergencyRequestRepositoryImpl(
     private val draftDao: EmergencyRequestDraftDao,
     private val pendingSubmissionDao: PendingSubmissionDao,
@@ -435,7 +437,7 @@ class EmergencyRequestRepositoryImpl(
     override suspend fun repostRequest(requestId: String): SubmitResult = withContext(Dispatchers.IO) {
         try {
             val calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
-                add(Calendar.HOUR_OF_DAY, 24)
+                add(Calendar.HOUR_OF_DAY, REPOST_RESPONSE_WINDOW_HOURS)
             }
             val deadline = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply {
                 timeZone = TimeZone.getTimeZone("UTC")
