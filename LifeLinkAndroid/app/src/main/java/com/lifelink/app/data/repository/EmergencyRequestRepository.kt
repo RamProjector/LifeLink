@@ -431,6 +431,9 @@ private class EmergencyRequestSubmissionRepositoryImpl(
                     verified = payload.location.verified,
                 )
             },
+            locationFacilityName = payload.location.facilityName,
+            locationArea = payload.location.area,
+            locationVerified = payload.location.verified,
             requesterLatitude = payload.location.latitude,
             requesterLongitude = payload.location.longitude,
             locationPrecisionMeters = payload.location.precisionMeters,
