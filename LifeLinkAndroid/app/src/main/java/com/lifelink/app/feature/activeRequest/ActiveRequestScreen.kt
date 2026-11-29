@@ -558,18 +558,22 @@ private fun EditPendingRequestDialog(
         title = { Text("Edit pending request") },
         text = {
             EditPendingRequestForm(
-                draft = draft,
-                bloodType = bloodType,
-                urgency = urgency,
-                unitsText = unitsText,
-                noteText = noteText,
-                units = units,
-                error = error,
-                saving = saving,
-                onBloodTypeChange = { bloodType = it },
-                onUrgencyChange = { urgency = it },
-                onUnitsChange = { unitsText = it.filter(Char::isDigit).take(2) },
-                onNoteChange = { noteText = it.take(180) },
+                state = EditPendingRequestFormState(
+                    draft = draft,
+                    bloodType = bloodType,
+                    urgency = urgency,
+                    unitsText = unitsText,
+                    noteText = noteText,
+                    units = units,
+                    error = error,
+                    saving = saving,
+                ),
+                actions = EditPendingRequestFormActions(
+                    onBloodTypeChange = { bloodType = it },
+                    onUrgencyChange = { urgency = it },
+                    onUnitsChange = { unitsText = it.filter(Char::isDigit).take(2) },
+                    onNoteChange = { noteText = it.take(180) },
+                ),
             )
         },
         confirmButton = {
@@ -597,43 +601,51 @@ private fun EditPendingRequestDialog(
     )
 }
 
+private data class EditPendingRequestFormState(
+    val draft: EmergencyRequestDraft,
+    val bloodType: BloodType?,
+    val urgency: Urgency,
+    val unitsText: String,
+    val noteText: String,
+    val units: Int?,
+    val error: String?,
+    val saving: Boolean,
+)
+
+private data class EditPendingRequestFormActions(
+    val onBloodTypeChange: (BloodType?) -> Unit,
+    val onUrgencyChange: (Urgency) -> Unit,
+    val onUnitsChange: (String) -> Unit,
+    val onNoteChange: (String) -> Unit,
+)
+
 @Composable
 private fun EditPendingRequestForm(
-    draft: EmergencyRequestDraft,
-    bloodType: BloodType?,
-    urgency: Urgency,
-    unitsText: String,
-    noteText: String,
-    units: Int?,
-    error: String?,
-    saving: Boolean,
-    onBloodTypeChange: (BloodType?) -> Unit,
-    onUrgencyChange: (Urgency) -> Unit,
-    onUnitsChange: (String) -> Unit,
-    onNoteChange: (String) -> Unit,
+    state: EditPendingRequestFormState,
+    actions: EditPendingRequestFormActions,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            "Saved location: ${draft.facility?.name ?: "Current requester location"}",
+            "Saved location: ${state.draft.facility?.name ?: "Current requester location"}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        EditRequestBloodTypeSelector(bloodType, saving, onBloodTypeChange)
+        EditRequestBloodTypeSelector(state.bloodType, state.saving, actions.onBloodTypeChange)
         OutlinedTextField(
-            value = unitsText,
-            onValueChange = onUnitsChange,
+            value = state.unitsText,
+            onValueChange = actions.onUnitsChange,
             label = { Text("Units (1–20)") },
             singleLine = true,
-            enabled = !saving,
+            enabled = !state.saving,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth(),
         )
-        EditRequestUrgencySelector(urgency, saving, onUrgencyChange)
+        EditRequestUrgencySelector(state.urgency, state.saving, actions.onUrgencyChange)
         OutlinedTextField(
-            value = noteText,
-            onValueChange = onNoteChange,
+            value = state.noteText,
+            onValueChange = actions.onNoteChange,
             label = { Text("Additional note (optional)") },
-            enabled = !saving,
+            enabled = !state.saving,
             maxLines = 3,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -642,10 +654,10 @@ private fun EditPendingRequestForm(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (units != null && units !in 1..20) {
+        if (state.units != null && state.units !in 1..20) {
             Text("Enter between 1 and 20 units.", color = MaterialTheme.colorScheme.error)
         }
-        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
 }
 
