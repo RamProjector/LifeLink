@@ -1025,6 +1025,11 @@ def test_cancel_fulfill_and_manual_broadcast_succeed(pg_url):
         third = await submit_request(client, current, requester)
         broadcast = await client.post(f"/v1/emergency-requests/{third['request_id']}/manual-broadcast")
         assert broadcast.status_code == 200, broadcast.text
+        broadcast_audit = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{third['request_id']}' AND action = 'request_manual_broadcast'"
+        )
+        assert broadcast_audit == [("request_manual_broadcast", requester)]
 
         history = await client.get("/v1/emergency-requests")
         assert history.status_code == 200, history.text
@@ -1136,6 +1141,15 @@ def test_donor_arrival_does_not_block_requester_contact_completion(pg_url):
             f"/v1/donors/{donor}/requests/{created['request_id']}/response", json={"response": "arrived"}
         )
         assert arrived.status_code == 200, arrived.text
+        response_audit = await run_sql(
+            "SELECT action, actor_id, metadata->>'response' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' "
+            "AND action IN ('donor_response_accepted', 'donor_response_arrived') ORDER BY action"
+        )
+        assert response_audit == [
+            ("donor_response_accepted", donor, "accepted"),
+            ("donor_response_arrived", donor, "arrived"),
+        ]
 
         current["id"] = requester
         contacts = await client.get(f"/v1/emergency-requests/{created['request_id']}/contacts")
