@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from contextvars import ContextVar, Token
 from dataclasses import dataclass, replace
 
@@ -60,23 +61,69 @@ def get_audit_request_context() -> AuditRequestContext:
 
 def normalized_audit_action(action: str) -> str:
     """Map detailed event names to the normalized CRUD action vocabulary."""
-    import re
-
     tokens = set(re.split(r"[^a-z]+", action.lower()))
     if tokens.intersection(
         {
-            "edit", "edited", "update", "updated", "patch", "patched", "change", "changed", "toggle", "toggled",
-            "cancel", "cancelled", "expire", "expired", "fulfill", "fulfilled", "respond", "response", "presence",
-            "availability", "broadcast", "suspend", "suspended", "unsuspend", "unsuspended", "acknowledge", "acknowledged", "resolve", "resolved",
+            "edit",
+            "edited",
+            "update",
+            "updated",
+            "patch",
+            "patched",
+            "change",
+            "changed",
+            "toggle",
+            "toggled",
+            "cancel",
+            "cancelled",
+            "expire",
+            "expired",
+            "fulfill",
+            "fulfilled",
+            "respond",
+            "response",
+            "presence",
+            "availability",
+            "broadcast",
+            "suspend",
+            "suspended",
+            "unsuspend",
+            "unsuspended",
+            "acknowledge",
+            "acknowledged",
+            "resolve",
+            "resolved",
         }
     ):
         return "EDIT"
-    if tokens.intersection({"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}):
+    if tokens.intersection(
+        {"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}
+    ):
         return "DELETE"
     if tokens.intersection(
         {
-            "add", "added", "create", "created", "insert", "inserted", "request", "requested", "share", "shared",
-            "send", "sent", "save", "saved", "block", "blocked", "report", "reported", "assign", "assigned", "enroll", "enrolled",
+            "add",
+            "added",
+            "create",
+            "created",
+            "insert",
+            "inserted",
+            "request",
+            "requested",
+            "share",
+            "shared",
+            "send",
+            "sent",
+            "save",
+            "saved",
+            "block",
+            "blocked",
+            "report",
+            "reported",
+            "assign",
+            "assigned",
+            "enroll",
+            "enrolled",
         }
     ):
         return "ADD"
