@@ -241,6 +241,53 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             """, ticket, target)
             assert approvals == 2
 
+            # Expired, unconsumed approvals may be renewed; active approvals
+            # remain idempotent and consumed approvals must never be reopened.
+            expired_ticket = "INC-LOCAL-EXPIRED"
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ($1, $2, $3, now() - interval '2 days', now() - interval '1 day')
+            """, expired_ticket, target, operator_a)
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ($1, $2, $3, now(), now() + interval '1 day')
+                ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO UPDATE
+                SET approved_at = statement_timestamp(),
+                    expires_at = statement_timestamp() + interval '24 hours'
+                WHERE public.lifelink_admin_mfa_recovery_approvals.consumed_at IS NULL
+                  AND public.lifelink_admin_mfa_recovery_approvals.expires_at <= statement_timestamp()
+            """, expired_ticket, target, operator_a)
+            renewed_expiry = await conn.fetchval("""
+                SELECT expires_at FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2 AND operator_user_id = $3
+            """, expired_ticket, target, operator_a)
+            assert renewed_expiry > await conn.fetchval("SELECT now()")
+
+            consumed_ticket = "INC-LOCAL-CONSUMED"
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, expires_at, consumed_at)
+                VALUES ($1, $2, $3, now() + interval '1 day', now())
+            """, consumed_ticket, target, operator_b)
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, expires_at)
+                VALUES ($1, $2, $3, now() + interval '1 day')
+                ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO UPDATE
+                SET approved_at = statement_timestamp(),
+                    expires_at = statement_timestamp() + interval '24 hours'
+                WHERE public.lifelink_admin_mfa_recovery_approvals.consumed_at IS NULL
+                  AND public.lifelink_admin_mfa_recovery_approvals.expires_at <= statement_timestamp()
+            """, consumed_ticket, target, operator_b)
+            still_consumed = await conn.fetchval("""
+                SELECT consumed_at IS NOT NULL
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2 AND operator_user_id = $3
+            """, consumed_ticket, target, operator_b)
+            assert still_consumed is True
+
             with pytest.raises(asyncpg.CheckViolationError):
                 await conn.execute("""
                     INSERT INTO public.lifelink_admin_mfa_recovery_approvals
