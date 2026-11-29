@@ -2010,3 +2010,119 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
         assert selection.index("LIMIT :batch_size") < selection.index("FOR UPDATE OF delivery SKIP LOCKED")
 
     asyncio.run(check())
+
+
+@pytest.mark.parametrize(
+    ("provider_status", "expected_delivered", "expected_error", "expected_delay"),
+    [
+        (None, 1, None, None),
+        (503, 0, "provider_rejected", "30 seconds"),
+        (410, 0, "subscription_gone", None),
+    ],
+)
+def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
+    monkeypatch, provider_status, expected_delivered, expected_error, expected_delay
+):
+    import asyncio
+    import base64
+    import sys
+    from types import SimpleNamespace
+
+    from app.admin_push import deliver_pending, encrypt_subscription
+
+    class FakeWebPushException(Exception):
+        def __init__(self, response):
+            super().__init__("provider response")
+            self.response = response
+
+    def fake_webpush(**kwargs):
+        assert kwargs["ttl"] == 300
+        assert kwargs["vapid_claims"]["sub"] == "mailto:security@example.invalid"
+        if provider_status is not None:
+            raise FakeWebPushException(SimpleNamespace(status_code=provider_status))
+
+    class FakeRequestsSession:
+        max_redirects = 30
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setitem(
+        sys.modules,
+        "pywebpush",
+        SimpleNamespace(WebPushException=FakeWebPushException, webpush=fake_webpush),
+    )
+    monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(Session=FakeRequestsSession))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "test-private-key")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
+    encrypted = encrypt_subscription({
+        "endpoint": "https://fcm.googleapis.com/fcm/send/example",
+        "keys": {"p256dh": "public-key-material", "auth": "auth-secret"},
+    })
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class CaptureSession:
+        def __init__(self):
+            self.calls = []
+            self.commits = 0
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.calls.append((sql, values))
+            if "FROM lifelink_admin_notification_deliveries AS delivery" in sql:
+                return Rows([{
+                    "id": "delivery-1",
+                    "payload": {
+                        "title": "LifeLink security event",
+                        "body": "A new security event requires review in the Admin Console.",
+                        "url": "/",
+                    },
+                    "attempt_count": 0,
+                    "subscription_id": "subscription-1",
+                    "encrypted_subscription": encrypted,
+                }])
+            return Rows([])
+
+        async def commit(self):
+            self.commits += 1
+
+    async def check():
+        session = CaptureSession()
+        delivered = await deliver_pending(session, {"admin-1"})
+        assert delivered == expected_delivered
+        assert session.commits == 3
+        assert any("SET status = 'sending'" in sql for sql, _ in session.calls)
+
+        if expected_error is None:
+            assert any("SET status = 'sent'" in sql for sql, _ in session.calls)
+            assert any("SET last_seen_at = now()" in sql for sql, _ in session.calls)
+        else:
+            failure = next(
+                (sql, params)
+                for sql, params in session.calls
+                if "SET status = 'failed'" in sql
+            )
+            assert failure[1]["error_code"] == expected_error
+            if expected_delay is not None:
+                assert failure[1]["delay"] == expected_delay
+            if provider_status == 410:
+                assert any("SET revoked_at = now()" in sql for sql, _ in session.calls)
+
+    asyncio.run(check())
