@@ -463,7 +463,28 @@ class SqlAlchemyRequestStore(RequestStore):
             expired_shares = await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(
                 request_id, commit=False
             )
-            if expired_shares:
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_cancelled",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_cancelled",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+            if expired_shares or (audit_actor_id and existing_audit is None):
                 await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
@@ -542,7 +563,28 @@ class SqlAlchemyRequestStore(RequestStore):
             expired_shares = await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(
                 request_id, commit=False
             )
-            if expired_shares:
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_fulfilled",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_fulfilled",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+            if expired_shares or (audit_actor_id and existing_audit is None):
                 await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
