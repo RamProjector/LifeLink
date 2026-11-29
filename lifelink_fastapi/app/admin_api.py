@@ -998,6 +998,7 @@ async def register_admin_web_push_subscription(
 
 @router.get("/security/push/subscriptions")
 async def list_admin_web_push_subscriptions(
+    request: Request,
     session: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(require_admin_permission("security.alerts.read")),
 ):
@@ -1010,6 +1011,14 @@ async def list_admin_web_push_subscriptions(
         ),
         {"user_id": principal.subject},
     )
+    rows = result.mappings().all()
+    await _write_audit(
+        session, principal.subject, "admin.security.push.subscriptions.read",
+        request=request, session_id=principal.session_id,
+        target_type="admin_push_subscription_inventory",
+        metadata={"subscription_count": len(rows)},
+    )
+    await session.commit()
     return {
         "items": [
             {
@@ -1017,7 +1026,7 @@ async def list_admin_web_push_subscriptions(
                 "created_at": row["created_at"],
                 "last_seen_at": row["last_seen_at"],
             }
-            for row in result.mappings().all()
+            for row in rows
         ]
     }
 
