@@ -4,7 +4,7 @@
 BEGIN;
 SET LOCAL search_path = public, pg_temp;
 
-CREATE TABLE IF NOT EXISTS public.lifelink_admin_mfa_recovery_approvals (
+CREATE TABLE IF NOT EXISTS lifelink_admin_mfa_recovery_approvals (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     ticket_reference VARCHAR(64) NOT NULL
         CHECK (ticket_reference ~ '^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$'),
@@ -20,6 +20,8 @@ CREATE TABLE IF NOT EXISTS public.lifelink_admin_mfa_recovery_approvals (
     CONSTRAINT uq_lifelink_recovery_operator_ticket
         UNIQUE (ticket_reference, target_user_id, operator_user_id)
 );
+
+ALTER TABLE lifelink_admin_mfa_recovery_approvals ENABLE ROW LEVEL SECURITY;
 
 CREATE INDEX IF NOT EXISTS ix_lifelink_recovery_active_approvals
     ON public.lifelink_admin_mfa_recovery_approvals
