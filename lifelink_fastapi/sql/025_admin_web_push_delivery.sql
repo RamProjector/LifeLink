@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS lifelink_admin_notification_deliveries (
     attempt_count INTEGER NOT NULL DEFAULT 0 CHECK (attempt_count >= 0),
     next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     sent_at TIMESTAMPTZ,
     last_error_code VARCHAR(64),
     UNIQUE (source_type, source_id, subscription_id)
