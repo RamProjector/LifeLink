@@ -150,11 +150,29 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     if not subject:
         return 0
     try:
-        private_key = _vapid_private_key_pem().decode("utf-8")
+        # pywebpush accepts a PEM file path (or its Vapid object), not PEM
+        # contents passed as a string. Validate the configured file first.
+        _vapid_private_key_pem()
+        private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
         _encryption_key()
         from pywebpush import WebPushException, webpush
     except (RuntimeError, ImportError, UnicodeDecodeError):
         return 0
+
+    # A crashed worker may leave a delivery in 'sending'. Once its final
+    # attempt is stale, do not silently strand it forever or send it again:
+    # finalize it with an explicitly unknown provider outcome.
+    await session.execute(
+        text(
+            "UPDATE lifelink_admin_notification_deliveries "
+            "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+            "last_error_code = 'delivery_outcome_unknown' "
+            "WHERE status = 'sending' AND updated_at <= now() - interval '2 minutes' "
+            "AND attempt_count >= :max_attempts"
+        ),
+        {"max_attempts": _MAX_ATTEMPTS},
+    )
+    await session.commit()
 
     result = await session.execute(
         text(
@@ -194,8 +212,44 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     for row in claimed:
         delivery_id = row["id"]
         subscription_id = row["subscription_id"]
+        attempt = int(row["attempt"])
+        # Lock both rows through the provider call. This prevents a concurrent
+        # unsubscribe/revocation from committing before a send that has not yet
+        # started, and prevents another worker from reclaiming this attempt.
+        ownership = await session.execute(
+            text(
+                "SELECT delivery.id, subscription.encrypted_subscription "
+                "FROM lifelink_admin_notification_deliveries AS delivery "
+                "JOIN lifelink_admin_push_subscriptions AS subscription "
+                "ON subscription.id = delivery.subscription_id "
+                "WHERE delivery.id = :delivery_id AND delivery.status = 'sending' "
+                "AND delivery.attempt_count = :attempt "
+                "AND subscription.id = :subscription_id AND subscription.revoked_at IS NULL "
+                "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
+                "FOR UPDATE OF delivery, subscription"
+            ),
+            {
+                "delivery_id": delivery_id,
+                "attempt": attempt,
+                "subscription_id": subscription_id,
+                "allowed_admin_ids": allowed_ids,
+            },
+        )
+        owned = ownership.mappings().first()
+        if owned is None:
+            await session.execute(
+                text(
+                    "UPDATE lifelink_admin_notification_deliveries "
+                    "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+                    "last_error_code = 'subscription_revoked' "
+                    "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
+                ),
+                {"delivery_id": delivery_id, "attempt": attempt},
+            )
+            await session.commit()
+            continue
         try:
-            subscription = decrypt_subscription(row["encrypted_subscription"])
+            subscription = decrypt_subscription(owned["encrypted_subscription"])
             payload = row["payload"] if isinstance(row["payload"], dict) else {}
             await asyncio.to_thread(
                 _send_web_push,
@@ -209,9 +263,9 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 text(
                     "UPDATE lifelink_admin_notification_deliveries "
                     "SET status = 'sent', sent_at = now(), updated_at = now(), last_error_code = NULL "
-                    "WHERE id = :delivery_id"
+                    "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
                 ),
-                {"delivery_id": delivery_id},
+                {"delivery_id": delivery_id, "attempt": attempt},
             )
             await session.execute(
                 text(
@@ -228,7 +282,18 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 await session.execute(
                     text(
                         "UPDATE lifelink_admin_push_subscriptions SET revoked_at = now() "
-                        "WHERE id = :subscription_id"
+                        "WHERE id = :subscription_id AND revoked_at IS NULL"
+                    ),
+                    {"subscription_id": subscription_id},
+                )
+                # A gone endpoint can never receive another send. Finalize all
+                # unsent rows, including queued deliveries outside this batch.
+                await session.execute(
+                    text(
+                        "UPDATE lifelink_admin_notification_deliveries "
+                        "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+                        "last_error_code = 'subscription_gone' "
+                        "WHERE subscription_id = :subscription_id AND status <> 'sent'"
                     ),
                     {"subscription_id": subscription_id},
                 )
@@ -243,18 +308,18 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                     text(
                         "UPDATE lifelink_admin_notification_deliveries "
                         "SET status = 'failed', next_attempt_at = now(), updated_at = now(), last_error_code = :error_code "
-                        "WHERE id = :delivery_id"
+                        "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
                     ),
-                    {"error_code": error_code, "delivery_id": delivery_id},
+                    {"error_code": error_code, "delivery_id": delivery_id, "attempt": attempt},
                 )
             else:
                 await session.execute(
                     text(
                         "UPDATE lifelink_admin_notification_deliveries "
                         "SET status = 'failed', next_attempt_at = now() + CAST(:delay AS interval), updated_at = now(), "
-                        "last_error_code = :error_code WHERE id = :delivery_id"
+                        "last_error_code = :error_code WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
                     ),
-                    {"delay": next_attempt, "error_code": error_code, "delivery_id": delivery_id},
+                    {"delay": next_attempt, "error_code": error_code, "delivery_id": delivery_id, "attempt": attempt},
                 )
             logger.warning("Admin push delivery failed; code=%s", error_code)
         await session.commit()
