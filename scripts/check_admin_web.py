@@ -401,6 +401,19 @@ def main() -> None:
     ):
         fail("MFA recovery UI must distinguish an audit receipt from actual two-operator approval")
 
+    recovery_api = ADMIN_API_PATH.read_text(encoding="utf-8")
+    recovery_migration = ROOT / "lifelink_fastapi" / "sql" / "027_admin_mfa_two_operator_recovery.sql"
+    database_bootstrap = (ROOT / "lifelink_fastapi" / "app" / "db.py").read_text(encoding="utf-8")
+    if (
+        '@router.post("/mfa/recovery-approvals")' not in recovery_api
+        or "Two distinct, unexpired operator approvals are required" not in recovery_api
+        or "pg_advisory_xact_lock" not in recovery_api
+        or "UPDATE lifelink_admin_mfa_recovery_approvals SET consumed_at" not in recovery_api
+        or not recovery_migration.is_file()
+        or "lifelink_admin_mfa_recovery_approvals" not in database_bootstrap
+    ):
+        fail("MFA recovery must enforce two distinct, expiring, one-time operator approvals in the database")
+
     print(f"Admin website integrity passed: {len(parser.ids)} unique IDs, {len(set(parser.icon_names))} SVG icon types.")
 
 
