@@ -36,6 +36,9 @@ def session():
     session = AsyncMock(spec=AsyncSession)
     session.scalars.return_value = Mock()
     session.scalars.return_value.all.return_value = []
+    execution_result = Mock()
+    execution_result.scalars.return_value.all.return_value = []
+    session.execute.return_value = execution_result
     return session
 
 
