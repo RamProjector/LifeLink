@@ -261,6 +261,9 @@ def test_three_role_migration_refuses_assigned_legacy_role(pg_url):
             )
             with pytest.raises(asyncpg.PostgresError, match="legacy role assignments require reviewed mapping"):
                 await conn.execute(migration)
+            # asyncpg leaves an explicit BEGIN block aborted after the expected
+            # migration exception; roll it back before inspecting preserved data.
+            await conn.execute("ROLLBACK")
 
             # Transaction rollback must preserve the legacy assignment and role.
             assert await conn.fetchval(
