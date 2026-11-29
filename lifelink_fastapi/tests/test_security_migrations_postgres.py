@@ -241,6 +241,55 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             """, ticket, target)
             assert approvals == 2
 
+            # Exercise the persisted approval-consumption contract in PostgreSQL:
+            # two distinct live operators are consumed exactly once, and replay
+            # sees no eligible approvals.
+            async with conn.transaction():
+                eligible = await conn.fetchval("""
+                    SELECT count(DISTINCT operator_user_id)
+                    FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = $1 AND target_user_id = $2
+                      AND operator_user_id <> $2
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                """, ticket, target)
+                assert eligible == 2
+                consumed_rows = await conn.fetch("""
+                    UPDATE public.lifelink_admin_mfa_recovery_approvals
+                    SET consumed_at = statement_timestamp()
+                    WHERE ticket_reference = $1 AND target_user_id = $2
+                      AND operator_user_id <> $2
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    RETURNING operator_user_id
+                """, ticket, target)
+                assert len({row["operator_user_id"] for row in consumed_rows}) == 2
+            replay_eligible = await conn.fetchval("""
+                SELECT count(DISTINCT operator_user_id)
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2
+                  AND consumed_at IS NULL AND expires_at > statement_timestamp()
+            """, ticket, target)
+            assert replay_eligible == 0
+
+            expired_receipt_ticket = "INC-LOCAL-EXPIRED-RECEIPT"
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ($1, $2, $3, now() - interval '2 days', now() - interval '1 day'),
+                       ($1, $2, $4, now() - interval '2 days', now() - interval '1 day')
+            """, expired_receipt_ticket, target, operator_a, operator_b)
+            expired_eligible = await conn.fetchval("""
+                SELECT count(DISTINCT operator_user_id)
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2
+                  AND consumed_at IS NULL AND expires_at > statement_timestamp()
+            """, expired_receipt_ticket, target)
+            assert expired_eligible == 0
+            expired_consumed = await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2 AND consumed_at IS NOT NULL
+            """, expired_receipt_ticket, target)
+            assert expired_consumed == 0
+
             # Expired, unconsumed approvals may be renewed; active approvals
             # remain idempotent and consumed approvals must never be reopened.
             expired_ticket = "INC-LOCAL-EXPIRED"
