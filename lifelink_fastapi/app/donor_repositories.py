@@ -247,18 +247,25 @@ class SqlAlchemyDonorStore:
         row = await self.get_by_identity(donor_id)
         if row is None:
             raise KeyError(donor_id)
-        row.available = availability == DonorAvailability.AVAILABLE
-        row.availability_updated_at = datetime.now(UTC)
-        if audit_actor_id:
-            self.session.add(
-                AuditEvent(
-                    id=f"audit_{uuid4().hex}",
-                    actor_id=audit_actor_id,
-                    action="donor_availability_updated",
-                    donor_id=row.id,
-                    event_metadata={"available": row.available},
+        previous_available = bool(row.available)
+        next_available = availability == DonorAvailability.AVAILABLE
+        availability_changed = previous_available != next_available
+        if availability_changed:
+            row.available = next_available
+            row.availability_updated_at = datetime.now(UTC)
+            if audit_actor_id:
+                self.session.add(
+                    AuditEvent(
+                        id=f"audit_{uuid4().hex}",
+                        actor_id=audit_actor_id,
+                        action="donor_availability_updated",
+                        donor_id=row.id,
+                        event_metadata={
+                            "previous_available": previous_available,
+                            "available": next_available,
+                        },
+                    )
                 )
-            )
         await self.session.commit()
         # Matching runs when a request is submitted, so a donor who was offline
         # at that moment has no stored match. Going available must re-evaluate
@@ -266,7 +273,7 @@ class SqlAlchemyDonorStore:
         # never receives anything until a brand-new request is created.
         # Best-effort: the availability change is already committed, so a
         # recompute failure must not turn a saved availability into an error.
-        if row.available:
+        if availability_changed and row.available:
             try:
                 await self.recompute_matches_for_donor(donor_id)
             except Exception:
