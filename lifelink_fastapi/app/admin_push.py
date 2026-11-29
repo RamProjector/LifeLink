@@ -56,19 +56,29 @@ def decrypt_subscription(encrypted: str) -> dict[str, Any]:
     return value
 
 
+def _vapid_private_key_pem() -> bytes:
+    private_key_path = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+    if not private_key_path:
+        raise RuntimeError("web_push_vapid_private_key_unavailable")
+    path = Path(private_key_path)
+    if not path.is_file() or not os.access(path, os.R_OK):
+        raise RuntimeError("web_push_vapid_private_key_unavailable")
+    try:
+        return path.read_bytes()
+    except OSError as exc:
+        raise RuntimeError("web_push_vapid_private_key_unavailable") from exc
+
+
 def public_vapid_key() -> str:
     value = os.getenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
-    private_key_path = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
-    if not value or not private_key_path or not subject:
+    if not value or not subject:
         raise RuntimeError("web_push_delivery_configuration_incomplete")
     if not (subject.startswith("mailto:") or subject.startswith("https://")):
         raise RuntimeError("web_push_vapid_subject_invalid")
-    if not Path(private_key_path).is_file() or not os.access(private_key_path, os.R_OK):
-        raise RuntimeError("web_push_vapid_private_key_unavailable")
     try:
         private_key = serialization.load_pem_private_key(
-            Path(private_key_path).read_bytes(),
+            _vapid_private_key_pem(),
             password=None,
         )
         public_bytes = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
@@ -134,14 +144,14 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     )
     await session.commit()
 
-    private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
-    if not private_key or not subject:
+    if not subject:
         return 0
     try:
+        private_key = _vapid_private_key_pem().decode("utf-8")
         _encryption_key()
         from pywebpush import WebPushException, webpush
-    except (RuntimeError, ImportError):
+    except (RuntimeError, ImportError, UnicodeDecodeError):
         return 0
 
     result = await session.execute(
