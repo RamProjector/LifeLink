@@ -142,6 +142,7 @@ async def verify_production_schema() -> None:
         "lifelink_user_roles",
         "lifelink_admin_mfa_recovery_approvals",
     }
+    required_rls_tables = {"lifelink_admin_mfa_recovery_approvals"}
     async with engine.connect() as connection:
         missing_tables = await connection.execute(
             text(
@@ -153,6 +154,20 @@ async def verify_production_schema() -> None:
             {"table_names": sorted(required_tables)},
         )
         missing = [f"table:{row[0]}" for row in missing_tables.fetchall()]
+        rls_result = await connection.execute(
+            text(
+                "SELECT required.table_name FROM unnest(CAST(:table_names AS text[])) "
+                "AS required(table_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_class relation "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "WHERE namespace.nspname = 'public' AND relation.relname = required.table_name "
+                "AND relation.relrowsecurity"
+                ") ORDER BY required.table_name"
+            ),
+            {"table_names": sorted(required_rls_tables)},
+        )
+        missing.extend(f"rls:{row[0]}" for row in rls_result.fetchall())
         missing_triggers = await connection.execute(
             text(
                 "SELECT required.table_name, required.trigger_name "
