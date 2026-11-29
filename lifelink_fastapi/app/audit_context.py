@@ -71,9 +71,9 @@ def normalized_audit_action(action: str) -> str:
     if tokens.intersection(
         {"edit", "edited", "update", "updated", "patch", "patched", "change", "changed", "toggle", "toggled",
          "cancel", "cancelled", "fulfill", "fulfilled", "respond", "response", "presence", "availability",
-         "revoke", "revoked", "acknowledge", "acknowledged", "resolve", "resolved"}
+         "acknowledge", "acknowledged", "resolve", "resolved"}
     ):
         return "EDIT"
-    if tokens.intersection({"delete", "deleted", "remove", "removed", "unsave", "unsaved"}):
+    if tokens.intersection({"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}):
         return "DELETE"
     return "OTHER"
