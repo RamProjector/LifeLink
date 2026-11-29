@@ -246,7 +246,10 @@ def main() -> None:
         'addEventListener("push"' not in service_worker
         or "showNotification" not in service_worker
         or 'addEventListener("notificationclick"' not in service_worker
-        or "openWindow" not in service_worker
+        or not (
+            "openWindow" in service_worker
+            or 'client.postMessage({ type: "OPEN_ALERTS" })' in service_worker
+        )
     ):
         fail("Admin service worker must display generic push events and safely open the same-origin console")
 
@@ -260,7 +263,8 @@ def main() -> None:
         or 'browserPushPublicKey=keyResult.public_key;' not in html
         or 'browserPushRegistration.pushManager.subscribe({' not in html
         or 'await api("/v1/admin/security/push/subscription"' not in html
-        or 'await api("/v1/admin/security/push/subscriptions/"+hash' not in html
+        or 'fetch(url("/v1/admin/security/push/subscriptions/"+hash)' not in html
+        or '"Authorization":"Bearer "+token' not in html
         or 'await disableBrowserNotifications()' not in html
         or 'Notification.requestPermission()' not in html
     ):
