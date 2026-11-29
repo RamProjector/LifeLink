@@ -50,6 +50,7 @@ async def reset_database(conn, *, seed_legacy_audit: bool = False) -> None:
 
     await conn.execute("DROP SCHEMA IF EXISTS public CASCADE")
     await conn.execute("CREATE SCHEMA public")
+    await conn.execute("GRANT USAGE ON SCHEMA public TO service_role")
     await conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
     await conn.execute("CREATE SCHEMA auth")
     await conn.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role")
@@ -104,10 +105,19 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (27, "admin_mfa_two_operator_recovery"),
                 (28, "admin_mfa_recovery_permission"),
             )]
-            for filename in migrations:
+            for filename in migrations[:6]:
                 await apply(conn, filename)
 
-            # All seven migrations must be safe to replay on the same schema.
+            # Existing migrations above receive the fixture's baseline grants.
+            # Revoke future defaults before 027 so its explicit service_role grant
+            # is independently exercised rather than inherited from the fixture.
+            await conn.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM service_role"
+            )
+            for filename in migrations[6:]:
+                await apply(conn, filename)
+
+            # All eight migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
 
@@ -217,6 +227,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 ],
             )
             ticket = "INC-LOCAL-001"
+            await conn.execute("SET ROLE service_role")
             await conn.execute("""
                 INSERT INTO public.lifelink_admin_mfa_recovery_approvals
                     (ticket_reference, target_user_id, operator_user_id, expires_at)
@@ -243,6 +254,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                         (ticket_reference, target_user_id, operator_user_id, expires_at)
                     VALUES ($1, $2, $3, now() + interval '1 day')
                 """, ticket, target, operator_a)
+            await conn.execute("RESET ROLE")
         finally:
             await conn.close()
 
