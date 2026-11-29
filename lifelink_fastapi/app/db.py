@@ -157,13 +157,13 @@ async def verify_production_schema() -> None:
                 "('lifelink_role_security_findings', 'trg_lifelink_role_finding_admin_push')"
                 ") AS required(table_name, trigger_name) "
                 "WHERE NOT EXISTS ("
-                "SELECT 1 FROM pg_trigger AS trigger "
-                "JOIN pg_class AS relation ON relation.oid = trigger.tgrelid "
+                "SELECT 1 FROM pg_trigger AS trigger_row "
+                "JOIN pg_class AS relation ON relation.oid = trigger_row.tgrelid "
                 "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
                 "WHERE namespace.nspname = 'public' "
                 "AND relation.relname = required.table_name "
-                "AND trigger.tgname = required.trigger_name "
-                "AND NOT trigger.tgisinternal"
+                "AND trigger_row.tgname = required.trigger_name "
+                "AND NOT trigger_row.tgisinternal"
                 ") ORDER BY required.table_name, required.trigger_name"
             )
         )
