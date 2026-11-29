@@ -32,9 +32,9 @@
 | `POST /v1/donor-profile/presence` | GPS/presence update | Added in this PR | Atomically record authenticated actor/resource, client-reported provider label, and coarse precision bucket; never store coordinates or raw precision |
 | `PATCH /v1/donor-profile/availability` | Changes availability | Added in this PR | Atomic `donor_availability_changed` event records previous/new preference only when it changes |
 | `DELETE /v1/donor-profile` | Deletes donor profile and disables donor | Added in this PR | Profile deletion, operational donor disablement, account capability reset, and audit event commit together |
-| `PUT /v1/donors/{donor_id}` | Legacy donor profile create/update | No | Record profile mutation; verify legacy route still required |
-| `POST /v1/donors/{donor_id}/presence` | Legacy GPS/presence update | Added in this PR | Same atomic privacy-safe event as current presence route; provider label and coarse precision bucket only |
-| `PATCH /v1/donors/{donor_id}/availability` | Legacy availability change | No | Record previous/new availability |
+| `PUT /v1/donors/{donor_id}` | Legacy donor profile create/update | Yes (added 2026-11-29) | Record create/update and changed field names only; commit audit with the profile and capability mutation |
+| `POST /v1/donors/{donor_id}/presence` | Legacy GPS/presence update | Yes | Same atomic privacy-safe event as current presence route; provider label and coarse precision bucket only |
+| `PATCH /v1/donors/{donor_id}/availability` | Legacy availability change | Yes | Repository records previous/new availability in the same transaction as the preference change |
 | `PUT /v1/donors/{donor_id}/map-visibility` | Consent/privacy preference | Yes | Repository commits consent change, share revocations, and audit event atomically |
 | `POST .../location-share` | Enables disclosure of exact GPS location | Yes | Atomic `location_share_activated` event records actor and request/donor scope; metadata excludes coordinates |
 | `DELETE .../location-share` | Revokes exact GPS disclosure | Yes | Atomic `location_share_revoked` event records actor and request/donor scope |
@@ -60,7 +60,7 @@ Read-only profile, request history, donor inbox, donor map, and conversation-lis
 
 ### P0 — Audit the highest-impact changes
 - Add explicit audit events for emergency-request creation and cancellation/fulfillment outcome consistency.
-- Add explicit audit events for remaining donor-profile create/update and GPS-presence policy. Profile create/update, current donor-profile presence, separate donor availability/delete, and map-visibility consent events are covered or added in this PR. The legacy `/v1/donors/{donor_id}/presence` route remains a follow-up.
+- Add explicit audit events for remaining donor-profile create/update and GPS-presence policy. Profile create/update, current donor-profile presence, separate donor availability/delete, and map-visibility consent events are covered or added in this PR. The legacy donor routes remain in service for compatibility and now have explicit audit coverage for profile create/update, GPS presence, and availability changes; retain the route-level tests while the client migration is verified.
 - Exact-location grant/revocation events are already implemented atomically; add a minimal exact-location read event only after defining retention and failure semantics.
 - Add audit events for message send and contact status changes, excluding message bodies and sensitive content.
 - Make audit writes part of the same database transaction as the protected mutation where feasible. A failed audit write must not silently leave an untraceable high-risk mutation committed.
@@ -154,3 +154,10 @@ The authenticated `POST /v1/donor-profile/presence` flow now writes a `donor_pre
 ## 2026-11-28 device attribution update
 
 New backend writes now normalize request User-Agent values through `device_class()` before writing either `lifelink_user_sessions.device_used` or `audit_events.device_used`. New stored labels are limited to coarse platform categories: Android device, iOS device, Windows device, macOS device, Linux device, or Unknown device. This normalization does not rewrite historical records: existing audit rows may still contain raw User-Agent values and are returned unchanged by existing audit queries. No historical User-Agent cleanup is claimed or implied. Browser versions, device model identifiers, and arbitrary User-Agent strings are not persisted in new writes. The classification is informational telemetry only and is never an authentication or authorization signal. The server peer IP remains the source for `ip_address`; forwarded headers remain untrusted until the Render proxy chain is explicitly configured and verified. Focused tests cover known platforms, missing headers, and generic OkHttp clients.
+
+
+## Implementation update — 2026-11-29 (legacy donor profile route)
+
+The retained compatibility endpoint `PUT /v1/donors/{donor_id}` now writes `donor_profile_created` or `donor_profile_updated` in the same database transaction as the donor row and the account's donor capability update. Audit metadata contains changed field names only; it excludes display-name, blood-type, location, note, and contact-preference values. No-op profile synchronization avoids duplicate audit noise. PostgreSQL integration tests cover create/update field-only metadata and rollback of the profile/capability write when the audit insert fails.
+
+The legacy GPS-presence and availability endpoints are also explicitly audited. The legacy route inventory is now source-covered; live client request tracing and exact deployed behavior remain separate acceptance items.
