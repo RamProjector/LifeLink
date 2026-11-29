@@ -1925,6 +1925,7 @@ def test_admin_web_push_endpoint_allowlist_rejects_arbitrary_hosts():
     assert not _supported_push_endpoint("http://fcm.googleapis.com/fcm/send/example")
     assert not _supported_push_endpoint("https://127.0.0.1/admin")
     assert not _supported_push_endpoint("https://attacker.example/push")
+    assert not _supported_push_endpoint("https://fcm.googleapis.com:8443/fcm/send/example")
 
 
 def test_admin_web_push_subscription_encryption_round_trip(monkeypatch):
