@@ -528,7 +528,7 @@ def test_admin_audit_metadata_is_bounded():
         ("GET", "/v1/admin/security/push/deliveries", None),
         ("PUT", "/v1/admin/security/push/subscription", {
             "endpoint": "https://fcm.googleapis.com/fcm/send/test-endpoint",
-            "keys": {"p256dh": "A".repeat(32), "auth": "B".repeat(16)},
+            "keys": {"p256dh": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "auth": "BBBBBBBBBBBBBBBB"},
         }),
         ("DELETE", "/v1/admin/security/push/subscriptions/" + "a" * 64, None),
         ("PATCH", "/v1/admin/security/alerts/00000000-0000-0000-0000-000000000001", {"status": "resolved"}),
