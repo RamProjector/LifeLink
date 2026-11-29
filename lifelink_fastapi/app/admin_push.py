@@ -227,7 +227,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 "AND delivery.attempt_count = :attempt "
                 "AND subscription.id = :subscription_id AND subscription.revoked_at IS NULL "
                 "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
-                "FOR UPDATE OF delivery, subscription"
+                "FOR UPDATE OF subscription, delivery"
             ),
             {
                 "delivery_id": delivery_id,
