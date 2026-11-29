@@ -1159,6 +1159,281 @@ async def get_emergency_request_status(
     )
 
 
+@app.patch("/v1/emergency-requests/{request_id}", response_model=EmergencyRequestOut | ManualFallbackOut)
+async def edit_pending_emergency_request(
+    request_id: str,
+    payload: EmergencyRequestUpdateIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Edit an owned, still-pending request before any donor has been contacted or responded."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    await enforce_rate_limit(f"request-edit:{principal.subject}", 10, 300)
+
+    store = SqlAlchemyRequestStore(session)
+    existing = await store.get_by_id_async(request_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if existing.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+
+    row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    now = datetime.now(timezone.utc)
+    if row.response_deadline <= now or row.status not in {
+        RequestStatusEnum.MATCHING,
+        RequestStatusEnum.AWAITING_RESPONSES,
+    }:
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
+    if row.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+
+    contact_exists = await session.scalar(
+        select(DonorContactRequest.id)
+        .where(DonorContactRequest.request_id == request_id)
+        .limit(1)
+    )
+    response_exists = await session.scalar(
+        select(RequestMatchRow.id)
+        .where(
+            RequestMatchRow.request_id == request_id,
+            RequestMatchRow.status != MatchStatusEnum.RANKED,
+        )
+        .limit(1)
+    )
+    if contact_exists or response_exists:
+        raise HTTPException(
+            status_code=409,
+            detail="This request can no longer be edited because a donor has been contacted or has responded",
+        )
+
+    updated = EmergencyRequestIn(
+        requester_id=principal.subject,
+        **payload.model_dump(),
+        idempotency_key=existing.payload.idempotency_key,
+    )
+    validate_business_rules(updated)
+    if updated.location.facility_id:
+        facility = await session.scalar(select(Facility).where(Facility.id == updated.location.facility_id))
+        if facility is None:
+            updated = updated.model_copy(update={
+                "location": updated.location.model_copy(update={"facility_id": None, "verified": False})
+            })
+
+    donors = await SqlAlchemyDonorRepository(session).list_active_donors(excluded_user_id=principal.subject)
+    matches = [
+        scored for donor in donors
+        if (scored := score_donor(updated, donor, now)) is not None
+    ]
+    if updated.ai_matching_enabled:
+        matches.sort(key=lambda item: (-item.score, item.estimated_travel_minutes, item.distance_km))
+    else:
+        matches.sort(key=lambda item: (item.distance_km, item.estimated_travel_minutes, -item.score))
+    matches = matches[:10]
+
+    row.facility_id = updated.location.facility_id
+    row.requester_latitude = Decimal(str(updated.location.latitude))
+    row.requester_longitude = Decimal(str(updated.location.longitude))
+    row.location_precision_meters = updated.location.precision_meters
+    row.requester_location_source = updated.location.source
+    row.blood_type = updated.blood_type.value
+    row.units = updated.units
+    row.urgency = updated.urgency.value
+    row.response_deadline = updated.response_deadline
+    row.contact_method = updated.contact_method.value
+    row.note = updated.note
+    row.genuine_request_confirmed = updated.genuine_request_confirmed
+    row.sharing_consent_confirmed = updated.sharing_consent_confirmed
+    row.matching_version = "v1-explainable-weighted" if updated.ai_matching_enabled else "v1-distance-only"
+    row.status = (
+        RequestStatusEnum.MANUAL_BROADCAST
+        if updated.blood_type.value == "UNKNOWN"
+        else RequestStatusEnum.AWAITING_RESPONSES
+    )
+
+    old_matches = await session.scalars(
+        select(RequestMatchRow).where(RequestMatchRow.request_id == request_id)
+    )
+    for old_match in old_matches.all():
+        old_match.status = MatchStatusEnum.WITHDRAWN
+        old_match.responded_at = old_match.responded_at or now
+    if updated.blood_type.value != "UNKNOWN":
+        for rank, match in enumerate(matches, start=1):
+            session.add(RequestMatchRow(
+                id=f"match_{uuid4().hex}",
+                request_id=request_id,
+                donor_id=match.donor_id,
+                rank=rank,
+                score=Decimal(str(match.score)),
+                distance_km=Decimal(str(match.distance_km)),
+                estimated_travel_minutes=match.estimated_travel_minutes,
+                status=MatchStatusEnum.RANKED,
+                explanation=match.explanation.model_dump(mode="json"),
+            ))
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="emergency_request_updated",
+        request_id=request_id,
+        event_metadata={"changed_fields": [
+            "blood_type", "units", "urgency", "response_deadline", "location",
+            "contact_method", "note", "genuine_request_confirmed",
+            "sharing_consent_confirmed", "ai_matching_enabled",
+        ]},
+    ))
+    await session.commit()
+    record = await store.get_by_id_async(request_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if updated.blood_type.value == "UNKNOWN":
+        return ManualFallbackOut(
+            request_id=request_id,
+            reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+            eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+        )
+    return EmergencyRequestOut(
+        request_id=record.request_id,
+        status=record.status,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        matches=record.matches,
+        matching_version=row.matching_version,
+        notifications_created=0,
+    )
+
+
+@app.post("/v1/emergency-requests/{request_id}/repost", response_model=EmergencyRequestOut | ManualFallbackOut, status_code=201)
+async def repost_inactive_emergency_request(
+    request_id: str,
+    payload: EmergencyRequestRepostIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Create a fresh request from a cancelled/expired request with a new server-generated idempotency key."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    await enforce_rate_limit(f"request-repost:{principal.subject}", 5, 300)
+
+    store = SqlAlchemyRequestStore(session)
+    previous = await store.get_by_id_async(request_id)
+    if previous is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if previous.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to repost this request")
+    old_row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if old_row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if old_row.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to repost this request")
+    if old_row.status not in {RequestStatusEnum.CANCELLED, RequestStatusEnum.EXPIRED}:
+        raise HTTPException(status_code=409, detail="Only a cancelled or expired request can be reposted")
+
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+        {"lock_key": f"lifelink:requester-active-request:{principal.subject}"},
+    )
+    now = datetime.now(timezone.utc)
+    expired_result = await session.execute(
+        update(EmergencyRequestRow)
+        .where(
+            EmergencyRequestRow.requester_id == principal.subject,
+            EmergencyRequestRow.status.in_([RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]),
+            EmergencyRequestRow.response_deadline <= now,
+        )
+        .values(status=RequestStatusEnum.EXPIRED, updated_at=now)
+        .returning(EmergencyRequestRow.id)
+    )
+    expired_ids = list(expired_result.scalars().all())
+    if expired_ids:
+        await store.close_expired_request_children_async(expired_ids, now)
+    active_id = await session.scalar(
+        select(EmergencyRequestRow.id)
+        .where(
+            EmergencyRequestRow.requester_id == principal.subject,
+            EmergencyRequestRow.status.in_([RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]),
+            EmergencyRequestRow.response_deadline > now,
+        )
+        .limit(1)
+        .with_for_update()
+    )
+    if active_id is not None:
+        raise HTTPException(status_code=409, detail="active_request_exists: Close your active request before reposting")
+
+    copied = previous.payload.model_dump(mode="json")
+    copied["response_deadline"] = payload.response_deadline.isoformat()
+    copied["idempotency_key"] = uuid4().hex
+    reposted = EmergencyRequestIn.model_validate(copied)
+    if reposted.location.facility_id:
+        facility = await session.scalar(select(Facility).where(Facility.id == reposted.location.facility_id))
+        if facility is None:
+            reposted = reposted.model_copy(update={
+                "location": reposted.location.model_copy(update={"facility_id": None, "verified": False})
+            })
+    validate_business_rules(reposted)
+
+    donors = await SqlAlchemyDonorRepository(session).list_active_donors(excluded_user_id=principal.subject)
+    matches = [
+        scored for donor in donors
+        if (scored := score_donor(reposted, donor, now)) is not None
+    ]
+    if reposted.ai_matching_enabled:
+        matches.sort(key=lambda item: (-item.score, item.estimated_travel_minutes, item.distance_km))
+    else:
+        matches.sort(key=lambda item: (item.distance_km, item.estimated_travel_minutes, -item.score))
+    matches = matches[:10]
+    new_id = f"req_{uuid4().hex}"
+    new_status = (
+        RequestStatus.MANUAL_BROADCAST
+        if reposted.blood_type.value == "UNKNOWN"
+        else RequestStatus.AWAITING_RESPONSES
+    )
+    record = await create_request_record(
+        session=session,
+        payload=reposted,
+        matches=[] if reposted.blood_type.value == "UNKNOWN" else matches,
+        request_id=new_id,
+        status=new_status,
+        audit_actor_id=principal.subject,
+    )
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="emergency_request_reposted",
+        request_id=new_id,
+        event_metadata={"source_request_id": request_id, "source_status": old_row.status.value},
+    ))
+    await session.commit()
+    if reposted.blood_type.value == "UNKNOWN":
+        return ManualFallbackOut(
+            request_id=new_id,
+            reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+            eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+        )
+    return EmergencyRequestOut(
+        request_id=record.request_id,
+        status=record.status,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        matches=record.matches,
+        matching_version="v1-explainable-weighted" if reposted.ai_matching_enabled else "v1-distance-only",
+        notifications_created=0,
+    )
+
+
 @app.post("/v1/emergency-requests/{request_id}/cancel", response_model=RequestActionOut)
 async def cancel_emergency_request(
     request_id: str,
