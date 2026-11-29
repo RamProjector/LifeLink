@@ -2285,6 +2285,8 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
             sql = str(statement)
             if "to_regclass" in sql:
                 return Result([("messages",)])
+            if "pg_trigger" in sql:
+                return Result([("lifelink_security_alerts", "trg_lifelink_alert_admin_push")])
             return Result([("log_id",)])
 
     class ConnectionContext:
@@ -2304,4 +2306,5 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
         asyncio.run(db.verify_production_schema())
 
     assert "table:messages" in str(error.value)
+    assert "trigger:lifelink_security_alerts.trg_lifelink_alert_admin_push" in str(error.value)
     assert "column:audit_events.log_id" in str(error.value)
