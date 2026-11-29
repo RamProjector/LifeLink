@@ -133,3 +133,12 @@ The PostgreSQL API now includes the following source-level lifecycle operations 
 - PostgreSQL regression cases were added for pending edit, post-contact edit rejection, unrelated-user denial, repost identity/key rotation, active-request conflict, and unrelated-user repost denial.
 
 **Verification status:** source implemented; regression tests added but not yet executed on the current PR head. The Android Retrofit/ViewModel/UI flows are not yet wired to these endpoints, and emulator/device acceptance is not verified. Do not mark the requester lifecycle feature complete until backend CI, Android integration, and the UI acceptance checklist pass.
+
+Android source integration has also been added on the same PR branch:
+
+- Retrofit contracts cover owner-only editable details, pending request PATCH, and repost.
+- The repository maps the server-owned editable payload into the request draft, persists the updated active-request snapshot, and uses a 24-hour future deadline for a repost. The backend's deterministic per-source repost key makes a network retry return the same new request instead of creating duplicates.
+- The requester ViewModel exposes edit/repost actions and loading/error states. The active-request screen provides a guarded edit dialog for blood type, units, urgency, and note while keeping saved location/deadline/contact/consent unchanged; request history exposes Repost only for cancelled/expired items.
+- Android ViewModel regression tests were added for edit and repost state flows.
+
+These Android changes are source-level only. They have not yet passed Detekt, Spotless, Android Lint, unit tests, APK assembly, or physical-device acceptance on the updated PR head.
