@@ -52,7 +52,6 @@ async def reset_database(conn) -> None:
     await conn.execute("CREATE SCHEMA public")
     await conn.execute("DROP SCHEMA IF EXISTS auth CASCADE")
     await conn.execute("CREATE SCHEMA auth")
-    await conn.execute("CREATE EXTENSION IF NOT EXISTS pgcrypto")
     await conn.execute("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO service_role")
     await conn.execute("""
         CREATE TABLE auth.users (
