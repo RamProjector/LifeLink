@@ -2250,7 +2250,6 @@ def test_authenticated_startup_validates_schema_without_running_ddl(monkeypatch)
     validator.assert_awaited_once()
 
 
-
 def test_render_startup_rejects_schema_bootstrap_override(monkeypatch):
     monkeypatch.setenv("RENDER_SERVICE_ID", "srv-lifelink")
     monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", "true")
