@@ -996,6 +996,32 @@ async def register_admin_web_push_subscription(
     return {"subscription_id": str(subscription_id), "enabled": True}
 
 
+@router.get("/security/push/subscriptions")
+async def list_admin_web_push_subscriptions(
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    result = await session.execute(
+        text(
+            "SELECT endpoint_hash, created_at, last_seen_at "
+            "FROM lifelink_admin_push_subscriptions "
+            "WHERE user_id = :user_id AND revoked_at IS NULL "
+            "ORDER BY last_seen_at DESC"
+        ),
+        {"user_id": principal.subject},
+    )
+    return {
+        "items": [
+            {
+                "endpoint_hash": row["endpoint_hash"],
+                "created_at": row["created_at"],
+                "last_seen_at": row["last_seen_at"],
+            }
+            for row in result.mappings().all()
+        ]
+    }
+
+
 @router.delete("/security/push/subscriptions/{endpoint_hash}")
 async def revoke_admin_web_push_subscription(
     endpoint_hash: str,
