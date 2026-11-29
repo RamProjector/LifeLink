@@ -995,6 +995,15 @@ def test_overdue_active_request_is_expired_before_replacement(pg_url):
         )
         replacement = await submit_request(client, current, requester)
 
+        # Verify the write itself expired the old row; the GET endpoint also
+        # performs expiry maintenance and must not be what makes this pass.
+        async with current["sessions"]() as verify_session:
+            persisted_status = await verify_session.scalar(
+                text("SELECT status::text FROM emergency_requests WHERE id = :request_id"),
+                {"request_id": request_id},
+            )
+        assert persisted_status == "expired"
+
         old = await client.get(f"/v1/emergency-requests/{request_id}")
         assert old.status_code == 200, old.text
         assert old.json()["status"] == "expired"
