@@ -27,26 +27,31 @@ ALTER TABLE public.audit_events
 UPDATE public.audit_events
 SET
     log_id = COALESCE(log_id, gen_random_uuid()),
-    actions = COALESCE(actions, CASE
-        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
-            'view','viewed','read','listed','retrieved','fetched','opened'
-        ]::text[] THEN 'OTHER'
-        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
-            'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
-            'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
-            'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
-            'acknowledge','acknowledged','resolve','resolved'
-        ]::text[] THEN 'EDIT'
-        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
-            'delete','deleted','remove','removed','revoke','revoked','unsave','unsaved'
-        ]::text[] THEN 'DELETE'
-        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
-            'add','added','create','created','insert','inserted','request','requested','share','shared',
-            'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
-            'enroll','enrolled'
-        ]::text[] THEN 'ADD'
-        ELSE 'OTHER'
-    END),
+    actions = CASE
+        -- Migration 017 populated legacy rows with the placeholder OTHER.
+        -- Reclassify that placeholder from the original action.
+        WHEN actions IS NULL OR actions = 'OTHER' THEN CASE
+            WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+                'view','viewed','read','listed','retrieved','fetched','opened'
+            ]::text[] THEN 'OTHER'
+            WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+                'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
+                'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
+                'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
+                'acknowledge','acknowledged','resolve','resolved'
+            ]::text[] THEN 'EDIT'
+            WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+                'delete','deleted','remove','removed','revoke','revoked','unsave','unsaved'
+            ]::text[] THEN 'DELETE'
+            WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+                'add','added','create','created','insert','inserted','request','requested','share','shared',
+                'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
+                'enroll','enrolled'
+            ]::text[] THEN 'ADD'
+            ELSE 'OTHER'
+        END
+        ELSE actions
+    END,
     description = COALESCE(NULLIF(description, ''), left(replace(replace(action, '.', ' '), '_', ' '), 500)),
     session_id = COALESCE(session_id, NULLIF(metadata->>'session_id', '')),
     "timestamp" = COALESCE("timestamp", created_at),
