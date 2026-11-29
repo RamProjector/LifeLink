@@ -2130,22 +2130,46 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
 
 def test_admin_web_push_public_key_requires_complete_delivery_configuration(monkeypatch, tmp_path):
     import base64
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
 
     from app.admin_push import public_vapid_key
 
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "public-vapid-key")
+    monkeypatch.delenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", raising=False)
     monkeypatch.delenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", raising=False)
     monkeypatch.delenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", raising=False)
     monkeypatch.delenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", raising=False)
     with pytest.raises(RuntimeError, match="web_push_delivery_configuration_incomplete"):
         public_vapid_key()
 
-    private_key = tmp_path / "vapid-private.pem"
-    private_key.write_text("test-only-private-key", encoding="utf-8")
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key))
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    private_key_path = tmp_path / "vapid-private.pem"
+    private_key_path.write_bytes(private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ))
+    public_bytes = private_key.public_key().public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    public_key = base64.urlsafe_b64encode(public_bytes).decode("ascii").rstrip("=")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", public_key)
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_path))
     monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
     monkeypatch.setenv(
         "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
         base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
     )
-    assert public_vapid_key() == "public-vapid-key"
+    assert public_vapid_key() == public_key
+
+    mismatched_key = ec.generate_private_key(ec.SECP256R1())
+    mismatched_public = base64.urlsafe_b64encode(
+        mismatched_key.public_key().public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+    ).decode("ascii").rstrip("=")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", mismatched_public)
+    with pytest.raises(RuntimeError, match="web_push_vapid_keypair_invalid"):
+        public_vapid_key()
