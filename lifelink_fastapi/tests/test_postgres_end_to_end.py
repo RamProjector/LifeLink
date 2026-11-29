@@ -427,6 +427,16 @@ def test_cancel_stops_the_donor_search_broadcast(pg_url):
         status = await client.get(f"/v1/emergency-requests/{created['request_id']}")
         assert status.status_code == 200, status.text
         assert status.json()["matches"] == [], "cancel must withdraw the donor-search matches"
+        match_rows = await run_sql(
+            "SELECT status::text, responded_at FROM request_matches "
+            f"WHERE request_id = '{created['request_id']}'"
+        )
+        assert match_rows == [("withdrawn", None)], "withdrawal must not fabricate a donor response"
+        audit_rows = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'request_cancelled'"
+        )
+        assert audit_rows == [("request_cancelled", requester)]
 
     run_scenario(pg_url, scenario)
 
@@ -489,6 +499,11 @@ def test_sweeper_expires_requests_and_closes_open_matches_and_contacts(pg_url):
         )
         assert match_rows == [("withdrawn",)]
         assert contact_rows == [("cancelled",)]
+        expiry_audit = await run_sql(
+            "SELECT action, actor_id, metadata->>'reason' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'request_expired'"
+        )
+        assert expiry_audit == [("request_expired", "system", "response_deadline_elapsed")]
 
     run_scenario(pg_url, scenario)
 
@@ -992,6 +1007,11 @@ def test_cancel_fulfill_and_manual_broadcast_succeed(pg_url):
         fulfilled = await client.post(f"/v1/emergency-requests/{second['request_id']}/fulfill")
         assert fulfilled.status_code == 200, fulfilled.text
         assert fulfilled.json()["status"] == "fulfilled"
+        fulfilled_audit = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{second['request_id']}' AND action = 'request_fulfilled'"
+        )
+        assert fulfilled_audit == [("request_fulfilled", requester)]
         rejected_cancel = await client.post(f"/v1/emergency-requests/{second['request_id']}/cancel")
         assert rejected_cancel.status_code == 409, rejected_cancel.text
         rejected_broadcast = await client.post(f"/v1/emergency-requests/{second['request_id']}/manual-broadcast")
