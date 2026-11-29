@@ -1,0 +1,127 @@
+-- Canonical IDS/IPS audit envelope for existing LifeLink audit events.
+-- Backfills historical rows without copying raw User-Agent or untrusted forwarded-IP data.
+BEGIN;
+SET LOCAL search_path = public, pg_temp;
+
+DO $dependency$
+BEGIN
+    IF to_regclass('public.audit_events') IS NULL THEN
+        RAISE EXCEPTION 'audit_events must exist before migration 026';
+    END IF;
+END;
+$dependency$;
+
+ALTER TABLE public.audit_events
+    ADD COLUMN IF NOT EXISTS log_id UUID,
+    ADD COLUMN IF NOT EXISTS actions VARCHAR(16),
+    ADD COLUMN IF NOT EXISTS description TEXT,
+    ADD COLUMN IF NOT EXISTS session_id VARCHAR(128),
+    ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS "timestamp" TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS device_used VARCHAR(255),
+    ADD COLUMN IF NOT EXISTS outcome VARCHAR(16),
+    ADD COLUMN IF NOT EXISTS target_type VARCHAR(64),
+    ADD COLUMN IF NOT EXISTS target_id VARCHAR(128),
+    ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(80);
+
+UPDATE public.audit_events
+SET
+    log_id = COALESCE(log_id, gen_random_uuid()),
+    actions = COALESCE(actions, CASE
+        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+            'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
+            'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
+            'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
+            'acknowledge','acknowledged','resolve','resolved'
+        ]::text[] THEN 'EDIT'
+        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+            'delete','deleted','remove','removed','revoke','revoked','unsave','unsaved'
+        ]::text[] THEN 'DELETE'
+        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+            'add','added','create','created','insert','inserted','request','requested','share','shared',
+            'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
+            'enroll','enrolled'
+        ]::text[] THEN 'ADD'
+        ELSE 'OTHER'
+    END),
+    description = COALESCE(NULLIF(description, ''), left(replace(action, '_', ' '), 500)),
+    session_id = COALESCE(session_id, NULLIF(metadata->>'session_id', '')),
+    "timestamp" = COALESCE("timestamp", created_at),
+    -- Historical User-Agent strings are deliberately not copied into this field.
+    device_used = COALESCE(NULLIF(device_used, ''), 'unknown'),
+    outcome = COALESCE(NULLIF(outcome, ''), CASE
+        WHEN lower(action) LIKE '%denied%' THEN 'denied'
+        WHEN lower(action) LIKE '%failed%' OR lower(action) LIKE '%error%' THEN 'failed'
+        ELSE 'success'
+    END),
+    target_type = COALESCE(target_type, CASE
+        WHEN request_id IS NOT NULL THEN 'request'
+        WHEN donor_id IS NOT NULL THEN 'donor'
+        ELSE NULL
+    END),
+    target_id = COALESCE(target_id, request_id, donor_id),
+    correlation_id = COALESCE(correlation_id, NULLIF(metadata->>'correlation_id', ''));
+
+ALTER TABLE public.audit_events
+    ALTER COLUMN log_id SET DEFAULT gen_random_uuid(),
+    ALTER COLUMN log_id SET NOT NULL,
+    ALTER COLUMN actions SET DEFAULT 'OTHER',
+    ALTER COLUMN actions SET NOT NULL,
+    ALTER COLUMN description SET DEFAULT '',
+    ALTER COLUMN description SET NOT NULL,
+    ALTER COLUMN "timestamp" SET DEFAULT now(),
+    ALTER COLUMN "timestamp" SET NOT NULL,
+    ALTER COLUMN device_used SET DEFAULT 'unknown',
+    ALTER COLUMN device_used SET NOT NULL,
+    ALTER COLUMN outcome SET DEFAULT 'success',
+    ALTER COLUMN outcome SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_audit_events_log_id
+    ON public.audit_events (log_id);
+CREATE INDEX IF NOT EXISTS ix_audit_events_actions_timestamp
+    ON public.audit_events (actions, "timestamp" DESC);
+CREATE INDEX IF NOT EXISTS ix_audit_events_session_id
+    ON public.audit_events (session_id)
+    WHERE session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS ix_audit_events_correlation_id
+    ON public.audit_events (correlation_id)
+    WHERE correlation_id IS NOT NULL;
+
+DO $constraints$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ck_audit_events_actions'
+          AND conrelid = 'public.audit_events'::regclass
+    ) THEN
+        ALTER TABLE public.audit_events
+            ADD CONSTRAINT ck_audit_events_actions
+            CHECK (actions IN ('ADD', 'EDIT', 'DELETE', 'OTHER'));
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'ck_audit_events_outcome'
+          AND conrelid = 'public.audit_events'::regclass
+    ) THEN
+        ALTER TABLE public.audit_events
+            ADD CONSTRAINT ck_audit_events_outcome
+            CHECK (outcome IN ('success', 'denied', 'failed'));
+    END IF;
+END;
+$constraints$;
+
+ALTER TABLE public.audit_events ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE public.audit_events FROM PUBLIC;
+
+DO $role_guard$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE public.audit_events FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON TABLE public.audit_events FROM authenticated;
+    END IF;
+END;
+$role_guard$;
+
+COMMIT;
