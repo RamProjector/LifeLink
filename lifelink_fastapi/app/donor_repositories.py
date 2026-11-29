@@ -273,7 +273,7 @@ class SqlAlchemyDonorStore:
         # never receives anything until a brand-new request is created.
         # Best-effort: the availability change is already committed, so a
         # recompute failure must not turn a saved availability into an error.
-        if availability_changed and row.available:
+        if row.available:
             try:
                 await self.recompute_matches_for_donor(donor_id)
             except Exception:
