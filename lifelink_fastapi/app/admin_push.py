@@ -71,14 +71,16 @@ def _vapid_private_key_pem() -> bytes:
 
 def public_vapid_key() -> str:
     value = os.getenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
+    private_key_path = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
-    if not value or not subject:
+    if not value or not private_key_path or not subject:
         raise RuntimeError("web_push_delivery_configuration_incomplete")
     if not (subject.startswith("mailto:") or subject.startswith("https://")):
         raise RuntimeError("web_push_vapid_subject_invalid")
+    private_key_pem = _vapid_private_key_pem()
     try:
         private_key = serialization.load_pem_private_key(
-            _vapid_private_key_pem(),
+            private_key_pem,
             password=None,
         )
         public_bytes = base64.urlsafe_b64decode(value + "=" * (-len(value) % 4))
