@@ -1,6 +1,7 @@
 -- Durable, privacy-safe Web Push delivery for web-only LifeLink administrators.
 -- Subscription material is encrypted by the API before it reaches this table.
 BEGIN;
+SET LOCAL search_path = public, pg_temp;
 
 CREATE TABLE IF NOT EXISTS lifelink_admin_push_subscriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -56,6 +57,8 @@ $role_guard$;
 CREATE OR REPLACE FUNCTION lifelink_enqueue_admin_push_delivery()
 RETURNS trigger
 LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
 AS $function$
 DECLARE
     event_source VARCHAR(32);
@@ -78,6 +81,18 @@ BEGIN
     RETURN NEW;
 END;
 $function$;
+
+REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM PUBLIC;
+DO $function_role_guard$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM authenticated;
+    END IF;
+END;
+$function_role_guard$;
 
 DROP TRIGGER IF EXISTS trg_lifelink_alert_admin_push ON lifelink_security_alerts;
 CREATE TRIGGER trg_lifelink_alert_admin_push
