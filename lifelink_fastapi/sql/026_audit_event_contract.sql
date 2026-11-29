@@ -44,14 +44,14 @@ SET
         ]::text[] THEN 'ADD'
         ELSE 'OTHER'
     END),
-    description = COALESCE(NULLIF(description, ''), left(replace(action, '_', ' '), 500)),
+    description = COALESCE(NULLIF(description, ''), left(replace(replace(action, '.', ' '), '_', ' '), 500)),
     session_id = COALESCE(session_id, NULLIF(metadata->>'session_id', '')),
     "timestamp" = COALESCE("timestamp", created_at),
     -- Historical User-Agent strings are deliberately not copied into this field.
     device_used = COALESCE(NULLIF(device_used, ''), 'unknown'),
     outcome = COALESCE(NULLIF(outcome, ''), CASE
         WHEN lower(action) LIKE '%denied%' THEN 'denied'
-        WHEN lower(action) LIKE '%failed%' OR lower(action) LIKE '%error%' THEN 'failed'
+        WHEN lower(action) LIKE '%failed%' OR lower(action) LIKE '%error%' OR lower(action) LIKE '%rejected%' THEN 'failed'
         ELSE 'success'
     END),
     target_type = COALESCE(target_type, CASE
@@ -140,7 +140,15 @@ BEGIN
         left(replace(replace(NEW.action, '.', ' '), '_', ' '), 500)
     );
     NEW.device_used := COALESCE(NULLIF(NEW.device_used, ''), 'unknown');
-    NEW.outcome := COALESCE(NULLIF(NEW.outcome, ''), 'success');
+    IF NEW.outcome IS NULL OR NEW.outcome IN ('', 'success') THEN
+        IF tokens && ARRAY['denied'] THEN
+            NEW.outcome := 'denied';
+        ELSIF tokens && ARRAY['failed','failure','error','rejected'] THEN
+            NEW.outcome := 'failed';
+        ELSE
+            NEW.outcome := 'success';
+        END IF;
+    END IF;
     NEW.target_type := COALESCE(
         NEW.target_type,
         CASE WHEN NEW.request_id IS NOT NULL THEN 'request'
