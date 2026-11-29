@@ -1101,13 +1101,11 @@ async def manual_broadcast_postgres(
         raise HTTPException(status_code=403, detail="Not allowed to broadcast this request")
     await enforce_rate_limit(f"manual-broadcast:{principal.subject}", 5, 300)
     try:
-        record = await store.set_manual_broadcast_async(request_id)
+        record = await store.set_manual_broadcast_async(request_id, audit_actor_id=principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await store.record_audit_async(principal.subject, "request_manual_broadcast", request_id)
-
     return ManualFallbackOut(
         request_id=request_id,
         reason="Automatic ranking is unavailable or the request requires manual blood-bank review.",
@@ -1883,7 +1881,9 @@ async def update_donor_availability_postgres(
     if donor_row is None or not donor_setup_complete(donor_row):
         raise HTTPException(status_code=409, detail="Complete donor setup before choosing availability")
     try:
-        row = await SqlAlchemyDonorStore(session).set_availability(donor_id, payload.availability)
+        row = await SqlAlchemyDonorStore(session).set_availability(
+            donor_id, payload.availability, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail="Donor not found") from None
     donor = Donor(
@@ -1941,14 +1941,15 @@ async def donor_response_postgres(
         donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
         if donor_row is None:
             raise KeyError(donor_id)
-        match = await SqlAlchemyDonorStore(session).respond(donor_row.id, request_id, payload)
+        match = await SqlAlchemyDonorStore(session).respond(
+            donor_row.id, request_id, payload, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=403, detail="Donor is not eligible for this request") from None
     except ValueError as exc:
         message = str(exc)
         conflict = "request is no longer accepting" in message.lower() or "request has expired" in message.lower()
         raise HTTPException(status_code=409 if conflict else 400, detail=message) from exc
-    await SqlAlchemyRequestStore(session).record_audit_async(principal.subject, f"donor_response_{payload.response}", request_id, donor_id)
     request = await session.get(EmergencyRequestRow, request_id)
     if request is not None:
         await send_push_safely(
