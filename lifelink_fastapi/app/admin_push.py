@@ -159,8 +159,6 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
         ),
         {"allowed_admin_ids": allowed_ids},
     )
-    await session.commit()
-
     # A crashed worker may leave a delivery in 'sending'. Once its final
     # attempt is stale, do not silently strand it forever or send it again:
     # finalize it with an explicitly unknown provider outcome.
