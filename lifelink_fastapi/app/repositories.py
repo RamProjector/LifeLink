@@ -184,10 +184,7 @@ class SqlAlchemyRequestStore(RequestStore):
                     {MatchStatusEnum.WITHDRAWN.value, MatchStatusEnum.DECLINED.value}
                 ),
             )
-            .values(
-                status=MatchStatusEnum.WITHDRAWN,
-                responded_at=func.coalesce(RequestMatchRow.responded_at, now),
-            )
+            .values(status=MatchStatusEnum.WITHDRAWN)
         )
         await self.session.execute(
             update(DonorContactRequest)
@@ -197,6 +194,18 @@ class SqlAlchemyRequestStore(RequestStore):
             )
             .values(status="cancelled", updated_at=now)
         )
+        privacy_store = SqlAlchemyPrivacyStore(self.session)
+        for request_id in request_ids:
+            await privacy_store.expire_shares_for_request(request_id, commit=False)
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id="system",
+                    action="request_expired",
+                    request_id=request_id,
+                    event_metadata={"reason": "response_deadline_elapsed"},
+                )
+            )
 
     async def _expire_if_needed(self, row: EmergencyRequestRow) -> bool:
         """Expire a due request with an atomic active-state compare-and-set."""
@@ -224,16 +233,6 @@ class SqlAlchemyRequestStore(RequestStore):
         row.status = RequestStatusEnum.EXPIRED
         row.updated_at = now
         await self.close_expired_request_children_async([row.id], now)
-        await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(row.id, commit=False)
-        self.session.add(
-            AuditEvent(
-                id=f"audit_{uuid4().hex}",
-                actor_id="system",
-                action="request_expired",
-                request_id=row.id,
-                event_metadata={"reason": "response_deadline_elapsed"},
-            )
-        )
         await self.session.commit()
         return True
 
@@ -478,7 +477,11 @@ class SqlAlchemyRequestStore(RequestStore):
             select(RequestMatchRow).where(
                 RequestMatchRow.request_id == request_id,
                 RequestMatchRow.status.notin_(
-                    {MatchStatusEnum.WITHDRAWN.value, MatchStatusEnum.DECLINED.value}
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
                 ),
             )
         )
@@ -491,7 +494,7 @@ class SqlAlchemyRequestStore(RequestStore):
         contacts = await self.session.scalars(
             select(DonorContactRequest).where(
                 DonorContactRequest.request_id == request_id,
-                DonorContactRequest.status.notin_({"cancelled", "fulfilled"}),
+                DonorContactRequest.status.notin_({"cancelled", "fulfilled", "declined"}),
             )
         )
         for contact in contacts.all():
@@ -542,6 +545,34 @@ class SqlAlchemyRequestStore(RequestStore):
                 raise KeyError(request_id)
             return refreshed
         row.status = RequestStatusEnum.FULFILLED
+        now = datetime.now(UTC)
+        matches = await self.session.scalars(
+            select(RequestMatchRow).where(
+                RequestMatchRow.request_id == request_id,
+                RequestMatchRow.status.notin_(
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
+                ),
+            )
+        )
+        for match in matches.all():
+            match.status = MatchStatusEnum.WITHDRAWN
+        contacts = await self.session.scalars(
+            select(DonorContactRequest).where(
+                DonorContactRequest.request_id == request_id,
+                DonorContactRequest.status.notin_({"cancelled", "fulfilled", "declined"}),
+            )
+        )
+        for contact in contacts.all():
+            contact.status = (
+                "fulfilled"
+                if contact.status in {"accepted", "contact_shared", "meeting_arranged"}
+                else "cancelled"
+            )
+            contact.updated_at = now
         await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(request_id, commit=False)
         if audit_actor_id:
             self.session.add(
