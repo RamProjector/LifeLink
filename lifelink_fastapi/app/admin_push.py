@@ -77,8 +77,36 @@ def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str,
         )
 
 
-async def deliver_pending(session: AsyncSession) -> int:
-    """Claim and deliver a bounded batch; retries are persisted with capped backoff."""
+async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) -> int:
+    """Deliver only to currently allowlisted admins; persist retries and revocations."""
+    allowed_ids = sorted({str(item).strip() for item in allowed_admin_ids if str(item).strip()})
+    if not allowed_ids:
+        # Fail closed without mutating subscriptions if the server allowlist is absent.
+        return 0
+
+    # Revoke stale subscriptions and terminate their queued deliveries before any
+    # provider call. A user removed from the server-managed Admin allowlist must
+    # not continue receiving security-event notifications.
+    await session.execute(
+        text(
+            "UPDATE lifelink_admin_notification_deliveries SET status = 'failed', "
+            "next_attempt_at = now(), updated_at = now(), last_error_code = 'admin_access_revoked' "
+            "WHERE status IN ('queued', 'failed', 'sending') AND subscription_id IN ("
+            "SELECT id FROM lifelink_admin_push_subscriptions "
+            "WHERE revoked_at IS NULL AND user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))"
+            ")"
+        ),
+        {"allowed_admin_ids": allowed_ids},
+    )
+    await session.execute(
+        text(
+            "UPDATE lifelink_admin_push_subscriptions SET revoked_at = now() "
+            "WHERE revoked_at IS NULL AND user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))"
+        ),
+        {"allowed_admin_ids": allowed_ids},
+    )
+    await session.commit()
+
     private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
     if not private_key or not subject:
@@ -99,10 +127,11 @@ async def deliver_pending(session: AsyncSession) -> int:
             "OR (delivery.status = 'sending' AND delivery.updated_at <= now() - interval '2 minutes')) "
             "AND delivery.next_attempt_at <= now() AND delivery.attempt_count < :max_attempts "
             "AND subscription.revoked_at IS NULL "
+            "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
             "ORDER BY delivery.next_attempt_at, delivery.created_at "
-            "FOR UPDATE OF delivery SKIP LOCKED LIMIT :batch_size"
+            "LIMIT :batch_size FOR UPDATE OF delivery SKIP LOCKED"
         ),
-        {"max_attempts": _MAX_ATTEMPTS, "batch_size": _BATCH_SIZE},
+        {"max_attempts": _MAX_ATTEMPTS, "batch_size": _BATCH_SIZE, "allowed_admin_ids": allowed_ids},
     )
     rows = result.mappings().all()
     if not rows:
