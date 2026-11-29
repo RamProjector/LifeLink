@@ -2149,9 +2149,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
      browserPushRegistration=registration;
      const subscription=await registration.pushManager.getSubscription();
      if(subscription) {
-       $("browser-notifications-toggle").textContent="Disable background notifications";
-       $("browser-notifications-toggle").dataset.enabled="true";
-       $("browser-notifications-status").textContent="Browser subscription registered";
+       const endpointHash=await pushEndpointHash(subscription.endpoint);
+       const serverState=await api("/v1/admin/security/push/subscriptions");
+       const active=serverState.items?.some(item=>item.endpoint_hash===endpointHash)===true;
+       if(active) {
+         $("browser-notifications-toggle").textContent="Disable background notifications";
+         $("browser-notifications-toggle").dataset.enabled="true";
+         $("browser-notifications-status").textContent="Browser subscription registered";
+       } else {
+         $("browser-notifications-toggle").textContent="Enable background notifications";
+         $("browser-notifications-toggle").dataset.enabled="false";
+         $("browser-notifications-status").textContent="This browser subscription was revoked; enable it again to re-register";
+       }
      } else {
        $("browser-notifications-status").textContent="Background notifications are available on this browser";
      }
