@@ -2039,6 +2039,7 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
 
     def fake_webpush(**kwargs):
         assert kwargs["ttl"] == 300
+        assert kwargs["vapid_private_key"] == "test-private-key"
         assert kwargs["vapid_claims"]["sub"] == "mailto:security@example.invalid"
         if provider_status is not None:
             raise FakeWebPushException(SimpleNamespace(status_code=provider_status))
