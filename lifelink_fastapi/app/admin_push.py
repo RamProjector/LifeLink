@@ -278,18 +278,32 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             delivered += 1
         except asyncio.CancelledError:
             # The provider call runs in a worker thread and may finish after this
-            # coroutine is cancelled. Its delivery outcome is therefore unknown;
-            # make the row terminal so a later sweep cannot duplicate the push.
-            await asyncio.shield(session.execute(
-                text(
-                    "UPDATE lifelink_admin_notification_deliveries "
-                    "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
-                    "last_error_code = 'delivery_outcome_unknown' "
-                    "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
-                ),
-                {"delivery_id": delivery_id, "attempt": attempt},
-            ))
-            await asyncio.shield(session.commit())
+            # coroutine is cancelled. Its delivery outcome is therefore unknown.
+            # The in-flight transaction may have been invalidated by cancellation;
+            # recover it first, then use an independent session for terminalization.
+            try:
+                await asyncio.shield(session.rollback())
+            except BaseException:
+                logger.warning("Could not roll back cancelled push transaction; using a fresh session")
+            async def mark_unknown_outcome() -> None:
+                from .db import AsyncSessionLocal
+
+                async with AsyncSessionLocal() as cleanup_session:
+                    await cleanup_session.execute(
+                        text(
+                            "UPDATE lifelink_admin_notification_deliveries "
+                            "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+                            "last_error_code = 'delivery_outcome_unknown' "
+                            "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
+                        ),
+                        {"delivery_id": delivery_id, "attempt": attempt},
+                    )
+                    await cleanup_session.commit()
+            try:
+                await asyncio.shield(mark_unknown_outcome())
+            except BaseException:
+                # Never replace the original cancellation with a cleanup failure.
+                logger.exception("Could not persist unknown admin push delivery outcome")
             logger.warning("Admin push delivery cancelled; outcome is unknown")
             raise
         except Exception as exc:
