@@ -2089,6 +2089,9 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         def all(self):
             return self.values
 
+        def first(self):
+            return self.values[0] if self.values else None
+
     class CaptureSession:
         def __init__(self):
             self.calls = []
