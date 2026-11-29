@@ -1259,14 +1259,29 @@ async def edit_pending_emergency_request(
         else RequestStatusEnum.AWAITING_RESPONSES
     )
 
-    old_matches = await session.scalars(
+    old_matches_result = await session.scalars(
         select(RequestMatchRow).where(RequestMatchRow.request_id == request_id)
     )
-    for old_match in old_matches.all():
+    old_matches = old_matches_result.all()
+    old_by_donor = {match.donor_id: match for match in old_matches}
+    for old_match in old_matches:
         old_match.status = MatchStatusEnum.WITHDRAWN
         old_match.responded_at = old_match.responded_at or now
     if updated.blood_type.value != "UNKNOWN":
         for rank, match in enumerate(matches, start=1):
+            prior = old_by_donor.get(match.donor_id)
+            if prior is not None:
+                # The request/donor pair is unique even for withdrawn history.
+                # Reuse its uncontacted ranked row instead of inserting a duplicate.
+                prior.rank = rank
+                prior.score = Decimal(str(match.score))
+                prior.distance_km = Decimal(str(match.distance_km))
+                prior.estimated_travel_minutes = match.estimated_travel_minutes
+                prior.status = MatchStatusEnum.RANKED
+                prior.responded_at = None
+                prior.notified_at = None
+                prior.explanation = match.explanation.model_dump(mode="json")
+                continue
             session.add(RequestMatchRow(
                 id=f"match_{uuid4().hex}",
                 request_id=request_id,
