@@ -144,10 +144,27 @@ class EmergencyRequestUpdateIn(BaseModel):
         return value.strip()
 
 
+class EmergencyRequestEditablePayloadOut(BaseModel):
+    """Stored request fields for editing; unlike input, an expired deadline is readable."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    blood_type: BloodType
+    units: int = Field(ge=1, le=20)
+    urgency: Urgency
+    response_deadline: datetime
+    location: RequestLocation
+    contact_method: ContactMethod
+    note: str = Field(default="", max_length=180)
+    genuine_request_confirmed: bool
+    sharing_consent_confirmed: bool
+    ai_matching_enabled: bool = True
+
+
 class EmergencyRequestEditableOut(BaseModel):
     request_id: str
     status: RequestStatus
-    payload: EmergencyRequestUpdateIn
+    payload: EmergencyRequestEditablePayloadOut
 
 
 class EmergencyRequestRepostIn(BaseModel):
