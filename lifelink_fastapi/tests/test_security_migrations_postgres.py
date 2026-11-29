@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for LifeLink security migrations 021-027.
+"""Real PostgreSQL integration tests for LifeLink security migrations 021-028.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -102,6 +102,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (25, "admin_web_push_delivery"),
                 (26, "audit_event_contract"),
                 (27, "admin_mfa_two_operator_recovery"),
+                (28, "admin_mfa_recovery_permission"),
             )]
             for filename in migrations:
                 await apply(conn, filename)
@@ -114,6 +115,16 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "SELECT role_key FROM public.lifelink_roles ORDER BY role_key"
             )
             assert [row["role_key"] for row in role_keys] == ["admin", "donor", "requester"]
+
+            recovery_permission = await conn.fetchval("""
+                SELECT count(*)
+                FROM public.lifelink_role_permissions rp
+                JOIN public.lifelink_roles r ON r.id = rp.role_id
+                JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+                WHERE r.role_key = 'admin'
+                  AND p.permission_key = 'security.mfa.recovery.approve'
+            """)
+            assert recovery_permission == 1
 
             audit = await conn.fetch("""
                 SELECT id, actions, description, session_id, correlation_id, outcome
