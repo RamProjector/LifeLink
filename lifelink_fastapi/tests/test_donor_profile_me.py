@@ -320,6 +320,23 @@ def test_availability_toggle(pg_url):
         assert toggled.status_code == 200, toggled.text
         assert toggled.json()["availability_status"] == "available"
 
+        # Repeating the same value is a no-op and must not create another
+        # availability transition audit event.
+        repeated = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert repeated.status_code == 200, repeated.text
+        async with current["_session_factory"]() as audit_session:
+            audit_count = await audit_session.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events "
+                    "WHERE actor_id = :user_id AND action = 'donor_availability_updated'"
+                ),
+                {"user_id": user},
+            )
+        assert audit_count == 1
+
         toggled = await client.patch("/v1/donor-profile/availability", json={"availability_status": "paused"})
         assert toggled.status_code == 200, toggled.text
         assert toggled.json()["availability_status"] == "paused"
