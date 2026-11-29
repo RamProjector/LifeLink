@@ -109,6 +109,10 @@ async def verify_production_schema() -> None:
             "correlation_id",
         },
     }
+    required_triggers = {
+        ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
+        ("lifelink_role_security_findings", "trg_lifelink_role_finding_admin_push"),
+    }
     required_tables = {
         "lifelink_profiles",
         "donors",
@@ -145,6 +149,27 @@ async def verify_production_schema() -> None:
             {"table_names": sorted(required_tables)},
         )
         missing = [f"table:{row[0]}" for row in missing_tables.fetchall()]
+        missing_triggers = await connection.execute(
+            text(
+                "SELECT required.table_name, required.trigger_name "
+                "FROM (VALUES "
+                "('lifelink_security_alerts', 'trg_lifelink_alert_admin_push'), "
+                "('lifelink_role_security_findings', 'trg_lifelink_role_finding_admin_push')"
+                ") AS required(table_name, trigger_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_trigger AS trigger "
+                "JOIN pg_class AS relation ON relation.oid = trigger.tgrelid "
+                "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+                "WHERE namespace.nspname = 'public' "
+                "AND relation.relname = required.table_name "
+                "AND trigger.tgname = required.trigger_name "
+                "AND NOT trigger.tgisinternal"
+                ") ORDER BY required.table_name, required.trigger_name"
+            )
+        )
+        missing.extend(
+            f"trigger:{row[0]}.{row[1]}" for row in missing_triggers.fetchall()
+        )
         for table_name, columns in required_columns.items():
             result = await connection.execute(
                 text(
