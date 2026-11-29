@@ -1968,3 +1968,69 @@ def test_requester_opening_chat_commits_contact_and_audit_together(pg_url, monke
         assert audit_rows == [("contact_requested", requester, "1")]
 
     run_scenario(pg_url, scenario)
+
+
+def test_audit_event_envelope_migration_is_idempotent_and_backfills_legacy_rows(pg_url):
+    async def scenario():
+        import asyncpg
+
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        connection = await asyncpg.connect(host=host, database="postgres", user="postgres")
+        try:
+            await connection.execute(
+                """
+                CREATE TABLE audit_events (
+                    id VARCHAR(128) PRIMARY KEY,
+                    actor_id VARCHAR(128) NOT NULL,
+                    action VARCHAR(64) NOT NULL,
+                    request_id VARCHAR(128),
+                    donor_id VARCHAR(128),
+                    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+                """
+            )
+            legacy_time = datetime(2026, 11, 20, tzinfo=UTC)
+            await connection.execute(
+                "INSERT INTO audit_events (id, actor_id, action, created_at) VALUES ($1, $2, $3, $4)",
+                "legacy-1",
+                "requester-1",
+                "request_cancelled",
+                legacy_time,
+            )
+            migration = (ROOT / "sql" / "026_audit_event_envelope_completion.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            await connection.execute(migration)
+
+            legacy = await connection.fetchrow(
+                "SELECT log_id, actions, description, session_id, ip_address, timestamp, device_used, created_at "
+                "FROM audit_events WHERE id = 'legacy-1'"
+            )
+            assert legacy["log_id"] is not None
+            assert legacy["actions"] == "EDIT"
+            assert legacy["description"] == "request cancelled"
+            assert legacy["session_id"] is None
+            assert legacy["ip_address"] is None
+            assert legacy["timestamp"] == legacy_time
+            assert legacy["device_used"] == "unknown"
+            assert legacy["created_at"] == legacy_time
+
+            await connection.execute(
+                "INSERT INTO audit_events (id, actor_id, action) VALUES ($1, $2, $3)",
+                "legacy-writer-2",
+                "requester-2",
+                "emergency_request_created",
+            )
+            inserted = await connection.fetchrow(
+                "SELECT log_id, actions, description, timestamp, device_used "
+                "FROM audit_events WHERE id = 'legacy-writer-2'"
+            )
+            assert inserted["log_id"] is not None
+            assert inserted["actions"] == "ADD"
+            assert inserted["description"] == "emergency request created"
+            assert inserted["timestamp"] is not None
+            assert inserted["device_used"] == "unknown"
+        finally:
+            await connection.close()
+
+    asyncio.run(scenario())
