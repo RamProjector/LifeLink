@@ -2416,3 +2416,68 @@ def test_mfa_recovery_operator_cannot_approve_self(monkeypatch):
         assert error.value.status_code == 403
 
     asyncio.run(check())
+
+def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypatch):
+    from app import admin_api
+
+    async def capture_audit(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(admin_api, "_write_audit", capture_audit)
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class Session:
+        def __init__(self):
+            self.scalar_values = iter([3, 2])
+            self.statements = []
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            self.statements.append(sql)
+            if "GROUP BY delivery.status" in sql:
+                return Rows([{"status": "failed", "total": 4}, {"status": "sent", "total": 8}])
+            if "ORDER BY created_at DESC LIMIT :limit" in sql:
+                return Rows([{
+                    "source_type": "security_alert",
+                    "status": "failed",
+                    "attempt_count": 2,
+                    "last_error_code": "delivery_outcome_unknown",
+                    "created_at": None,
+                    "sent_at": None,
+                }])
+            return Rows([])
+
+        async def scalar(self, _statement):
+            return next(self.scalar_values)
+
+        async def commit(self):
+            return None
+
+    async def check():
+        session = Session()
+        result = await admin_api.admin_web_push_delivery_health(
+            request=_request_context(),
+            session=session,
+            principal=Principal(
+                subject="admin-1",
+                email_verified=True,
+                session_id="admin-session",
+                assurance_level="aal2",
+            ),
+            limit=20,
+        )
+        assert result["counts"] == {"failed": 4, "sent": 8}
+        assert result["unknown_outcomes"] == 3
+        assert result["active_subscriptions"] == 2
+        assert any("delivery_outcome_unknown" in sql for sql in session.statements)
+
+    asyncio.run(check())
