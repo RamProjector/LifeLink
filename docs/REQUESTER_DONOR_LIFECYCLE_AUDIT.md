@@ -123,3 +123,13 @@ Regression evidence added:
 **Status:** implemented and automated-PostgreSQL verified on code head `055bc65a1adcf357ac70072c66b57366a84a374c`. The backend/PostgreSQL suite passed **356 tests**, including both new one-active-request regressions and the concurrent two-idempotency-key race. Required lint, Docker/Admin Console, Android quality, Android APK, fake-backend UI APK, Gitleaks, and Python/Java-Kotlin CodeQL workflows also passed on this exact code head (runs are recorded in `docs/IDS_IPS_RELEASE_GATE_2026-11-28.md`, section 15). No production migration or live database change was made for this application-level transaction lock.
 
 This does not yet complete the broader requester lifecycle checklist. Editing a pending request and explicitly reposting an inactive request remain separate feature/acceptance items and must not be marked complete based on the one-active-request guard alone.
+
+## Implementation evidence update — 2026-11-29
+
+The PostgreSQL API now includes the following source-level lifecycle operations on PR #227:
+
+- `PATCH /v1/emergency-requests/{request_id}` edits an authenticated requester's pending request only while the request is active and before any donor has been contacted or responded. It preserves the original request ID and idempotency key, recalculates eligible matches, retains old match rows as history, and writes an audit event in the same transaction.
+- `POST /v1/emergency-requests/{request_id}/repost` accepts only cancelled or expired requests. It creates a new request ID and server-generated idempotency key, preserves the source request as terminal history, uses the requester-scoped advisory lock, and rejects reposting while another active request exists.
+- PostgreSQL regression cases were added for pending edit, post-contact edit rejection, unrelated-user denial, repost identity/key rotation, active-request conflict, and unrelated-user repost denial.
+
+**Verification status:** source implemented; regression tests added but not yet executed on the current PR head. The Android Retrofit/ViewModel/UI flows are not yet wired to these endpoints, and emulator/device acceptance is not verified. Do not mark the requester lifecycle feature complete until backend CI, Android integration, and the UI acceptance checklist pass.
