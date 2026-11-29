@@ -60,6 +60,23 @@ def public_vapid_key() -> str:
     return value
 
 
+def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str, subject: str) -> None:
+    import requests
+
+    with requests.Session() as push_session:
+        # Do not follow a push-service redirect to an arbitrary host.
+        push_session.max_redirects = 0
+        webpush(
+            subscription_info=subscription,
+            data=json.dumps(payload, separators=(",", ":")),
+            vapid_private_key=private_key,
+            vapid_claims={"sub": subject},
+            ttl=300,
+            timeout=15,
+            requests_session=push_session,
+        )
+
+
 async def deliver_pending(session: AsyncSession) -> int:
     """Claim and deliver a bounded batch; retries are persisted with capped backoff."""
     private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
@@ -112,23 +129,14 @@ async def deliver_pending(session: AsyncSession) -> int:
         try:
             subscription = decrypt_subscription(row["encrypted_subscription"])
             payload = row["payload"] if isinstance(row["payload"], dict) else {}
-            def send_push() -> None:
-                import requests
-
-                with requests.Session() as push_session:
-                    # Do not follow a push-service redirect to an arbitrary host.
-                    push_session.max_redirects = 0
-                    webpush(
-                        subscription_info=subscription,
-                        data=json.dumps(payload, separators=(",", ":")),
-                        vapid_private_key=private_key,
-                        vapid_claims={"sub": subject},
-                        ttl=300,
-                        timeout=15,
-                        requests_session=push_session,
-                    )
-
-            await asyncio.to_thread(send_push)
+            await asyncio.to_thread(
+                _send_web_push,
+                webpush,
+                subscription,
+                payload,
+                private_key,
+                subject,
+            )
             await session.execute(
                 text(
                     "UPDATE lifelink_admin_notification_deliveries "
