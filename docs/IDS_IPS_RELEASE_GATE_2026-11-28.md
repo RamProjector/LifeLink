@@ -955,24 +955,27 @@ This section records read-only inspection of the explicitly selected Render work
 **Disposition:** Render service configuration and deployment state were inspected read-only. No production changes were made. Keep PR #227 open and unmerged pending the existing release gates and explicit rollout authorization.
 
 
+
 ## 29. Render API database-query incident follow-up — 2026-11-29
 
-Read-only Render application-log inspection found a second production failure mode for the administrator security-alert endpoint after the migration-020 missing-relation incident.
+Read-only Render application-log inspection found a historical production failure mode for the administrator security-alert endpoint after the migration-020 missing-relation incident. The deployment timeline and source history now identify the corrective release.
 
-### Observed failure
+### Observed failure and resolution
 
 - On November 26, 2026 at approximately 08:14:34, 09:22:01, 09:23:12, and 09:50:11 UTC, Render logged failures for `GET /v1/admin/security/alerts`.
 - The application emitted `Database failure on APIRoute(path='/v1/admin/security/alerts', name='admin_security_alerts', methods=['GET'])`.
 - The database exception was `asyncpg.exceptions.AmbiguousParameterError: could not determine data type of parameter $1`, wrapped by SQLAlchemy as `ProgrammingError`.
-- All four incidents point to the same endpoint and parameter-inference failure. This is distinct from the earlier `UndefinedTableError` for `lifelink_user_roles`.
-- The traceback identifies `admin_api.py` line 439 as the endpoint frame. However, the repository file fetched at the reported deployed commit `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a` places `admin_security_alerts` around line 726 and shows explicit varchar casts on both nullable filters. This source/traceback line mismatch is unresolved; do not infer a fix from the line number alone.
+- The traceback's `admin_api.py` line 439 corresponds to the nullable status-filter query in the pre-fix implementation.
+- Render deployment history shows that commit `a9ef63b01f3699e8e3665b2260a91e01b12f03de` (PR #211, “fix(admin): repair security alert retrieval and polish Security Center”) began deploying at 10:15:22 UTC and became live at 10:16:43 UTC on November 26—after all four observed failures.
+- The corrective commit explicitly casts the nullable `:status` parameter to varchar in both the null check and equality comparison. Its test `test_security_alert_query_explicitly_types_nullable_status_filter` covers both `None` and `"open"`.
+- The currently live API deploy is newer still: commit `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a`, deployed November 27. Its `admin_security_alerts` query explicitly casts both nullable `:status` and `:correlation_id` filters. The later PR #227 branch retains those explicit casts and adds a parameterized query-contract test for both filters.
+- Therefore, the November 26 ambiguous-parameter incident is **historically resolved in deployed code**. It must not be described as a current confirmed defect or used to justify an unverified production patch.
 
-### Verification limits and required follow-up
+### Remaining verification limits
 
-- Render request-log filtering returned no matching request records for the route over the queried November 25–29 window. This does not prove the route is healthy.
-- A subsequent attempt to retrieve additional recent Render logs returned HTTP 503 from the log service (`log retrieval is currently unavailable`). Current endpoint behavior therefore remains unverified.
-- Do not patch the current branch based solely on the historical exception. First reconcile the exact deployed source/runtime artifact against commit `3205ed4`, identify the SQL statement and bind types that produced parameter `$1`, then reproduce against isolated PostgreSQL using the same SQLAlchemy/asyncpg versions.
-- Add a regression test covering both nullable filters omitted and each filter supplied, with asyncpg/PostgreSQL (not SQLite or mocks alone). Validate the endpoint's authenticated AAL2 path and response contract in a non-production environment.
-- No production endpoint was invoked with credentials, no production database was changed, and no Render configuration or deployment was changed during this investigation.
+- A read-only Render request-log filter for this route returned no matching request records in the queried November 25–29 window. This is not proof of endpoint health.
+- A subsequent attempt to retrieve additional recent Render logs returned HTTP 503 from the log service (`log retrieval is currently unavailable`). Current authenticated endpoint behavior could not be independently confirmed in this inspection.
+- The source/runtime line discrepancy is explained by deployment chronology: the historical trace is from the pre-fix code deployed before 10:16:43 UTC on November 26, not from the currently live November 27 source.
+- Complete authenticated AAL2 acceptance for the current live endpoint remains required before release.
 
-**Disposition:** Treat the November 26 parameter-type failure as a confirmed historical production incident with an unresolved code/runtime discrepancy. Keep authenticated admin security-alert acceptance blocked until the deployed source is reconciled and the regression test passes.
+**Disposition:** The nullable status-filter production incident has an identified fix, regression test, and successful later deployment. Keep the current authenticated end-to-end acceptance gate open until it is executed in a controlled test session. No production endpoint was invoked with credentials, no production database was changed, and no Render configuration or deployment was changed during this investigation.
