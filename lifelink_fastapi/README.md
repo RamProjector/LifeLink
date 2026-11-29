@@ -139,9 +139,10 @@ The API intentionally reports push configuration as unavailable until the requir
 ## Production schema startup safety
 
 When `LIFELINK_AUTH_REQUIRED=true`, API startup validates the required RBAC,
-audit, IDS/IPS scanner, and administrator Web Push schema and performs **no
-automatic table creation or schema alteration**. Missing required objects stop
-startup with an explicit migration-readiness error. Apply the reviewed SQL
+audit, IDS/IPS scanner, and administrator Web Push schema, including the alert
+and role-finding enqueue triggers, and performs **no automatic table creation
+or schema alteration**. Missing tables, audit columns, or notification triggers
+stop startup with an explicit migration-readiness error. Apply the reviewed SQL
 migrations in order, reconcile the migration ledger, and verify the schema
 before deploying the authenticated service.
 
