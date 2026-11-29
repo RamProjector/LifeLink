@@ -1205,7 +1205,12 @@ async def edit_pending_emergency_request(
         select(RequestMatchRow.id)
         .where(
             RequestMatchRow.request_id == request_id,
-            RequestMatchRow.status != MatchStatusEnum.RANKED,
+            RequestMatchRow.status.in_([
+                MatchStatusEnum.NOTIFIED,
+                MatchStatusEnum.CONSIDERING,
+                MatchStatusEnum.CONFIRMED,
+                MatchStatusEnum.DECLINED,
+            ]),
         )
         .limit(1)
     )
