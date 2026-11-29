@@ -2029,7 +2029,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="actions sessions-pagination"><button id="sessions-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="sessions-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="sessions-page" class="muted small" aria-live="polite"></span></div>
  </section>
  <section id="page-alerts" aria-labelledby="page-title" class="panel hidden">
-  <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Optional notifications while this Admin Console is open. No alert evidence or personal data is shown in the notification.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable browser notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
+  <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable browser notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
   <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
   <div id="alerts-table" class="tablewrap" aria-live="polite"><div class="empty">Select Security alerts to load incidents.</div></div>
@@ -2096,57 +2096,88 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  function currentMfaConfig(){return {baseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,accessToken};}
  function showMfaView(){ $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
  function clearMfaPending(){pendingMfaFactor=null;$("mfa-qr").removeAttribute("src");$("mfa-secret").textContent="";$("mfa-enroll-code").value="";$("mfa-enroll-code").disabled=true;$("mfa-enroll-verify").disabled=true;$("mfa-qr-wrap").classList.add("hidden");$("mfa-enroll-start").disabled=false;}
- async function cancelMfaAndReturn(){stopBrowserNotifications("Off");mfaFlowGeneration++;pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");const config=currentMfaConfig();let remoteSignedOut=true;try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");message("login-message",remoteSignedOut?"Sign-in cancelled. No administrator console access was opened.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);}
+ async function cancelMfaAndReturn(){await disableBrowserNotifications();mfaFlowGeneration++;pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");const config=currentMfaConfig();let remoteSignedOut=true;try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");message("login-message",remoteSignedOut?"Sign-in cancelled. No administrator console access was opened.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);}
  function stopBrowserNotifications(statusText="Off") {
    securityNotificationGeneration++;
    if(securityNotificationTimer!==null){clearInterval(securityNotificationTimer);securityNotificationTimer=null;}
    securityNotificationCursor=null;securityNotificationInFlight=false;
-   const button=$("browser-notifications-toggle");if(button)button.textContent="Enable browser notifications";
+   const button=$("browser-notifications-toggle");if(button){button.textContent="Enable background notifications";button.dataset.enabled="false";}
    const status=$("browser-notifications-status");if(status)status.textContent=statusText;
  }
- async function pollSecurityNotifications() {
-   if(!accessToken||!securityNotificationCursor||securityNotificationInFlight||!("Notification" in window)||Notification.permission!=="granted")return;
-   securityNotificationInFlight=true;
-   const generation=securityNotificationGeneration;
+ function base64UrlBytes(value) {
+   const normalized=String(value).replace(/-/g,"+").replace(/_/g,"/");
+   const binary=atob(normalized+"=".repeat((4-normalized.length%4)%4));
+   return Uint8Array.from(binary,char=>char.charCodeAt(0));
+ }
+ async function pushEndpointHash(endpoint) {
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));
+   return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+ }
+ async function disableBrowserNotifications() {
    try {
-     await refreshIfNeeded();
-     if(generation!==securityNotificationGeneration||!accessToken||!securityNotificationCursor)return;
-     const cursor=securityNotificationCursor;
-     const query=cursor.created_at?"?after="+encodeURIComponent(cursor.created_at)+"&after_id="+encodeURIComponent(cursor.id)+"&limit=25":"?limit=25";
-     const data=await api("/v1/admin/security/notifications"+query);
-     if(generation!==securityNotificationGeneration)return;
-     if(!data||!Array.isArray(data.items)||!data.cursor)throw new Error("Invalid security notification response");
-     securityNotificationCursor=data.cursor;
-     if(data.items.length){
-       const count=data.items.length;
-       const notice=new Notification("LifeLink security alert",{body:count+" new security event"+(count===1?" requires":"s require")+" review in the Admin Console.",tag:"lifelink-security-alerts"});
-       notice.onclick=()=>{window.focus();loadPage("alerts");notice.close();};
+     if("serviceWorker" in navigator) {
+       const registration=await navigator.serviceWorker.getRegistration("/");
+       const subscription=await registration?.pushManager.getSubscription();
+       if(subscription) {
+         if(accessToken) {
+           const hash=await pushEndpointHash(subscription.endpoint);
+           try { await api("/v1/admin/security/push/subscriptions/"+hash,{method:"DELETE"}); }
+           catch(error) { if(Number(error&&error.status)!==404)throw error; }
+         }
+         await subscription.unsubscribe();
+       }
      }
-     $("browser-notifications-status").textContent="Enabled while this console is open";
+     stopBrowserNotifications("Background notifications disabled");
+     return true;
    } catch(error) {
-     if(generation!==securityNotificationGeneration)return;
-     if(Number(error&&error.status)===401||Number(error&&error.status)===403){stopBrowserNotifications("Session ended; notifications stopped");return;}
-     $("browser-notifications-status").textContent="Connection unavailable; retrying";
-   } finally { if(generation===securityNotificationGeneration)securityNotificationInFlight=false; }
+     $("browser-notifications-status").textContent=safeError(error,"The push subscription could not be revoked. Retry while signed in.");
+     return false;
+   }
+ }
+ async function initializeBrowserNotificationState() {
+   if(!("serviceWorker" in navigator)||!("PushManager" in window))return;
+   try {
+     const registration=await navigator.serviceWorker.getRegistration("/");
+     const subscription=await registration?.pushManager.getSubscription();
+     if(subscription) {
+       $("browser-notifications-toggle").textContent="Disable background notifications";
+       $("browser-notifications-toggle").dataset.enabled="true";
+       $("browser-notifications-status").textContent="Browser subscription registered";
+     }
+   } catch {}
  }
  function enableBrowserNotifications() {
    $("browser-notifications-toggle").addEventListener("click",async()=>{
-     if(securityNotificationTimer!==null){stopBrowserNotifications("Off");return;}
-     if(!("Notification" in window)){$("browser-notifications-status").textContent="This browser does not support notifications";return;}
-     const permissionGeneration=securityNotificationGeneration;
+     const button=$("browser-notifications-toggle"),status=$("browser-notifications-status");
+     if(button.dataset.enabled==="true"){await disableBrowserNotifications();return;}
+     if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
+       status.textContent="This browser does not support background push notifications";return;
+     }
+     button.disabled=true;status.textContent="Requesting notification permission…";
      try {
        const permission=await Notification.requestPermission();
-       if(permissionGeneration!==securityNotificationGeneration||!accessToken)return;
-       if(permission!=="granted"){$("browser-notifications-status").textContent=permission==="denied"?"Notifications blocked in browser settings":"Permission not granted";return;}
-       securityNotificationGeneration++;
-       const generation=securityNotificationGeneration;
-       securityNotificationCursor={created_at:null,id:"00000000-0000-0000-0000-000000000000"};
-       $("browser-notifications-toggle").textContent="Disable browser notifications";
-       $("browser-notifications-status").textContent="Starting…";
-       securityNotificationTimer=setInterval(()=>{if(generation===securityNotificationGeneration)pollSecurityNotifications();},60000);
-       await pollSecurityNotifications();
-       if(generation!==securityNotificationGeneration){return;}
-     } catch(error) {$("browser-notifications-status").textContent=safeError(error,"Browser notifications could not be enabled.");}
+       if(permission!=="granted"){status.textContent=permission==="denied"?"Notifications blocked in browser settings":"Permission not granted";return;}
+       const keyResult=await api("/v1/admin/security/push/public-key");
+       if(!keyResult||typeof keyResult.public_key!=="string")throw new Error("Push provider configuration is unavailable");
+       const registration=await navigator.serviceWorker.register("/service-worker.js",{scope:"/"});
+       await navigator.serviceWorker.ready;
+       let subscription=await registration.pushManager.getSubscription();
+       if(!subscription) {
+         subscription=await registration.pushManager.subscribe({
+           userVisibleOnly:true,
+           applicationServerKey:base64UrlBytes(keyResult.public_key),
+         });
+       }
+       await api("/v1/admin/security/push/subscription",{
+         method:"PUT",
+         body:JSON.stringify(subscription.toJSON()),
+       });
+       button.dataset.enabled="true";
+       button.textContent="Disable background notifications";
+       status.textContent="Enabled for background delivery";
+     } catch(error) {
+       status.textContent=safeError(error,"Background push notifications could not be enabled. Check browser support and server configuration.");
+     } finally { button.disabled=false; }
    });
  }
  async function enterAdminConsole(){const flow=mfaFlowGeneration,verified=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors);if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"||verified.length<2)throw new Error("Two verified authenticators and an AAL2 session are required before admin access.");await api("/v1/admin/me");if(flow!==mfaFlowGeneration)return;$("identity").textContent="Signed in as "+(adminEmail||"authorized administrator");$("mfa-view").classList.add("hidden");$("login-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");$("password").value="";clearMfaPending();await loadPage("overview");}
@@ -2775,7 +2806,7 @@ async function loadUsers() {
    $(kind+"-prev").addEventListener("click",()=>{offsets[kind]=Math.max(0,offsets[kind]-pageSize);loadPage(kind==="users"?"users":kind);});
    $(kind+"-next").addEventListener("click",()=>{offsets[kind]+=pageSize;loadPage(kind==="users"?"users":kind);});
  });
- $("signout").addEventListener("click",async()=>{stopBrowserNotifications("Off");pageLoadToken++;mfaFlowGeneration++;let remoteSignedOut=true;try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";message("login-message",remoteSignedOut?"Signed out.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);});
+ $("signout").addEventListener("click",async()=>{await disableBrowserNotifications();pageLoadToken++;mfaFlowGeneration++;let remoteSignedOut=true;try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";message("login-message",remoteSignedOut?"Signed out.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);});
 })();
 </script>
 </body></html>
