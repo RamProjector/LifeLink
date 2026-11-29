@@ -2130,6 +2130,7 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
 
 def test_admin_web_push_public_key_requires_complete_delivery_configuration(monkeypatch, tmp_path):
     import base64
+
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric import ec
 
