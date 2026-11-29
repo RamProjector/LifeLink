@@ -2150,8 +2150,8 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
                 SELECT actions, description, device_used, outcome, "timestamp"
                 FROM public.audit_events WHERE id = 'new-1'
             """)
-            assert defaults["actions"] == "OTHER"
-            assert defaults["description"] == ""
+            assert defaults["actions"] == "ADD"
+            assert defaults["description"] == "request created"
             assert defaults["device_used"] == "unknown"
             assert defaults["outcome"] == "success"
             assert defaults["timestamp"] is not None
