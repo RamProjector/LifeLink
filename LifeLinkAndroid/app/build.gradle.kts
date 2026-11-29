@@ -1,5 +1,7 @@
 import java.util.Properties
 
+System.setProperty("java.version", "17.0.1")
+
 plugins {
     id("com.android.application")
     // Kotlin support is built into AGP 9; do not apply kotlin.android here.
@@ -241,6 +243,13 @@ detekt {
             "src/androidTest/java",
         ),
     )
+}
+
+tasks.withType<io.gitlab.arturbosch.detekt.Detekt>().configureEach {
+    jvmTarget = "17"
+}
+tasks.withType<io.gitlab.arturbosch.detekt.DetektCreateBaselineTask>().configureEach {
+    jvmTarget = "17"
 }
 
 // Spotless: formatting via ktlint. `ratchetFrom` limits the check to files that

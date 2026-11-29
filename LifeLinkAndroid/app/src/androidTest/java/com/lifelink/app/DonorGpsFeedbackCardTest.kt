@@ -33,9 +33,11 @@ class DonorGpsFeedbackCardTest {
     @Test
     fun permission_denial_announces_error_and_offers_app_settings() {
         var appSettingsOpened = 0
+        val expectedMessage =
+            "Precise location permission is required to register as a donor. Enable it in app settings to continue."
         render(
             state = GpsLocationCardState(
-                message = "Precise location permission is required to register as a donor. Enable it in app settings to continue.",
+                message = expectedMessage,
                 messageLevel = LifeLinkFeedbackLevel.Error,
                 settingsAction = GpsSettingsAction.APP_PERMISSION,
             ),
@@ -44,9 +46,7 @@ class DonorGpsFeedbackCardTest {
 
         composeRule.onNodeWithTag("donor-gps-message")
             .assertIsDisplayed()
-            .assertTextEquals(
-                "Precise location permission is required to register as a donor. Enable it in app settings to continue.",
-            )
+            .assertTextEquals(expectedMessage)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Assertive))
         composeRule.onNodeWithTag("donor-gps-settings").performClick()
 
