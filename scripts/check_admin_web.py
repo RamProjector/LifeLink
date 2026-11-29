@@ -392,6 +392,15 @@ def main() -> None:
     ):
         fail("password-reset failures must not expose account-aware throttling or account-existence signals")
 
+    recovery_start = html.find('id="mfa-recovery-ticket"')
+    recovery_copy = html[max(0, recovery_start - 120):recovery_start + 900]
+    if (
+        "Record reconciliation receipt" not in recovery_copy
+        or "LifeLink does not approve the recovery or verify operator identities." not in recovery_copy
+        or "Record approved recovery" in recovery_copy
+    ):
+        fail("MFA recovery UI must distinguish an audit receipt from actual two-operator approval")
+
     print(f"Admin website integrity passed: {len(parser.ids)} unique IDs, {len(set(parser.icon_names))} SVG icon types.")
 
 
