@@ -304,6 +304,10 @@ class AdminMfaAuditEvent(BaseModel):
     verified_factor_count: int = Field(ge=0, le=10)
     ticket_reference: str | None = Field(default=None, min_length=3, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
 
+class AdminMfaRecoveryApproval(BaseModel):
+    target_admin_id: UUID
+    ticket_reference: str = Field(min_length=3, max_length=64, pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$")
+
 
 def _audit_action_kind(action: str) -> str:
     """Map detailed event names to the normalized CRUD action vocabulary."""
@@ -448,6 +452,51 @@ async def admin_identity_preflight(
     return {"authorized": True}
 
 
+@router.post("/mfa/recovery-approvals")
+async def admin_mfa_recovery_approval(
+    payload: AdminMfaRecoveryApproval,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Record one distinct AAL2 administrator approval for another admin's recovery."""
+    target_id = str(payload.target_admin_id)
+    if target_id not in _configured_admin_ids():
+        raise HTTPException(status_code=404, detail="Recovery target is not an eligible administrator")
+    if principal.subject == target_id:
+        raise HTTPException(status_code=403, detail="The recovering administrator cannot approve their own recovery")
+
+    await session.execute(
+        text(
+            "INSERT INTO lifelink_admin_mfa_recovery_approvals "
+            "(ticket_reference, target_user_id, operator_user_id, approved_at, expires_at) "
+            "VALUES (:ticket, CAST(:target AS uuid), CAST(:operator AS uuid), "
+            "statement_timestamp(), statement_timestamp() + interval '24 hours') "
+            "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING"
+        ),
+        {"ticket": payload.ticket_reference, "target": target_id, "operator": principal.subject},
+    )
+    approvals = int(await session.scalar(
+        text(
+            "SELECT count(DISTINCT operator_user_id) FROM lifelink_admin_mfa_recovery_approvals "
+            "WHERE ticket_reference = :ticket AND target_user_id = CAST(:target AS uuid) "
+            "AND consumed_at IS NULL AND expires_at > statement_timestamp()"
+        ),
+        {"ticket": payload.ticket_reference, "target": target_id},
+    ) or 0)
+    await _write_audit(
+        session, principal.subject, "admin.mfa.recovery_operator_approved",
+        request=request, session_id=principal.session_id,
+        session_expires_at=principal.session_expires_at,
+        target_type="admin_mfa_recovery", target_id=target_id,
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={"ticket_reference": payload.ticket_reference, "distinct_operator_approvals": approvals},
+    )
+    await session.commit()
+    return {"recorded": True, "distinct_approvals": approvals, "required_approvals": 2}
+
+
 @router.post("/mfa/events")
 async def admin_mfa_event(
     payload: AdminMfaAuditEvent,
@@ -463,7 +512,7 @@ async def admin_mfa_event(
     approval and an independently reconciled incident ticket.
     """
     if payload.event_type == "recovery_reenrollment_verified" and not payload.ticket_reference:
-        raise HTTPException(status_code=422, detail="An approved recovery ticket reference is required")
+        raise HTTPException(status_code=422, detail="An incident recovery ticket reference is required")
 
     # The caller's count is useful for detecting stale UI state, but it is never
     # accepted as proof. Reconcile every lifecycle receipt against Supabase's
@@ -487,6 +536,37 @@ async def admin_mfa_event(
         raise HTTPException(
             status_code=409,
             detail="Supabase's verified authenticator inventory does not satisfy this MFA lifecycle action.",
+        )
+
+    if payload.event_type == "recovery_reenrollment_verified":
+        # Serialize consumption per target/ticket so concurrent receipts cannot reuse approvals.
+        approval_key = f"{payload.ticket_reference}:{principal.subject}"
+        await session.scalar(
+            text("SELECT pg_advisory_xact_lock(hashtextextended(:approval_key, 0))"),
+            {"approval_key": approval_key},
+        )
+        approval_count = int(await session.scalar(
+            text(
+                "SELECT count(DISTINCT operator_user_id) "
+                "FROM lifelink_admin_mfa_recovery_approvals "
+                "WHERE ticket_reference = :ticket AND target_user_id = CAST(:target AS uuid) "
+                "AND operator_user_id <> CAST(:target AS uuid) "
+                "AND consumed_at IS NULL AND expires_at > statement_timestamp()"
+            ),
+            {"ticket": payload.ticket_reference, "target": principal.subject},
+        ) or 0)
+        if approval_count < 2:
+            raise HTTPException(
+                status_code=409,
+                detail="Two distinct, unexpired operator approvals are required before recovery can be recorded.",
+            )
+        await session.execute(
+            text(
+                "UPDATE lifelink_admin_mfa_recovery_approvals SET consumed_at = statement_timestamp() "
+                "WHERE ticket_reference = :ticket AND target_user_id = CAST(:target AS uuid) "
+                "AND consumed_at IS NULL AND expires_at > statement_timestamp()"
+            ),
+            {"ticket": payload.ticket_reference, "target": principal.subject},
         )
 
     action = {
