@@ -2061,7 +2061,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  let refreshToken = null, accessTokenExpiresAt = 0, refreshInFlight = null, mfaFactors = [], pendingMfaFactor = null, mfaMode = "", adminEmail = "", mfaFlowGeneration = 0, mfaReturnToManage = false, pendingMfaEnrollmentCompletion = false;
  const ADMIN_REDIRECT_URL = "https://lifelink-admin-console.onrender.com/";
  const pageSize = 50;
- let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false;
+ let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false, pendingPushRevocation = null;
  let auditAction = "";
  let auditActor = "";
  let auditCorrelation = "";
@@ -2114,27 +2114,39 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));
    return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
  }
+ async function retryPendingPushRevocation(token=accessToken) {
+   const scope=adminEmail.trim().toLowerCase();
+   if(!token||!scope||!pendingPushRevocation||pendingPushRevocation.scope!==scope)return true;
+   try {
+     const response=await fetch(url("/v1/admin/security/push/subscriptions/"+pendingPushRevocation.hash),{
+       method:"DELETE",
+       headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+     });
+     if(!response.ok&&response.status!==404)throw new Error("The server could not confirm push revocation ("+response.status+").");
+     pendingPushRevocation=null;
+     return true;
+   } catch(error) {
+     $("browser-notifications-status").textContent=safeError(error,"The server could not confirm push revocation. Retry while signed in.");
+     return false;
+   }
+ }
  async function disableBrowserNotifications() {
    ++pushStateGeneration;
-   const token=accessToken;
+   const token=accessToken,scope=adminEmail.trim().toLowerCase();
    let revokeError=null;
    try {
      if("serviceWorker" in navigator) {
        const registration=await navigator.serviceWorker.getRegistration("/");
        const subscription=await registration?.pushManager.getSubscription();
-       if(subscription) {
-         if(token) {
-           const hash=await pushEndpointHash(subscription.endpoint);
-           try {
-             const response=await fetch(url("/v1/admin/security/push/subscriptions/"+hash),{
-               method:"DELETE",
-               headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
-             });
-             if(!response.ok&&response.status!==404)throw new Error("The server could not confirm push revocation ("+response.status+").");
-           } catch(error) { revokeError=error; }
-         }
-         await subscription.unsubscribe();
+       if(subscription&&scope) {
+         const hash=await pushEndpointHash(subscription.endpoint);
+         pendingPushRevocation={scope,hash};
        }
+       if(token&&pendingPushRevocation?.scope===scope) {
+         const revoked=await retryPendingPushRevocation(token);
+         if(!revoked)revokeError=new Error("The server could not confirm push revocation. The endpoint hash is retained for retry.");
+       }
+       if(subscription)await subscription.unsubscribe();
      }
      stopBrowserNotifications("Background notifications disabled");
      if(revokeError)throw revokeError;
@@ -2147,6 +2159,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function initializeBrowserNotificationState() {
    if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
    const generation=++pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
+   if(pendingPushRevocation?.scope===adminEmail.trim().toLowerCase())await retryPendingPushRevocation(sessionToken);
    const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
    try {
      const [keyResult,registration]=await Promise.all([
