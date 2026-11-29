@@ -975,16 +975,13 @@ async def contact_selected_donors_postgres(
         raise HTTPException(status_code=403, detail="You cannot contact your own donor profile")
     await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
     try:
-        _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(request_id, payload.donor_ids)
+        _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(
+            request_id, payload.donor_ids, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if newly_contacted:
-        await store.record_audit_async(
-            principal.subject, "contact_requested", request_id,
-            metadata={"donor_count": len(newly_contacted)},
-        )
     if donors_to_notify:
         await send_push_safely(
             await _push_recipients_for_donors(session, donors_to_notify),
@@ -1584,13 +1581,11 @@ async def cancel_emergency_request(
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to cancel this request")
     try:
-        record = await store.set_cancelled_async(request_id)
+        record = await store.set_cancelled_async(request_id, audit_actor_id=principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await SqlAlchemyPrivacyStore(session).expire_shares_for_request(request_id)
-    await store.record_audit_async(principal.subject, "request_cancelled", request_id)
     return RequestActionOut(
         request_id=record.request_id,
         status=record.status,
@@ -1611,11 +1606,9 @@ async def fulfill_emergency_request(
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to fulfill this request")
     try:
-        record = await store.set_fulfilled_async(request_id)
+        record = await store.set_fulfilled_async(request_id, audit_actor_id=principal.subject)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await SqlAlchemyPrivacyStore(session).expire_shares_for_request(request_id)
-    await store.record_audit_async(principal.subject, "request_fulfilled", request_id)
     return RequestActionOut(request_id=record.request_id, status=record.status, reason="Marked fulfilled by requester")
 
 
