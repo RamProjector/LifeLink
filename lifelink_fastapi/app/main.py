@@ -144,6 +144,12 @@ class EmergencyRequestUpdateIn(BaseModel):
         return value.strip()
 
 
+class EmergencyRequestEditableOut(BaseModel):
+    request_id: str
+    status: RequestStatus
+    payload: EmergencyRequestUpdateIn
+
+
 class EmergencyRequestRepostIn(BaseModel):
     """Only the new deadline is user supplied; identity and idempotency are generated."""
 
