@@ -667,7 +667,7 @@ These are source changes and committed regression tests, not a production releas
 ### Implemented source changes
 
 - **Requester lifecycle:** owner-only pending-request edit is blocked after donor contact/response; cancelled/expired repost creates a fresh server-generated request ID and idempotency key, preserves terminal history, and uses locking/one-active-request constraints. Android Retrofit, repository, ViewModel, edit dialog, history repost action, and regression tests are present.
-- **Admin Web Push:** same-origin service worker, opt-in browser subscription, AES-GCM encrypted subscription material, transactional alert/RBAC outbox triggers, bounded worker/retry/backoff, stale-claim recovery, current-Admin allowlist revalidation, revoked-admin/subscription cleanup, provider status telemetry, and generic privacy-safe payloads are present. The worker now reads the VAPID private-key PEM from the configured secret-file path and passes PEM contents to the provider; tests assert the contents are used rather than the path string. Provider acceptance is not a human-read receipt.
+- **Admin Web Push:** same-origin service worker, opt-in browser subscription, AES-GCM encrypted subscription material, transactional alert/RBAC outbox triggers, bounded worker/retry/backoff, stale-claim recovery, current-Admin allowlist revalidation, revoked-admin/subscription cleanup, provider status telemetry, and generic privacy-safe payloads are present. The worker validates the configured PEM secret file and passes its file path to `pywebpush`, which loads the PEM through its supported file interface. Provider acceptance is not a human-read receipt.
 - **Audit coverage:** retained legacy donor profile create/update now records field-name-only audit metadata atomically with the donor/capability mutation; rollback tests verify that an audit insert failure rolls back the profile write. Legacy donor presence and availability mutation routes are also explicitly covered. Historical User-Agent values are not rewritten; new writes use coarse device labels.
 - **Android:** the PR branch is synchronized with the user's Android quality refactor on `main`. Admin screens/API/auth code remain removed from Android; Admin operations remain web-only. Requester and Blood Donor workflows are preserved. The Android repository contracts are split and imported correctly, Gson parse exceptions use Gson types, HTTP status values use named constants, and Spotless formatting is clean.
 - **Admin static UI:** obsolete foreground-polling timer/cursor state was removed now that background Web Push is the notification path; the inline-script CSP hash was refreshed and validated.
@@ -708,3 +708,48 @@ The continuation addresses review findings across the PostgreSQL API, audit cont
 - Android preserves location facility labels without a recognized facility ID, binds edit drafts to their original request, routes writes through account-owned coordination, resets request-specific contact state after repost, and restarts polling for the new active request.
 
 Verification status: the security scan passed for the source head immediately preceding this note; the latest exact-head backend, Android, and CodeQL runs are in progress or awaiting a final run after the latest formatting/test corrections. Do not treat this note as a release approval. Production migration reconciliation, Render secret configuration, live browser push receipt, and emulator/physical-device acceptance remain outstanding.
+
+
+## 23. Current continuation verification and live-environment boundary — 2026-11-29
+
+This section supersedes the current-head, CI, and review-status statements in sections 19–22. Earlier sections remain historical records; their exact SHA values and workflow outcomes must not be treated as evidence for this current source head.
+
+### Exact repository and CI state
+
+- Repository: `RamProjector/LifeLink`
+- Branch: `security/ids-ips-consolidated-completion`
+- Existing PR: [#227](https://github.com/RamProjector/LifeLink/pull/227), still open and unmerged.
+- Exact PR head: `17e61befbaeee2dc0d5d0a49b97b7997740089d4`
+- Base: `main` at `5e50a80fd6220cec456437c4e9095d901901fc10`.
+- GitHub reports `mergeable=true`, `mergeable_state=clean`; all 47 inline review threads are resolved. Resolved threads are not independent reviewer approval.
+- All five workflows attached to the exact head completed successfully:
+  - Validate cloud package — [run 46243267513](https://github.com/RamProjector/LifeLink/actions/runs/46243267513); backend/PostgreSQL tests **399 passed**, one warning, **63.95% coverage**; backend lint, Dockerfile, and Android quality job passed.
+  - Android UI test APK (fake backend) — [run 46243267462](https://github.com/RamProjector/LifeLink/actions/runs/46243267462) — passed.
+  - Build Android APKs — [run 46243267458](https://github.com/RamProjector/LifeLink/actions/runs/46243267458) — passed.
+  - CodeQL — [run 46243267426](https://github.com/RamProjector/LifeLink/actions/runs/46243267426) — passed.
+  - Security scan — [run 46243267440](https://github.com/RamProjector/LifeLink/actions/runs/46243267440) — passed.
+
+### Fresh read-only Supabase inspection
+
+The connected LifeLink project `nphbhlxnujmylhubzmne` is the production project. Read-only inspection on 2026-11-29 reconfirmed:
+
+- Migration ledger contains only `007_donor_map_chat_contact_sharing` and `020_rbac_role_permission_registry`.
+- Seven role definitions, 19 permission definitions, 19 role-permission mappings, and zero user-role assignments remain.
+- The two Web Push outbox/subscription tables from migration 025 are absent.
+- No Supabase preview branches exist for this project.
+- The existing schema and migration ledger remain inconsistent; the presence of individual legacy tables is not proof that their migrations were recorded or safely replayable.
+
+No migration, DDL, grant, role assignment, Auth setting, or production data change was performed. A non-production Supabase branch was not created because branch creation may incur cost and requires explicit cost/workspace approval. Do not run migrations 021–026 against this production project to force the ledger into alignment.
+
+### Source completion versus production acceptance
+
+The current source implements the requester pending-edit/repost flows, Admin Web Push outbox and delivery worker, audit normalization/correlation fixes, and Android requester integration. The exact-head automated checks above passed. Remaining release gates are still environmental/manual:
+
+- Create or designate an approved non-production Supabase environment and reconcile/rehearse migrations 021–026 against a database snapshot, including the existing legacy role registry.
+- Identify the deployed Render API's effective database role and verify least-privilege grants without exposing secrets.
+- Configure and verify the Web Push VAPID PEM file, encryption key, subject, and worker in non-production; capture a real browser provider-delivery receipt.
+- Rehearse MFA recovery and administrator continuity with authorized test accounts.
+- Verify scanner health and requester/donor/admin workflows in deployed non-production, then complete browser and Android emulator/physical-device acceptance.
+- Obtain fresh independent review/approval and explicit production rollout authorization.
+
+Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`. PR #227 remains unmerged. No production deployment or merge is authorized by this verification.
