@@ -352,6 +352,7 @@ async def audit_request_context_middleware(request: Request, call_next):
     token = set_audit_request_context(
         ip_address=request.client.host if request.client else None,
         device_used=device_class(request.headers.get("user-agent")),
+        correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
     )
     try:
         return await call_next(request)
