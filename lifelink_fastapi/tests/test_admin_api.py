@@ -336,8 +336,9 @@ def test_mfa_lifecycle_audit_records_only_bounded_non_secret_metadata(monkeypatc
         assert "code" not in recorded["metadata"]
         assert "secret" not in recorded["metadata"]
         assert "token" not in recorded["metadata"]
-        assert session.statements == []
-        assert "FROM auth.mfa_factors" in session.scalar_statements[0]
+        assert any("UPDATE lifelink_admin_mfa_recovery_approvals" in statement for statement in session.statements)
+        assert any("pg_advisory_xact_lock" in statement for statement in session.scalar_statements)
+        assert any("FROM auth.mfa_factors" in statement for statement in session.scalar_statements)
         assert "user_id::varchar = CAST(:user_id AS varchar)" in session.scalar_statements[0]
 
     asyncio.run(check())
@@ -405,6 +406,34 @@ def test_mfa_lifecycle_audit_ignores_forged_client_factor_count():
         assert error.value.status_code == 409
         assert "Supabase's verified authenticator inventory" in error.value.detail
         assert "FROM auth.mfa_factors" in session.scalar_statements[0]
+
+    asyncio.run(check())
+
+
+def test_mfa_recovery_receipt_rejects_only_one_operator_approval():
+    from app import admin_api
+
+    async def check():
+        session = FakeSession([2, None, 1])
+        with pytest.raises(HTTPException) as error:
+            await admin_api.admin_mfa_event(
+                payload=admin_api.AdminMfaAuditEvent(
+                    event_type="recovery_reenrollment_verified",
+                    verified_factor_count=2,
+                    ticket_reference="SEC-2026-104",
+                ),
+                request=_request_context(),
+                session=session,
+                principal=Principal(
+                    subject="00000000-0000-0000-0000-000000000001",
+                    email_verified=True,
+                    session_id="session-1",
+                    assurance_level="aal2",
+                ),
+            )
+        assert error.value.status_code == 409
+        assert "Two distinct" in error.value.detail
+        assert not any("UPDATE lifelink_admin_mfa_recovery_approvals" in statement for statement in session.statements)
 
     asyncio.run(check())
 
@@ -2358,7 +2387,6 @@ def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(mon
         assert "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING" in session.statements[0]
         assert recorded["action"] == "admin.mfa.recovery_operator_approved"
         assert recorded["metadata"]["distinct_operator_approvals"] == 2
-        assert session.statements[-1] if False else True
 
     asyncio.run(check())
 
