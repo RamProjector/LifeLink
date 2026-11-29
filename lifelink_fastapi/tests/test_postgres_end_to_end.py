@@ -1936,3 +1936,35 @@ def test_expired_request_can_be_reposted_without_rewriting_terminal_history(pg_u
         assert {old_id, new_id}.issubset(history_ids)
 
     run_scenario(pg_url, scenario)
+
+
+def test_requester_opening_chat_commits_contact_and_audit_together(pg_url, monkeypatch):
+    from app import main_postgres
+
+    async def ignore_push(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(main_postgres, "send_push_safely", ignore_push)
+
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor)
+        created = await submit_request(client, current, requester)
+        current["id"] = requester
+        opened = await client.post(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/conversation"
+        )
+        assert opened.status_code == 200, opened.text
+        assert opened.json()["request_id"] == created["request_id"]
+        contact_rows = await run_sql(
+            "SELECT status FROM donor_contact_requests "
+            f"WHERE request_id = '{created['request_id']}' AND donor_id = '{donor}'"
+        )
+        assert contact_rows == [("pending",)]
+        audit_rows = await run_sql(
+            "SELECT action, actor_id, metadata->>'donor_count' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'contact_requested'"
+        )
+        assert audit_rows == [("contact_requested", requester, "1")]
+
+    run_scenario(pg_url, scenario)
