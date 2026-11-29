@@ -612,7 +612,7 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 
 - PR #227 remains open and unmerged. Requester lifecycle, Android integration, and Web Push source changes are in the branch; Android base synchronization was completed by merge commit `0f6471e88847cf2af49d679b8d51519bcee7353c`, and the current documentation/evidence snapshot is `166e9026721d30aa634ebaaf63fab2c26bb2a734`. Query the current PR head before CI or merge decisions.
 - `main` remains at `5e50a80fd6220cec456437c4e9095d901901fc10`. The PR branch now has `main` as its merge base (`behind_by=0`) and the GitHub API reports `mergeable=true`, `mergeable_state=clean`. The relevant Android quality changes from that commit (AuthSessionStore, Detekt JVM target 17, Gradle Java 17 property, donor GPS test formatting, and the decomposed ActiveRequestScreen) were ported into the PR branch, with the requester edit UI integrated into the refactored screen. `.idea` metadata was preserved from `main`; the JDK 27 Gradle daemon configuration was intentionally omitted to avoid forcing a non-standard daemon JDK in CI.
-- The latest-head combined status endpoint returned no status entries, and the workflow-run lookup returned no workflow runs for `166e9026721d30aa634ebaaf63fab2c26bb2a734`. Therefore the new source/test changes have **not** been CI-verified on the current exact SHA. Prior five successful runs belong to the earlier PR head recorded in section 19.
+- The exact latest-head CI state must be read from PR #227 before release. Earlier workflow runs in this continuation validated intermediate snapshots and were superseded by subsequent source hardening (including audit-backed repost retry mapping, current-admin delivery scoping, and revoked-subscription recovery). Do not report those intermediate results as validation of a later SHA.
 
 ### Requester lifecycle implementation
 
@@ -624,8 +624,8 @@ PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; product
 ### Administrator background notification implementation
 
 - Added migration `025_admin_web_push_delivery.sql`: encrypted subscription records, per-subscription delivery outbox, RLS/backend-only access, and transactional triggers for inserted security alerts and RBAC findings.
-- Added AES-256-GCM subscription encryption, authenticated Admin Console subscription/revocation endpoints, a bounded asynchronous worker, 15-second default sweep, 15-second provider timeout, redirect suppression, up to five attempts with bounded backoff, stale-claim recovery, and 404/410 subscription revocation.
-- Added a same-origin service worker that displays generic notifications only, plus Admin Console controls and delivery-health telemetry. The Web Push library is pinned to `pywebpush==2.5.0`.
+- Added AES-256-GCM subscription encryption, authenticated Admin Console subscription/inventory/revocation endpoints, an audited subscription inventory read, and a bounded asynchronous worker. The worker re-reads the current server-managed Admin allowlist before claiming deliveries, fails closed when no Admins are configured, revokes subscriptions and queued attempts for removed Admins, uses a 15-second default sweep and provider timeout, suppresses redirects, retries up to five times with bounded backoff, recovers stale claims, and revokes 404/410 endpoints.
+- Added a same-origin service worker that displays generic notifications only, preloads its VAPID key/registration before the permission gesture, detects server-revoked local subscriptions, and supports safe re-registration; the Admin Console exposes active-device and per-delivery health telemetry. The Web Push library is pinned to `pywebpush==2.5.0`.
 - The static Admin Web check now verifies the service-worker script, push endpoints, same-origin worker CSP, and the updated inline-script CSP hash. The RLS checker explicitly inventories both new tables as backend-only.
 
 ### Outstanding release gates
