@@ -415,57 +415,65 @@ class EmergencyRequestViewModel(
 
     private suspend fun applyEditResult(requestId: String, result: SubmitResult) {
         when (result) {
-            is SubmitResult.MatchingStarted -> {
-                _uiState.update { state ->
-                    if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
-                        state
-                    } else {
-                        state.copy(
-                            editDraft = null,
-                            editTargetRequestId = null,
-                            editSaving = false,
-                            editError = null,
-                            submission = SubmissionState.Matching(result.requestId),
-                            discoveredDonors = result.donors,
-                            resultsRequestId = result.requestId,
-                        )
-                    }
-                }
-                if (_uiState.value.activeRequest?.requestId != requestId) return
-                repository.refreshActiveRequest(result.requestId)
-                refreshHistory()
+            is SubmitResult.MatchingStarted -> applyMatchingEditResult(requestId, result)
+            is SubmitResult.ManualFallback -> applyManualFallbackEditResult(requestId, result)
+            is SubmitResult.Error -> updateEditFailure(requestId, result.message)
+            else -> updateEditFailure(requestId, "The request update could not be confirmed.")
+        }
+    }
+
+    private suspend fun applyMatchingEditResult(
+        requestId: String,
+        result: SubmitResult.MatchingStarted,
+    ) {
+        _uiState.update { state ->
+            if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
+                state
+            } else {
+                state.copy(
+                    editDraft = null,
+                    editTargetRequestId = null,
+                    editSaving = false,
+                    editError = null,
+                    submission = SubmissionState.Matching(result.requestId),
+                    discoveredDonors = result.donors,
+                    resultsRequestId = result.requestId,
+                )
             }
-            is SubmitResult.ManualFallback -> {
-                _uiState.update { state ->
-                    if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
-                        state
-                    } else {
-                        state.copy(
-                            editDraft = null,
-                            editTargetRequestId = null,
-                            editSaving = false,
-                            editError = null,
-                            submission = SubmissionState.ManualFallback(result.requestId, result.reason),
-                        )
-                    }
-                }
-                if (_uiState.value.activeRequest?.requestId != requestId) return
-                repository.refreshActiveRequest(result.requestId)
-                refreshHistory()
+        }
+        if (_uiState.value.activeRequest?.requestId != requestId) return
+        repository.refreshActiveRequest(result.requestId)
+        refreshHistory()
+    }
+
+    private suspend fun applyManualFallbackEditResult(
+        requestId: String,
+        result: SubmitResult.ManualFallback,
+    ) {
+        _uiState.update { state ->
+            if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
+                state
+            } else {
+                state.copy(
+                    editDraft = null,
+                    editTargetRequestId = null,
+                    editSaving = false,
+                    editError = null,
+                    submission = SubmissionState.ManualFallback(result.requestId, result.reason),
+                )
             }
-            is SubmitResult.Error -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
-                    state
-                } else {
-                    state.copy(editSaving = false, editError = result.message)
-                }
-            }
-            else -> _uiState.update { state ->
-                if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
-                    state
-                } else {
-                    state.copy(editSaving = false, editError = "The request update could not be confirmed.")
-                }
+        }
+        if (_uiState.value.activeRequest?.requestId != requestId) return
+        repository.refreshActiveRequest(result.requestId)
+        refreshHistory()
+    }
+
+    private fun updateEditFailure(requestId: String, message: String) {
+        _uiState.update { state ->
+            if (state.editTargetRequestId != requestId || state.activeRequest?.requestId != requestId) {
+                state
+            } else {
+                state.copy(editSaving = false, editError = message)
             }
         }
     }
