@@ -884,7 +884,14 @@ private fun RequestsContent(
                 }
             }
             items(visibleHistory, key = { it.requestId }) { request ->
-                RequestHistoryCard(request, onOpen = { selectedRequest = request })
+                RequestHistoryCard(
+                    request = request,
+                    onOpen = { selectedRequest = request },
+                    onRepost = {
+                        onAction(EmergencyRequestAction.RepostRequest(request.requestId))
+                    },
+                    reposting = state.repostInFlight,
+                )
             }
         }
     }
@@ -893,7 +900,12 @@ private fun RequestsContent(
 /** Summarizes a saved request and labels terminal requests as past requests. */
 @Composable
 @Suppress("LongMethod")
-private fun RequestHistoryCard(request: RequestHistoryItem, onOpen: () -> Unit) {
+private fun RequestHistoryCard(
+    request: RequestHistoryItem,
+    onOpen: () -> Unit,
+    onRepost: () -> Unit,
+    reposting: Boolean,
+) {
     Card(
         Modifier
             .fillMaxWidth()
@@ -959,6 +971,19 @@ private fun RequestHistoryCard(request: RequestHistoryItem, onOpen: () -> Unit) 
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelLarge,
             )
+            if (request.status in setOf(
+                    com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
+                    com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
+                )
+            ) {
+                OutlinedButton(
+                    onClick = onRepost,
+                    enabled = !reposting,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(if (reposting) "Reposting…" else "Repost request")
+                }
+            }
         }
     }
 }
