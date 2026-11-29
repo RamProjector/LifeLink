@@ -431,6 +431,7 @@ class EmergencyRequestViewModel(
                         )
                     }
                 }
+                if (_uiState.value.activeRequest?.requestId != requestId) return
                 repository.refreshActiveRequest(result.requestId)
                 refreshHistory()
             }
@@ -448,6 +449,7 @@ class EmergencyRequestViewModel(
                         )
                     }
                 }
+                if (_uiState.value.activeRequest?.requestId != requestId) return
                 repository.refreshActiveRequest(result.requestId)
                 refreshHistory()
             }
