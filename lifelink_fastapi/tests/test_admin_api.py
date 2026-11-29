@@ -1951,3 +1951,61 @@ def test_admin_web_push_encryption_fails_closed_without_key(monkeypatch):
     monkeypatch.delenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", raising=False)
     with pytest.raises(RuntimeError, match="web_push_encryption_key_missing"):
         encrypt_subscription({"endpoint": "https://fcm.googleapis.com/example"})
+
+
+def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatch):
+    import base64
+    import sys
+    from types import SimpleNamespace
+
+    from app.admin_push import deliver_pending
+
+    class EmptyResult:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return []
+
+    class CaptureSession:
+        def __init__(self):
+            self.statements = []
+            self.parameters = []
+            self.commits = 0
+
+        async def execute(self, statement, params=None):
+            self.statements.append(str(statement))
+            self.parameters.append(params or {})
+            return EmptyResult()
+
+        async def commit(self):
+            self.commits += 1
+
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "test-private-key")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "pywebpush",
+        SimpleNamespace(WebPushException=type("WebPushException", (Exception,), {}), webpush=lambda **kwargs: None),
+    )
+
+    async def check():
+        session = CaptureSession()
+        assert await deliver_pending(session, set()) == 0
+        assert session.statements == []
+
+        assert await deliver_pending(session, {"admin-1"}) == 0
+        assert session.commits == 1
+        assert any(
+            "user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))" in sql
+            for sql in session.statements
+        )
+        selection = next(sql for sql in session.statements if "FROM lifelink_admin_notification_deliveries AS delivery" in sql)
+        assert "subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[]))" in selection
+        assert selection.index("LIMIT :batch_size") < selection.index("FOR UPDATE OF delivery SKIP LOCKED")
+
+    asyncio.run(check())
