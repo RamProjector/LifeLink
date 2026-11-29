@@ -157,9 +157,7 @@ sealed interface EmergencyRequestAction {
 class EmergencyRequestViewModel(
     private val repository: EmergencyRequestRepository,
     private val enablePolling: Boolean = true,
-    private val launchDurableWrite: (suspend () -> Unit) -> Unit = { block ->
-        viewModelScope.launch { block() }
-    },
+    private val durableWriteLauncher: ((suspend () -> Unit) -> Unit)? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(EmergencyRequestUiState())
     val uiState: StateFlow<EmergencyRequestUiState> = _uiState.asStateFlow()
@@ -167,6 +165,15 @@ class EmergencyRequestViewModel(
     private var historyRefreshJob: Job? = null
     private var pollJob: Job? = null
     private var nearbyFacilitiesJob: Job? = null
+
+    private fun launchDurableWrite(block: suspend () -> Unit) {
+        val launcher = durableWriteLauncher
+        if (launcher != null) {
+            launcher(block)
+        } else {
+            viewModelScope.launch { block() }
+        }
+    }
 
     /**
      * Wires up the active-request/history observers and, when [enablePolling] is
@@ -356,32 +363,48 @@ class EmergencyRequestViewModel(
     }
 
     private fun saveEditRequest() {
-        val request = _uiState.value.activeRequest ?: return
-        val currentState = _uiState.value
-        if (currentState.editTargetRequestId != request.requestId) {
-            _uiState.update { it.copy(editError = "The request changed while its edit details were loading. Reopen the editor.") }
+        val state = _uiState.value
+        val request = state.activeRequest ?: return
+        if (state.editTargetRequestId != request.requestId) {
+            _uiState.update {
+                it.copy(editError = "The request changed while its edit details were loading. Reopen the editor.")
+            }
             return
         }
-        val draft = currentState.editDraft ?: return
-        if (draft.units !in 1..20) {
-            _uiState.update { it.copy(editError = "Enter between 1 and 20 units.") }
-            return
+        val draft = state.editDraft ?: return
+        val validationError = when {
+            draft.units !in 1..20 -> "Enter between 1 and 20 units."
+            !draft.typeUnknown && draft.bloodType == null ->
+                "Select a blood type or choose unknown for manual review."
+            else -> null
         }
-        if (!draft.typeUnknown && draft.bloodType == null) {
-            _uiState.update { it.copy(editError = "Select a blood type or choose unknown for manual review.") }
+        if (validationError != null) {
+            _uiState.update { it.copy(editError = validationError) }
             return
         }
         launchDurableWrite {
-            _uiState.update { state ->
-                if (state.editTargetRequestId == request.requestId && state.activeRequest?.requestId == request.requestId) {
-                    state.copy(editSaving = true, editError = null)
-                } else state
+            _uiState.update { current ->
+                if (current.editTargetRequestId == request.requestId &&
+                    current.activeRequest?.requestId == request.requestId
+                ) {
+                    current.copy(editSaving = true, editError = null)
+                } else {
+                    current
+                }
             }
-            when (val result = repository.editRequest(request.requestId, draft)) {
-                is SubmitResult.MatchingStarted -> {
-                    _uiState.update { state ->
-                        if (state.editTargetRequestId != request.requestId) state
-                        else state.copy(
+            val result = repository.editRequest(request.requestId, draft)
+            applyEditResult(request.requestId, result)
+        }
+    }
+
+    private suspend fun applyEditResult(requestId: String, result: SubmitResult) {
+        when (result) {
+            is SubmitResult.MatchingStarted -> {
+                _uiState.update { state ->
+                    if (state.editTargetRequestId != requestId) {
+                        state
+                    } else {
+                        state.copy(
                             editDraft = null,
                             editTargetRequestId = null,
                             editSaving = false,
@@ -391,13 +414,16 @@ class EmergencyRequestViewModel(
                             resultsRequestId = result.requestId,
                         )
                     }
-                    repository.refreshActiveRequest(result.requestId)
-                    refreshHistory()
                 }
-                is SubmitResult.ManualFallback -> {
-                    _uiState.update { state ->
-                        if (state.editTargetRequestId != request.requestId) state
-                        else state.copy(
+                repository.refreshActiveRequest(result.requestId)
+                refreshHistory()
+            }
+            is SubmitResult.ManualFallback -> {
+                _uiState.update { state ->
+                    if (state.editTargetRequestId != requestId) {
+                        state
+                    } else {
+                        state.copy(
                             editDraft = null,
                             editTargetRequestId = null,
                             editSaving = false,
@@ -405,17 +431,17 @@ class EmergencyRequestViewModel(
                             submission = SubmissionState.ManualFallback(result.requestId, result.reason),
                         )
                     }
-                    repository.refreshActiveRequest(result.requestId)
-                    refreshHistory()
                 }
-                is SubmitResult.Error -> _uiState.update { state ->
-                    if (state.editTargetRequestId != request.requestId) state
-                    else state.copy(editSaving = false, editError = result.message)
-                }
-                else -> _uiState.update { state ->
-                    if (state.editTargetRequestId != request.requestId) state
-                    else state.copy(editSaving = false, editError = "The request update could not be confirmed.")
-                }
+                repository.refreshActiveRequest(result.requestId)
+                refreshHistory()
+            }
+            is SubmitResult.Error -> _uiState.update { state ->
+                if (state.editTargetRequestId != requestId) state
+                else state.copy(editSaving = false, editError = result.message)
+            }
+            else -> _uiState.update { state ->
+                if (state.editTargetRequestId != requestId) state
+                else state.copy(editSaving = false, editError = "The request update could not be confirmed.")
             }
         }
     }
@@ -1133,11 +1159,11 @@ class EmergencyRequestViewModel(
 
 class EmergencyRequestViewModelFactory(
     private val repository: EmergencyRequestRepository,
-    private val launchDurableWrite: (suspend () -> Unit) -> Unit = {},
+    private val durableWriteLauncher: ((suspend () -> Unit) -> Unit)? = null,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         require(modelClass.isAssignableFrom(EmergencyRequestViewModel::class.java))
-        return EmergencyRequestViewModel(repository, launchDurableWrite = launchDurableWrite) as T
+        return EmergencyRequestViewModel(repository, durableWriteLauncher = durableWriteLauncher) as T
     }
 }
