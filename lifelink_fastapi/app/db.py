@@ -158,8 +158,14 @@ async def create_all_tables() -> None:
     # An authenticated deployment is treated as production. It may opt into
     # schema bootstrap only through an explicit emergency/development override.
     # The default production path validates the reviewed schema and performs no DDL.
-    auth_required = os.getenv("LIFELINK_AUTH_REQUIRED", "false").strip().lower() in {"1", "true", "yes", "on"}
-    bootstrap_allowed = os.getenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "false").strip().lower() in {"1", "true", "yes", "on"}
+    auth_required = (
+        os.getenv("LIFELINK_AUTH_REQUIRED", "false").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
+    bootstrap_allowed = (
+        os.getenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "false").strip().lower()
+        in {"1", "true", "yes", "on"}
+    )
     if auth_required and not bootstrap_allowed:
         await verify_production_schema()
         return
