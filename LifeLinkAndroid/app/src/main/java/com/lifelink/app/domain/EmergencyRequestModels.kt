@@ -47,6 +47,11 @@ data class EmergencyRequestDraft(
     val responseDeadline: String = "Today, 12:30 PM",
     val note: String = "",
     val facility: Facility? = null,
+    // Preserve server-provided location labels even when a facility ID is unknown
+    // or absent and therefore cannot be represented as a selectable Facility.
+    val locationFacilityName: String? = null,
+    val locationArea: String? = null,
+    val locationVerified: Boolean = false,
     val requesterLatitude: Double? = null,
     val requesterLongitude: Double? = null,
     val locationPrecisionMeters: Int = 100,
