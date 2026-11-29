@@ -137,7 +137,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             for table in protected_tables:
                 enabled = await conn.fetchval("""
                     SELECT relrowsecurity FROM pg_class
-                    WHERE oid = format('public.%s', $1)::regclass
+                    WHERE oid = format('public.%s', $1::text)::regclass
                 """, table)
                 assert enabled is True, f"RLS is disabled on {table}"
                 assert await conn.fetchval(
