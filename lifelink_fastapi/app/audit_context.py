@@ -59,29 +59,24 @@ def get_audit_request_context() -> AuditRequestContext:
 
 
 def normalized_audit_action(action: str) -> str:
-    """Map detailed event names to CRUD actions without mistaking resource names for verbs."""
+    """Map detailed event names to the normalized CRUD action vocabulary."""
     import re
 
     tokens = set(re.split(r"[^a-z]+", action.lower()))
     if tokens.intersection(
-        {"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}
-    ):
-        return "DELETE"
-    if tokens.intersection(
         {
-            "edit", "edited", "update", "updated", "patch", "patched", "change", "changed",
-            "toggle", "toggled", "cancel", "cancelled", "fulfill", "fulfilled", "respond",
-            "response", "presence", "availability", "acknowledge", "acknowledged", "resolve",
-            "resolved", "expire", "expired", "suspend", "suspended", "unsuspend", "unsuspended",
-            "broadcast",
+            "edit", "edited", "update", "updated", "patch", "patched", "change", "changed", "toggle", "toggled",
+            "cancel", "cancelled", "expire", "expired", "fulfill", "fulfilled", "respond", "response", "presence",
+            "availability", "broadcast", "acknowledge", "acknowledged", "resolve", "resolved",
         }
     ):
         return "EDIT"
+    if tokens.intersection({"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}):
+        return "DELETE"
     if tokens.intersection(
         {
-            "add", "added", "create", "created", "insert", "inserted", "requested", "share",
-            "shared", "send", "sent", "save", "saved", "block", "blocked", "report",
-            "reported", "repost", "reposted", "assign", "assigned", "enroll", "enrolled",
+            "add", "added", "create", "created", "insert", "inserted", "request", "requested", "share", "shared",
+            "send", "sent", "save", "saved", "block", "blocked", "report", "reported",
         }
     ):
         return "ADD"
