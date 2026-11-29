@@ -1022,6 +1022,50 @@ async def revoke_admin_web_push_subscription(
     return {"enabled": False}
 
 
+@router.get("/security/push/deliveries")
+async def admin_web_push_delivery_health(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+    limit: int = Query(default=20, ge=1, le=50),
+):
+    counts_result = await session.execute(
+        text(
+            "SELECT delivery.status, count(*) AS total "
+            "FROM lifelink_admin_notification_deliveries AS delivery "
+            "GROUP BY delivery.status"
+        )
+    )
+    counts = {row["status"]: int(row["total"]) for row in counts_result.mappings().all()}
+    rows_result = await session.execute(
+        text(
+            "SELECT source_type, status, attempt_count, last_error_code, created_at, sent_at "
+            "FROM lifelink_admin_notification_deliveries "
+            "ORDER BY created_at DESC LIMIT :limit"
+        ),
+        {"limit": limit},
+    )
+    rows = rows_result.mappings().all()
+    await _write_audit(
+        session, principal.subject, "admin.security.push.delivery_health.read",
+        request=request, session_id=principal.session_id,
+        target_type="admin_push_deliveries",
+        metadata={"limit": limit, "delivery_count": len(rows)},
+    )
+    await session.commit()
+    return {
+        "counts": counts,
+        "items": [
+            {
+                **dict(row),
+                "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+                "sent_at": row["sent_at"].isoformat() if row["sent_at"] else None,
+            }
+            for row in rows
+        ],
+    }
+
+
 @router.get("/security/notifications")
 async def admin_security_notifications(
     request: Request,
