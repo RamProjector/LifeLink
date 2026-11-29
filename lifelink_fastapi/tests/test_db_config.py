@@ -1,4 +1,4 @@
-from app.db import async_database_url
+from app.db import async_database_url, engine
 
 
 def test_hosted_postgres_sslmode_is_converted_for_asyncpg(monkeypatch):
@@ -45,3 +45,8 @@ def test_password_without_reserved_characters_is_unchanged(monkeypatch):
         "postgresql+asyncpg://postgres.abcdefghijklmnop:simplepassword@"
         "aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
     )
+
+
+
+def test_sqlalchemy_hides_bound_parameters_from_logs_and_exceptions():
+    assert engine.hide_parameters is True
