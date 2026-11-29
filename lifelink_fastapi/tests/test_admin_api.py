@@ -1844,6 +1844,9 @@ def test_rbac_role_policy_integrity_flags_unapproved_unassigned_role():
         def all(self):
             return self.values
 
+        def first(self):
+            return self.values[0] if self.values else None
+
     class CaptureSession:
         def __init__(self):
             self.calls = []
