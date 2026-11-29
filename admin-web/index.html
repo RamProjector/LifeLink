@@ -2187,6 +2187,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  function enableBrowserNotifications() {
    $("browser-notifications-toggle").addEventListener("click",async()=>{
      const button=$("browser-notifications-toggle"),status=$("browser-notifications-status");
+     const generation=pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
+     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
      if(button.dataset.enabled==="true"){await disableBrowserNotifications();return;}
      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
        status.textContent="This browser does not support background push notifications";return;
@@ -2209,12 +2211,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
          method:"PUT",
          body:JSON.stringify((()=>{const value=subscription.toJSON();return {endpoint:value.endpoint,keys:value.keys};})()),
        });
+       if(!stillCurrent())return;
        button.dataset.enabled="true";
        button.textContent="Disable background notifications";
        status.textContent="Enabled for background delivery";
      } catch(error) {
-       status.textContent=safeError(error,"Background push notifications could not be enabled. Check browser support and server configuration.");
-     } finally { button.disabled=false; }
+       if(stillCurrent())status.textContent=safeError(error,"Background push notifications could not be enabled. Check browser support and server configuration.");
+     } finally { if(stillCurrent())button.disabled=false; }
    });
  }
  async function enterAdminConsole(){const flow=mfaFlowGeneration,verified=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors);adminConsoleReady=false;if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"||verified.length<2)throw new Error("Two verified authenticators and an AAL2 session are required before admin access.");await api("/v1/admin/me");if(flow!==mfaFlowGeneration)return;adminConsoleReady=true;$("identity").textContent="Signed in as "+(adminEmail||"authorized administrator");$("mfa-view").classList.add("hidden");$("login-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");$("password").value="";clearMfaPending();const alertsRequested=pendingAlertNavigation||new URLSearchParams(location.hash.slice(1)).has("alerts");pendingAlertNavigation=false;if(alertsRequested)history.replaceState(null,"",location.pathname+location.search);await loadPage(alertsRequested?"alerts":"overview");await initializeBrowserNotificationState();}
@@ -2252,7 +2255,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function backToAdminConsole(){
    if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"){mfaReturnToManage=false;showMfaChallenge();return;}
    if(window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length<2){mfaReturnToManage=true;showBackupEnrollment();return;}
-   mfaReturnToManage=false;$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");
+   mfaReturnToManage=false;adminConsoleReady=true;$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");if(pendingAlertNavigation){pendingAlertNavigation=false;await loadPage("alerts");}
  }
  async function recordMfaRecoveryReceipt(){
     const ticket=$("mfa-recovery-ticket").value.trim(),count=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length,button=$("mfa-recovery-record");
@@ -2333,7 +2336,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const button=$("recovery-approval-submit");button.disabled=true;output.textContent="Submitting operator approval…";output.classList.remove("error");
    try {
      const result=await api("/v1/admin/mfa/recovery-approvals",{method:"POST",body:JSON.stringify({target_admin_id:target,ticket_reference:ticket})});
-     output.textContent=result.distinct_approvals+" of 2 distinct operator approvals recorded. A separate operator must approve before recovery can proceed.";
+     output.textContent=result.distinct_approvals>=2?"2 of 2 distinct operator approvals recorded. The recovering administrator can now complete the recovery receipt after re-enrolling two verified authenticators.":result.distinct_approvals+" of 2 distinct operator approvals recorded. A separate operator must approve before recovery can proceed.";
    } catch(error) {
      output.textContent=error.status===403?"You cannot approve your own recovery.":error.status===404?"The target is not an eligible administrator.":safeError(error,"The operator approval could not be recorded.");
      output.classList.add("error");
