@@ -14,6 +14,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -350,10 +351,12 @@ logger = logging.getLogger("lifelink.api")
 @app.middleware("http")
 async def audit_request_context_middleware(request: Request, call_next):
     """Capture only the trusted socket peer and a coarse device label for audit rows."""
+    correlation_id = _correlation_id(request.headers.get("x-correlation-id"))
+    request.state.correlation_id = correlation_id
     token = set_audit_request_context(
         ip_address=request.client.host if request.client else None,
         device_used=device_class(request.headers.get("user-agent")),
-        correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
+        correlation_id=correlation_id,
     )
     try:
         return await call_next(request)
@@ -376,7 +379,7 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
                 outcome=outcome,
                 target_type="api_route",
                 target_id=str(route_path)[:128],
-                correlation_id=get_audit_request_context().correlation_id,
+                correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
                 metadata={
                     "error_type": type(exc).__name__[:120],
                     "status_code": getattr(exc, "status_code", 500),
@@ -1341,7 +1344,7 @@ async def edit_pending_emergency_request(
         )
         validate_business_rules(updated)
     except ValidationError as exc:
-        raise HTTPException(status_code=422, detail=exc.errors()) from exc
+        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
     if updated.location.facility_id:
         facility = await session.scalar(select(Facility).where(Facility.id == updated.location.facility_id))
         if facility is None:
