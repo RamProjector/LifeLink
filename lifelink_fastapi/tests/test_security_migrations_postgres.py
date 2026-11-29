@@ -401,9 +401,10 @@ def test_three_role_migration_refuses_assigned_legacy_role(pg_url):
 
 def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, monkeypatch):
     async def scenario():
+        from fastapi import HTTPException
+
         from app import admin_api
         from app.security import Principal
-        from fastapi import HTTPException
 
         conn = await connect(pg_url)
         try:
