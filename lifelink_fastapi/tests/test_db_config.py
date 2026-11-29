@@ -49,4 +49,4 @@ def test_password_without_reserved_characters_is_unchanged(monkeypatch):
 
 
 def test_sqlalchemy_hides_bound_parameters_from_logs_and_exceptions():
-    assert engine.hide_parameters is True
+    assert engine.sync_engine.hide_parameters is True
