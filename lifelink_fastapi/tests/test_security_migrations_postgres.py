@@ -14,6 +14,7 @@ import asyncio
 import tempfile
 import uuid
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -21,6 +22,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 pgserver = pytest.importorskip("pgserver")
 import asyncpg
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @pytest.fixture(scope="module")
@@ -394,3 +397,142 @@ def test_three_role_migration_refuses_assigned_legacy_role(pg_url):
             await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, monkeypatch):
+    async def scenario():
+        from app import admin_api
+        from app.security import Principal
+        from fastapi import HTTPException
+
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            for filename in (
+                "021_role_policy_integrity_findings.sql",
+                "022_security_scanner_health.sql",
+                "023_rbac_assigned_by_index.sql",
+                "024_three_product_roles.sql",
+                "025_admin_web_push_delivery.sql",
+                "026_audit_event_contract.sql",
+                "027_admin_mfa_two_operator_recovery.sql",
+                "028_admin_mfa_recovery_permission.sql",
+            ):
+                await apply(conn, filename)
+
+            target, operator_a, operator_b, expired_target = (uuid.uuid4() for _ in range(4))
+            await conn.executemany(
+                "INSERT INTO auth.users (id, email) VALUES ($1, $2)",
+                [
+                    (target, "target@example.test"),
+                    (operator_a, "operator-a@example.test"),
+                    (operator_b, "operator-b@example.test"),
+                    (expired_target, "expired-target@example.test"),
+                ],
+            )
+            await conn.execute("""
+                CREATE TABLE auth.mfa_factors (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL,
+                    factor_type TEXT NOT NULL,
+                    status TEXT NOT NULL
+                )
+            """)
+            await conn.executemany(
+                "INSERT INTO auth.mfa_factors (user_id, factor_type, status) VALUES ($1, 'totp', 'verified')",
+                [(target,), (target,), (expired_target,), (expired_target,)],
+            )
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, expires_at)
+                VALUES ('INC-PERSISTED-001', $1, $2, now() + interval '1 day'),
+                       ('INC-PERSISTED-001', $1, $3, now() + interval '1 day')
+            """, target, operator_a, operator_b)
+            await conn.execute("""
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ('INC-PERSISTED-EXPIRED', $1, $2, now() - interval '2 days', now() - interval '1 day'),
+                       ('INC-PERSISTED-EXPIRED', $1, $3, now() - interval '2 days', now() - interval '1 day')
+            """, expired_target, operator_a, operator_b)
+        finally:
+            await conn.close()
+
+        async def skip_audit(*_args, **_kwargs):
+            return None
+
+        monkeypatch.setattr(admin_api, "_write_audit", skip_audit)
+        engine = create_async_engine(pg_url.replace("postgresql://", "postgresql+asyncpg://", 1))
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        try:
+            principal = Principal(
+                subject=str(target),
+                email_verified=True,
+                session_id="target-session",
+                assurance_level="aal2",
+            )
+            payload = admin_api.AdminMfaAuditEvent(
+                event_type="recovery_reenrollment_verified",
+                verified_factor_count=2,
+                ticket_reference="INC-PERSISTED-001",
+            )
+            async with factory() as session:
+                result = await admin_api.admin_mfa_event(
+                    payload=payload,
+                    request=SimpleNamespace(url=SimpleNamespace(path="/v1/admin/mfa/events")),
+                    session=session,
+                    principal=principal,
+                    x_correlation_id="persisted-recovery-test",
+                )
+                assert result == {"recorded": True}
+                consumed = await session.execute(text("""
+                    SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = 'INC-PERSISTED-001'
+                      AND target_user_id = CAST(:target AS uuid)
+                      AND consumed_at IS NOT NULL
+                """), {"target": str(target)})
+                assert consumed.scalar_one() == 2
+
+                with pytest.raises(HTTPException) as replay:
+                    await admin_api.admin_mfa_event(
+                        payload=payload,
+                        request=SimpleNamespace(url=SimpleNamespace(path="/v1/admin/mfa/events")),
+                        session=session,
+                        principal=principal,
+                        x_correlation_id="persisted-recovery-replay",
+                    )
+                assert replay.value.status_code == 409
+                await session.rollback()
+
+            async with factory() as session:
+                expired_principal = Principal(
+                    subject=str(expired_target),
+                    email_verified=True,
+                    session_id="expired-target-session",
+                    assurance_level="aal2",
+                )
+                expired_payload = admin_api.AdminMfaAuditEvent(
+                    event_type="recovery_reenrollment_verified",
+                    verified_factor_count=2,
+                    ticket_reference="INC-PERSISTED-EXPIRED",
+                )
+                with pytest.raises(HTTPException) as expired:
+                    await admin_api.admin_mfa_event(
+                        payload=expired_payload,
+                        request=SimpleNamespace(url=SimpleNamespace(path="/v1/admin/mfa/events")),
+                        session=session,
+                        principal=expired_principal,
+                        x_correlation_id="persisted-recovery-expired",
+                    )
+                assert expired.value.status_code == 409
+                unchanged = await session.execute(text("""
+                    SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = 'INC-PERSISTED-EXPIRED'
+                      AND target_user_id = CAST(:target AS uuid)
+                      AND consumed_at IS NULL
+                """), {"target": str(expired_target)})
+                assert unchanged.scalar_one() == 2
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
+
