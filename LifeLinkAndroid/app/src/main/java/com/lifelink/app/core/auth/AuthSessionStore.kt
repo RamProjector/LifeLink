@@ -177,21 +177,25 @@ class AuthSessionStore internal constructor(
     private fun readSession(): AuthSession? {
         val iv = preferences.getString(KEY_IV, null)
         val ciphertext = preferences.getString(KEY_CIPHERTEXT, null)
-        if (iv != null && ciphertext != null) {
-            return runCatching {
-                val session = deserializeSession(
-                    sessionCipher.decrypt(
-                        Base64.decode(iv, Base64.NO_WRAP),
-                        Base64.decode(ciphertext, Base64.NO_WRAP),
-                    ),
-                )
-                require(session.accessToken.isNotBlank() && session.userId.isNotBlank())
-                check(legacyPreferences.edit().clear().commit())
-                session
-            }.getOrNull() ?: invalidateUnreadableSession()
+        if (iv != null || ciphertext != null) {
+            return readEncryptedSession(iv, ciphertext)
         }
-        if (iv != null || ciphertext != null) return invalidateUnreadableSession()
         return migrateLegacySession()
+    }
+
+    private fun readEncryptedSession(iv: String?, ciphertext: String?): AuthSession? {
+        if (iv == null || ciphertext == null) return invalidateUnreadableSession()
+        return runCatching {
+            val session = deserializeSession(
+                sessionCipher.decrypt(
+                    Base64.decode(iv, Base64.NO_WRAP),
+                    Base64.decode(ciphertext, Base64.NO_WRAP),
+                ),
+            )
+            require(session.accessToken.isNotBlank() && session.userId.isNotBlank())
+            check(legacyPreferences.edit().clear().commit())
+            session
+        }.getOrNull() ?: invalidateUnreadableSession()
     }
 
     private fun migrateLegacySession(): AuthSession? {
