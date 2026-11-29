@@ -754,6 +754,7 @@ def test_admin_audit_query_explicitly_types_nullable_action_filter():
                 assert params["action"] is None
                 assert params["actor_id"] == "user-42"
                 assert params["correlation_id"] is None
+                assert params["log_id"] == "00000000-0000-4000-8000-000000000001"
                 return EmptyRows()
             return None
 
@@ -769,6 +770,7 @@ def test_admin_audit_query_explicitly_types_nullable_action_filter():
             action=None,
             actor_id="user-42",
             correlation_id=None,
+            log_id="00000000-0000-4000-8000-000000000001",
             x_correlation_id=None,
         )
 
@@ -780,6 +782,8 @@ def test_admin_audit_query_explicitly_types_nullable_action_filter():
     assert "actor_id = CAST(:actor_id AS varchar)" in audit_query
     assert "CAST(:correlation_id AS varchar) IS NULL" in audit_query
     assert "correlation_id = CAST(:correlation_id AS varchar)" in audit_query
+    assert "CAST(:log_id AS varchar) IS NULL" in audit_query
+    assert "log_id::text = CAST(:log_id AS varchar)" in audit_query
 
 
 @pytest.mark.parametrize(
