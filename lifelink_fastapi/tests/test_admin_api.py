@@ -2248,3 +2248,13 @@ def test_authenticated_startup_validates_schema_without_running_ddl(monkeypatch)
     asyncio.run(db.create_all_tables())
 
     validator.assert_awaited_once()
+
+
+
+def test_render_startup_rejects_schema_bootstrap_override(monkeypatch):
+    monkeypatch.setenv("RENDER_SERVICE_ID", "srv-lifelink")
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "true")
+
+    with pytest.raises(RuntimeError, match="schema bootstrap is forbidden on Render"):
+        asyncio.run(db.create_all_tables())
