@@ -1790,10 +1790,46 @@ async def register_donor_postgres(
     if payload.blood_type.value == "UNKNOWN":
         raise HTTPException(status_code=400, detail="Select a confirmed blood type before completing donor setup")
     try:
+        store = SqlAlchemyDonorStore(session)
+        previous = await store.get_by_identity(donor_id)
+        previous_values = {
+            "display_name": previous.display_name if previous is not None else None,
+            "blood_type": enum_value(previous.blood_type) if previous is not None else None,
+            "service_radius_km": str(previous.service_radius_km) if previous is not None else None,
+            "donor_note": previous.donor_note if previous is not None else None,
+            "preferred_contact_method": previous.preferred_contact_method if previous is not None else None,
+            "pause_reason": previous.pause_reason if previous is not None else None,
+            "profile_visible": previous.profile_visible if previous is not None else None,
+        }
         profile = await session.get(LifeLinkProfile, donor_id)
+        previous_can_donate = bool(profile.can_donate) if profile is not None else False
         if profile is not None:
             profile.can_donate = True
-        row = await SqlAlchemyDonorStore(session).upsert_profile(donor_id, payload)
+        row = await store.upsert_profile(donor_id, payload, commit=False)
+        changed_fields = [
+            field
+            for field, previous_value, current_value in (
+                ("display_name", previous_values["display_name"], payload.display_name),
+                ("blood_type", previous_values["blood_type"], payload.blood_type.value),
+                ("service_radius_km", previous_values["service_radius_km"], str(Decimal(str(payload.service_radius_km)))),
+                ("donor_note", previous_values["donor_note"], payload.donor_note),
+                ("preferred_contact_method", previous_values["preferred_contact_method"], payload.preferred_contact_method),
+                ("pause_reason", previous_values["pause_reason"], payload.pause_reason),
+                ("profile_visible", previous_values["profile_visible"], payload.profile_visible),
+            )
+            if previous is None or previous_value != current_value
+        ]
+        if profile is not None and not previous_can_donate:
+            changed_fields.append("can_donate")
+        if previous is None or changed_fields:
+            session.add(AuditEvent(
+                id=f"audit_{uuid4().hex}",
+                actor_id=principal.subject,
+                action="donor_profile_created" if previous is None else "donor_profile_updated",
+                donor_id=row.id,
+                event_metadata={"changed_fields": sorted(set(changed_fields))},
+            ))
+        await session.commit()
         donor = Donor(
             donor_id=row.id,
             display_name=row.display_name,
@@ -1811,11 +1847,10 @@ async def register_donor_postgres(
             profile_visible=row.profile_visible,
         )
         out = profile_to_out(donor, DonorAvailability.AVAILABLE if row.available else DonorAvailability.OFFLINE)
-        # A blood-type (or location/radius) change must re-evaluate matching
-        # immediately, not only when the next request is submitted. Best-effort:
-        # a recompute failure must not fail the profile save itself.
+        # A blood-type or radius change must refresh matching after the profile
+        # and its audit event have committed together.
         try:
-            await SqlAlchemyDonorStore(session).recompute_matches_for_donor(donor_id)
+            await store.recompute_matches_for_donor(donor_id)
         except Exception:
             await session.rollback()
             logger.exception("Donor match recompute failed after profile save for donor_id=%s", donor_id)
