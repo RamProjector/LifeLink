@@ -1866,3 +1866,34 @@ def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: 
             await connection.close()
 
     asyncio.run(check())
+
+
+def test_expired_request_can_be_reposted_without_rewriting_terminal_history(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        await run_sql(
+            "UPDATE emergency_requests SET status = 'expired', "
+            "response_deadline = now() - interval '1 minute' "
+            f"WHERE id = '{old_id}'"
+        )
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        assert new_id != old_id
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + old_id + "'"
+        ) == [("expired",)]
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + new_id + "'"
+        ) == [("awaiting_responses",)]
+        history = await client.get("/v1/emergency-requests")
+        history_ids = {item["request_id"] for item in history.json()}
+        assert {old_id, new_id}.issubset(history_ids)
+
+    run_scenario(pg_url, scenario)
