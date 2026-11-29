@@ -1437,6 +1437,13 @@ async def repost_inactive_emergency_request(
         if reposted.blood_type.value == "UNKNOWN"
         else RequestStatus.AWAITING_RESPONSES
     )
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="emergency_request_reposted",
+        request_id=new_id,
+        event_metadata={"source_request_id": request_id, "source_status": old_row.status.value},
+    ))
     record = await create_request_record(
         session=session,
         payload=reposted,
@@ -1445,14 +1452,6 @@ async def repost_inactive_emergency_request(
         status=new_status,
         audit_actor_id=principal.subject,
     )
-    session.add(AuditEvent(
-        id=f"audit_{uuid4().hex}",
-        actor_id=principal.subject,
-        action="emergency_request_reposted",
-        request_id=new_id,
-        event_metadata={"source_request_id": request_id, "source_status": old_row.status.value},
-    ))
-    await session.commit()
     if reposted.blood_type.value == "UNKNOWN":
         return ManualFallbackOut(
             request_id=new_id,
