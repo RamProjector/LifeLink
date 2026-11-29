@@ -278,6 +278,7 @@ def main() -> None:
         or 'LIFELINK_RBAC_ENFORCEMENT_MODE' not in admin_api
         or '@router.get("/security/push/public-key")' not in admin_api
         or '@router.put("/security/push/subscription")' not in admin_api
+        or '@router.get("/security/push/subscriptions")' not in admin_api
         or '@router.get("/security/push/deliveries")' not in admin_api
         or 'browser-notifications-toggle' not in html
         or '"/v1/admin/security/push/deliveries?limit=20"' not in html
