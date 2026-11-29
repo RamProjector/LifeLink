@@ -940,8 +940,6 @@ def _supported_push_endpoint(endpoint: str) -> bool:
         or host.endswith(".push.services.mozilla.com")
         or host == "web.push.apple.com"
         or host.endswith(".push.apple.com")
-        or host == "notify.windows.com"
-        or host.endswith(".notify.windows.com")
     )
 
 
