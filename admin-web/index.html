@@ -2030,6 +2030,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="actions sessions-pagination"><button id="sessions-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="sessions-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="sessions-page" class="muted small" aria-live="polite"></span></div>
  </section>
  <section id="page-alerts" aria-labelledby="page-title" class="panel hidden">
+  <div class="role-integrity-section" id="mfa-recovery-approval-panel"><div class="overview-panel-heading"><div><h2>Administrator MFA recovery approval</h2><p class="muted small">Submit one operator approval for another administrator. A separate allowlisted administrator must submit the second approval. Approvals expire after 24 hours and are consumed once by the recovering account.</p></div><span class="snapshot-kind">Two-person control</span></div><label for="recovery-target-admin-id">Recovering administrator Auth user ID</label><input id="recovery-target-admin-id" type="text" maxlength="36" autocomplete="off" placeholder="UUID of the administrator being recovered"><label for="recovery-approval-ticket">Incident ticket reference</label><input id="recovery-approval-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><div class="actions" style="margin-top:12px"><button id="recovery-approval-submit" type="button">Submit my operator approval</button><span id="recovery-approval-message" class="muted small" role="status" aria-live="polite"></span></div></div>
   <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable background notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Background push delivery</h2><p class="muted small">Durable queue state, provider retries, and delivery outcomes. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
@@ -2321,6 +2322,22 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const body = await response.text(); let data={}; try { data=body?JSON.parse(body):{}; } catch {}
    if (!response.ok) { const error=new Error("Admin API request failed"); error.status=response.status; throw error; }
    return data;
+ }
+ async function submitMfaRecoveryApproval() {
+   const target=$("recovery-target-admin-id").value.trim();
+   const ticket=$("recovery-approval-ticket").value.trim();
+   const output=$("recovery-approval-message");
+   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+   if(!uuid.test(target)){output.textContent="Enter the recovering administrator's valid Auth user UUID.";output.classList.add("error");return;}
+   if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){output.textContent="Enter a valid incident ticket reference.";output.classList.add("error");return;}
+   const button=$("recovery-approval-submit");button.disabled=true;output.textContent="Submitting operator approval…";output.classList.remove("error");
+   try {
+     const result=await api("/v1/admin/mfa/recovery-approvals",{method:"POST",body:JSON.stringify({target_admin_id:target,ticket_reference:ticket})});
+     output.textContent=result.distinct_approvals+" of 2 distinct operator approvals recorded. A separate operator must approve before recovery can proceed.";
+   } catch(error) {
+     output.textContent=error.status===403?"You cannot approve your own recovery.":error.status===404?"The target is not an eligible administrator.":safeError(error,"The operator approval could not be recorded.");
+     output.classList.add("error");
+   } finally {button.disabled=false;}
  }
  function showRecovery(mode) {
    recoveryMode=mode;
@@ -2849,6 +2866,7 @@ async function loadUsers() {
  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.page)));
  $("nav-collapse").addEventListener("change",e=>{e.currentTarget.setAttribute("aria-expanded",String(e.currentTarget.checked));e.currentTarget.setAttribute("aria-label",e.currentTarget.checked?"Collapse navigation labels":"Expand navigation labels");});
  $("refresh").addEventListener("click",()=>loadPage(activePage));
+ $("recovery-approval-submit").addEventListener("click",submitMfaRecoveryApproval);
  $("alert-status-filter").addEventListener("change",e=>{alertStatus=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("sessions-correlation-filter").addEventListener("change",e=>{sessionCorrelation=e.target.value.trim();offsets.sessions=0;loadPage("sessions");});
  $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;loadPage("alerts");});
