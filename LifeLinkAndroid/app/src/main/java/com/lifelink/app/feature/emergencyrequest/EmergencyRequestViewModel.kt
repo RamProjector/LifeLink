@@ -13,8 +13,8 @@ import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.RequesterContact
+import com.google.gson.JsonParseException
 import com.lifelink.app.domain.SubmitResult
-import com.squareup.moshi.JsonDataException
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -310,7 +310,7 @@ class EmergencyRequestViewModel(private val repository: EmergencyRequestReposito
                 throw cancelled
             } catch (error: IOException) {
                 showEditLoadError(error)
-            } catch (error: JsonDataException) {
+            } catch (error: JsonParseException) {
                 showEditLoadError(error)
             } catch (error: IllegalArgumentException) {
                 showEditLoadError(error)
