@@ -235,12 +235,12 @@ LifeLink has exactly three product roles: Requester, Blood Donor, and Admin. The
 
 The recovery workflow is implemented as a backend-enforced, one-time approval process:
 
-1. An allowlisted administrator with AAL2 submits an approval for the recovering administrator's Auth user UUID and an incident ticket reference through **Security alerts → Administrator MFA recovery approval**.
+1. Each operator must have an active AAL2 session and at least two server-confirmed verified TOTP factors. An allowlisted administrator submits an approval for the recovering administrator's Auth user UUID and an incident ticket reference through **Security alerts → Administrator MFA recovery approval**.
 2. The recovering administrator cannot approve their own recovery. The approval endpoint also requires the caller to pass the normal allowlist, session, and AAL2 checks.
-3. A second, distinct allowlisted AAL2 administrator submits approval for the same target and ticket.
+3. A second, distinct allowlisted administrator with an active AAL2 session and at least two server-confirmed verified TOTP factors submits approval for the same target and ticket.
 4. Approvals expire after 24 hours. Repeated submissions by the same operator are idempotent and do not count as a second approval.
 5. After the target has re-enrolled and Supabase confirms at least two verified TOTP factors, the recovery receipt endpoint takes a transaction-scoped advisory lock, requires two distinct unconsumed approvals, and consumes them in the same transaction as the audit receipt.
 
-The approval ledger is created by `lifelink_fastapi/sql/027_admin_mfa_two_operator_recovery.sql`. RLS is enabled without client policies; direct access is revoked from `PUBLIC`, `anon`, and `authenticated`, and the backend database role is granted the required access. Authenticated API startup now fails closed if this table or its RLS setting is missing.
+The approval ledger is created by `lifelink_fastapi/sql/027_admin_mfa_two_operator_recovery.sql`; migration `028_admin_mfa_recovery_permission.sql` adds the dedicated `security.mfa.recovery.approve` permission required by the approval endpoint. RLS is enabled without client policies; direct access is revoked from `PUBLIC`, `anon`, and `authenticated`, and the backend database role is granted the required access. Authenticated API startup now fails closed if this table or its RLS setting is missing.
 
 This control does not itself validate the external incident ticket or prove that the operators performed out-of-band identity checks. Those remain required operational steps and must be reconciled with the Supabase Auth audit trail. Migration 027 must be rehearsed in an approved non-production environment before deployment; it has not been applied to production.
