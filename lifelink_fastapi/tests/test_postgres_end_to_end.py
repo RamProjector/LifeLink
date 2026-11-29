@@ -2034,7 +2034,11 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
                     ('old-3', 'user-3', 'conversation_messages_viewed', NULL, '{}'::jsonb,
                      '2026-11-03T10:00:00Z'),
                     ('old-4', 'user-4', 'role_assigned', NULL, '{}'::jsonb,
-                     '2026-11-04T10:00:00Z');
+                     '2026-11-04T10:00:00Z'),
+                    ('old-5', 'user-5', 'conversation_saved_messages_viewed', NULL, '{}'::jsonb,
+                     '2026-11-05T10:00:00Z'),
+                    ('old-6', 'user-6', 'message_saved', NULL, '{}'::jsonb,
+                     '2026-11-06T10:00:00Z');
             """)
             migration = (ROOT / "sql" / "026_audit_event_contract.sql").read_text(encoding="utf-8")
             await connection.execute(migration)
@@ -2058,6 +2062,8 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
             assert by_id["old-2"]["actions"] == "DELETE"
             assert by_id["old-3"]["actions"] == "OTHER"
             assert by_id["old-4"]["actions"] == "ADD"
+            assert by_id["old-5"]["actions"] == "OTHER"
+            assert by_id["old-6"]["actions"] == "ADD"
             assert all(row["log_id"] is not None for row in rows)
             assert len({row["log_id"] for row in rows}) == len(rows)
             assert all(row["timestamp"] == row["created_at"] for row in rows)
@@ -2093,6 +2099,19 @@ def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_
             assert defaults["device_used"] == "unknown"
             assert defaults["outcome"] == "success"
             assert defaults["timestamp"] is not None
+            await connection.execute("""
+                INSERT INTO public.audit_events (id, actor_id, action)
+                VALUES
+                    ('new-2', 'user-6', 'conversation_saved_messages_viewed'),
+                    ('new-3', 'user-7', 'message_saved')
+            """)
+            trigger_actions = await connection.fetch(
+                "SELECT id, actions FROM public.audit_events WHERE id IN ('new-2', 'new-3')"
+            )
+            assert {row["id"]: row["actions"] for row in trigger_actions} == {
+                "new-2": "OTHER",
+                "new-3": "ADD",
+            }
             await connection.execute("""
                 INSERT INTO public.audit_events (id, actor_id, action, outcome)
                 VALUES ('new-error', 'system', 'error.api', 'error')
