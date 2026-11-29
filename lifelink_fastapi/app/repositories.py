@@ -167,8 +167,8 @@ class SqlAlchemyRequestStore(RequestStore):
     ) -> None:
         """Withdraw open matches and cancel open contacts for expired requests.
 
-        Keep declined matches/contacts and fulfilled contacts as historical
-        outcomes. The caller must already hold the parent request-row lock, or
+        Keep confirmed/declined matches and declined/fulfilled contacts as
+        historical outcomes. The caller must already hold the parent request-row lock, or
         have atomically changed its active status to expired in this transaction.
         Two conditional UPDATEs keep this operation bounded for large batches;
         PostgreSQL takes the child-row locks as part of each update.
@@ -181,7 +181,11 @@ class SqlAlchemyRequestStore(RequestStore):
             .where(
                 RequestMatchRow.request_id.in_(request_ids),
                 RequestMatchRow.status.notin_(
-                    {MatchStatusEnum.WITHDRAWN.value, MatchStatusEnum.DECLINED.value}
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
                 ),
             )
             .values(status=MatchStatusEnum.WITHDRAWN)
