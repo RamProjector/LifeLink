@@ -2213,18 +2213,10 @@ async def open_conversation(
         request_store = SqlAlchemyRequestStore(session)
         try:
             _, newly_contacted, donors_to_notify = await request_store.contact_selected_donors_async(
-                request_id, [donor.id]
+                request_id, [donor.id], audit_actor_id=principal.subject
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if newly_contacted:
-            await request_store.record_audit_async(
-                principal.subject,
-                "contact_requested",
-                request_id,
-                donor_id=donor.id,
-                metadata={"donor_count": len(newly_contacted), "source": "request_chat"},
-            )
         if donors_to_notify:
             await send_push_safely(
                 await _push_recipients_for_donors(session, donors_to_notify),
