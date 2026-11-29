@@ -78,7 +78,8 @@ async def deliver_pending(session: AsyncSession) -> int:
             "subscription.encrypted_subscription FROM lifelink_admin_notification_deliveries AS delivery "
             "JOIN lifelink_admin_push_subscriptions AS subscription "
             "ON subscription.id = delivery.subscription_id "
-            "WHERE delivery.status IN ('queued', 'failed') "
+            "WHERE (delivery.status IN ('queued', 'failed') "
+            "OR (delivery.status = 'sending' AND delivery.updated_at <= now() - interval '2 minutes')) "
             "AND delivery.next_attempt_at <= now() AND delivery.attempt_count < :max_attempts "
             "AND subscription.revoked_at IS NULL "
             "ORDER BY delivery.next_attempt_at, delivery.created_at "
@@ -96,7 +97,7 @@ async def deliver_pending(session: AsyncSession) -> int:
         await session.execute(
             text(
                 "UPDATE lifelink_admin_notification_deliveries "
-                "SET status = 'sending', attempt_count = :attempt, last_error_code = NULL "
+                "SET status = 'sending', attempt_count = :attempt, updated_at = now(), last_error_code = NULL "
                 "WHERE id = :delivery_id"
             ),
             {"attempt": attempt, "delivery_id": row["id"]},
@@ -122,7 +123,7 @@ async def deliver_pending(session: AsyncSession) -> int:
             await session.execute(
                 text(
                     "UPDATE lifelink_admin_notification_deliveries "
-                    "SET status = 'sent', sent_at = now(), last_error_code = NULL "
+                    "SET status = 'sent', sent_at = now(), updated_at = now(), last_error_code = NULL "
                     "WHERE id = :delivery_id"
                 ),
                 {"delivery_id": delivery_id},
@@ -156,7 +157,7 @@ async def deliver_pending(session: AsyncSession) -> int:
                 await session.execute(
                     text(
                         "UPDATE lifelink_admin_notification_deliveries "
-                        "SET status = 'failed', next_attempt_at = now(), last_error_code = :error_code "
+                        "SET status = 'failed', next_attempt_at = now(), updated_at = now(), last_error_code = :error_code "
                         "WHERE id = :delivery_id"
                     ),
                     {"error_code": error_code, "delivery_id": delivery_id},
@@ -165,7 +166,7 @@ async def deliver_pending(session: AsyncSession) -> int:
                 await session.execute(
                     text(
                         "UPDATE lifelink_admin_notification_deliveries "
-                        "SET status = 'failed', next_attempt_at = now() + CAST(:delay AS interval), "
+                        "SET status = 'failed', next_attempt_at = now() + CAST(:delay AS interval), updated_at = now(), "
                         "last_error_code = :error_code WHERE id = :delivery_id"
                     ),
                     {"delay": next_attempt, "error_code": error_code, "delivery_id": delivery_id},
