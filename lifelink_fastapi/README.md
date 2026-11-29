@@ -116,11 +116,11 @@ Outbound Android push notifications are enabled by setting `FIREBASE_SERVICE_ACC
 
 ### Optional background push for the web-only Admin Console
 
-The Admin Console supports standards-based Web Push through a service worker; unlike the former foreground polling, the browser can receive generic security-event notifications while the console tab is closed. The API stores each browser subscription encrypted with AES-256-GCM and queues alert/role-policy deliveries transactionally. Delivery attempts are bounded to five with exponential retry, stale worker-claim recovery, invalid-subscription revocation, and an Admin Console delivery-health view. Push text intentionally contains no alert evidence or personal information.
+The Admin Console supports standards-based Web Push through a service worker; unlike the former foreground polling, the browser can receive generic security-event notifications while the console tab is closed. The API stores each browser subscription encrypted with AES-256-GCM and queues alert/role-policy deliveries transactionally. Delivery attempts are bounded to five with exponential retry, stale worker-claim recovery, terminal handling for ambiguous outcomes after worker cancellation, invalid-subscription revocation, and an Admin Console delivery-health view. Push text intentionally contains no alert evidence or personal information.
 
 To enable it in a hosted environment:
 
-1. Apply migration `025_admin_web_push_delivery.sql` only after the existing migration ledger/schema has been reconciled and the migration has been rehearsed in non-production. Do not run it against production without explicit approval.
+1. Apply migrations `025_admin_web_push_delivery.sql` through `027_admin_mfa_two_operator_recovery.sql` only after the existing migration ledger/schema has been reconciled and each migration has been rehearsed in non-production. Do not run them against production without explicit approval.
 2. Generate a VAPID key pair with a trusted Web Push implementation. Set `LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY` to the URL-safe base64 public key.
 3. Store the VAPID private key as a PEM secret file and set `LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY` to that file's path. Never commit the private key.
 4. Generate a random 32-byte key and encode it as unpadded URL-safe base64 for `LIFELINK_WEB_PUSH_ENCRYPTION_KEY`. Keep this key stable and backed up securely; losing it makes existing encrypted subscriptions unreadable.
@@ -130,7 +130,7 @@ The API intentionally reports push configuration as unavailable until the requir
 
 ## PostgreSQL package
 
-- `sql/001_initial_schema.sql`–`sql/026_audit_event_contract.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, encrypted administrator Web Push subscriptions with a durable delivery outbox, and the normalized audit-event contract. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
+- `sql/001_initial_schema.sql`–`sql/027_admin_mfa_two_operator_recovery.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, encrypted administrator Web Push subscriptions with a durable delivery outbox, the normalized audit-event contract, and the backend-only two-operator MFA recovery approval ledger. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
 - `app/db_models.py` — SQLAlchemy 2.0 typed models.
 - `app/db.py` — async engine and session dependency.
 - `app/repositories.py` — PostgreSQL donor and request repositories.
