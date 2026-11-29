@@ -839,3 +839,33 @@ The two-operator approval control is now application-enforced by migration 027 a
 - Keep RBAC enforcement in `observe` until administrator assignments are provisioned and verified. No production migration, deployment, or merge is authorized by this CI result.
 
 **Exact-head CI status is green. Production release status remains blocked.**
+
+
+## 26. Superseding exact-head validation — 2026-11-29
+
+This section supersedes earlier current-head and automated-validation claims. Earlier snapshots remain historical only.
+
+- Repository: `RamProjector/LifeLink`
+- Branch: `security/ids-ips-consolidated-completion`
+- Exact head: `88fd433660fad5d93f2a751db24f39381404db69`
+- PR [#227](https://github.com/RamProjector/LifeLink/pull/227) remains open and unmerged. GitHub reports `mergeable=true` and `mergeable_state=clean`; the PR currently contains 68 changed files and 647 commits ahead of the recorded `main` base.
+- All 11 check runs attached to the exact head are completed. Ten succeeded; the CodeRabbit check is `skipped` (not a successful independent review):
+  - Validate cloud package — [run 46261537614](https://github.com/RamProjector/LifeLink/actions/runs/46261537614): backend/PostgreSQL **411 passed**, **64.51% coverage**; Android quality, backend lint, and Dockerfile jobs passed.
+  - Android APK build — [run 46261537546](https://github.com/RamProjector/LifeLink/actions/runs/46261537546): passed.
+  - CodeQL — [run 46261537649](https://github.com/RamProjector/LifeLink/actions/runs/46261537649): Python and Java/Kotlin analyses passed.
+  - Android fake-backend UI APK — [run 46261537576](https://github.com/RamProjector/LifeLink/actions/runs/46261537576): passed.
+  - Gitleaks secret scanning — exact-head check run: passed.
+  - CodeRabbit — exact-head check run: skipped; a fresh independent approval is not present. Historical `CHANGES_REQUESTED` reviews remain part of the PR review history.
+- No production migration, schema reconciliation, privilege grant, RBAC assignment, Auth setting change, deployment, merge, or live push-delivery test was performed.
+
+### Remaining release blockers
+
+- Obtain and verify a full pre-migration production logical backup through a secure channel; no verified backup is currently evidenced.
+- Reconcile the hosted Supabase schema with its migration ledger and rehearse the exact migration plan against an approved non-production production-shape clone. Do not blindly replay migrations 021–028 against production.
+- Verify the deployed Render API database identity and least-privilege grants without exposing secrets.
+- Verify Web Push VAPID/encryption configuration, worker execution, and real provider receipts in non-production.
+- Rehearse MFA recovery with authorized test identities; verify scanner lifecycle and complete browser, Android emulator/physical-device, and cross-account acceptance.
+- Obtain fresh independent review/approval. Resolved inline threads and green CI do not replace approval.
+- Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe` until role assignments and the enforcement rehearsal are complete.
+
+**Disposition:** automated source validation is green on this exact head, and GitHub reports the PR mergeable/clean. Production release remains blocked. Keep PR #227 open and unmerged pending the gates above and explicit rollout authorization.
