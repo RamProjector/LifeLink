@@ -26,7 +26,10 @@ from .db_models import (
     AuditEvent,
     Conversation,
     Donor as DonorRow,
+    DonorContactRequest,
     EmergencyRequest as EmergencyRequestRow,
+    RequestMatch as RequestMatchRow,
+    MatchStatusEnum,
     Facility,
     LifeLinkProfile,
     LifeLinkRoleEnum,
@@ -36,6 +39,8 @@ from .db_models import (
 from .fcm import send_push_safely
 from .main import (
     EmergencyRequestIn,
+    EmergencyRequestUpdateIn,
+    EmergencyRequestRepostIn,
     EmergencyRequestOut,
     EmergencyRequestStatusOut,
     RequestActionOut,
