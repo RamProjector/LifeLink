@@ -473,7 +473,11 @@ async def admin_mfa_recovery_approval(
             "(ticket_reference, target_user_id, operator_user_id, approved_at, expires_at) "
             "VALUES (:ticket, CAST(:target AS uuid), CAST(:operator AS uuid), "
             "statement_timestamp(), statement_timestamp() + interval '24 hours') "
-            "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING"
+            "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO UPDATE "
+            "SET approved_at = statement_timestamp(), "
+            "expires_at = statement_timestamp() + interval '24 hours' "
+            "WHERE lifelink_admin_mfa_recovery_approvals.consumed_at IS NULL "
+            "AND lifelink_admin_mfa_recovery_approvals.expires_at <= statement_timestamp()"
         ),
         {"ticket": payload.ticket_reference, "target": target_id, "operator": principal.subject},
     )
