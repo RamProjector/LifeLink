@@ -753,3 +753,25 @@ The current source implements the requester pending-edit/repost flows, Admin Web
 - Obtain fresh independent review/approval and explicit production rollout authorization.
 
 Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`. PR #227 remains unmerged. No production deployment or merge is authorized by this verification.
+
+
+## 24. Superseding exact-head CI and review snapshot — 2026-11-29
+
+This section supersedes prior current-head and CI claims in sections 19–23. Older SHA values and workflow results remain historical only.
+
+- Verified branch head: `48681287cc598ccda6871899de25c86f6466e330`.
+- PR #227 remains open, unmerged, and GitHub currently reports `mergeable=true`, `mergeable_state=clean`.
+- All five workflows attached to this exact head completed successfully:
+  - Validate cloud package — run [46245110749](https://github.com/RamProjector/LifeLink/actions/runs/46245110749): backend/PostgreSQL **401 passed**, one warning, **63.95% coverage**; backend lint, Android quality job, and Dockerfile validation passed.
+  - Android fake-backend UI test APK — run [46245110753](https://github.com/RamProjector/LifeLink/actions/runs/46245110753): success.
+  - CodeQL — run [46245110743](https://github.com/RamProjector/LifeLink/actions/runs/46245110743): Python and Java/Kotlin success.
+  - Android APK build — run [46245110792](https://github.com/RamProjector/LifeLink/actions/runs/46245110792): debug APK validation/build success.
+  - Security scan/Gitleaks — run [46245110813](https://github.com/RamProjector/LifeLink/actions/runs/46245110813): success.
+- The latest PR review query still contains historical CodeRabbit `CHANGES_REQUESTED` submissions, including the 27-comment review. Current source inspection confirms several findings have since been addressed (including availability no-op audit suppression, request-scoped correlation reuse, Android edit-target binding/contact-state reset/poll restart, and Web Push revocation cleanup). A new independent approval is not present. Resolved review threads, where confirmed, do not erase the historical review state or substitute for an approval.
+- No production migration, schema reconciliation, grant, RBAC assignment, Auth setting change, deployment, merge, or live notification receipt was performed by this CI refresh.
+
+### Remaining release blockers
+
+The connected production Supabase migration ledger still records only 007 and 020 while schema objects from later migrations exist; migrations 021–026 must not be blindly replayed. Seven legacy role definitions and zero user-role assignments remain; keep RBAC enforcement in `observe`. The deployed Render API database identity and least-privilege grants remain unverified. Migration 025, Web Push VAPID/encryption configuration, and real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain fresh independent review and explicit rollout authorization before merge/deployment.
+
+**Disposition:** exact-head automated CI is green; source/CI completion is not production or manual-acceptance completion. Keep PR #227 open and unmerged.
