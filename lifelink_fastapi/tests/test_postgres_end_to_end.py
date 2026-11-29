@@ -1821,7 +1821,7 @@ def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: 
             """)
 
             rows = await connection.fetch("""
-                SELECT source_type, source_id, subscription_id, status, payload
+                SELECT source_type, source_id, subscription_id, status, payload->>'body' AS body
                 FROM public.lifelink_admin_notification_deliveries
                 ORDER BY source_type
             """)
@@ -1833,7 +1833,7 @@ def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: 
             assert all(row["subscription_id"] == subscription_id for row in rows)
             assert all(row["status"] == "queued" for row in rows)
             assert all(
-                row["payload"]["body"] == "A new security event requires review in the Admin Console."
+                row["body"] == "A new security event requires review in the Admin Console."
                 for row in rows
             )
             rls = await connection.fetch("""
