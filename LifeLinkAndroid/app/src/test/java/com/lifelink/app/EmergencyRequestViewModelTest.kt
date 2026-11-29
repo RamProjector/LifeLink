@@ -553,6 +553,72 @@ class EmergencyRequestViewModelTest {
     }
 
     @Test
+    fun active_request_change_clears_stale_edit_loading_state() = runTest {
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "request-a",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableRequestGate = CompletableDeferred()
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        assertTrue(viewModel.uiState.value.editLoading)
+
+        repository.activeRequest = ActiveRequestSnapshot(
+            "request-b",
+            com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+        )
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.editLoading)
+        assertEquals(null, viewModel.uiState.value.editTargetRequestId)
+
+        repository.editableRequestGate?.complete(
+            EmergencyRequestDraft(bloodType = com.lifelink.app.domain.BloodType.O_NEG),
+        )
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.editLoading)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+    }
+
+    @Test
+    fun stale_edit_completion_does_not_replace_new_active_request() = runTest {
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "request-a",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableDraft = EmergencyRequestDraft(
+                bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                units = 2,
+            )
+            editGate = CompletableDeferred()
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        advanceUntilIdle()
+        viewModel.onAction(EmergencyRequestAction.SaveEditRequest)
+        assertTrue(viewModel.uiState.value.editSaving)
+
+        repository.activeRequest = ActiveRequestSnapshot(
+            "request-b",
+            com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+        )
+        advanceUntilIdle()
+        repository.editGate?.complete(SubmitResult.MatchingStarted("request-a"))
+        advanceUntilIdle()
+
+        assertEquals("request-b", viewModel.uiState.value.activeRequest?.requestId)
+        assertEquals(null, repository.lastRefreshedActiveRequestId)
+        assertEquals(null, viewModel.uiState.value.editTargetRequestId)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+    }
+
+    @Test
     fun cancelled_history_request_can_be_reposted_with_a_fresh_request_id() = runTest {
         val repository = FakeRepository().apply {
             history = listOf(
