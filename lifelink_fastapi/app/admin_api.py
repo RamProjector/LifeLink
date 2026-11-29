@@ -305,15 +305,8 @@ class AdminMfaAuditEvent(BaseModel):
 
 
 def _audit_action_kind(action: str) -> str:
-    """Map CRUD event verbs to the required normalized action vocabulary."""
-    tokens = set(re.split(r"[^a-z]+", action.lower()))
-    if tokens.intersection({"add", "added", "create", "created", "insert", "inserted", "request", "requested", "share", "shared", "send", "sent", "save", "saved", "block", "blocked", "report", "reported"}):
-        return "ADD"
-    if tokens.intersection({"edit", "edited", "update", "updated", "patch", "patched", "change", "changed", "toggle", "toggled", "cancel", "cancelled", "fulfill", "fulfilled", "respond", "response", "presence", "availability"}):
-        return "EDIT"
-    if tokens.intersection({"delete", "deleted", "remove", "removed", "revoke", "revoked", "unsave", "unsaved"}):
-        return "DELETE"
-    return "OTHER"
+    """Map detailed event names to the normalized CRUD action vocabulary."""
+    return normalized_audit_action(action)
 
 
 async def _write_audit(
