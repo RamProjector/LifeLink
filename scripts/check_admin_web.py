@@ -239,19 +239,18 @@ def main() -> None:
         fail("security center must display role-level RBAC-03 findings from the protected role-integrity endpoint")
 
     if (
-        'securityNotificationGeneration++' not in html
-        or 'if(generation!==securityNotificationGeneration)return;' not in html
-        or 'securityNotificationTimer=setInterval(()=>{if(generation===securityNotificationGeneration)pollSecurityNotifications();},60000);' not in html
-        or html.index('securityNotificationTimer=setInterval(()=>{if(generation===securityNotificationGeneration)pollSecurityNotifications();},60000);') > html.index('await pollSecurityNotifications();')
-        or 'securityNotificationCursor={created_at:null,id:"00000000-0000-0000-0000-000000000000"};' not in html
-        or 'new Date(Date.now()-5000)' in html
-        or 'function stopBrowserNotifications(statusText="Off") {' not in html
-        or 'securityNotificationGeneration++;' not in html
-        or 'if(generation!==securityNotificationGeneration||!accessToken||!securityNotificationCursor)return;' not in html
-        or 'const permissionGeneration=securityNotificationGeneration;' not in html
-        or 'if(permissionGeneration!==securityNotificationGeneration||!accessToken)return;' not in html
+        'function stopBrowserNotifications(statusText="Off") {' not in html
+        or 'async function disableBrowserNotifications()' not in html
+        or 'async function initializeBrowserNotificationState()' not in html
+        or 'function pushEndpointHash(endpoint)' not in html
+        or 'navigator.serviceWorker.register("/service-worker.js"' not in html
+        or 'registration.pushManager.subscribe({' not in html
+        or 'await api("/v1/admin/security/push/subscription"' not in html
+        or 'await api("/v1/admin/security/push/subscriptions/"+hash' not in html
+        or 'await disableBrowserNotifications()' not in html
+        or 'Notification.requestPermission()' not in html
     ):
-        fail("browser security notification polling must ignore in-flight responses after sign-out and must not restart after authorization failure")
+        fail("background Web Push must use an authenticated subscription, service worker, explicit permission, and revocation")
 
     if (
         'id="scanner-health"' not in html
@@ -263,11 +262,12 @@ def main() -> None:
         or "lifelink_security_scanner_runs" not in admin_api
         or "def require_admin_permission(" not in admin_api
         or 'LIFELINK_RBAC_ENFORCEMENT_MODE' not in admin_api
-        or '@router.get("/security/notifications")' not in admin_api
+        or '@router.get("/security/push/public-key")' not in admin_api
+        or '@router.put("/security/push/subscription")' not in admin_api
+        or '@router.get("/security/push/deliveries")' not in admin_api
         or 'browser-notifications-toggle' not in html
-        or 'pollSecurityNotifications' not in html
-        or 'Notification.requestPermission()' not in html
-        or '"/v1/admin/security/notifications"' not in html
+        or '"/v1/admin/security/push/deliveries?limit=20"' not in html
+        or 'async function loadPushDeliveryHealth()' not in html
         or "running_age_seconds" not in admin_api
         or "success_age_seconds" not in admin_api
         or "clock_timestamp() - last_started_at" not in admin_api
