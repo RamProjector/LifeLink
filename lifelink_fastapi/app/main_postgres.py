@@ -2212,7 +2212,7 @@ async def open_conversation(
         await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
         request_store = SqlAlchemyRequestStore(session)
         try:
-            _, newly_contacted, donors_to_notify = await request_store.contact_selected_donors_async(
+            _, _newly_contacted, donors_to_notify = await request_store.contact_selected_donors_async(
                 request_id, [donor.id], audit_actor_id=principal.subject
             )
         except ValueError as exc:
