@@ -776,3 +776,25 @@ This section supersedes prior current-head and CI claims in sections 19–23. Ol
 The connected production Supabase migration ledger still records only 007 and 020 while schema objects from later migrations exist; migrations 021–027 must not be blindly replayed. Seven legacy role definitions and zero user-role assignments remain; keep RBAC enforcement in `observe`. The deployed Render API database identity and least-privilege grants remain unverified. Migration 025, Web Push VAPID/encryption configuration, and real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain fresh independent review and explicit rollout authorization before merge/deployment.
 
 **Disposition:** exact-head automated CI is green; source/CI completion is not production or manual-acceptance completion. Keep PR #227 open and unmerged.
+
+## 25. Superseding exact-head CI snapshot — 2026-11-29
+
+This section supersedes the prior current-head SHA and CI snapshot in section 24. Earlier revisions and workflow runs remain historical evidence only.
+
+- Verified implementation branch head: `35bb22a1467b2c3b0c5be580254dd03864a965ad`.
+- PR [#227](https://github.com/RamProjector/LifeLink/pull/227) remains open and unmerged, targeting `main`. GitHub reports `mergeable=true` and `mergeable_state=clean`; 66 files are included.
+- All five GitHub Actions workflows attached to this exact head completed successfully:
+  - Validate cloud package — [run 46252494825](https://github.com/RamProjector/LifeLink/actions/runs/46252494825): Android quality, Docker build, backend lint, and backend/PostgreSQL jobs all passed.
+  - Android fake-backend UI test APK — [run 46252494810](https://github.com/RamProjector/LifeLink/actions/runs/46252494810): passed.
+  - CodeQL — [run 46252494764](https://github.com/RamProjector/LifeLink/actions/runs/46252494764): Python and Java/Kotlin analyses passed.
+  - Android APK build — [run 46252494754](https://github.com/RamProjector/LifeLink/actions/runs/46252494754): passed.
+  - Security scan/Gitleaks — [run 46252494740](https://github.com/RamProjector/LifeLink/actions/runs/46252494740): passed.
+- The five runs are completed with success conclusions, and all eight constituent jobs across the workflows completed successfully with no failed steps.
+- The PR has 47 inline review threads; all 47 are resolved. The historical CodeRabbit review submission on an earlier commit remains `CHANGES_REQUESTED`; a resolved thread is not the same as a new independent approval. The current head has not been independently approved in the review list checked for this snapshot.
+- This verification performed no production migration, schema reconciliation, privilege grant, RBAC assignment, Auth setting change, deployment, merge, or real provider-delivery test.
+
+### Remaining release blockers
+
+The production Supabase migration ledger/schema mismatch remains unresolved; do not blindly replay migrations 021–027. The registry still has legacy role definitions and zero user-role assignments, so RBAC enforcement must remain `observe`. Render's deployed API database identity and least-privilege grants remain unverified. Production migration 025, Web Push VAPID/encryption configuration, and a real browser provider receipt remain unverified. MFA recovery rehearsal, deployed scanner lifecycle observation, and manual requester/donor/Admin browser plus Android emulator/physical-device acceptance remain outstanding. Obtain a fresh independent review and explicit rollout authorization before merge or deployment.
+
+**Disposition:** automated source validation is green on the exact current PR head, and all inline review threads are resolved. This does not establish production deployment, live integration, manual acceptance, or release approval. Keep PR #227 open and unmerged.
