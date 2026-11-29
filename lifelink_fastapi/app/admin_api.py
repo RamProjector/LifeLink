@@ -361,7 +361,7 @@ async def _write_audit(
         ),
         {
             "id": str(uuid4()),
-            "log_id": str(uuid4()),
+            "log_id": uuid4(),
             "actor_id": actor_id,
             "action": action[:64],
             "actions": _audit_action_kind(action),
