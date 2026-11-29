@@ -141,7 +141,8 @@ async def _deliver_admin_push_forever() -> None:
     while True:
         try:
             async with AsyncSessionLocal() as session:
-                await admin_push.deliver_pending(session)
+                from .admin_api import _configured_admin_ids
+                await admin_push.deliver_pending(session, _configured_admin_ids())
         except asyncio.CancelledError:
             raise
         except Exception:
