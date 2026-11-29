@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import admin_push
-from .audit_context import normalized_audit_action
+from .audit_context import get_audit_request_context, normalized_audit_action
 from .db import get_db_session
 from .db_models import Donor, EmergencyRequest, LifeLinkProfile
 from .security import Principal, device_class, get_active_postgres_principal, require_verified_email
@@ -329,6 +329,8 @@ async def _write_audit(
     # configuration is explicitly verified.
     peer_ip = request.client.host if request and request.client else None
     device_used = device_class(request.headers.get("user-agent") if request else None)
+    if correlation_id is None:
+        correlation_id = get_audit_request_context().correlation_id
     if session_id:
         await session.execute(
             text(
