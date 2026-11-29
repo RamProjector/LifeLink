@@ -566,6 +566,10 @@ def test_non_admin_is_denied_by_every_admin_endpoint(monkeypatch, method, path, 
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
             if method == "PATCH":
                 return await client.patch(path, json=payload)
+            if method == "PUT":
+                return await client.put(path, json=payload)
+            if method == "DELETE":
+                return await client.delete(path)
             return await client.get(path)
 
     try:
