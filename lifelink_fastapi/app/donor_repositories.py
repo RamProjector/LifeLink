@@ -13,18 +13,12 @@ from sqlalchemy.orm import joinedload
 
 from .db_models import (
     AuditEvent,
-    Donor as DonorRow,
-)
-from .db_models import (
     DonorContactRequest,
-    MatchStatusEnum,
-    RequestStatusEnum,
-)
-from .db_models import (
+    Donor as DonorRow,
     EmergencyRequest as RequestRow,
-)
-from .db_models import (
+    MatchStatusEnum,
     RequestMatch as MatchRow,
+    RequestStatusEnum,
 )
 from .donor_api import DonorAvailability, DonorProfileIn, DonorResponseIn
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
