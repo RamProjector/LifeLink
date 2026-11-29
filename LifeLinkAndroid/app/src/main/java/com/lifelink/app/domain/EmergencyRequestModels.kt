@@ -119,6 +119,11 @@ interface EmergencyRequestRepository {
     suspend fun sendManualBroadcast(requestId: String): SubmitResult
     suspend fun cancelRequest(requestId: String): SubmitResult
     suspend fun fulfillRequest(requestId: String): SubmitResult
+    suspend fun loadEditableRequest(requestId: String): EmergencyRequestDraft? = null
+    suspend fun editRequest(requestId: String, draft: EmergencyRequestDraft): SubmitResult =
+        SubmitResult.Error("Request editing is not available in this repository.")
+    suspend fun repostRequest(requestId: String): SubmitResult =
+        SubmitResult.Error("Request reposting is not available in this repository.")
     fun observeActiveRequest(): Flow<ActiveRequestSnapshot?>
     fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>>
     suspend fun refreshRequestHistory(): List<RequestHistoryItem>
