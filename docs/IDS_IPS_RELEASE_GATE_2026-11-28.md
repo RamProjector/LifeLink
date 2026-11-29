@@ -491,11 +491,11 @@ These are CI artifacts, not signed production releases or physical-device accept
 
 ### Current release disposition
 
-PR #227 remains open and unmerged. The 15 previous inline review threads remain resolved, but the previously submitted CodeRabbit review state is still `CHANGES_REQUESTED`; the latest review command was triggered but has not produced a fresh completed review or approval. The actual Render API database role remains unverified. Migrations 021–024 remain unapplied; there are still no user-role assignments in the latest read-only Supabase snapshot. Keep RBAC in `observe`.
+Historical snapshot: PR #227 remained open and unmerged, and the CodeRabbit review state was `CHANGES_REQUESTED`. This snapshot is superseded by section 21, which records the current 20 resolved inline threads, latest exact-head CI, and fresh-review request. The Render API database role remains unverified. The last read-only Supabase snapshot showed migrations 021–024 unapplied and zero user-role assignments; no production database changes have been made since that inspection. Keep RBAC in `observe`.
 
-The current code head is fully CI-validated, but release gates remain: non-production migration and RBAC assignment/enforcement rehearsal; MFA backup/recovery rehearsal; deployed scanner lifecycle verification; manual browser/Android acceptance; independent review; and explicit production deployment/merge approval. Editing pending requests and reposting inactive requests are separate unimplemented lifecycle requirements.
+At that historical snapshot, the named code head had passed CI, but release gates remained. Requester pending-edit and cancelled/expired repost were not yet implemented at that point; both have since been implemented on the PR branch and are covered by the current regression suite recorded in section 21. Non-production migration/RBAC rehearsal, MFA recovery rehearsal, deployed scanner and push verification, manual browser/Android acceptance, independent review, and explicit production approval remain separate release gates.
 
-No production migration, database grant, role assignment, Auth configuration change, deployment, or merge was performed in this verification. The subsequent documentation-only commits do not change this validated application code; their own required CI must still pass before the PR head is considered fully green.
+No production migration, database grant, role assignment, Auth configuration change, deployment, or merge was performed in this verification. Subsequent commits include application-source changes—not only documentation—covering requester lifecycle, Web Push, audit coverage, and Android quality fixes. CI results for any earlier SHA do not validate later source; section 21 records the latest exact-head validation.
 
 
 ## 16. Superseding live read-only database snapshot and review-boundary reconciliation — 2026-11-28
@@ -573,11 +573,11 @@ Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`. Before release, reconcile the mig
 
 ## 18. Final pre-validation snapshot — 2026-11-28
 
-The branch's latest application/test-source change is `080250f31e416cb18f46efa9f159407b0cd79325` (scanner lifecycle test import ordering). Commits `4dbceae3731257745ecbe62087ba40967e586acb`, `13c5f501d142374e5a897983021ca4304e4a1bbc`, and `526c33da568cc6107dc5284f6b8b26a5f9ccc1d5` after it are documentation-only updates: live schema/deployment reconciliation, canonical plan baseline correction, and explicit requester lifecycle recovery scope. No application source changed in those documentation commits.
+Historical snapshot only: the source and CI statements in this paragraph refer to the earlier `080250f31e416cb18f46efa9f159407b0cd79325` validation cycle. Later commits changed application code; use section 21 for the latest source SHA and CI evidence.
 
 On commit `13c5f501d142374e5a897983021ca4304e4a1bbc`, the backend suite passed **356 tests** with **65.07% coverage**; Ruff and Mypy passed; Dockerfile validation, Gitleaks, Python CodeQL, and the fake-backend Android UI APK passed. The Android quality job, debug APK validation, and Java/Kotlin CodeQL were cancelled when the next documentation-only commit was pushed. They are not counted as passing on that snapshot. The full Android and Java/Kotlin checks had passed on earlier implementation commit `673eb138e75dbf400d78bd57b785ffb3e93cccb8`, whose workflow runs are linked in section 17, but a final-head run is still required.
 
-At this snapshot, PR #227 remains open and mergeable, with zero unresolved inline review threads. CodeRabbit's latest submitted review remains `CHANGES_REQUESTED`; its automated check is skipped/neutral, not an approval. A fresh independent review of the final head is still required. No merge or production deployment was performed.
+At that historical snapshot, PR #227 was open and mergeable. The current review-thread and bot-review state is recorded in section 21. No merge or production deployment was performed.
 
 This section is the final documentation change before the next full validation cycle; do not push additional commits until the new head's Android, backend, Docker, security, and CodeQL checks have completed.
 
@@ -588,8 +588,8 @@ This addendum supersedes earlier statements in sections 15–18 about the latest
 
 ### Exact refs and CI
 
-- PR #227 remains open and unmerged on branch `security/ids-ips-consolidated-completion` at `cf63af2e36abf26a1cf37cdd2c9c9f3635fbacab`.
-- `main` is at `5e50a80fd6220cec456437c4e9095d901901fc10`. The PR branch is 274 commits ahead and one commit behind; its merge base remains `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a`.
+- This was a historical snapshot at PR head `cf63af2e36abf26a1cf37cdd2c9c9f3635fbacab`; its divergence figures are superseded by section 21.
+- `main` was at `5e50a80fd6220cec456437c4e9095d901901fc10` in this snapshot.
 - Five PR-triggered workflows associated with PR head `cf63af2e36abf26a1cf37cdd2c9c9f3635fbacab` completed successfully: Security scan (run 46147889754), Android UI test APK (46147889748), CodeQL (46147889751), Validate cloud package (46147889744), and Build Android APKs (46147889757). The commit-status endpoint returned no separate status entries; workflow-run conclusions are the evidence for these five successes.
 - These results validate the PR head as it existed at that SHA. They do not validate a merge of the newer `main` commit, nor do they constitute manual browser or physical-device acceptance.
 
@@ -602,7 +602,7 @@ This addendum supersedes earlier statements in sections 15–18 about the latest
 
 ### Android and release boundary
 
-The PR diff still removes the Android Admin Console/MFA screens and related Android admin API/auth code, while current `main` contains those files and the user's Android quality-refactor commit. The PR branch has not yet incorporated that newer `main` commit. Do not resolve this divergence by blindly restoring or deleting Android files: review the product boundary and preserve the user's current Android work before any branch synchronization. No branch rewrite, merge, production deployment, migration, grant, role assignment, or Auth setting change was performed in this continuation audit.
+At this historical snapshot, Android source reconciliation was still outstanding. Section 21 records the later synchronization with `main` and confirms that Admin operations remain web-only while requester/donor Android workflows are retained. No production deployment, migration, grant, role assignment, or Auth setting change was performed.
 
 PR #227 remains unmerged. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; production release remains blocked on migration-ledger reconciliation, non-production migration and RBAC rehearsal, actual Render runtime-role verification, MFA recovery rehearsal, deployed scanner/notification validation, manual acceptance, independent review, and explicit production approval.
 
@@ -654,3 +654,40 @@ Regression coverage was added to `lifelink_fastapi/tests/test_admin_api.py` for 
 ### Validation boundary
 
 These are source changes and committed regression tests, not a production release. Check GitHub Actions on the exact latest PR head before treating the tests as passing. Migration 025 is not applied to Supabase; the VAPID public/private key, encryption key, and monitored subject are not confirmed configured in Render; no real browser push receipt has been captured. The requester UI has not received physical-device acceptance. PR #227 remains open and unmerged; do not merge or deploy without the required approvals.
+
+
+## 21. Current implementation and exact-head validation — 2026-11-29
+
+### Repository state
+
+- PR #227 is open and unmerged on `security/ids-ips-consolidated-completion`, current source head `db05332674ccdf874f7f464299d084a15393ecd6`, base `main` at `5e50a80fd6220cec456437c4e9095d901901fc10`.
+- The branch is 498 commits ahead and 0 behind; merge base is the current `main` SHA and GitHub reports `mergeable=true`. The PR body has been rewritten to describe the actual three-role, web-only Admin product boundary and release limitations.
+- All 20 historical inline review threads have been resolved after verifying the corresponding source or documentation fixes. A fresh CodeRabbit review was requested against this head; the previously submitted CodeRabbit review state remains `CHANGES_REQUESTED` until a new review is returned. Do not represent resolved threads as independent approval.
+
+### Implemented source changes
+
+- **Requester lifecycle:** owner-only pending-request edit is blocked after donor contact/response; cancelled/expired repost creates a fresh server-generated request ID and idempotency key, preserves terminal history, and uses locking/one-active-request constraints. Android Retrofit, repository, ViewModel, edit dialog, history repost action, and regression tests are present.
+- **Admin Web Push:** same-origin service worker, opt-in browser subscription, AES-GCM encrypted subscription material, transactional alert/RBAC outbox triggers, bounded worker/retry/backoff, stale-claim recovery, current-Admin allowlist revalidation, revoked-admin/subscription cleanup, provider status telemetry, and generic privacy-safe payloads are present. The worker now reads the VAPID private-key PEM from the configured secret-file path and passes PEM contents to the provider; tests assert the contents are used rather than the path string. Provider acceptance is not a human-read receipt.
+- **Audit coverage:** retained legacy donor profile create/update now records field-name-only audit metadata atomically with the donor/capability mutation; rollback tests verify that an audit insert failure rolls back the profile write. Legacy donor presence and availability mutation routes are also explicitly covered. Historical User-Agent values are not rewritten; new writes use coarse device labels.
+- **Android:** the PR branch is synchronized with the user's Android quality refactor on `main`. Admin screens/API/auth code remain removed from Android; Admin operations remain web-only. Requester and Blood Donor workflows are preserved. The Android repository contracts are split and imported correctly, Gson parse exceptions use Gson types, HTTP status values use named constants, and Spotless formatting is clean.
+- **Admin static UI:** obsolete foreground-polling timer/cursor state was removed now that background Web Push is the notification path; the inline-script CSP hash was refreshed and validated.
+
+### Exact-head CI evidence
+
+All five GitHub Actions workflows completed successfully for `db05332674ccdf874f7f464299d084a15393ecd6`:
+
+- Validate cloud package: run [46238096860](https://github.com/RamProjector/LifeLink/actions/runs/46238096860) — backend/PostgreSQL suite **392 passed**, 1 warning, **63.57% coverage**; backend lint/type checks; RLS inventory; Docker build/Admin static-CSP validation; Android lint, Detekt, Spotless, unit tests, and debug assemble all passed.
+- Android fake-backend UI test APK: run [46238096861](https://github.com/RamProjector/LifeLink/actions/runs/46238096861) — success.
+- Android debug APK: run [46238096843](https://github.com/RamProjector/LifeLink/actions/runs/46238096843) — initial attempt hit Maven Central HTTP 429 while downloading a Robolectric artifact; the failed job was retried and completed successfully, including APK artifact upload.
+- CodeQL: run [46238096895](https://github.com/RamProjector/LifeLink/actions/runs/46238096895) — Python and Java/Kotlin analyses succeeded.
+- Security scan/Gitleaks: run [46238097194](https://github.com/RamProjector/LifeLink/actions/runs/46238097194) — success.
+
+The exact-head validation is now green. This is automated source/CI evidence, not a production deployment or manual browser/device acceptance.
+
+### Remaining release gates (not code-completion claims)
+
+- **Supabase:** the last read-only snapshot (2026-11-28) reported only migrations 007 and 020 in the ledger, existing schema objects ahead of that ledger, seven legacy role definitions, and zero user-role assignments. This continuation performed no production DDL, migration, grant, role assignment, or Auth setting change. Migrations 021–026 remain source-only and must be reconciled/rehearsed in a non-production database before rollout; do not replay against production blindly.
+- **RBAC:** keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe` until the migration history, admin assignment provisioning, exact route permission matrix, and non-production enforcement rehearsal are complete.
+- **Render/Web Push:** the VAPID public key, private-key secret file path, encryption key, subject, actual API runtime database identity, and background worker behavior have not been verified in the deployed Render environment. No actual browser push receipt is evidenced.
+- **Recovery and acceptance:** MFA backup/recovery rehearsal, live scanner lifecycle verification, browser acceptance, Android emulator/physical-device acceptance, and donor/requester multi-account live acceptance remain outstanding.
+- **Review and rollout:** all 20 inline threads are resolved, but a fresh independent CodeRabbit review/approval is still pending. PR #227 must remain unmerged until that review, non-production rehearsals, manual acceptance, and explicit production merge/deployment approval are complete. No merge or deployment was performed.
