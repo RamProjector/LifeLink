@@ -912,11 +912,27 @@ def test_cancelled_request_can_be_reposted_with_fresh_identity_and_idempotency(p
             "SELECT status FROM emergency_requests WHERE id = '" + old_id + "'"
         ) == [("cancelled",)]
 
-        duplicate_active = await client.post(
+        retry = await client.post(
             f"/v1/emergency-requests/{old_id}/repost",
             json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
         )
-        assert duplicate_active.status_code == 409
+        assert retry.status_code == 201, retry.text
+        assert retry.json()["request_id"] == new_id
+
+        cancelled_repost = await client.post(f"/v1/emergency-requests/{new_id}/cancel")
+        assert cancelled_repost.status_code == 200, cancelled_repost.text
+        second_source = await submit_request(client, current, requester)
+        second_source_id = second_source["request_id"]
+        second_source_cancel = await client.post(f"/v1/emergency-requests/{second_source_id}/cancel")
+        assert second_source_cancel.status_code == 200, second_source_cancel.text
+        active_request = await submit_request(client, current, requester)
+        blocked_repost = await client.post(
+            f"/v1/emergency-requests/{second_source_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert blocked_repost.status_code == 409
+        assert "active_request_exists" in blocked_repost.text
+        assert active_request["request_id"] != second_source_id
 
         current["id"] = new_user("unrelated")
         denied = await client.post(
