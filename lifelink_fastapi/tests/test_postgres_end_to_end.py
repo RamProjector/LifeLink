@@ -1775,3 +1775,94 @@ def test_admin_web_push_migration_is_backend_only_and_queues_security_events():
     assert "REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM PUBLIC" in migration
     assert "ON CONFLICT (source_type, source_id, subscription_id) DO NOTHING" in migration
     assert "A new security event requires review in the Admin Console." in migration
+
+
+def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: str):
+    import asyncio
+
+    import asyncpg
+
+    async def check():
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+        try:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.execute("""
+                CREATE TABLE public.lifelink_security_alerts (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    rule_id VARCHAR(64) NOT NULL,
+                    severity VARCHAR(16) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE TABLE public.lifelink_role_security_findings (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    rule_id VARCHAR(64) NOT NULL,
+                    severity VARCHAR(16) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            """)
+            migration = (ROOT / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            await connection.execute(migration)
+
+            subscription_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_admin_push_subscriptions
+                    (user_id, endpoint_hash, encrypted_subscription)
+                VALUES ('admin-1', repeat('a', 64), 'encrypted-test-payload')
+                RETURNING id
+            """)
+            alert_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_security_alerts (rule_id, severity)
+                VALUES ('IDS-TEST', 'high') RETURNING id
+            """)
+            finding_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_role_security_findings (rule_id, severity)
+                VALUES ('RBAC-TEST', 'medium') RETURNING id
+            """)
+
+            rows = await connection.fetch("""
+                SELECT source_type, source_id, subscription_id, status, payload
+                FROM public.lifelink_admin_notification_deliveries
+                ORDER BY source_type
+            """)
+            assert len(rows) == 2
+            assert {(row["source_type"], row["source_id"]) for row in rows} == {
+                ("security_alert", str(alert_id)),
+                ("role_policy", str(finding_id)),
+            }
+            assert all(row["subscription_id"] == subscription_id for row in rows)
+            assert all(row["status"] == "queued" for row in rows)
+            assert all(
+                row["payload"]["body"] == "A new security event requires review in the Admin Console."
+                for row in rows
+            )
+            rls = await connection.fetch("""
+                SELECT relname, relrowsecurity
+                FROM pg_class
+                WHERE relname IN (
+                    'lifelink_admin_push_subscriptions',
+                    'lifelink_admin_notification_deliveries'
+                )
+                ORDER BY relname
+            """)
+            assert len(rls) == 2
+            assert all(row["relrowsecurity"] for row in rls)
+            policies = await connection.fetchval("""
+                SELECT count(*) FROM pg_policies
+                WHERE tablename IN (
+                    'lifelink_admin_push_subscriptions',
+                    'lifelink_admin_notification_deliveries'
+                )
+            """)
+            assert policies == 0
+            function = await connection.fetchrow("""
+                SELECT prosecdef, proconfig
+                FROM pg_proc
+                WHERE proname = 'lifelink_enqueue_admin_push_delivery'
+            """)
+            assert function["prosecdef"] is True
+            assert "search_path=public, pg_temp" in function["proconfig"]
+        finally:
+            await connection.close()
+
+    asyncio.run(check())
