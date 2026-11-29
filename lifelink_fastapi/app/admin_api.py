@@ -365,7 +365,7 @@ async def _write_audit(
             "actor_id": actor_id,
             "action": action[:64],
             "actions": _audit_action_kind(action),
-            "description": str((metadata or {}).get("description") or action.replace(".", " ").replace("_", " "))[:500],
+            "description": action.replace(".", " ").replace("_", " ")[:500],
             "session_id": session_id,
             "ip_address": peer_ip,
             "timestamp": datetime.now(timezone.utc),
