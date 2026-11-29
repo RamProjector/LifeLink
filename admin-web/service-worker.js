@@ -28,7 +28,7 @@ self.addEventListener("notificationclick", event => {
     for (const client of windows) {
       if (new URL(client.url).origin === self.location.origin) {
         await client.focus();
-        if ("navigate" in client) await client.navigate("/#alerts");
+        client.postMessage({ type: "OPEN_ALERTS" });
         return;
       }
     }
