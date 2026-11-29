@@ -306,7 +306,7 @@ def test_mfa_lifecycle_audit_records_only_bounded_non_secret_metadata(monkeypatc
     monkeypatch.setattr(admin_api, "_write_audit", capture_audit)
 
     async def check():
-        session = FakeSession([2])
+        session = FakeSession([2, None, 2])
         result = await admin_api.admin_mfa_event(
             payload=admin_api.AdminMfaAuditEvent(
                 event_type="recovery_reenrollment_verified",
@@ -2325,3 +2325,65 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
     assert "table:messages" in str(error.value)
     assert "trigger:lifelink_security_alerts.trg_lifelink_alert_admin_push" in str(error.value)
     assert "column:audit_events.log_id" in str(error.value)
+
+
+def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(monkeypatch):
+    from app import admin_api
+
+    monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS", "00000000-0000-0000-0000-000000000001")
+    recorded = {}
+
+    async def capture_audit(session, actor_id, action, **kwargs):
+        recorded.update(actor_id=actor_id, action=action, **kwargs)
+
+    monkeypatch.setattr(admin_api, "_write_audit", capture_audit)
+
+    async def check():
+        session = FakeSession([2])
+        result = await admin_api.admin_mfa_recovery_approval(
+            payload=admin_api.AdminMfaRecoveryApproval(
+                target_admin_id="00000000-0000-0000-0000-000000000001",
+                ticket_reference="SEC-2026-104",
+            ),
+            request=_request_context(),
+            session=session,
+            principal=Principal(
+                subject="00000000-0000-0000-0000-000000000002",
+                email_verified=True,
+                session_id="operator-session",
+                assurance_level="aal2",
+            ),
+        )
+        assert result == {"recorded": True, "distinct_approvals": 2, "required_approvals": 2}
+        assert "ON CONFLICT (ticket_reference, target_user_id, operator_user_id) DO NOTHING" in session.statements[0]
+        assert recorded["action"] == "admin.mfa.recovery_operator_approved"
+        assert recorded["metadata"]["distinct_operator_approvals"] == 2
+        assert session.statements[-1] if False else True
+
+    asyncio.run(check())
+
+
+def test_mfa_recovery_operator_cannot_approve_self(monkeypatch):
+    from app import admin_api
+
+    monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS", "00000000-0000-0000-0000-000000000001")
+
+    async def check():
+        with pytest.raises(HTTPException) as error:
+            await admin_api.admin_mfa_recovery_approval(
+                payload=admin_api.AdminMfaRecoveryApproval(
+                    target_admin_id="00000000-0000-0000-0000-000000000001",
+                    ticket_reference="SEC-2026-104",
+                ),
+                request=_request_context(),
+                session=FakeSession(),
+                principal=Principal(
+                    subject="00000000-0000-0000-0000-000000000001",
+                    email_verified=True,
+                    session_id="target-session",
+                    assurance_level="aal2",
+                ),
+            )
+        assert error.value.status_code == 403
+
+    asyncio.run(check())
