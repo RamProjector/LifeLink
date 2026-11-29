@@ -350,6 +350,7 @@ async def _write_audit(
                 "expires_at": session_expires_at,
             },
         )
+    event_time = datetime.now(timezone.utc)
     await session.execute(
         text(
             "INSERT INTO audit_events "
@@ -368,10 +369,10 @@ async def _write_audit(
             "description": action.replace(".", " ").replace("_", " ")[:500],
             "session_id": session_id,
             "ip_address": peer_ip,
-            "timestamp": datetime.now(timezone.utc),
+            "timestamp": event_time,
             "device_used": device_used,
             "metadata": __import__("json").dumps(metadata or {}),
-            "created_at": datetime.now(timezone.utc),
+            "created_at": event_time,
             "outcome": outcome,
             "target_type": target_type,
             "target_id": target_id,
