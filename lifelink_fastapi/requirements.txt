@@ -10,3 +10,4 @@ httpx==0.28.1
 google-auth==2.62.2
 PyJWT[crypto]==2.15.1
 cryptography==50.0.1
+pywebpush==2.0.3
