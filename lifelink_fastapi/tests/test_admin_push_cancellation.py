@@ -87,7 +87,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         terminal = [
             (sql, params)
             for sql, params in session.calls
-            if "last_error_code = 'delivery_outcome_unknown'" in sql
+            if "SET status = 'failed'" in sql and "last_error_code = 'delivery_outcome_unknown'" in sql
         ]
         assert len(terminal) == 1
         assert terminal[0][1] == {
