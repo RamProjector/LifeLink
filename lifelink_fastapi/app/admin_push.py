@@ -1,0 +1,175 @@
+"""Encrypted subscription storage and bounded Web Push delivery for LifeLink admins."""
+from __future__ import annotations
+
+import asyncio
+import base64
+import json
+import logging
+import os
+import secrets
+from typing import Any
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+logger = logging.getLogger("lifelink.admin_push")
+_AAD = b"lifelink-admin-web-push:v1"
+_MAX_ATTEMPTS = 5
+_BATCH_SIZE = 10
+
+
+def _encryption_key() -> bytes:
+    configured = os.getenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", "").strip()
+    if not configured:
+        raise RuntimeError("web_push_encryption_key_missing")
+    try:
+        key = base64.urlsafe_b64decode(configured + "=" * (-len(configured) % 4))
+    except Exception as exc:
+        raise RuntimeError("web_push_encryption_key_invalid") from exc
+    if len(key) != 32:
+        raise RuntimeError("web_push_encryption_key_invalid")
+    return key
+
+
+def encrypt_subscription(subscription: dict[str, Any]) -> str:
+    nonce = secrets.token_bytes(12)
+    ciphertext = AESGCM(_encryption_key()).encrypt(
+        nonce,
+        json.dumps(subscription, separators=(",", ":"), ensure_ascii=True).encode("utf-8"),
+        _AAD,
+    )
+    return base64.urlsafe_b64encode(nonce + ciphertext).decode("ascii")
+
+
+def decrypt_subscription(encrypted: str) -> dict[str, Any]:
+    raw = base64.urlsafe_b64decode(encrypted.encode("ascii"))
+    if len(raw) < 29:
+        raise ValueError("encrypted_subscription_invalid")
+    plaintext = AESGCM(_encryption_key()).decrypt(raw[:12], raw[12:], _AAD)
+    value = json.loads(plaintext.decode("utf-8"))
+    if not isinstance(value, dict) or not isinstance(value.get("endpoint"), str):
+        raise ValueError("encrypted_subscription_invalid")
+    return value
+
+
+def public_vapid_key() -> str:
+    value = os.getenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
+    if not value:
+        raise RuntimeError("web_push_vapid_public_key_missing")
+    return value
+
+
+async def deliver_pending(session: AsyncSession) -> int:
+    """Claim and deliver a bounded batch; retries are persisted with capped backoff."""
+    private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
+    subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
+    if not private_key or not subject:
+        return 0
+    try:
+        _encryption_key()
+        from pywebpush import WebPushException, webpush
+    except (RuntimeError, ImportError):
+        return 0
+
+    result = await session.execute(
+        text(
+            "SELECT delivery.id, delivery.payload, delivery.attempt_count, subscription.id AS subscription_id, "
+            "subscription.encrypted_subscription FROM lifelink_admin_notification_deliveries AS delivery "
+            "JOIN lifelink_admin_push_subscriptions AS subscription "
+            "ON subscription.id = delivery.subscription_id "
+            "WHERE delivery.status IN ('queued', 'failed') "
+            "AND delivery.next_attempt_at <= now() AND delivery.attempt_count < :max_attempts "
+            "AND subscription.revoked_at IS NULL "
+            "ORDER BY delivery.next_attempt_at, delivery.created_at "
+            "FOR UPDATE OF delivery SKIP LOCKED LIMIT :batch_size"
+        ),
+        {"max_attempts": _MAX_ATTEMPTS, "batch_size": _BATCH_SIZE},
+    )
+    rows = result.mappings().all()
+    if not rows:
+        return 0
+
+    claimed: list[dict[str, Any]] = []
+    for row in rows:
+        attempt = int(row["attempt_count"]) + 1
+        await session.execute(
+            text(
+                "UPDATE lifelink_admin_notification_deliveries "
+                "SET status = 'sending', attempt_count = :attempt, last_error_code = NULL "
+                "WHERE id = :delivery_id"
+            ),
+            {"attempt": attempt, "delivery_id": row["id"]},
+        )
+        claimed.append({**dict(row), "attempt": attempt})
+    await session.commit()
+
+    delivered = 0
+    for row in claimed:
+        delivery_id = row["id"]
+        subscription_id = row["subscription_id"]
+        try:
+            subscription = decrypt_subscription(row["encrypted_subscription"])
+            payload = row["payload"] if isinstance(row["payload"], dict) else {}
+            await asyncio.to_thread(
+                webpush,
+                subscription_info=subscription,
+                data=json.dumps(payload, separators=(",", ":")),
+                vapid_private_key=private_key,
+                vapid_claims={"sub": subject},
+                ttl=300,
+            )
+            await session.execute(
+                text(
+                    "UPDATE lifelink_admin_notification_deliveries "
+                    "SET status = 'sent', sent_at = now(), last_error_code = NULL "
+                    "WHERE id = :delivery_id"
+                ),
+                {"delivery_id": delivery_id},
+            )
+            await session.execute(
+                text(
+                    "UPDATE lifelink_admin_push_subscriptions SET last_seen_at = now() "
+                    "WHERE id = :subscription_id AND revoked_at IS NULL"
+                ),
+                {"subscription_id": subscription_id},
+            )
+            delivered += 1
+        except Exception as exc:
+            response = getattr(exc, "response", None)
+            status_code = getattr(response, "status_code", None)
+            if status_code in (404, 410):
+                await session.execute(
+                    text(
+                        "UPDATE lifelink_admin_push_subscriptions SET revoked_at = now() "
+                        "WHERE id = :subscription_id"
+                    ),
+                    {"subscription_id": subscription_id},
+                )
+                error_code = "subscription_gone"
+                next_attempt = None
+            else:
+                error_code = "provider_error" if exc.__class__.__name__ != "WebPushException" else "provider_rejected"
+                delay_seconds = min(3600, 30 * (2 ** (int(row["attempt"]) - 1)))
+                next_attempt = f"{delay_seconds} seconds" if int(row["attempt"]) < _MAX_ATTEMPTS else None
+            if next_attempt is None:
+                await session.execute(
+                    text(
+                        "UPDATE lifelink_admin_notification_deliveries "
+                        "SET status = 'failed', next_attempt_at = now(), last_error_code = :error_code "
+                        "WHERE id = :delivery_id"
+                    ),
+                    {"error_code": error_code, "delivery_id": delivery_id},
+                )
+            else:
+                await session.execute(
+                    text(
+                        "UPDATE lifelink_admin_notification_deliveries "
+                        "SET status = 'failed', next_attempt_at = now() + CAST(:delay AS interval), "
+                        "last_error_code = :error_code WHERE id = :delivery_id"
+                    ),
+                    {"delay": next_attempt, "error_code": error_code, "delivery_id": delivery_id},
+                )
+            logger.warning("Admin push delivery failed; code=%s", error_code)
+        await session.commit()
+    return delivered
