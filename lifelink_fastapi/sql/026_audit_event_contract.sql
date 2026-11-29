@@ -124,4 +124,59 @@ BEGIN
 END;
 $role_guard$;
 
+CREATE OR REPLACE FUNCTION public.lifelink_normalize_audit_event()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $function$
+DECLARE
+    tokens text[];
+BEGIN
+    NEW.log_id := COALESCE(NEW.log_id, gen_random_uuid());
+    NEW.created_at := COALESCE(NEW.created_at, now());
+    NEW."timestamp" := COALESCE(NEW."timestamp", NEW.created_at, now());
+    NEW.description := COALESCE(
+        NULLIF(NEW.description, ''),
+        left(replace(replace(NEW.action, '.', ' '), '_', ' '), 500)
+    );
+    NEW.device_used := COALESCE(NULLIF(NEW.device_used, ''), 'unknown');
+    NEW.outcome := COALESCE(NULLIF(NEW.outcome, ''), 'success');
+    NEW.target_type := COALESCE(
+        NEW.target_type,
+        CASE WHEN NEW.request_id IS NOT NULL THEN 'request'
+             WHEN NEW.donor_id IS NOT NULL THEN 'donor'
+             ELSE NULL END
+    );
+    NEW.target_id := COALESCE(NEW.target_id, NEW.request_id, NEW.donor_id);
+    tokens := regexp_split_to_array(lower(COALESCE(NEW.action, '')), '[^a-z]+');
+    IF NEW.actions IS NULL OR NEW.actions = 'OTHER' THEN
+        IF tokens && ARRAY[
+            'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
+            'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
+            'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
+            'acknowledge','acknowledged','resolve','resolved'
+        ] THEN
+            NEW.actions := 'EDIT';
+        ELSIF tokens && ARRAY['delete','deleted','remove','removed','revoke','revoked','unsave','unsaved'] THEN
+            NEW.actions := 'DELETE';
+        ELSIF tokens && ARRAY[
+            'add','added','create','created','insert','inserted','request','requested','share','shared',
+            'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
+            'enroll','enrolled'
+        ] THEN
+            NEW.actions := 'ADD';
+        ELSE
+            NEW.actions := 'OTHER';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$function$;
+
+DROP TRIGGER IF EXISTS trg_lifelink_normalize_audit_event ON public.audit_events;
+CREATE TRIGGER trg_lifelink_normalize_audit_event
+BEFORE INSERT ON public.audit_events
+FOR EACH ROW
+EXECUTE FUNCTION public.lifelink_normalize_audit_event();
+
 COMMIT;
