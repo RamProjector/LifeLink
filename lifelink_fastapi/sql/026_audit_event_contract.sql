@@ -29,6 +29,9 @@ SET
     log_id = COALESCE(log_id, gen_random_uuid()),
     actions = COALESCE(actions, CASE
         WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
+            'view','viewed','read','listed','retrieved','fetched','opened'
+        ]::text[] THEN 'OTHER'
+        WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
             'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
             'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
             'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
@@ -158,7 +161,9 @@ BEGIN
     );
     NEW.target_id := COALESCE(NEW.target_id, NEW.request_id, NEW.donor_id);
     IF NEW.actions IS NULL OR NEW.actions = 'OTHER' THEN
-        IF tokens && ARRAY[
+        IF tokens && ARRAY['view','viewed','read','listed','retrieved','fetched','opened'] THEN
+            NEW.actions := 'OTHER';
+        ELSIF tokens && ARRAY[
             'edit','edited','update','updated','patch','patched','change','changed','toggle','toggled',
             'cancel','cancelled','expire','expired','fulfill','fulfilled','respond','response','presence',
             'availability','broadcast','suspend','suspended','unsuspend','unsuspended',
