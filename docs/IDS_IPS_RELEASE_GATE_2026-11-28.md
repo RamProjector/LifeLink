@@ -953,3 +953,26 @@ This section records read-only inspection of the explicitly selected Render work
 - Production migrations 021–028, backup/restore rehearsal, RBAC assignment/enforcement, Web Push provider verification, MFA recovery rehearsal, manual browser/Android acceptance, and fresh independent review remain outstanding as stated above.
 
 **Disposition:** Render service configuration and deployment state were inspected read-only. No production changes were made. Keep PR #227 open and unmerged pending the existing release gates and explicit rollout authorization.
+
+
+## 29. Render API database-query incident follow-up — 2026-11-29
+
+Read-only Render application-log inspection found a second production failure mode for the administrator security-alert endpoint after the migration-020 missing-relation incident.
+
+### Observed failure
+
+- On November 26, 2026 at approximately 08:14:34, 09:22:01, 09:23:12, and 09:50:11 UTC, Render logged failures for `GET /v1/admin/security/alerts`.
+- The application emitted `Database failure on APIRoute(path='/v1/admin/security/alerts', name='admin_security_alerts', methods=['GET'])`.
+- The database exception was `asyncpg.exceptions.AmbiguousParameterError: could not determine data type of parameter $1`, wrapped by SQLAlchemy as `ProgrammingError`.
+- All four incidents point to the same endpoint and parameter-inference failure. This is distinct from the earlier `UndefinedTableError` for `lifelink_user_roles`.
+- The traceback identifies `admin_api.py` line 439 as the endpoint frame. However, the repository file fetched at the reported deployed commit `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a` places `admin_security_alerts` around line 726 and shows explicit varchar casts on both nullable filters. This source/traceback line mismatch is unresolved; do not infer a fix from the line number alone.
+
+### Verification limits and required follow-up
+
+- Render request-log filtering returned no matching request records for the route over the queried November 25–29 window. This does not prove the route is healthy.
+- A subsequent attempt to retrieve additional recent Render logs returned HTTP 503 from the log service (`log retrieval is currently unavailable`). Current endpoint behavior therefore remains unverified.
+- Do not patch the current branch based solely on the historical exception. First reconcile the exact deployed source/runtime artifact against commit `3205ed4`, identify the SQL statement and bind types that produced parameter `$1`, then reproduce against isolated PostgreSQL using the same SQLAlchemy/asyncpg versions.
+- Add a regression test covering both nullable filters omitted and each filter supplied, with asyncpg/PostgreSQL (not SQLite or mocks alone). Validate the endpoint's authenticated AAL2 path and response contract in a non-production environment.
+- No production endpoint was invoked with credentials, no production database was changed, and no Render configuration or deployment was changed during this investigation.
+
+**Disposition:** Treat the November 26 parameter-type failure as a confirmed historical production incident with an unresolved code/runtime discrepancy. Keep authenticated admin security-alert acceptance blocked until the deployed source is reconciled and the regression test passes.
