@@ -10,6 +10,7 @@ class AuditRequestContext:
     session_id: str | None = None
     ip_address: str | None = None
     device_used: str = "unknown"
+    correlation_id: str | None = None
 
 
 _CONTEXT: ContextVar[AuditRequestContext] = ContextVar(
@@ -23,6 +24,7 @@ def set_audit_request_context(
     session_id: str | None = None,
     ip_address: str | None = None,
     device_used: str | None = None,
+    correlation_id: str | None = None,
 ) -> Token[AuditRequestContext]:
     """Set request-scoped audit attribution without trusting forwarded headers."""
     return _CONTEXT.set(
@@ -30,6 +32,7 @@ def set_audit_request_context(
             session_id=session_id,
             ip_address=ip_address,
             device_used=device_used or "unknown",
+            correlation_id=correlation_id,
         )
     )
 
@@ -39,6 +42,7 @@ def update_audit_request_context(
     session_id: str | None = None,
     ip_address: str | None = None,
     device_used: str | None = None,
+    correlation_id: str | None = None,
 ) -> None:
     current = _CONTEXT.get()
     _CONTEXT.set(
@@ -47,6 +51,7 @@ def update_audit_request_context(
             session_id=session_id if session_id is not None else current.session_id,
             ip_address=ip_address if ip_address is not None else current.ip_address,
             device_used=device_used if device_used is not None else current.device_used,
+            correlation_id=correlation_id if correlation_id is not None else current.correlation_id,
         )
     )
 
