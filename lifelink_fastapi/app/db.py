@@ -182,7 +182,8 @@ async def verify_production_schema() -> None:
                 "WHERE namespace.nspname = 'public' "
                 "AND relation.relname = required.table_name "
                 "AND trigger_row.tgname = required.trigger_name "
-                "AND NOT trigger_row.tgisinternal"
+                "AND NOT trigger_row.tgisinternal "
+                "AND trigger_row.tgenabled IN ('O', 'A')"
                 ") ORDER BY required.table_name, required.trigger_name"
             ),
             {
