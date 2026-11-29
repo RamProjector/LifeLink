@@ -191,11 +191,7 @@ async def get_active_postgres_principal(
     """
     device_used = device_class(request.headers.get("user-agent"))
     peer_ip = request.client.host if request.client else None
-    update_audit_request_context(
-        session_id=principal.session_id,
-        ip_address=peer_ip,
-        device_used=device_used,
-    )
+    update_audit_request_context(ip_address=peer_ip, device_used=device_used)
     if principal.subject == "development-user":
         return principal
     if not principal.session_id:
@@ -245,6 +241,7 @@ async def get_active_postgres_principal(
     # handler failure must not leave a successfully authenticated session
     # invisible to the administrator's session inventory.
     await session.commit()
+    update_audit_request_context(session_id=principal.session_id)
     return principal
 
 
