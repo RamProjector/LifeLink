@@ -2259,6 +2259,16 @@ def test_render_startup_rejects_schema_bootstrap_override(monkeypatch):
         asyncio.run(db.create_all_tables())
 
 
+def test_authenticated_non_render_startup_rejects_schema_bootstrap_override(monkeypatch):
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("RENDER_SERVICE_ID", raising=False)
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", "true")
+    monkeypatch.setenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "true")
+
+    with pytest.raises(RuntimeError, match="schema bootstrap is forbidden when authentication is required"):
+        asyncio.run(db.create_all_tables())
+
+
 def test_production_schema_verification_reports_missing_tables_and_columns(monkeypatch):
     class Result:
         def __init__(self, rows):
