@@ -58,6 +58,7 @@ import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.ActiveRequestSnapshot
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.BloodType
+import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.Urgency
@@ -68,9 +69,7 @@ import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
  * Live status of the requester's active request: current status, response metrics,
  * donor contact activity, and the fulfil/cancel lifecycle actions.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-@Suppress("LongMethod")
 fun ActiveRequestScreen(
     state: EmergencyRequestUiState,
     requestDetails: RequestHistoryItem? = null,
@@ -80,62 +79,84 @@ fun ActiveRequestScreen(
 ) {
     val active = state.activeRequest
     if (active == null) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    title = { Text("Active request", fontWeight = FontWeight.SemiBold) },
-                    navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                )
-            },
-        ) { padding ->
-            Column(
-                Modifier.fillMaxSize().padding(padding).padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Icon(
-                    Icons.Default.HourglassEmpty,
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.size(16.dp))
-                Text(
-                    "No active request found",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.size(8.dp))
-                Text(
-                    "This request may have been completed, cancelled, or is no longer available. " +
-                        "Return to Home to check your request history or start a new request.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                Spacer(Modifier.size(20.dp))
-                Button(onClick = onBack) { Text("Return to Home") }
-            }
-        }
+        NoActiveRequestScreen(onBack = onBack)
         return
     }
+    ActiveRequestContent(
+        state = state,
+        active = active,
+        requestDetails = requestDetails,
+        onAction = onAction,
+        onBack = onBack,
+        onReviewContacts = onReviewContacts,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun NoActiveRequestScreen(onBack: () -> Unit) {
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text("Active request", fontWeight = FontWeight.SemiBold) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(
+                Icons.Default.HourglassEmpty,
+                contentDescription = null,
+                modifier = Modifier.size(44.dp),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.size(16.dp))
+            Text(
+                "No active request found",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(Modifier.size(8.dp))
+            Text(
+                "This request may have been completed, cancelled, or is no longer available. " +
+                    "Return to Home to check your request history or start a new request.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.size(20.dp))
+            Button(onClick = onBack) { Text("Return to Home") }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActiveRequestContent(
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    requestDetails: RequestHistoryItem?,
+    onAction: (EmergencyRequestAction) -> Unit,
+    onBack: () -> Unit,
+    onReviewContacts: () -> Unit,
+) {
     LaunchedEffect(active.requestId) {
         onAction(EmergencyRequestAction.RefreshContacts(active.requestId))
     }
-    // After a successful cancel the request is terminal: leave the active-request
-    // screen so the user lands back on Home with the request reset to idle.
     LaunchedEffect(state.cancelCompleted) {
         if (state.cancelCompleted) {
             onAction(EmergencyRequestAction.CancelHandled)
             onBack()
         }
     }
-    var showCancelConfirmation by remember { mutableStateOf(false) }
-    var showFulfillConfirmation by remember { mutableStateOf(false) }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -176,8 +197,10 @@ fun ActiveRequestScreen(
                     Text(if (state.editLoading) "Loading request…" else "Edit pending request")
                 }
             }
-            state.editError?.let { error ->
-                Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (state.editDraft == null) {
+                state.editError?.let { error ->
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
             }
             state.editDraft?.let { draft ->
                 EditPendingRequestDialog(
@@ -190,40 +213,10 @@ fun ActiveRequestScreen(
                 )
             }
             if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    ),
-                ) {
-                    Column(
-                        Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text("Manual review pending", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Automatic matching could not be completed. This status does not send donor " +
-                                "notifications; donor contact is a separate, explicit action. Follow your " +
-                                "official blood-service coordination process for urgent assistance.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                ManualReviewPendingCard()
             }
             if (!active.isTerminal) {
-                Button(
-                    onClick = { showFulfillConfirmation = true },
-                    enabled = !state.statusRefreshing,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.CheckCircle, contentDescription = null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Mark request fulfilled")
-                }
-                OutlinedButton(onClick = { showCancelConfirmation = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Cancel request")
-                }
+                ActiveRequestActions(state = state, onAction = onAction)
             }
             Text(
                 "Request ${active.requestId.take(12)} \u00b7 Updates automatically while active.",
@@ -232,6 +225,56 @@ fun ActiveRequestScreen(
             )
         }
     }
+}
+
+@Composable
+private fun ManualReviewPendingCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+        ),
+    ) {
+        Column(
+            Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text("Manual review pending", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Automatic matching could not be completed. This status does not send donor " +
+                    "notifications; donor contact is a separate, explicit action. Follow your " +
+                    "official blood-service coordination process for urgent assistance.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActiveRequestActions(
+    state: EmergencyRequestUiState,
+    onAction: (EmergencyRequestAction) -> Unit,
+) {
+    var showCancelConfirmation by remember { mutableStateOf(false) }
+    var showFulfillConfirmation by remember { mutableStateOf(false) }
+
+    Button(
+        onClick = { showFulfillConfirmation = true },
+        enabled = !state.statusRefreshing,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(Icons.Default.CheckCircle, contentDescription = null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Mark request fulfilled")
+    }
+    OutlinedButton(
+        onClick = { showCancelConfirmation = true },
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("Cancel request")
+    }
+
     if (showFulfillConfirmation) {
         AlertDialog(
             onDismissRequest = { showFulfillConfirmation = false },
@@ -464,10 +507,10 @@ private fun ContactActivityError(error: String, onRetry: () -> Unit) {
 
 @Composable
 private fun EditPendingRequestDialog(
-    draft: com.lifelink.app.domain.EmergencyRequestDraft,
+    draft: EmergencyRequestDraft,
     saving: Boolean,
     error: String?,
-    onUpdate: ((com.lifelink.app.domain.EmergencyRequestDraft) -> com.lifelink.app.domain.EmergencyRequestDraft) -> Unit,
+    onUpdate: ((EmergencyRequestDraft) -> EmergencyRequestDraft) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -483,6 +526,11 @@ private fun EditPendingRequestDialog(
         title = { Text("Edit pending request") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Saved location: ${draft.facility?.name ?: "Current requester location"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 Box {
                     TextButton(onClick = { bloodMenuExpanded = true }, enabled = !saving) {
                         Text("Blood type: ${bloodType?.label ?: "Unknown — manual review"}")
