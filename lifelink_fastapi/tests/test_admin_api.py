@@ -1405,7 +1405,7 @@ def test_admin_permission_guard_enforces_exact_active_role_permission(monkeypatc
     from app import admin_api
 
     require_admin_permission = admin_api.require_admin_permission
-    monkeypatch.setenv("LIFELINK_RBAC_ENFORCEMENT_MODE", "enforce")
+    monkeypatch.setenv("LIFELINK_RBAC_ENFORCEMENT_MODE", " enforce ")
     monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS", "admin-1")
     session = FakeSession([0, 2, 1])
 
