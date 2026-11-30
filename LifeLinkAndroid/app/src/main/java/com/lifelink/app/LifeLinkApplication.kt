@@ -194,6 +194,8 @@ class LifeLinkApplication : Application() {
 
     private suspend fun clearLocalAccountData(ownerId: String) = accountData.cleanup {
         WorkManager.getInstance(this).cancelAllWorkByTag("lifelink-account-$ownerId").await()
+        // Remove already-posted lock-screen entries as well as local account data.
+        LifeLinkNotifications.cancelAll(this)
         LifeLinkDatabase.getInstance(this).clearLocalAccountData(ownerId)
     }
 
