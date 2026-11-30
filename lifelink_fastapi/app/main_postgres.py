@@ -503,7 +503,7 @@ async def audit_admin_denials(request: Request, call_next):
                     return response
         except Exception:
             pass
-    if is_admin_route and response.status_code >= 400 or is_application_denial:
+    if (is_admin_route and response.status_code >= 400) or is_application_denial:
         await _record_api_error(
             request,
             HTTPException(status_code=response.status_code),
