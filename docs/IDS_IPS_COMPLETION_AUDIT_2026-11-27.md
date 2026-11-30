@@ -20,7 +20,7 @@ Existing components include:
 - A role/permission registry, least-privilege seed mappings, role-applicability checks, assignment-scoped RBAC-01/RBAC-02 checks, and role-scoped RBAC-03 policy integrity findings.
 - Admin UI/API surfaces for viewing alerts, sessions, audit records, users, and role assignments.
 
-The largest remaining gaps are rollout and evidence: live administrator-role assignments are still absent; production runtime scanner/MFA verification is outstanding; Web Push is implemented in source but its production migration, provider configuration, and real browser receipt are unverified; mobile FCM now has durable per-recipient outcomes for contact-request notifications, while other notification event types and email delivery remain unimplemented; audit coverage and Android/web screen-to-route tracing still need evidence; and manual end-to-end acceptance has not been completed.
+The largest remaining gaps are rollout and evidence: live administrator-role assignments are still absent; production runtime scanner/MFA verification is outstanding; Web Push is implemented in source but its production migration, provider configuration, and real browser receipt are unverified; mobile FCM now has durable per-recipient outcomes for contact-request, donor-response, exact-location-share, conversation-message, and contact-share notifications, while email delivery remains unimplemented; audit coverage and Android/web screen-to-route tracing still need evidence; and manual end-to-end acceptance has not been completed.
 
 ## Criteria-to-implementation matrix
 
