@@ -2889,9 +2889,9 @@ async function loadUsers() {
       $("role-integrity-prev").disabled=roleIntegrityOffset===0;
       $("role-integrity-next").disabled=!data.has_more;
       $("role-integrity-page").textContent=data.items.length===0
-        ?"No active findings · "+Number(data.total||0).toLocaleString()+" total"
+        ?"No role policy findings · "+Number(data.total||0).toLocaleString()+" total"
         :"Showing "+(roleIntegrityOffset+1)+"–"+(roleIntegrityOffset+data.items.length)+" of "+Number(data.total||0).toLocaleString();
-      if(data.items.length===0){tableEl.innerHTML='<div class="empty"><strong>No active role policy findings</strong><span class="muted small">The reviewed role-permission mappings currently match their approved policies, or no reviewed policy drift has been detected.</span></div>';return;}
+      if(data.items.length===0){tableEl.innerHTML='<div class="empty"><strong>No role policy findings match this filter</strong><span class="muted small">There are no records for the selected status. Change the status filter to review historical findings.</span></div>';return;}
       tableEl.innerHTML=table(data.items,[
         {label:"Role",render:f=>'<strong>'+esc(f.role_key||"Unknown role")+'</strong><span class="muted small">'+esc(f.rule_id||"RBAC-03")+'</span>'},
         {label:"Policy difference",render:f=>'<div class="alert-incident"><strong>'+esc(f.summary||"Role policy differs")+'</strong><details class="cell-detail"><summary>View permission differences</summary><pre>'+esc(JSON.stringify(f.evidence||{},null,2))+'</pre></details></div>'},
