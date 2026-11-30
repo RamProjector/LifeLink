@@ -309,6 +309,19 @@ class AdminProfileUpdate(BaseModel):
     can_donate: bool
 
 
+class AdminUserSuspensionIn(BaseModel):
+    duration_minutes: int = Field(ge=5, le=43200)
+    reason: str = Field(min_length=5, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 5:
+            raise ValueError("A meaningful suspension reason is required")
+        return normalized
+
+
 class AdminMfaAuditEvent(BaseModel):
     event_type: Literal[
         "factor_enrollment_verified",
@@ -690,6 +703,12 @@ async def admin_list_users(
             "THEN NULLIF(to_jsonb(u)->>'email_confirmed_at', '') IS NOT NULL ELSE NULL END AS email_confirmed, "
             "CASE WHEN to_jsonb(u) ? 'is_anonymous' "
             "THEN COALESCE(to_jsonb(u)->>'is_anonymous', 'false') = 'true' ELSE NULL END AS is_anonymous, "
+            "CASE WHEN EXISTS (SELECT 1 FROM lifelink_security_subject_blocks sb "
+            "WHERE sb.user_id = u.id AND sb.revoked_at IS NULL AND sb.blocked_until > statement_timestamp()) "
+            "THEN 'restricted' ELSE 'normal' END AS application_access_state, "
+            "(SELECT max(sb.blocked_until) FROM lifelink_security_subject_blocks sb "
+            "WHERE sb.user_id = u.id AND sb.revoked_at IS NULL AND sb.blocked_until > statement_timestamp()) "
+            "AS application_blocked_until, "
             "COALESCE(p.role::varchar, 'unconfigured') AS role, p.display_name, "
             "COALESCE(p.can_request, false) AS can_request, "
             "COALESCE(p.can_donate, false) AS can_donate, "
@@ -786,6 +805,108 @@ async def admin_update_user(
     )
     await session.commit()
     return {"user_id": row.user_id, "role": payload.role, "can_request": row.can_request, "can_donate": row.can_donate}
+
+
+@router.post("/users/{user_id}/suspension")
+async def admin_suspend_user(
+    user_id: str,
+    payload: AdminUserSuspensionIn,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("users.suspend")),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Temporarily deny this account at every authenticated application API boundary."""
+    try:
+        target_id = str(UUID(user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    if target_id == principal.subject:
+        raise HTTPException(status_code=409, detail="Administrators cannot restrict their own account")
+    exists = await session.scalar(
+        text("SELECT EXISTS (SELECT 1 FROM auth.users WHERE id = CAST(:user_id AS uuid))"),
+        {"user_id": target_id},
+    )
+    if not exists:
+        raise HTTPException(status_code=404, detail="User account not found")
+    active = await session.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM lifelink_security_subject_blocks "
+            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "AND blocked_until > statement_timestamp())"
+        ),
+        {"user_id": target_id},
+    )
+    if active:
+        raise HTTPException(status_code=409, detail="This account already has an active application access restriction")
+    result = await session.execute(
+        text(
+            "INSERT INTO lifelink_security_subject_blocks "
+            "(user_id, blocked_until, reason, created_by, created_at) "
+            "VALUES (CAST(:user_id AS uuid), statement_timestamp() + make_interval(mins => :duration), "
+            ":reason, :created_by, statement_timestamp()) "
+            "ON CONFLICT (user_id) WHERE revoked_at IS NULL DO UPDATE SET "
+            "blocked_until = EXCLUDED.blocked_until, reason = EXCLUDED.reason, "
+            "created_by = EXCLUDED.created_by, created_at = statement_timestamp() "
+            "RETURNING id, blocked_until"
+        ),
+        {
+            "user_id": target_id,
+            "duration": payload.duration_minutes,
+            "reason": payload.reason,
+            "created_by": principal.subject,
+        },
+    )
+    row = result.mappings().one()
+    await _write_audit(
+        session, principal.subject, "admin.user.access_restricted", request=request,
+        session_id=principal.session_id, session_expires_at=principal.session_expires_at,
+        target_type="user", target_id=target_id,
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={"block_id": str(row["id"]), "duration_minutes": payload.duration_minutes,
+                  "reason": payload.reason, "blocked_until": row["blocked_until"].isoformat()},
+    )
+    await session.commit()
+    return {"user_id": target_id, "block_id": str(row["id"]),
+            "blocked_until": row["blocked_until"].isoformat(),
+            "application_access_state": "restricted"}
+
+
+@router.delete("/users/{user_id}/suspension")
+async def admin_restore_user_access(
+    user_id: str,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("users.suspend")),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Revoke a temporary application-level access restriction without changing Auth credentials."""
+    try:
+        target_id = str(UUID(user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_security_subject_blocks SET revoked_at = statement_timestamp(), "
+            "revoked_by = :actor_id WHERE user_id = CAST(:user_id AS uuid) "
+            "AND revoked_at IS NULL AND blocked_until > statement_timestamp() "
+            "RETURNING id"
+        ),
+        {"user_id": target_id, "actor_id": principal.subject},
+    )
+    row = result.mappings().first()
+    if row is None:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail="Active application access restriction not found")
+    await _write_audit(
+        session, principal.subject, "admin.user.access_restored", request=request,
+        session_id=principal.session_id, session_expires_at=principal.session_expires_at,
+        target_type="user", target_id=target_id,
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={"block_id": str(row["id"])},
+    )
+    await session.commit()
+    return {"user_id": target_id, "application_access_state": "normal"}
 
 
 # Exact grants explicitly reviewed for the three product roles.
