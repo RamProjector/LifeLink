@@ -48,3 +48,40 @@ CI verifies source-level and disposable-database behavior only. It does not esta
 6. Obtain fresh independent review/approval and explicit production rollout authorization.
 
 Keep RBAC enforcement in observe mode. Do not apply production migrations, change grants or Auth settings, create role assignments, deploy, or merge solely on the strength of green CI. PR #227 remains open and unmerged pending the release gates above.
+
+## Follow-up verification — 2026-11-30 19:17 +08:00
+
+This follow-up was performed against branch head `cc10c85d11f73d461e43b2ae3818a674df1d618b`. It was read-only against Supabase and Render.
+
+### Exact-head CI state
+
+All 11 GitHub Actions checks attached to this commit completed successfully:
+
+- Backend tests and backend lint
+- Dockerfile validation
+- Android build, Android quality analysis, and isolated fake-backend UI APK
+- Disposable PostgreSQL security migration rehearsal
+- Python CodeQL analysis
+- Gitleaks secret scanning
+
+The combined CodeQL check concluded `success`. CodeRabbit concluded `skipped`; it is not an independent review and must not be counted as one. A successful disposable migration rehearsal does not authorize production schema changes.
+
+### Current hosted database observations
+
+- The LifeLink Supabase project remains `ACTIVE_HEALTHY` on PostgreSQL 17.6.
+- The migration ledger still contains only migration 007 and migration 020.
+- The catalog still contains `lifelink_role_security_findings`, `lifelink_roles`, `lifelink_role_permissions`, and `lifelink_user_roles`; the scanner-health, push-subscription, notification-delivery, and MFA-recovery tables are absent.
+- The role registry still contains seven legacy keys: `auditor`, `donor`, `operations_admin`, `requester`, `security_admin`, `super_admin`, and `user_admin`.
+- `lifelink_user_roles` still contains zero assignment rows.
+- The only grants returned for the existing role-findings table in the inspected table-grant view were for `postgres` and `service_role`; no client-role grant was returned.
+- A direct SQL query through the Supabase management connector reported `current_user = postgres`. This is the connector's SQL execution identity and **does not identify the Render API runtime role**.
+
+No production SQL writes, migrations, grants, role assignments, Auth setting changes, or data changes were made.
+
+### Render deployment boundary
+
+The Render LifeLink API service and Admin Console still auto-deploy from `main`. The most recent API deployment event observed was the successful deployment of `3205ed4eb9eba307eeb94ab7aa8d420d83376e0a` on 2026-11-27. PR #227 remains open, non-draft, unmerged, and mergeable at the inspected head. Merging or pushing to `main` can trigger production deployment.
+
+### Release disposition
+
+The remaining release gates are unchanged: a verified hosted backup and restore rehearsal; production-shaped schema reconciliation; actual Render runtime-role verification; non-production RBAC, scanner, push-provider, MFA and AAL2 acceptance; manual browser and Android acceptance; and fresh independent review. Keep enforcement in observe mode. Do not merge or deploy until those gates and explicit production authorization are satisfied.
