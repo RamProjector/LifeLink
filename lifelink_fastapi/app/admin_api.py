@@ -2079,6 +2079,10 @@ async def admin_get_user_roles(
     session: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(require_admin_permission("roles.read")),
 ):
+    try:
+        normalized_user_id = str(UUID(user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
     result = await session.execute(
         text(
             "SELECT r.role_key, r.display_name, ur.assigned_at, ur.expires_at "
@@ -2087,15 +2091,15 @@ async def admin_get_user_roles(
             "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()) "
             "ORDER BY r.display_name"
         ),
-        {"user_id": user_id},
+        {"user_id": normalized_user_id},
     )
     rows = result.mappings().all()
     await _write_audit(
         session, principal.subject, "admin.user.roles.read", request=request,
-        session_id=principal.session_id, target_type="user_roles", target_id=user_id,
+        session_id=principal.session_id, target_type="user_roles", target_id=normalized_user_id,
     )
     await session.commit()
-    return {"user_id": user_id, "items": [dict(row) for row in rows]}
+    return {"user_id": normalized_user_id, "items": [dict(row) for row in rows]}
 
 
 @router.put("/users/{user_id}/roles")
@@ -2106,8 +2110,12 @@ async def admin_replace_user_roles(
     session: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(require_admin),
 ):
+    try:
+        normalized_user_id = str(UUID(user_id))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
     _require_rbac_manager(principal)
-    if user_id == principal.subject:
+    if normalized_user_id == principal.subject:
         raise HTTPException(status_code=409, detail="RBAC managers cannot change their own role assignments")
     role_keys = sorted(set(payload.role_keys))
     if len(role_keys) != len(payload.role_keys):
@@ -2121,14 +2129,14 @@ async def admin_replace_user_roles(
     if unknown:
         await _write_audit(
             session, principal.subject, "security.rbac.unknown_role_assignment", request=request,
-            session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
+            session_id=principal.session_id, outcome="denied", target_type="user", target_id=normalized_user_id,
             metadata={"unknown_role_keys": unknown},
         )
         await session.commit()
         raise HTTPException(status_code=422, detail="One or more requested roles do not exist")
     user_exists = await session.scalar(
         text("SELECT EXISTS (SELECT 1 FROM auth.users WHERE id = CAST(:user_id AS uuid))"),
-        {"user_id": user_id},
+        {"user_id": normalized_user_id},
     )
     if not user_exists:
         raise HTTPException(status_code=404, detail="User account not found")
@@ -2139,7 +2147,7 @@ async def admin_replace_user_roles(
             "EXISTS (SELECT 1 FROM donor_profiles dp WHERE dp.user_id = CAST(:user_id AS varchar)) "
             "OR EXISTS (SELECT 1 FROM donors d WHERE d.user_id = CAST(:user_id AS varchar)) AS has_donor_profile "
             "FROM (SELECT 1) seed LEFT JOIN lifelink_profiles p ON p.user_id = CAST(:user_id AS varchar)"
-        ), {"user_id": user_id},
+        ), {"user_id": normalized_user_id},
     )
     profile = dict(profile_row.mappings().one())
     mismatches = [
@@ -2164,12 +2172,12 @@ async def admin_replace_user_roles(
             "WHERE ur.user_id = CAST(:user_id AS uuid) "
             "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp())"
         ),
-        {"user_id": user_id},
+        {"user_id": normalized_user_id},
     )
     before = sorted(row[0] for row in before_result.all())
     await session.execute(
         text("DELETE FROM lifelink_user_roles WHERE user_id = CAST(:user_id AS uuid)"),
-        {"user_id": user_id},
+        {"user_id": normalized_user_id},
     )
     if role_keys:
         await session.execute(
@@ -2178,12 +2186,12 @@ async def admin_replace_user_roles(
                 "SELECT CAST(:user_id AS uuid), id, CAST(:actor_id AS uuid) "
                 "FROM lifelink_roles WHERE role_key = ANY(:role_keys)"
             ),
-            {"user_id": user_id, "actor_id": principal.subject, "role_keys": role_keys},
+            {"user_id": normalized_user_id, "actor_id": principal.subject, "role_keys": role_keys},
         )
     await _write_audit(
         session, principal.subject, "admin.user.roles.update", request=request,
-        session_id=principal.session_id, target_type="user", target_id=user_id,
+        session_id=principal.session_id, target_type="user", target_id=normalized_user_id,
         metadata={"before_role_keys": before, "after_role_keys": role_keys},
     )
     await session.commit()
-    return {"user_id": user_id, "role_keys": role_keys}
+    return {"user_id": normalized_user_id, "role_keys": role_keys}
