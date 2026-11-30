@@ -2101,7 +2101,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    await refreshInFlight;
  }
  function currentMfaConfig(){return {baseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,accessToken};}
- function showMfaView(){ adminConsoleReady=false; $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
+ function showMfaView(){ stopSecurityAlertBadgePolling();adminConsoleReady=false; $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
  function clearMfaPending(){pendingMfaFactor=null;$("mfa-qr").removeAttribute("src");$("mfa-secret").textContent="";$("mfa-enroll-code").value="";$("mfa-enroll-code").disabled=true;$("mfa-enroll-verify").disabled=true;$("mfa-qr-wrap").classList.add("hidden");$("mfa-enroll-start").disabled=false;}
  async function cancelMfaAndReturn(){void disableBrowserNotifications();stopSecurityAlertBadgePolling();mfaFlowGeneration++;adminConsoleReady=false;pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");const config=currentMfaConfig();let remoteSignedOut=true;try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");message("login-message",remoteSignedOut?"Sign-in cancelled. No administrator console access was opened.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);}
  function stopBrowserNotifications(statusText="Off") {
@@ -2271,7 +2271,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function backToAdminConsole(){
    if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"){mfaReturnToManage=false;showMfaChallenge();return;}
    if(window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length<2){mfaReturnToManage=true;showBackupEnrollment();return;}
-   mfaReturnToManage=false;adminConsoleReady=true;$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");if(pendingAlertNavigation){pendingAlertNavigation=false;await loadPage("alerts");}
+   mfaReturnToManage=false;adminConsoleReady=true;startSecurityAlertBadgePolling();$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");if(pendingAlertNavigation){pendingAlertNavigation=false;await loadPage("alerts");}
  }
  async function recordMfaRecoveryReceipt(){
     const ticket=$("mfa-recovery-ticket").value.trim(),count=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length,button=$("mfa-recovery-record");
