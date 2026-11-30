@@ -15,6 +15,7 @@ import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.UpdateType
+import java.security.MessageDigest
 
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
@@ -39,15 +40,13 @@ object LifeLinkNotifications {
             ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
         createChannels(context)
         val data = message.data
-        val title = message.notification?.title ?: data["title"] ?: "LifeLink update"
-        val body = message.notification?.body ?: data["body"] ?: "You have a new LifeLink notification."
+        val rawTitle = message.notification?.title ?: data["title"] ?: "LifeLink update"
+        val rawBody = message.notification?.body ?: data["body"] ?: "You have a new LifeLink notification."
+        val (title, body) = privacySafeNotificationContent(data["type"], rawTitle, rawBody)
         val requestId = data["request_id"]
-        val eventId = data["event_id"]
-            ?: message.messageId
-            ?: listOf(data["type"], requestId, data["conversation_id"], title, body, message.sentTime)
-                .joinToString(":")
-                .hashCode()
-                .toString()
+        val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
+            ?: message.messageId?.takeIf { it.isNotBlank() }
+            ?: fallbackNotificationEventId(data, message.sentTime)
         val updateType = when (data["type"]?.lowercase()) {
             "donor_response" -> UpdateType.DONOR_RESPONSE
             "contact_status" -> UpdateType.CONTACT_STATUS
@@ -121,4 +120,40 @@ object LifeLinkNotifications {
         ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?.notify(eventId.hashCode(), notification)
     }
+}
+
+
+private val PRIVATE_NOTIFICATION_TYPES = setOf(
+    "message",
+    "contact_share",
+    "location_share",
+    "donor_response",
+    "contact_status",
+)
+
+internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
+    if (type?.lowercase() !in PRIVATE_NOTIFICATION_TYPES) return title to body
+    val safeTitle = when (type?.lowercase()) {
+        "message" -> "New LifeLink message"
+        "contact_share" -> "Contact details shared"
+        "location_share" -> "Location shared"
+        "donor_response" -> "A donor responded"
+        "contact_status" -> "Contact request updated"
+        else -> "LifeLink update"
+    }
+    return safeTitle to "Open LifeLink to view this update."
+}
+
+internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
+    val stableParts = listOf(
+        data["type"].orEmpty(),
+        data["request_id"].orEmpty(),
+        data["conversation_id"].orEmpty(),
+        data["message_id"].orEmpty(),
+        data["share_id"].orEmpty(),
+        sentTime.toString(),
+    )
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(stableParts.joinToString(":").toByteArray(Charsets.UTF_8))
+    return digest.joinToString("") { byte -> "%02x".format(byte) }
 }
