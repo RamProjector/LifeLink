@@ -200,6 +200,7 @@ class SupabaseAuthRepository(
                 require(userId.isNotBlank()) { "Sign in again before changing your password." }
                 require(currentPassword.isNotBlank()) { "Enter your current password." }
                 require(newPassword.length >= MIN_PASSWORD_LENGTH) { "Use a password with at least 6 characters." }
+                require(newPassword != currentPassword) { "Choose a new password that differs from your current password." }
                 val currentSession = sessionStore.session.value
                     ?.takeIf { it.userId == userId }
                     ?: error("Your signed-in account changed. Please try again.")
