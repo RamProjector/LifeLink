@@ -1695,6 +1695,7 @@ async def admin_web_push_delivery_health(
         "unknown_outcomes": unknown_outcomes,
         "active_subscriptions": active_subscriptions,
         "provider_configuration": provider_configuration,
+        "worker": admin_push.worker_health_snapshot(),
         "items": [
             {
                 **dict(row),
