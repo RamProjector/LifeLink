@@ -141,3 +141,13 @@ The periodic scanner now closes stale account-level findings instead of leaving 
 - Resolution is limited by rule, affected user/role, finding evidence, and active status; unrelated findings are not bulk-closed.
 
 These are source changes on PR #227. No database migration, production assignment, deployment, or test execution was performed for this work.
+
+## Audit pagination and Admin Console alignment — source implementation
+
+- `GET /v1/admin/audit` now returns filtered `total` and `has_more` values in addition to `limit`/`offset`.
+- `GET /v1/admin/errors` returns the same pagination metadata for its error/denial filter.
+- The Audit activity and Application errors pages use `has_more` to enable/disable Next and display the filtered result total.
+- The alert table now labels the affected subject as “Identity / peer”, accommodating network-fingerprint pseudo-identities used by distributed/unauthenticated IDS rules.
+- The audit coverage review was reconciled with source: exact-location disclosure, message sends, and saved-message changes have content-free audit events; the exact-location event commits before coordinates are returned and is deduplicated per active share.
+
+No tests were run for these source changes, consistent with the current implementation-first instruction. No production migration, data write, deployment, or merge was performed.
