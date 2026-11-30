@@ -1037,3 +1037,18 @@ The IDS-03/IDS-04 policy severity metadata was aligned with the detector definit
 **Source implementation snapshot referenced by this note:** `7bf511e00a4af38192643a4fe0db1058f41fb3f3`. This release-gate documentation update itself advances the branch; query GitHub for the current PR head before any release decision.
 
 No tests or CI were run during this continuation. These changes are source-only and do not establish deployment, schema, runtime, provider, backup, manual acceptance, or independent-review readiness. PR #227 remains open and unmerged; do not apply production migrations, change production configuration, deploy, or merge without the existing release approvals.
+
+
+## 31. 2026-12-01 continuation — source additions and current validation boundary
+
+- Added exact session-ID and observed peer-IP filters to the Admin audit history. The API applies them to both the result page and filtered total, and keeps the filters behind `audit.read`.
+- Added source session IDs to the unified incident timeline when the originating event has one, with an exact session filter. Events without a session origin remain unassociated.
+- Ported the secure account-profile work from stale draft PR #203 into the consolidated branch: two-step email change, same-account callback binding, authenticated current-password revalidation, compare-and-replace of the encrypted Android session, account-scoped write coordination, and Profile UI controls. Phone OTP remains unavailable until an SMS provider is configured.
+- Made migration 027's optional Supabase role revokes/grant conditional so the documented plain-PostgreSQL development migration loop does not fail when `anon`, `authenticated`, or `service_role` roles are absent. The grant is still applied when `service_role` exists.
+- Updated the package inventory through migration 031 and documented account-profile behavior and provider boundaries.
+
+### Validation boundary
+
+The Android CodeQL build on the earlier head `f38d7e6d5468bf69e7505b19a99cc7508400a465` exposed callback-signature wiring errors introduced while porting the Profile controls. Those errors were corrected in the current source by keeping default callbacks on `LifeLinkShell` and passing required callbacks through `SettingsContent`. The later workflow on `44968fda42c4da0620eb20a8b32d3bfb9ec5447f` passed the Dockerfile/static Admin check and backend lint; its backend and Android jobs were cancelled before completion, and it predates the final callback-signature correction. The current exact head `0d54d7e1cc6495322bf5a9faa264d1eeb85ad7a0` has not yet received a complete exact-head CI run. No tests were manually executed.
+
+The branch remains source-only. Do not claim production schema reconciliation, verified database backup/restore, Render database-role readiness, Web Push provider delivery, SMTP/SMS configuration, live MFA recovery, or browser/device acceptance. Keep PR #227 open and unmerged until exact-head CI, fresh independent review, non-production rehearsals, manual acceptance, backup/restore evidence, and explicit rollout authorization are complete.
