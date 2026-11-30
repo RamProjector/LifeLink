@@ -59,7 +59,7 @@ QUERIES = {
     """),
     "policies": text("""
         SELECT schemaname AS schema_name, tablename AS table_name,
-               policyname AS policy_name, permissive, roles, cmd,
+               policyname AS policy_name, permissive, roles::text AS roles, cmd,
                md5(COALESCE(qual, '')) AS using_expression_hash,
                md5(COALESCE(with_check, '')) AS check_expression_hash
         FROM pg_policies
