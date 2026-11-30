@@ -262,3 +262,10 @@ The notification work package now includes a protected, sanitized Web Push confi
 ### IDS-10 privacy hardening — 2026-11-30
 
 IDS-10 now uses the same 32-character SHA-256-derived peer fingerprint strategy as IDS-11 for alert deduplication. The raw observed peer address remains available only through the existing restricted audit envelope used for the detection query; it is no longer duplicated in the security-alert evidence or alert key. The detector remains alert-only and never blocks a shared network address.
+
+
+## 18. Configurable IDS thresholds and response windows — 2026-12-01
+
+Detection thresholds and rolling windows for IDS-03 through IDS-11 now read bounded server-side environment settings; IDS-12 exposes a configurable consecutive-failure threshold. Repeated IDS-03/06/07/08 denials also use a bounded configurable Admin-only cooldown. Invalid settings fall back to reviewed defaults, and out-of-range values are clamped. See [IDS/IPS rule configuration](IDS_IPS_RULE_CONFIGURATION.md) for the complete variable/default matrix and bounds. IDS-10 and IDS-11 remain alert-only because a shared peer IP is not a safe automatic blocking identity. No client-side control can change these settings.
+
+This is source implementation and operator documentation only. No environment values were changed, no tests were run in this continuation, and no production configuration, database, migration, or deployment was changed.
