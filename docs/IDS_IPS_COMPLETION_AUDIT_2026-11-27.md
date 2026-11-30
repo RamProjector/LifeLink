@@ -415,7 +415,7 @@ The role-policy coverage gap described in this earlier implementation note was c
 
 Migration 021 defines the role-finding table, partial unique index, status index, and RLS setting. The FastAPI startup schema routine now creates the same structure idempotently, matching the existing backend-managed schema pattern. No production database write, migration application, or deployment was performed. The admin web check verifies the new page integration; backend tests cover role drift, policy restoration, unconfigured roles, and non-admin denial.
 
-RBAC-02 still writes a per-user audit event when an assigned user's permissions differ; repeated unchanged evidence does not inflate the alert occurrence count, but audit-volume behavior remains a candidate for further review. RBAC-03 currently records its finding in the role-scoped table and does not emit a per-poll audit event.
+RBAC-01 and RBAC-02 now write account-level audit events only on first detection or when the active finding evidence changes; unchanged periodic scans refresh last-seen state without producing duplicate audit rows. RBAC-03 records role-policy findings in the role-scoped table and does not emit a per-poll audit event.
 
 Scanner health persistence and route-level permission guards are implemented in this branch. The safe default remains `observe` because there are zero live user-role assignments. A later continuation implements encrypted administrator Web Push subscriptions, an outbox, bounded delivery retries, and telemetry in source; these still require migration 025 reconciliation, non-production VAPID/encryption configuration, and a real browser receipt. FCM/email delivery remains unimplemented.
 
