@@ -91,8 +91,9 @@ Confirmed request-time intrusion rules:
 - IDS-06: administrator access without AAL2; threshold is three attempts.
 - IDS-07: administrator access without two server-verified TOTP factors; threshold is three attempts.
 - IDS-08: denied per-route RBAC permission; threshold is three attempts.
+- IDS-11: repeated unauthenticated API denials from one observed network peer; threshold is 20 HTTP 401 responses within ten minutes. The detector stores a one-way peer fingerprint and raises an alert only; it never blocks by IP because shared NAT addresses are common.
 
-These rules block the current request at the corresponding authorization boundary and create deduplicated security alerts when their configured thresholds are met. They are narrow admin-focused detectors, not a claim of general anomaly detection across all application traffic.
+These rules block the current request at the corresponding authorization boundary and create deduplicated security alerts when their configured thresholds are met. IDS-11 is a separate alert-only network pattern detector and does not automatically block traffic. They are narrow admin-focused detectors, not a claim of general anomaly detection across all application traffic.
 
 The security-alert API is read-only; detection is performed by an independent periodic RBAC scan started from the FastAPI lifespan (default 300 seconds, configurable with a 60-second minimum). A PostgreSQL transaction-scoped advisory lock prevents overlapping scans across API instances; each scan transaction has a 15-second statement timeout. The continuation implementation now persists scanner success/failure metadata and exposes it through a protected Admin Console endpoint. Execution in a deployed instance remains unverified; host sleep/restarts can interrupt the in-process task.
 
