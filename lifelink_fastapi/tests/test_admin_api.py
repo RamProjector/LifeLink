@@ -2028,8 +2028,36 @@ def test_admin_web_push_encryption_fails_closed_without_key(monkeypatch):
         encrypt_subscription({"endpoint": "https://fcm.googleapis.com/example"})
 
 
-def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatch, tmp_path):
+def _configure_test_vapid(monkeypatch, tmp_path):
+    """Create an ephemeral, internally consistent VAPID keypair for delivery tests."""
     import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    private_key_file = tmp_path / "vapid-private.pem"
+    private_key_file.write_bytes(private_key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ))
+    public_bytes = private_key.public_key().public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    public_key = base64.urlsafe_b64encode(public_bytes).decode("ascii").rstrip("=")
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", public_key)
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
+    return private_key_file
+
+
+def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatch, tmp_path):
     import sys
     from types import SimpleNamespace
 
@@ -2056,14 +2084,7 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
         async def commit(self):
             self.commits += 1
 
-    private_key_file = tmp_path / "vapid-private.pem"
-    private_key_file.write_text("test-private-key", encoding="utf-8")
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
-    monkeypatch.setenv(
-        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
-        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
-    )
+    _configure_test_vapid(monkeypatch, tmp_path)
     monkeypatch.setitem(
         sys.modules,
         "pywebpush",
@@ -2106,7 +2127,6 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
     monkeypatch, tmp_path, provider_status, expected_delivered, expected_error, expected_delay
 ):
     import asyncio
-    import base64
     import sys
     from types import SimpleNamespace
 
@@ -2139,14 +2159,7 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         SimpleNamespace(WebPushException=FakeWebPushException, webpush=fake_webpush),
     )
     monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(Session=FakeRequestsSession))
-    private_key_file = tmp_path / "vapid-private.pem"
-    private_key_file.write_text("test-private-key", encoding="utf-8")
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
-    monkeypatch.setenv(
-        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
-        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
-    )
+    private_key_file = _configure_test_vapid(monkeypatch, tmp_path)
     encrypted = encrypt_subscription({
         "endpoint": "https://fcm.googleapis.com/fcm/send/example",
         "keys": {"p256dh": "public-key-material", "auth": "auth-secret"},
