@@ -55,6 +55,9 @@ uvicorn app.main_postgres:app --reload --port 8000
 
 Open the API documentation at `http://localhost:8000/docs`.
 
+For private PostgreSQL backup creation and the required disposable restore-rehearsal
+procedure, see [Database Backup and Restore](../docs/DATABASE_BACKUP_AND_RESTORE.md).
+
 ## Free cloud database with Supabase
 
 1. Create a project at [supabase.com](https://supabase.com/) and choose the Free plan.
