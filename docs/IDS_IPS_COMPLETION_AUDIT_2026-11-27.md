@@ -547,3 +547,16 @@ Alert-badge lifecycle handling now stops and clears polling while entering MFA m
 The IDS-03/IDS-04 severity values in the policy endpoint were aligned with the detector definitions. IDS-10 and IDS-11 remain alert-only because shared network peers are not safe automatic blocking identities.
 
 **Status:** source implementation committed on PR #227. No tests or CI were run during this continuation, as requested. No production environment values, migrations, grants, role assignments, deployment, or merge were changed. Exact-head validation, independent review, and operational acceptance remain separate release gates.
+
+
+## 2026-12-01 continuation — triage, low-noise polling, and revocation recovery
+
+Further source updates on PR #227:
+
+- The alert API and Security Center now support server-side severity filters in addition to status, rule, and correlation ID. Filter changes reset pagination and the selected severity is retained in the audited filter metadata.
+- The open-alert sidebar badge now uses a dedicated permission-gated count endpoint. This count-only polling route intentionally avoids generating an audit event every 60 seconds; opening and investigating alert records remains audited.
+- IDS-10 now counts all relevant Admin denial event families: allowlist failures, missing session context, MFA/AAL2/TOTP failures, per-route permission denials, and revoked-session reuse. It remains alert-only and does not block shared network peers.
+- Failed browser push revocation retains only account-scope and endpoint hashes, persisted per account, with an eight-second timeout and retry before a replacement subscription is enabled. Local unsubscribe and sign-out do not wait for remote cleanup.
+- Android draft persistence now retains facility name, area, and verification metadata even when the facility ID is absent.
+
+**Status:** committed source changes only. No tests or CI were run during this continuation. Production schema/configuration, real provider receipts, scanner runtime observation, manual acceptance, and independent review remain release gates.
