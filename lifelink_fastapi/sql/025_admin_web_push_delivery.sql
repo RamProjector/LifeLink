@@ -73,7 +73,12 @@ BEGIN
         jsonb_build_object(
             'title', 'LifeLink security event',
             'body', 'A new security event requires review in the Admin Console.',
-            'url', '/'
+            'url', '/',
+            -- A stable per-source tag replaces duplicate deliveries of the same
+            -- event without collapsing distinct alerts into one notification.
+            'tag', 'lifelink-security-event:' || event_source || ':' || NEW.id::text,
+            'sourceType', event_source,
+            'sourceId', NEW.id::text
         )
     FROM lifelink_admin_push_subscriptions AS subscription
     WHERE subscription.revoked_at IS NULL
