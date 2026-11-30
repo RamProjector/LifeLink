@@ -237,3 +237,7 @@ The endpoint records its own read in the audit stream and does not mutate restri
 When an administrator applies a new restriction to an account whose previous restriction has naturally expired, the API now closes the old ledger row with the explicit system actor `system:expiry` before inserting the new row. This preserves each restriction's original reason, operator, and time window instead of overwriting an expired row through the partial unique index. The incident timeline distinguishes system expiry from an administrator's early restoration.
 
 The timeline now uses limit-plus-one pagination to report whether another page actually exists. The Admin Console exposes account UUID filtering and previous/next navigation in addition to the existing correlation filter. These changes do not alter the restriction's application-level scope or Supabase Auth state.
+
+### IDS-10 — distributed Admin access attempts
+
+The Admin authorization boundary now checks denied Admin-surface audit events for a concentration of distinct account identities behind one observed peer IP. Eight or more distinct identities denied within ten minutes create/update a medium-severity IDS-10 alert. The detector uses the ASGI peer address, not client-supplied forwarding headers. This is deliberately alert-only: shared NAT and reverse-proxy addresses can represent legitimate users, so IDS-10 never automatically blocks an IP or account. The evidence records the observed address, distinct identity count, time window, and explicit no-IP-block response.
