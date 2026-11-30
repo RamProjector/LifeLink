@@ -13,9 +13,9 @@ The Android Profile screen exposes account email and password management alongsi
 
 ## Password change
 
-- The user supplies their current password and a new password with at least six characters.
+- The user supplies their current password and a different new password with at least six characters.
 - The repository re-authenticates with the current account email and password, verifies the returned Supabase user ID matches the signed-in account, and only then submits the new password.
-- The locally stored session is replaced only after the password update succeeds and only if the original session is still current. A concurrent account switch or session replacement prevents the old operation from overwriting the new session.
+- The locally stored session is replaced only after the password update succeeds and only if the original session is still current. A concurrent account switch or session replacement prevents the old operation from overwriting the new session. Coroutine cancellation is propagated instead of being converted into a successful-looking completion.
 - Access and refresh tokens are not written to logs. The active session remains stored through the existing AES-256-GCM Android Keystore-backed `AuthSessionStore`; the stale plaintext preference format is migrated/cleared by that store and is not reintroduced by these flows.
 
 ## Recovery and phone verification
