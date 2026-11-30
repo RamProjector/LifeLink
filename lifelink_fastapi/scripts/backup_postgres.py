@@ -25,15 +25,23 @@ def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
     parts = urlsplit(database_url)
     if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
         raise ValueError("LIFELINK_DATABASE_URL must use a PostgreSQL URL")
-    if not parts.hostname:
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    host = parts.hostname or query.get("host")
+    if not host:
         raise ValueError("The PostgreSQL URL must include a host")
     database_name = unquote(parts.path.lstrip("/"))
     if not database_name:
         raise ValueError("The PostgreSQL URL must include a database name")
+    try:
+        port = parts.port or int(query.get("port", "5432"))
+    except ValueError as exc:
+        raise ValueError("PostgreSQL port must be an integer") from exc
+    if not 1 <= port <= 65535:
+        raise ValueError("PostgreSQL port must be between 1 and 65535")
 
     env = os.environ.copy()
-    env["PGHOST"] = parts.hostname
-    env["PGPORT"] = str(parts.port or 5432)
+    env["PGHOST"] = host
+    env["PGPORT"] = str(port)
     env["PGDATABASE"] = database_name
     if parts.username:
         env["PGUSER"] = unquote(parts.username)
@@ -44,7 +52,6 @@ def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
     else:
         env.pop("PGPASSWORD", None)
 
-    query = dict(parse_qsl(parts.query, keep_blank_values=True))
     sslmode = query.get("sslmode") or query.get("ssl")
     if sslmode:
         allowed_ssl_modes = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
