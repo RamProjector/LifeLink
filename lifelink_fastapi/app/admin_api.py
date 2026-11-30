@@ -864,7 +864,7 @@ async def admin_suspend_user(
         target_type="user", target_id=target_id,
         correlation_id=_correlation_id(x_correlation_id),
         metadata={"block_id": str(row["id"]), "duration_minutes": payload.duration_minutes,
-                  "reason": payload.reason, "blocked_until": row["blocked_until"].isoformat()},
+                  "reason_recorded": True, "blocked_until": row["blocked_until"].isoformat()},
     )
     await session.commit()
     return {"user_id": target_id, "block_id": str(row["id"]),
