@@ -33,7 +33,7 @@ jobs:
         run: pip install pgserver
       - name: Require PostgreSQL integration-test server
         run: python -c "import pgserver; print('pgserver is available; PostgreSQL end-to-end tests must run')"
-      - run: python -m compileall -q app tests
+      - run: python -m compileall -q app tests scripts
       - name: Check every table has an explicit RLS decision
         run: python ../scripts/check_rls_policies.py
       - name: Run backend tests including PostgreSQL end-to-end tests
@@ -51,9 +51,9 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - name: Ruff lint
-        run: ruff check app tests
+        run: ruff check app tests scripts
       - name: Mypy type check
-        run: mypy app
+        run: mypy app scripts
 
   android:
     runs-on: ubuntu-latest
