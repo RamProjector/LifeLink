@@ -1327,6 +1327,13 @@ async def admin_role_integrity_findings(
         "last_seen_at DESC LIMIT :limit OFFSET :offset"
     ), {"status": finding_status, "limit": limit, "offset": offset})
     rows = result.mappings().all()
+    total = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM lifelink_role_security_findings "
+            "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar))"
+        ),
+        {"status": finding_status},
+    ) or 0)
     await _write_audit(
         session, principal.subject, "admin.security.role_integrity.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
@@ -1344,6 +1351,8 @@ async def admin_role_integrity_findings(
         ],
         "limit": limit,
         "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
     }
 
 
