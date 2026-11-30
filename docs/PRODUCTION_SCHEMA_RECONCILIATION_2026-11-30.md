@@ -98,3 +98,9 @@ operation review.
 **Result:** the hosted schema is confirmed mixed relative to migrations 021–028.
 This document is evidence for planning a safe forward reconciliation; it is not an
 instruction to apply the migrations to production.
+
+## Follow-up migration proposal — 031 IDS/IPS query indexes
+
+After this read-only snapshot, the PR branch added migration 031 with two partial indexes over the denied-event audit envelope. The indexes support IDS-10/IDS-11 peer-window correlation and per-actor/action detection queries. They are not included in the hosted catalog observations above and must be treated as **not yet applied** until a fresh catalog fingerprint confirms both exact index definitions and validity.
+
+Migration 031 is additive and does not reconcile or repair the mixed state of migrations 021–030. It must not be used as a reason to replay the earlier migrations. Update the production-shaped rehearsal and review the index build impact before any hosted application.
