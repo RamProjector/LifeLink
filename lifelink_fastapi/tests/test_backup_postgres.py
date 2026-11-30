@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from scripts import backup_postgres
+
+
+def test_libpq_environment_decodes_credentials_without_putting_them_in_args(monkeypatch):
+    monkeypatch.setenv("PGPASSWORD", "must-not-leak")
+    env, database = backup_postgres.libpq_environment(
+        "postgresql+asyncpg://backup-user:p%40ss%23word@db.example.test:6543/lifelink"
+        "?sslmode=require&connect_timeout=7&application_name=LifeLink%20backup"
+    )
+
+    assert database == "lifelink"
+    assert env["PGHOST"] == "db.example.test"
+    assert env["PGPORT"] == "6543"
+    assert env["PGUSER"] == "backup-user"
+    assert env["PGPASSWORD"] == "p@ss#word"
+    assert env["PGSSLMODE"] == "require"
+    assert env["PGCONNECT_TIMEOUT"] == "7"
+    assert env["PGAPPNAME"] == "LifeLink backup"
+
+
+def test_libpq_environment_removes_inherited_password_when_url_has_none(monkeypatch):
+    monkeypatch.setenv("PGPASSWORD", "unrelated-secret")
+    env, database = backup_postgres.libpq_environment(
+        "postgresql://backup-user@localhost/lifelink"
+    )
+
+    assert database == "lifelink"
+    assert "PGPASSWORD" not in env
+
+
+def test_create_backup_validates_archive_and_writes_private_integrity_files(tmp_path, monkeypatch):
+    commands: list[list[str]] = []
+    environments: list[dict[str, str]] = []
+
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(command, *, env, check, capture_output, text):
+        commands.append(command)
+        environments.append(env)
+        if Path(command[0]).name == "pg_dump":
+            archive_path = Path(command[command.index("--file") + 1])
+            archive_path.write_bytes(b"synthetic custom-format archive")
+        else:
+            assert command[1:3] == ["--list", str(Path(command[-1]))]
+        return subprocess.CompletedProcess(command, 0, stdout="validated", stderr="")
+
+    monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
+    archive, checksum_file, manifest_file = backup_postgres.create_backup(
+        "postgresql://backup-user:secret@localhost/lifelink",
+        tmp_path / "private-backups",
+    )
+
+    assert archive.read_bytes() == b"synthetic custom-format archive"
+    expected_hash = hashlib.sha256(archive.read_bytes()).hexdigest()
+    assert checksum_file.read_text(encoding="ascii") == f"{expected_hash}  {archive.name}\n"
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    assert manifest["database"] == "lifelink"
+    assert manifest["sha256"] == expected_hash
+    assert manifest["archive_list_validated"] is True
+    assert manifest["restore_rehearsal_completed"] is False
+    assert archive.stat().st_mode & 0o777 == 0o600
+    assert checksum_file.stat().st_mode & 0o777 == 0o600
+    assert manifest_file.stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "private-backups").stat().st_mode & 0o777 == 0o700
+    assert len(commands) == 2
+    assert Path(commands[0][0]).name == "pg_dump"
+    assert "--format=custom" in commands[0]
+    assert "--no-owner" in commands[0]
+    assert "--no-acl" in commands[0]
+    assert Path(commands[1][0]).name == "pg_restore"
+    assert "--list" in commands[1]
+    assert all("secret" not in " ".join(command) for command in commands)
+    assert all(env["PGPASSWORD"] == "secret" for env in environments)
+
+
+def test_create_backup_removes_partial_archive_when_dump_validation_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(command, *, env, check, capture_output, text):
+        if Path(command[0]).name == "pg_dump":
+            Path(command[command.index("--file") + 1]).write_bytes(b"partial")
+            return subprocess.CompletedProcess(command, 1, stdout="", stderr="failure")
+        raise AssertionError("pg_restore must not run after pg_dump fails")
+
+    monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="pg_dump failed"):
+        backup_postgres.create_backup(
+            "postgresql://backup-user:secret@localhost/lifelink",
+            tmp_path / "private-backups",
+        )
+
+    assert list((tmp_path / "private-backups").iterdir()) == []
