@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-029.
+"""Read-only preflight for LifeLink security migrations 021-031.
 
 Usage (from lifelink_fastapi):
     DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -127,6 +127,8 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "index:ux_lifelink_security_subject_blocks_unrevoked_user",
             "index:ix_lifelink_security_subject_blocks_expiry",
             "rls:lifelink_security_subject_blocks"),
+    "031": ("index:ix_audit_events_denied_peer_time",
+            "index:ix_audit_events_denied_actor_action_time"),
 }
 
 
