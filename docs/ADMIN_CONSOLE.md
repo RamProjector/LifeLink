@@ -276,3 +276,5 @@ Administrators with `security.alerts.manage` can escalate an active alert throug
 The Admin Console alert queue exposes reasoned escalation controls for active alerts. Operators can raise an alert to high or critical severity and must provide a reason; the API retains that reason and the operator/time/severity transition in the alert response history. Closed alerts cannot be escalated.
 
 Alert acknowledgement, investigation, resolution, and false-positive classification are appended to the alert evidence `response_history` with the prior/new status, acting administrator, timestamp, and supplied rationale. Closing an alert as resolved or false positive requires a reason of at least 10 characters in both the Admin Console and API. The reason is also retained in the audit event metadata. Status transitions apply only to active alerts.
+
+The Security Alerts queue supports server-side filtering by detection rule (`IDS-03`, `IDS-06`–`IDS-10`), investigation status, and correlation ID. Changing a filter resets pagination so the displayed records and page position stay aligned.
