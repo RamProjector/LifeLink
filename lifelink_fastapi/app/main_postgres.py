@@ -152,14 +152,25 @@ async def _deliver_admin_push_forever() -> None:
         admin_push.touch_worker_heartbeat()
         try:
             async with AsyncSessionLocal() as session:
+                await admin_push.persist_worker_heartbeat(session, state="running")
                 from .admin_api import _configured_admin_ids
                 delivered = await admin_push.deliver_pending(session, _configured_admin_ids())
+                await admin_push.persist_worker_heartbeat(
+                    session, state="healthy", delivered_count=delivered
+                )
             admin_push.record_worker_heartbeat(delivered_count=delivered)
         except asyncio.CancelledError:
             raise
         except Exception:
             admin_push.record_worker_heartbeat(error_code="worker_sweep_failed")
             logger.exception("Administrator Web Push delivery sweep failed")
+            try:
+                async with AsyncSessionLocal() as health_session:
+                    await admin_push.persist_worker_heartbeat(
+                        health_session, state="degraded", error_code="worker_sweep_failed"
+                    )
+            except Exception:
+                logger.exception("Could not persist administrator Web Push worker failure status")
         await asyncio.sleep(interval)
 
 
