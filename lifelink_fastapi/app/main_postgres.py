@@ -674,7 +674,7 @@ async def _persist_fcm_delivery_outcomes(
     outcomes,
 ) -> None:
     """Persist bounded provider outcomes without tokens, payloads, or provider bodies."""
-    if event_type != "contact_request" or not event_key or len(event_key) > 160:
+    if event_type not in {"contact_request", "donor_response", "location_share", "message", "contact_share"} or not event_key or len(event_key) > 160:
         raise ValueError("invalid_push_delivery_event")
     if not outcomes:
         return
@@ -711,6 +711,25 @@ async def _persist_fcm_delivery_outcomes(
     except Exception:
         await session.rollback()
         logger.exception("Unable to persist FCM delivery outcome ledger")
+
+
+async def _send_and_record_fcm(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    event_key: str,
+    recipients: list[tuple[str, str]],
+    title: str,
+    body: str,
+    data: dict[str, str],
+) -> None:
+    """Send one event and persist privacy-safe per-recipient delivery outcomes."""
+    outcomes = await send_push_safely(recipients, title, body, data)
+    outcomes = outcomes or []
+    await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
+    await _persist_fcm_delivery_outcomes(
+        session, event_type=event_type, event_key=event_key, outcomes=outcomes
+    )
 
 
 async def _push_recipient_for_user(session: AsyncSession, user_id: str) -> list[tuple[str, str]]:
