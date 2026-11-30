@@ -1883,16 +1883,28 @@ async def admin_security_rule_configuration(
     }
     items = []
     for rule_id, name, severity, default_threshold, default_window, response in rules:
-        items.append({
-            "rule_id": rule_id,
-            "name": name,
-            "severity": severity,
-            "threshold": ids_rule_threshold(rule_id, default_threshold),
-            "window_minutes": ids_rule_window_minutes(rule_id, default_window) if default_window is not None else None,
-            "cooldown_seconds": ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else None,
-            "response": response,
-            "response_label": response_labels[response],
-        })
+        window_minutes = (
+            ids_rule_window_minutes(rule_id, default_window)
+            if default_window is not None
+            else None
+        )
+        cooldown_seconds = (
+            ids_admin_cooldown_seconds()
+            if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"}
+            else None
+        )
+        items.append(
+            {
+                "rule_id": rule_id,
+                "name": name,
+                "severity": severity,
+                "threshold": ids_rule_threshold(rule_id, default_threshold),
+                "window_minutes": window_minutes,
+                "cooldown_seconds": cooldown_seconds,
+                "response": response,
+                "response_label": response_labels[response],
+            }
+        )
     await _write_audit(
         session, principal.subject, "admin.security.rules.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
