@@ -2125,7 +2125,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  }
  async function currentPushScopeHash(){
    const scope=adminEmail.trim().toLowerCase();
-   return scope?pushEndpointHash(scope):null;
+   if(!scope)return null;
+   try{return await pushEndpointHash(scope);}catch{return null;}
  }
  function base64UrlBytes(value) {
    const normalized=String(value).replace(/-/g,"+").replace(/_/g,"/");
