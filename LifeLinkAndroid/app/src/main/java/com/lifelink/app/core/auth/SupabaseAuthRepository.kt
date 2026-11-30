@@ -98,7 +98,8 @@ class SupabaseAuthRepository(
                 val existingSession = sessionStore.session.value
                 if (callback.kind == AuthCallbackKind.EMAIL_CHANGE && existingSession != null) {
                     require(existingSession.userId == user.id) {
-                        "This email confirmation belongs to a different signed-in account. Sign in to the account that requested the change and retry."
+                        "This email confirmation belongs to a different signed-in account. " +
+                            "Sign in to the account that requested the change and retry."
                     }
                 }
                 AuthSession(
@@ -375,7 +376,7 @@ class SupabaseAuthRepository(
             Result.success(block())
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: Exception) {
+        } catch (error: RuntimeException) {
             Result.failure(error)
         }
 
