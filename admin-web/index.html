@@ -2640,7 +2640,8 @@ async function loadUsers() {
      const providerLabel=providerReady?"Web Push configuration ready":"Web Push configuration unavailable"+(data?.provider_configuration?.error_code?": "+data.provider_configuration.error_code:"");
      const worker=data?.worker||{};
      const workerState=["healthy","degraded","stale","starting"].includes(worker.state)?worker.state:"unknown";
-     const workerLabel="worker "+workerState+(Number.isFinite(Number(worker.heartbeat_age_seconds))?" · heartbeat "+Number(worker.heartbeat_age_seconds)+"s ago":" · no heartbeat yet");
+     const workerHasHeartbeat=worker.heartbeat_age_seconds!==null&&worker.heartbeat_age_seconds!==undefined&&Number.isFinite(Number(worker.heartbeat_age_seconds));
+     const workerLabel="worker "+workerState+(workerHasHeartbeat?" · heartbeat "+Number(worker.heartbeat_age_seconds)+"s ago":" · no heartbeat yet")+" · process-local";
      const workerDetails="consecutive sweep failures: "+Number(worker.consecutive_failures||0)+" · last delivered in sweep: "+Number(worker.last_delivered_count||0)+(worker.last_error_code?" · "+worker.last_error_code:"");
      const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails)+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span>';
      const items=Array.isArray(data?.items)?data.items:[];
