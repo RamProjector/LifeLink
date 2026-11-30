@@ -176,4 +176,12 @@ async def send_push_safely(
         return await send_push_detailed(recipients, title, body, data)
     except Exception:
         logger.exception("FCM delivery failed without affecting the API request")
-        return []
+        owners = sorted({
+            owner.strip()
+            for owner, token in recipients
+            if isinstance(owner, str) and isinstance(token, str) and owner.strip() and token.strip()
+        })
+        return [
+            PushDeliveryResult(owner, "transient_failure", error_code="delivery_unavailable")
+            for owner in owners
+        ]
