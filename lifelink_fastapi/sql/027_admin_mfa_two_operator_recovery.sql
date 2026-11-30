@@ -31,7 +31,19 @@ CREATE INDEX IF NOT EXISTS ix_lifelink_recovery_active_approvals
 COMMENT ON TABLE public.lifelink_admin_mfa_recovery_approvals IS
     'Two distinct allowlisted AAL2 operators approve administrator MFA recovery; approvals expire and are consumed once.';
 
-REVOKE ALL ON TABLE public.lifelink_admin_mfa_recovery_approvals FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.lifelink_admin_mfa_recovery_approvals TO service_role;
+REVOKE ALL ON TABLE public.lifelink_admin_mfa_recovery_approvals FROM PUBLIC;
+DO $role_guard$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+        REVOKE ALL ON TABLE public.lifelink_admin_mfa_recovery_approvals FROM anon;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+        REVOKE ALL ON TABLE public.lifelink_admin_mfa_recovery_approvals FROM authenticated;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.lifelink_admin_mfa_recovery_approvals TO service_role;
+    END IF;
+END;
+$role_guard$;
 
 COMMIT;
