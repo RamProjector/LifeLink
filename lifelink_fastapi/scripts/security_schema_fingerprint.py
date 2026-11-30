@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Read-only PostgreSQL catalog fingerprint for LifeLink migration reconciliation.
+
+The output contains object metadata and hashes of SQL definitions, never raw
+function bodies, defaults, connection strings, or row payloads.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import sys
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+QUERIES = {
+    "tables": text("""
+        SELECT c.relname AS table_name, c.relkind AS relation_kind,
+               c.relrowsecurity AS rls_enabled, c.relforcerowsecurity AS rls_forced
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+        ORDER BY c.relname
+    """),
+    "columns": text("""
+        SELECT c.table_name, c.column_name, c.ordinal_position, c.data_type,
+               c.udt_name, c.is_nullable, c.is_identity, c.identity_generation,
+               c.is_generated,
+               md5(COALESCE(c.column_default, '')) AS default_definition_hash
+        FROM information_schema.columns c
+        JOIN information_schema.tables t
+          ON t.table_schema = c.table_schema AND t.table_name = c.table_name
+        WHERE c.table_schema = 'public' AND t.table_type = 'BASE TABLE'
+        ORDER BY c.table_name, c.ordinal_position
+    """),
+    "indexes": text("""
+        SELECT tbl.relname AS table_name, idx.relname AS index_name,
+               i.indisunique AS is_unique, i.indisprimary AS is_primary,
+               i.indisvalid AS is_valid, i.indisready AS is_ready,
+               md5(pg_get_indexdef(i.indexrelid)) AS definition_hash
+        FROM pg_index i
+        JOIN pg_class idx ON idx.oid = i.indexrelid
+        JOIN pg_class tbl ON tbl.oid = i.indrelid
+        JOIN pg_namespace n ON n.oid = tbl.relnamespace
+        WHERE n.nspname = 'public'
+        ORDER BY tbl.relname, idx.relname
+    """),
+    "constraints": text("""
+        SELECT tbl.relname AS table_name, con.conname AS constraint_name,
+               con.contype AS constraint_type, con.convalidated AS is_validated,
+               md5(pg_get_constraintdef(con.oid, true)) AS definition_hash
+        FROM pg_constraint con
+        JOIN pg_class tbl ON tbl.oid = con.conrelid
+        JOIN pg_namespace n ON n.oid = tbl.relnamespace
+        WHERE n.nspname = 'public'
+        ORDER BY tbl.relname, con.conname
+    """),
+    "policies": text("""
+        SELECT schemaname AS schema_name, tablename AS table_name,
+               policyname AS policy_name, permissive, roles, cmd,
+               md5(COALESCE(qual, '')) AS using_expression_hash,
+               md5(COALESCE(with_check, '')) AS check_expression_hash
+        FROM pg_policies
+        WHERE schemaname = 'public'
+        ORDER BY tablename, policyname
+    """),
+    "triggers": text("""
+        SELECT tbl.relname AS table_name, trg.tgname AS trigger_name,
+               trg.tgenabled AS enabled_state,
+               md5(pg_get_triggerdef(trg.oid, true)) AS definition_hash
+        FROM pg_trigger trg
+        JOIN pg_class tbl ON tbl.oid = trg.tgrelid
+        JOIN pg_namespace n ON n.oid = tbl.relnamespace
+        WHERE n.nspname = 'public' AND NOT trg.tgisinternal
+        ORDER BY tbl.relname, trg.tgname
+    """),
+    "functions": text("""
+        SELECT p.proname AS function_name,
+               pg_get_function_identity_arguments(p.oid) AS identity_arguments,
+               pg_get_function_result(p.oid) AS result_type,
+               l.lanname AS language, p.prosecdef AS security_definer,
+               p.provolatile AS volatility,
+               md5(pg_get_functiondef(p.oid)) AS definition_hash
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        JOIN pg_language l ON l.oid = p.prolang
+        WHERE n.nspname = 'public'
+        ORDER BY p.proname, identity_arguments
+    """),
+    "table_grants": text("""
+        SELECT grantee, table_name, privilege_type, is_grantable
+        FROM information_schema.role_table_grants
+        WHERE table_schema = 'public'
+        ORDER BY grantee, table_name, privilege_type
+    """),
+    "extensions": text("""
+        SELECT e.extname AS extension_name, e.extversion AS extension_version,
+               n.nspname AS schema_name
+        FROM pg_extension e
+        JOIN pg_namespace n ON n.oid = e.extnamespace
+        ORDER BY e.extname
+    """),
+}
+
+
+def stable_fingerprint(snapshot: dict[str, Any]) -> str:
+    """Hash a deterministic JSON representation of catalog metadata."""
+    encoded = json.dumps(
+        snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+async def inspect(database_url: str) -> dict[str, Any]:
+    if not database_url.startswith(("postgresql://", "postgresql+asyncpg://")):
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace(
+            "postgresql://", "postgresql+asyncpg://", 1
+        )
+
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    try:
+        async with engine.connect() as connection, connection.begin():
+            await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            identity = dict((await connection.execute(text("""
+                SELECT current_database() AS database_name,
+                       current_user AS current_role,
+                       session_user AS session_role,
+                       current_setting('server_version') AS server_version
+            """))).mappings().one())
+            catalog: dict[str, list[dict[str, Any]]] = {}
+            for name, query in QUERIES.items():
+                result = await connection.execute(query)
+                catalog[name] = [dict(row) for row in result.mappings().all()]
+            snapshot = {"identity": identity, "catalog": catalog}
+            return {
+                "fingerprint": stable_fingerprint(snapshot),
+                "snapshot": snapshot,
+                "safety": {
+                    "read_only": True,
+                    "writes_performed": False,
+                    "row_payloads_read": False,
+                    "raw_function_bodies_returned": False,
+                    "connection_string_returned": False,
+                },
+            }
+    finally:
+        await engine.dispose()
+
+
+def main() -> int:
+    database_url = os.getenv("LIFELINK_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if not database_url:
+        print(
+            "Set LIFELINK_DATABASE_URL or DATABASE_URL in the environment.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        report = asyncio.run(inspect(database_url))
+    except Exception as exc:
+        # Exception strings from database drivers may include connection details.
+        print(
+            json.dumps({"error": type(exc).__name__, "message": "catalog inspection failed"}),
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
