@@ -2237,6 +2237,7 @@ private fun PhoneAndPasswordControls(
         enabled = !savingPassword &&
             currentPassword.isNotBlank() &&
             newPassword.length >= 6 &&
+            newPassword != currentPassword &&
             newPassword == confirmPassword,
         modifier = Modifier.fillMaxWidth().testTag("account-change-password"),
     ) {
