@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for LifeLink security migrations 021-028.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-031.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -107,6 +107,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (26, "audit_event_contract"),
                 (27, "admin_mfa_two_operator_recovery"),
                 (28, "admin_mfa_recovery_permission"),
+                (31, "ids_ips_audit_correlation_indexes"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -149,6 +150,22 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             assert by_id["legacy-created"]["correlation_id"] == "legacy-correlation"
             assert by_id["legacy-viewed"]["actions"] == "OTHER"
             assert by_id["legacy-created"]["outcome"] == "success"
+
+            correlation_indexes = await conn.fetch("""
+                SELECT indexname, indexdef
+                FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname IN (
+                    'ix_audit_events_denied_peer_time',
+                    'ix_audit_events_denied_actor_action_time'
+                  )
+                ORDER BY indexname
+            """)
+            assert [row["indexname"] for row in correlation_indexes] == [
+                "ix_audit_events_denied_actor_action_time",
+                "ix_audit_events_denied_peer_time",
+            ]
+            assert all("WHERE (outcome = 'denied'::text)" in row["indexdef"] for row in correlation_indexes)
 
             protected_tables = (
                 "lifelink_role_security_findings",
