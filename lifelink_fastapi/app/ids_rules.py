@@ -9,7 +9,6 @@ from __future__ import annotations
 import os
 import re
 
-
 _RULE_ID = re.compile(r"IDS-[0-9]{2}\Z")
 
 
