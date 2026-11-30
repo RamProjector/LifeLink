@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .audit_context import update_audit_request_context
 from .db import get_db_session
+from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 
 
 @dataclass(frozen=True)
@@ -279,15 +280,17 @@ async def get_active_postgres_principal(
                 }),
             },
         )
+        ids09_threshold = ids_rule_threshold("IDS-09", 5)
+        ids09_window_minutes = ids_rule_window_minutes("IDS-09", 10)
         blocked_attempts = await session.scalar(
             text(
                 "SELECT count(*) FROM audit_events "
                 "WHERE actor_id = :actor_id AND action = 'security.account.blocked_access' "
                 "AND timestamp >= :window_start"
             ),
-            {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=10)},
+            {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=ids09_window_minutes)},
         ) or 0
-        if blocked_attempts >= 5:
+        if blocked_attempts >= ids09_threshold:
             correlation = request.headers.get("x-correlation-id", "") if request else ""
             if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", correlation):
                 correlation = None
@@ -309,7 +312,7 @@ async def get_active_postgres_principal(
                     "session_id": principal.session_id,
                     "evidence": __import__("json").dumps({
                         "rule_id": "IDS-09",
-                        "window_minutes": 10,
+                        "window_minutes": ids09_window_minutes,
                         "blocked_attempts": int(blocked_attempts),
                         "block_id": str(active_block["id"]),
                     }),
