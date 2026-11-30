@@ -7,7 +7,7 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pw+lDpUdQILWwrJMcvh1xIPHaioxA1/yTutYi2SZHQI='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-Y3eChtGJAdUlsgrfEAlSO1nBxEeru6eDo6Fg5JaqKrE='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
 <style>
 :root {
@@ -2658,13 +2658,17 @@ async function loadUsers() {
        const alertRecord=data.items.find(item=>String(item.id)===btn.dataset.alert);if(!alertRecord)return;
        const nextStatus=btn.dataset.status;
        if(alertRecord.status===nextStatus)return;
+       let closureReason=null;
        if(nextStatus==="resolved"||nextStatus==="false_positive"){
          const details=[alertRecord.summary||"No summary provided","Severity: "+(alertRecord.severity||"Unknown"),"Current status: "+(alertRecord.status||"Unknown"),"Account: "+(alertRecord.user_id||"Unavailable"),"Alert ID: "+alertRecord.id].join("\n");
          const effect=nextStatus==="resolved"?"This marks the investigation as resolved and closes the alert in this queue.":"This classifies the alert as a false positive and closes it in this queue.";
-         if(!confirm("Review alert closure\n\n"+details+"\n\n"+effect+"\n\nReview the evidence and history before continuing. Proceed?"))return;
+         closureReason=prompt("Required reason for "+(nextStatus==="resolved"?"resolving":"classifying as false positive")+" this alert (at least 10 characters):");
+         if(closureReason===null)return;
+         if(closureReason.trim().length<10){message("app-message","Enter a closure reason of at least 10 characters.",true);return;}
+         if(!confirm("Review alert closure\n\n"+details+"\n\nReason: "+closureReason.trim()+"\n\n"+effect+"\n\nReview the evidence and history before continuing. Proceed?"))return;
        }
        btn.disabled=true;
-       try{await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert),{method:"PATCH",body:JSON.stringify({status:nextStatus})});message("app-message","Alert updated: "+nextStatus+".");if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");}
+       try{await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert),{method:"PATCH",body:JSON.stringify({status:nextStatus,reason:closureReason?closureReason.trim():null})});message("app-message","Alert updated: "+nextStatus+".");if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");}
        catch(e){if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The alert could not be updated. Please retry."),true);}}
      }));
      tableEl.querySelectorAll("button[data-escalate]").forEach(btn=>btn.addEventListener("click",async()=>{
