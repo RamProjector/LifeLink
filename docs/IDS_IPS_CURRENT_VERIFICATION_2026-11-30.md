@@ -114,3 +114,8 @@ The managed RBAC discrepancy scanner now raises a deduplicated high-severity IDS
 - The unified incident timeline now includes every `IDS-*` security alert, not only IDS-09, alongside temporary restriction creation/restoration/expiry and blocked-access audit events. The Admin Console labels and empty/loading/error states now identify the view as an IDS/IPS timeline.
 - The protected Web Push delivery-health endpoint now reports a boolean provider-configuration readiness state and a fixed sanitized configuration error code. The Admin Console shows this separately from active administrator subscriptions, queued/sending/sent/failed counts, and unknown provider outcomes. It never returns private keys, encryption keys, filesystem paths, or raw exception details.
 - These are source changes only. No new tests were run, no migrations or secret configuration were applied, and no provider receipt or deployment is claimed.
+
+
+## IDS-10 alert privacy hardening — 2026-11-30
+
+The distributed Admin-denial detector now deduplicates alerts by a one-way SHA-256-derived network-peer fingerprint and no longer copies the raw peer address into alert evidence or the alert key. The raw address remains only in the restricted audit envelope used for the server-side detection query. IDS-10 remains alert-only; shared IPs are never automatically blocked. This is source implementation only and has not been tested or deployed in this continuation.
