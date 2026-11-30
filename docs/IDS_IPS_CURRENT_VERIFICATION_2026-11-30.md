@@ -180,3 +180,12 @@ These are source changes on PR #227. They have not been tested or deployed in th
 The source migrations previously enabled RLS on the role registry, role findings, scanner health, Web Push storage, MFA recovery approvals, subject restrictions, and audit events, but the original session-registry and security-alert migrations did not enable RLS or explicitly revoke PostgREST roles. Added migration 030 to enable RLS and revoke PUBLIC/anon/authenticated access on both sensitive tables, and to explicitly revoke those client-role grants from the existing RBAC role/permission registry tables as defense in depth. The authenticated startup schema verifier now requires RLS on all security-control tables, including audit, role registry, findings, sessions, alerts, scanner health, push delivery, MFA recovery, and restrictions. It also fails startup if anon or authenticated inherits any SELECT/INSERT/UPDATE/DELETE/TRUNCATE/REFERENCES/TRIGGER privilege on those protected tables, or if the connected backend role is neither a BYPASSRLS/superuser role nor an owner (or inherited owner) of each protected table.
 
 Migration 030 is source-only and has not been applied to Supabase. Reconcile it against the live catalog and grants before any production migration; do not assume the Render runtime database role bypasses RLS or has the required owner privileges.
+
+## Follow-up source corrections — 2026-12-01
+
+A source review found and corrected two IDS correlation gaps on PR #227:
+
+- System-attributed API denial audit events now retain the trusted ASGI socket peer and coarse device class in the restricted audit envelope. This makes the ip_address predicate used by IDS-11 correlate with the event it just recorded; previously the audit writer was called without the request context, leaving the peer field null and preventing the threshold query from matching.
+- IDS-10's distributed Admin-denial query now includes the security.admin_access.* action family emitted by IDS-03. The previous prefix set covered Admin permission, session, MFA, and revoked-session events but omitted this underscore-separated action family.
+
+These are source corrections only. No tests or CI were run, no production database or deployment changes were made, and the branch remains subject to the existing release gates.
