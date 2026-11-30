@@ -161,19 +161,18 @@ async def inspect(database_url: str) -> dict[str, Any]:
         database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     try:
-        async with engine.connect() as connection:
-            async with connection.begin():
-                await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-                catalog_result = await connection.execute(CATALOG_SQL)
-                catalog = dict(catalog_result.mappings().one())
-                required_tables = {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
-                                   "lifelink_role_permissions"}
-                missing = sorted(required_tables - set(catalog["tables"]))
-                if missing:
-                    raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
-                rbac_result = await connection.execute(RBAC_SQL)
-                catalog["rbac"] = dict(rbac_result.mappings().one())
-                return classify(catalog)
+        async with engine.connect() as connection, connection.begin():
+            await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            catalog_result = await connection.execute(CATALOG_SQL)
+            catalog = dict(catalog_result.mappings().one())
+            required_tables = {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
+                               "lifelink_role_permissions"}
+            missing = sorted(required_tables - set(catalog["tables"]))
+            if missing:
+                raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
+            rbac_result = await connection.execute(RBAC_SQL)
+            catalog["rbac"] = dict(rbac_result.mappings().one())
+            return classify(catalog)
     finally:
         await engine.dispose()
 
