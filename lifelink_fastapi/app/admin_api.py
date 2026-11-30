@@ -1439,6 +1439,13 @@ async def admin_web_push_delivery_health(
         )
     )
     counts = {row["status"]: int(row["total"]) for row in counts_result.mappings().all()}
+    try:
+        admin_push.public_vapid_key()
+        provider_configuration = {"ready": True, "error_code": None}
+    except RuntimeError as exc:
+        # admin_push exposes only fixed configuration error codes; never return
+        # key material, file paths, or exception details to the browser.
+        provider_configuration = {"ready": False, "error_code": str(exc)}
     unknown_outcomes = int(await session.scalar(
         text(
             "SELECT count(*) FROM lifelink_admin_notification_deliveries "
@@ -1468,6 +1475,7 @@ async def admin_web_push_delivery_health(
         "counts": counts,
         "unknown_outcomes": unknown_outcomes,
         "active_subscriptions": active_subscriptions,
+        "provider_configuration": provider_configuration,
         "items": [
             {
                 **dict(row),
