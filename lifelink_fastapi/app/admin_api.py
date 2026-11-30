@@ -290,6 +290,10 @@ async def _record_denied_admin_attempt(
     # automatic blocking keys, so no source-IP ban is applied.
     peer_ip = request.client.host if request and request.client else None
     if peer_ip:
+        # Use a stable one-way network fingerprint for alert deduplication.
+        # The raw peer address remains only in the existing restricted audit
+        # envelope; it is not copied into the alert evidence or alert key.
+        peer_key = hashlib.sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
         distinct_subjects = await session.scalar(
             text(
                 "SELECT count(DISTINCT actor_id) FROM audit_events "
@@ -314,13 +318,13 @@ async def _record_denied_admin_attempt(
                     "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
                 ),
                 {
-                    "user_id": principal.subject,
-                    "session_id": principal.session_id,
+                    "user_id": "network:" + peer_key,
+                    "session_id": None,
                     "evidence": __import__("json").dumps({
                         "rule_id": "IDS-10",
                         "window_minutes": 10,
                         "distinct_denied_subjects": int(distinct_subjects),
-                        "source_ip": peer_ip,
+                        "peer_fingerprint": peer_key,
                         "response": "alert_only_no_ip_block",
                     }),
                     "occurrences": int(distinct_subjects),
