@@ -1564,10 +1564,13 @@ async def admin_web_push_delivery_health(
     try:
         admin_push.public_vapid_key()
         provider_configuration = {"ready": True, "error_code": None}
-    except RuntimeError as exc:
-        # admin_push exposes only fixed configuration error codes; never return
-        # key material, file paths, or exception details to the browser.
-        provider_configuration = {"ready": False, "error_code": str(exc)}
+    except RuntimeError:
+        # Never serialize exception objects or their chained causes to clients.
+        # A stable generic code avoids exposing stack traces, paths, or key data.
+        provider_configuration = {
+            "ready": False,
+            "error_code": "web_push_configuration_unavailable",
+        }
     unknown_outcomes = int(await session.scalar(
         text(
             "SELECT count(*) FROM lifelink_admin_notification_deliveries "
