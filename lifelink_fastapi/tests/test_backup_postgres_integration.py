@@ -64,7 +64,12 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                 await source.close()
 
             source_url = f"postgresql://postgres@/{source_name}?{urlencode({'host': host})}"
-            archive, checksum, manifest = create_backup(source_url, tmp_path / "backup")
+            archive, checksum, manifest = create_backup(
+                source_url,
+                tmp_path / "backup",
+                pg_dump_executable=pg_dump,
+                pg_restore_executable=pg_restore,
+            )
             assert archive.is_file()
             assert checksum.is_file()
             assert manifest.is_file()
