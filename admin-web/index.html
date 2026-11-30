@@ -2641,9 +2641,12 @@ async function loadUsers() {
      const data=await api(query);
      if(token!==pageLoadToken||activePage!=="alerts")return;
       if(!data || !Array.isArray(data.items)) throw new Error("Unexpected security alert response");
+     const total=Number.isFinite(data.total)?data.total:null;
      $("alerts-prev").disabled=offset===0;
-     $("alerts-next").disabled=data.items.length<pageSize;
-     $("alerts-page").textContent=data.items.length===0?"No alerts on this page":"Showing "+(offset+1)+"–"+(offset+data.items.length);
+     $("alerts-next").disabled=typeof data.has_more==="boolean"?!data.has_more:data.items.length<pageSize;
+     $("alerts-page").textContent=data.items.length===0
+       ?(total===null?"No alerts on this page":"No alerts · "+total+" total")
+       :"Showing "+(offset+1)+"–"+(offset+data.items.length)+(total===null?"":" of "+total);
      if(data.items.length===0){
        tableEl.innerHTML='<div class="empty"><strong>No security alerts found</strong><span class="muted small">'+(alertStatus||alertCorrelation?"No incidents match the selected filters.":"No recorded incidents are currently in the alert queue.")+'</span></div>';
      } else {
