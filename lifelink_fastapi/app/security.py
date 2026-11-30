@@ -279,6 +279,44 @@ async def get_active_postgres_principal(
                 }),
             },
         )
+        blocked_attempts = await session.scalar(
+            text(
+                "SELECT count(*) FROM audit_events "
+                "WHERE actor_id = :actor_id AND action = 'security.account.blocked_access' "
+                "AND timestamp >= :window_start"
+            ),
+            {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=10)},
+        ) or 0
+        if blocked_attempts >= 5:
+            correlation = request.headers.get("x-correlation-id", "") if request else ""
+            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", correlation):
+                correlation = None
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_security_alerts "
+                    "(rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
+                    "VALUES ('IDS-09', 'high', 'open', :user_id, :session_id, "
+                    "'Repeated attempts to access an account under temporary security restriction', "
+                    "CAST(:evidence AS jsonb), :occurrences, :correlation_id) "
+                    "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
+                    "DO UPDATE SET last_seen_at = now(), "
+                    "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
+                    "evidence = EXCLUDED.evidence, "
+                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                ),
+                {
+                    "user_id": principal.subject,
+                    "session_id": principal.session_id,
+                    "evidence": __import__("json").dumps({
+                        "rule_id": "IDS-09",
+                        "window_minutes": 10,
+                        "blocked_attempts": int(blocked_attempts),
+                        "block_id": str(active_block["id"]),
+                    }),
+                    "occurrences": int(blocked_attempts),
+                    "correlation_id": correlation,
+                },
+            )
         await session.commit()
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
