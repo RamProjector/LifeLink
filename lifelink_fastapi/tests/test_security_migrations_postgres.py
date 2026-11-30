@@ -107,6 +107,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (26, "audit_event_contract"),
                 (27, "admin_mfa_two_operator_recovery"),
                 (28, "admin_mfa_recovery_permission"),
+                (30, "security_alerts_and_sessions_rls"),
                 (31, "ids_ips_audit_correlation_indexes"),
             )]
             for filename in migrations[:6]:
@@ -181,6 +182,12 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "lifelink_admin_notification_deliveries",
                 "audit_events",
                 "lifelink_admin_mfa_recovery_approvals",
+                "lifelink_user_sessions",
+                "lifelink_security_alerts",
+                "lifelink_roles",
+                "lifelink_permissions",
+                "lifelink_user_roles",
+                "lifelink_role_permissions",
             )
             for table in protected_tables:
                 enabled = await conn.fetchval("""
