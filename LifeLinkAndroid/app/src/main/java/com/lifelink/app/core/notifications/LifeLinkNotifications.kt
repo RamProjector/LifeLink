@@ -24,8 +24,9 @@ object LifeLinkNotifications {
     fun cancelForAccount(context: Context, ownerId: String) {
         if (ownerId.isBlank()) return
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag == ownerId }
+            .filter { it.tag == accountTag }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
@@ -135,10 +136,17 @@ object LifeLinkNotifications {
             .setContentIntent(pendingIntent)
             .build()
         ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify(ownerId, eventId.hashCode(), notification)
+            ?.notify(notificationAccountTag(ownerId), eventId.hashCode(), notification)
     }
 }
 
+
+internal fun notificationAccountTag(ownerId: String): String {
+    require(ownerId.isNotBlank())
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest(ownerId.toByteArray(Charsets.UTF_8))
+    return "lifelink-account-" + digest.joinToString("") { byte -> "%02x".format(byte) }
+}
 
 internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
     val normalizedType = type?.lowercase()
