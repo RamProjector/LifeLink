@@ -1129,6 +1129,42 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                     "AND evidence->>'role_key' = :role_key "
                     "AND status IN ('open', 'acknowledged', 'investigating')"
                 ), {"user_id": user_id, "role_key": role_key})
+        else:
+            await session.execute(text(
+                "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                "WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
+                "AND evidence->>'role_key' = :role_key "
+                "AND status IN ('open', 'acknowledged', 'investigating')"
+            ), {"user_id": user_id, "role_key": role_key})
+
+    # A removed or expired assignment can no longer reproduce its old mismatch.
+    # Resolve only findings tied to that now-absent user/role pair.
+    await session.execute(text(
+        "UPDATE lifelink_security_alerts finding "
+        "SET status = 'resolved', resolved_at = now() "
+        "WHERE finding.rule_id = 'RBAC-01' "
+        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
+        "AND finding.evidence->>'role_key' IS NOT NULL "
+        "AND finding.evidence->>'mismatch_reason' NOT IN "
+        "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+        "AND NOT EXISTS (SELECT 1 FROM lifelink_user_roles ur "
+        "JOIN lifelink_roles assigned_role ON assigned_role.id = ur.role_id "
+        "WHERE ur.user_id::text = finding.user_id "
+        "AND assigned_role.role_key = finding.evidence->>'role_key' "
+        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
+    ))
+    await session.execute(text(
+        "UPDATE lifelink_security_alerts finding "
+        "SET status = 'resolved', resolved_at = now() "
+        "WHERE finding.rule_id = 'RBAC-02' "
+        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
+        "AND finding.evidence->>'role_key' IS NOT NULL "
+        "AND NOT EXISTS (SELECT 1 FROM lifelink_user_roles ur "
+        "JOIN lifelink_roles assigned_role ON assigned_role.id = ur.role_id "
+        "WHERE ur.user_id::text = finding.user_id "
+        "AND assigned_role.role_key = finding.evidence->>'role_key' "
+        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
+    ))
     count += await _scan_rbac_role_policy_integrity(session, principal, request)
     return count
 
