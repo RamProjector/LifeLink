@@ -403,6 +403,7 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
                 session,
                 "system",
                 "error.api",
+                request=request,
                 outcome=outcome,
                 target_type="api_route",
                 target_id=str(route_path)[:128],
