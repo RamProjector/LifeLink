@@ -11,7 +11,7 @@
 - Admin access is checked server-side using the configured admin user allowlist.
 - Audit metadata is recursively redacted and bounded before being returned by admin endpoints.
 - The main API has exception handlers that best-effort record database and unexpected API failures.
-- A middleware currently records failed responses only for `/v1/admin/` routes. It does not provide general denied-operation coverage for ordinary application routes.
+- Middleware records failed `/v1/admin/` responses and now captures 401/403 denials across `/v1/` routes. When a valid authenticated principal is available, the activity middleware records the real actor; missing, malformed, expired, or unverifiable credentials use a system-attributed denial event containing only route template, method, status, safe error class, and correlation ID. Authorization headers and caller-supplied identity values are never persisted.
 - The admin audit API supports limit/offset and action filtering, but the current response does not expose a total count.
 
 ## Route-level coverage matrix
@@ -49,7 +49,7 @@ Read-only profile, request history, donor inbox, donor map, and conversation-lis
 
 ## Confirmed coverage gaps
 
-1. **No general denial audit middleware.** Current response middleware audits failures only under `/v1/admin/`. Authorization failures on ordinary routes are not consistently recorded as audit events.
+1. **Implemented in the current branch:** 401/403 responses across `/v1/` now produce denial audit events. Valid authenticated principals are attributed by the application activity writer; requests without a verifiable identity are system-attributed and retain only safe route/status/correlation metadata. Expected 400/404 outcomes are not classified as intrusion denials.
 2. **High-impact successful mutations without explicit audit events.** Remaining candidates include emergency-request creation, contact-status transitions, donor-profile create/update, GPS presence observations, exact-location reads, message sending, and saved-message changes. This PR adds profile account create/update and separate donor availability/delete audit coverage. Map visibility, exact-location grant/revocation, and contact disclosure already have atomic audit writes in the inspected repository.
 3. **Exact-location reads are not explicitly audited.** This should be evaluated as a high-priority privacy access event.
 4. **No complete detection-rule/alert lifecycle demonstrated by these files.** Error records alone do not establish an IDS/IPS engine, alert acknowledgement, deduplication, or automated response.
