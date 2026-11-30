@@ -212,7 +212,7 @@ class LifeLinkApplication : Application() {
                 WorkManager.getInstance(this).cancelAllWorkByTag(
                     "lifelink-account-${activeSession.userId}",
                 ).await()
-                val response = accountContainer(activeSession.userId).api.unregisterPushToken()
+                val response = RetrofitProvider.create(tokenProvider = { activeSession.accessToken }).unregisterPushToken()
                 if (!response.isSuccessful) {
                     throw IOException("Push registration revocation returned HTTP ${response.code()}.")
                 }
