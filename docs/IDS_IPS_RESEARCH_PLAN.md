@@ -190,7 +190,7 @@ These results establish automated source validation only. They do not prove that
 The following work remains incomplete and must be completed in the correct environment before release:
 
 1. Obtain a verified full production backup through an approved secure channel and restore it into a separate isolated database; validate schema, constraints, indexes, policies, grants, and representative data.
-2. Reconcile each migration 021–028 against the actual hosted catalog and migration ledger. Rehearse the exact, approved migration sequence against a sanitized production-shape non-production database; do not blindly replay the migrations.
+2. Reconcile each migration 021–029 against the actual hosted catalog and migration ledger. Rehearse the exact, approved migration sequence against a sanitized production-shape non-production database; do not blindly replay the migrations.
 3. Identify the actual Render API database login role through a secret-safe runtime diagnostic and verify only the required application/Auth privileges. Do not infer it from the SQL inspection connection.
 4. Provision approved administrator identities and exact `admin` permission assignments in non-production; exercise the complete route matrix with RBAC enforcement enabled there. Keep production in `observe`.
 5. Configure Web Push VAPID and encryption secrets in non-production, verify worker authorization/claim/retry/revocation behavior, and record a real browser provider receipt. A queued or provider-accepted event is not proof of user-visible receipt.
@@ -214,3 +214,8 @@ The Admin Console now has a server-enforced temporary account restriction workfl
 - Repeated Admin authorization denials also trigger a shared-database ten-minute cooldown on the protected Admin surface for IDS-03, IDS-06, IDS-07, and IDS-08. The cooldown does not suspend the underlying account or block ordinary requester/donor routes.
 
 Migration `029_security_subject_blocks.sql` creates the backend-only RLS-protected block ledger. It must be reconciled with the target catalog and applied through the approved migration process before this source version is deployed. It has not been applied to production. Do not merge/deploy the feature until the migration is approved and the existing schema/ledger reconciliation is complete.
+
+
+### IPS containment source update — 2026-11-30
+
+The current branch adds temporary application-level account containment in migration 029, with backend enforcement at the authenticated FastAPI principal boundary, a protected Admin restrict/restore API, and Admin user-directory controls. Repeated Admin authorization denials also receive a shared ten-minute Admin-surface cooldown. These are source changes only; migration 029 is not deployed and no account was restricted in production.
