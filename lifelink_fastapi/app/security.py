@@ -202,6 +202,49 @@ async def get_active_postgres_principal(
         )
 
     now = datetime.now(timezone.utc)
+    # IPS containment applies to every authenticated application route, not only
+    # the Admin Console. Blocks are temporary, server-managed, and separate from
+    # Supabase Auth suspension so they can be revoked without altering credentials.
+    block_result = await session.execute(
+        text(
+            "SELECT id, blocked_until FROM lifelink_security_subject_blocks "
+            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "AND blocked_until > :now ORDER BY created_at DESC LIMIT 1"
+        ),
+        {"user_id": principal.subject, "now": now},
+    )
+    active_block = block_result.mappings().first()
+    if active_block is not None:
+        await session.execute(
+            text(
+                "INSERT INTO audit_events "
+                "(id, log_id, actor_id, action, actions, description, session_id, ip_address, "
+                "timestamp, device_used, metadata, created_at, outcome, target_type, target_id) "
+                "VALUES (gen_random_uuid(), gen_random_uuid(), :actor_id, "
+                "'security.account.blocked_access', 'READ', "
+                "'Access denied by temporary application security block', :session_id, :ip_address, "
+                ":event_time, :device_used, CAST(:metadata AS jsonb), :event_time, 'denied', "
+                "'account_access_block', CAST(:block_id AS varchar))"
+            ),
+            {
+                "actor_id": principal.subject,
+                "session_id": principal.session_id,
+                "ip_address": peer_ip,
+                "event_time": now,
+                "device_used": device_used,
+                "block_id": str(active_block["id"]),
+                "metadata": __import__("json").dumps({
+                    "block_id": str(active_block["id"]),
+                    "blocked_until": active_block["blocked_until"].isoformat(),
+                    "enforcement": "application_api_access_denied",
+                }),
+            },
+        )
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account's application access is temporarily restricted. Contact an administrator.",
+        )
     result = await session.execute(
         text(
             "INSERT INTO lifelink_user_sessions "
