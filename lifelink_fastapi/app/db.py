@@ -219,7 +219,7 @@ async def verify_production_schema() -> None:
                 "CROSS JOIN pg_roles backend_role "
                 "WHERE backend_role.rolname = current_user "
                 "AND NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
-                "(relation.relowner = backend_role.oid AND NOT relation.relforcerowsecurity)) "
+                "(pg_has_role(backend_role.oid, relation.relowner, 'USAGE') AND NOT relation.relforcerowsecurity)) "
                 "ORDER BY required.table_name"
             ),
             {"table_names": sorted(required_rls_tables)},
