@@ -103,3 +103,7 @@ Subsequent commits on `security/ids-ips-consolidated-completion` extend the sour
 - Ordinary 400/404 responses are not reclassified as intrusion denials. The middleware does not store authorization headers, tokens, request bodies, or caller-supplied identity claims.
 
 These are repository changes only. No tests were run for this follow-up, no hosted database writes or migrations were performed, and no deployment or production authorization changes were made. The release gates above remain in force.
+
+## RBAC scanner failure detection — IDS-12
+
+The managed RBAC discrepancy scanner now raises a deduplicated high-severity IDS-12 alert after three consecutive persisted scan failures. The alert records only the scanner key, consecutive-failure count, threshold, and sanitized error code; it does not persist exception text, database connection details, or secrets. A later successful scan resets the scanner health counter, while the existing alert remains in the queue for an administrator to investigate and resolve. This is source implementation only: the branch has not been deployed and no hosted schema or runtime configuration was changed.
