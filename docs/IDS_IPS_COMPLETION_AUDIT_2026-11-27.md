@@ -474,3 +474,16 @@ The protected Admin API audit endpoint now accepts an exact `actor_id` filter in
 The product role requirement is exactly **Requester, Blood Donor, and Admin**. The earlier RBAC registry design in migration 020 introduced administrator subroles and super_admin, which are not approved product roles. The PR branch now adds migration 024 to normalize the registry to requester, donor, and admin, moves the reviewed administrative permission set under the single admin role, and refuses to remove legacy role definitions while any assignments remain. The API permission guard and RBAC-03 policy have been updated to the three-role model.
 
 Migration 024 has **not** been applied to production. The prior read-only snapshot reported zero role assignments, but that must be rechecked immediately before any migration. If assignments exist, migration 024 intentionally aborts; do not force it or delete assignment records. Keep RBAC in observe mode until non-production migration, assignment, and route verification pass.
+
+
+## 2026-11-30 continuation — IPS containment implementation
+
+The branch now includes a temporary application-level access restriction control, separate from Supabase Auth account banning:
+
+- Migration 029 creates a backend-only restriction ledger with an expiry, reason, creator, and early-revocation history. Client roles have no direct grants; the trusted backend service role receives only SELECT/INSERT/UPDATE.
+- The authenticated FastAPI principal boundary checks for an active restriction before route execution, denying requester, donor, and Admin API access while the restriction is active. Blocked requests are recorded as denied audit events.
+- The Admin API exposes a permission-gated temporary restriction and early restoration operation. Durations are bounded to 5 minutes through 30 days, a reason is required, and administrators cannot restrict their own account.
+- The Admin user directory displays the restriction state and expiry and exposes restrict/restore controls.
+- Repeated IDS-03, IDS-06, IDS-07, and IDS-08 denials trigger a ten-minute shared-database cooldown on the protected Admin surface; this does not suspend the underlying Auth identity or ordinary requester/donor access.
+
+The new control is source-implemented only. Migration 029 must be reconciled and applied through an approved migration process before deployment. No production migration, account restriction, grant change, or deployment was performed.
