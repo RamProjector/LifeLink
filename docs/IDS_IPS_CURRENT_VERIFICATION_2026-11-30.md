@@ -92,3 +92,14 @@ The remaining release gates are unchanged: a verified hosted backup and restore 
 The PR branch now includes migration 029 and the application-level restriction workflow. The Admin Console can temporarily restrict an account for 5 minutes to 30 days and restore access early. The authenticated API enforces the restriction across requester, donor, and Admin routes, records blocked attempts, and exposes restriction status in the user directory. Repeated protected Admin authorization denials also trigger a ten-minute cooldown.
 
 This is not deployed evidence. Migration 029 has not been applied to the hosted database, no user has been restricted, and no production Auth identity or credential was changed. The current production migration/catalog reconciliation and release authorization gates remain in force.
+
+## Additional branch implementation — push-token revocation and denial coverage
+
+Subsequent commits on `security/ids-ips-consolidated-completion` extend the source implementation beyond the exact-head snapshot above. These additions are **not yet CI-verified or deployed**:
+
+- Authenticated `DELETE /v1/push-token` clears the current account's FCM registration and writes an audit event in the same database transaction.
+- Android sign-out cancels queued registration work and attempts push-token revocation with the captured session credential before remote Supabase session closure. Local credentials are still cleared immediately; revocation failure is surfaced to the caller.
+- API denial middleware now records 401/403 responses across `/v1/` routes. Valid authenticated principals are attributed by the authenticated activity audit path; missing or unverifiable credentials receive a system-attributed denial event with safe route, method, status, error class, and correlation metadata only.
+- Ordinary 400/404 responses are not reclassified as intrusion denials. The middleware does not store authorization headers, tokens, request bodies, or caller-supplied identity claims.
+
+These are repository changes only. No tests were run for this follow-up, no hosted database writes or migrations were performed, and no deployment or production authorization changes were made. The release gates above remain in force.
