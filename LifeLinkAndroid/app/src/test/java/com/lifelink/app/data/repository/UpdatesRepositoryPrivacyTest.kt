@@ -1,0 +1,103 @@
+package com.lifelink.app.data.repository
+
+import com.lifelink.app.data.local.UpdateDao
+import com.lifelink.app.data.local.UpdateEntity
+import com.lifelink.app.domain.UpdateType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class UpdatesRepositoryPrivacyTest {
+    @Test
+    fun recordAlwaysStoresGenericCopyAndPreservesReadState() = runBlocking {
+        val dao = FakeUpdateDao()
+        val repository = UpdatesRepository(dao, "account-a")
+        dao.upsert(
+            UpdateEntity(
+                ownerId = "account-a",
+                id = "event-1",
+                type = UpdateType.MESSAGE.name,
+                title = "Old private title",
+                body = "Old private body",
+                createdAtEpochMillis = 10,
+                requestId = "request-1",
+                actionKey = "request",
+                isRead = true,
+            ),
+        )
+
+        repository.record(
+            id = "event-1",
+            type = UpdateType.REQUEST_STATUS,
+            title = "Facility name and patient details",
+            body = "Private location and medical information",
+            requestId = "request-1",
+            actionKey = "request",
+            createdAtEpochMillis = 20,
+        )
+
+        val stored = dao.findById("account-a", "event-1")!!
+        assertEquals("Request status updated", stored.title)
+        assertEquals("Open LifeLink to view this update.", stored.body)
+        assertEquals(20L, stored.createdAtEpochMillis)
+        assertEquals("request-1", stored.requestId)
+        assertEquals("request", stored.actionKey)
+        assertTrue(stored.isRead)
+        assertFalse(stored.title.contains("Facility"))
+        assertFalse(stored.body.contains("medical"))
+    }
+
+    @Test
+    fun repositoryOnlyObservesRowsForItsOwner() = runBlocking {
+        val dao = FakeUpdateDao()
+        dao.upsert(
+            UpdateEntity("account-a", "a", "SYSTEM", "LifeLink update", "Open LifeLink to view this update.", 1, null, null, false),
+        )
+        dao.upsert(
+            UpdateEntity("account-b", "b", "SYSTEM", "LifeLink update", "Open LifeLink to view this update.", 2, null, null, false),
+        )
+
+        val items = UpdatesRepository(dao, "account-a").observe().first()
+        assertEquals(1, items.size)
+        assertEquals("a", items.single().id)
+    }
+
+    private class FakeUpdateDao : UpdateDao {
+        private val rows = linkedMapOf<Pair<String, String>, UpdateEntity>()
+        private val state = MutableStateFlow<List<UpdateEntity>>(emptyList())
+
+        override fun observeAll(ownerId: String): Flow<List<UpdateEntity>> =
+            state.map { values -> values.filter { it.ownerId == ownerId } }
+
+        override suspend fun findById(ownerId: String, id: String): UpdateEntity? =
+            rows[ownerId to id]
+
+        override suspend fun upsert(update: UpdateEntity) {
+            rows[update.ownerId to update.id] = update
+            state.value = rows.values.toList()
+        }
+
+        override suspend fun markRead(ownerId: String, id: String) {
+            rows[ownerId to id]?.let { rows[ownerId to id] = it.copy(isRead = true) }
+            state.value = rows.values.toList()
+        }
+
+        override suspend fun markAllRead(ownerId: String) {
+            rows.replaceAll { key, value ->
+                if (key.first == ownerId) value.copy(isRead = true) else value
+            }
+            state.value = rows.values.toList()
+        }
+
+        override suspend fun clearAll(ownerId: String) {
+            rows.keys.removeAll { it.first == ownerId }
+            state.value = rows.values.toList()
+        }
+    }
+}
