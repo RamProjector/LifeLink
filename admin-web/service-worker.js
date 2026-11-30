@@ -11,9 +11,19 @@ self.addEventListener("push", event => {
   const body = typeof payload.body === "string"
     ? payload.body.slice(0, 180)
     : "A new security event requires review in the Admin Console.";
+  const sourceType = ["security_alert", "role_policy"].includes(payload.sourceType)
+    ? payload.sourceType
+    : null;
+  const sourceId = typeof payload.sourceId === "string"
+    && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sourceId)
+    ? payload.sourceId
+    : null;
+  const tag = sourceType && sourceId
+    ? `lifelink-security-event:${sourceType}:${sourceId}`
+    : "lifelink-security-event";
   event.waitUntil(self.registration.showNotification(title, {
     body,
-    tag: "lifelink-security-event",
+    tag,
     renotify: false,
     icon: "/favicon.svg",
     badge: "/favicon.svg",
