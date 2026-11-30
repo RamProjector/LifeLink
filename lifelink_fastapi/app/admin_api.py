@@ -835,6 +835,18 @@ async def admin_suspend_user(
         text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:user_id AS text), 728194621))"),
         {"user_id": target_id},
     )
+    # Preserve an expired restriction as incident history before creating a new
+    # active restriction. The partial unique index also covers expired unrevoked
+    # rows, so close those rows explicitly instead of overwriting their history.
+    await session.execute(
+        text(
+            "UPDATE lifelink_security_subject_blocks "
+            "SET revoked_at = blocked_until, revoked_by = 'system:expiry' "
+            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "AND blocked_until <= statement_timestamp()"
+        ),
+        {"user_id": target_id},
+    )
     active = await session.scalar(
         text(
             "SELECT EXISTS (SELECT 1 FROM lifelink_security_subject_blocks "
@@ -1484,8 +1496,11 @@ async def admin_security_incidents(
             " NULL::varchar AS correlation_id "
             " FROM lifelink_security_subject_blocks sb "
             " UNION ALL "
-            " SELECT sb.id::text || ':revoked', 'restriction.revoked', sb.user_id::text, "
-            " sb.revoked_at, 'Temporary application access restriction revoked', "
+            " SELECT sb.id::text || ':revoked', "
+            " CASE WHEN sb.revoked_by = 'system:expiry' THEN 'restriction.expired' ELSE 'restriction.revoked' END, "
+            " sb.user_id::text, sb.revoked_at, "
+            " CASE WHEN sb.revoked_by = 'system:expiry' THEN 'Temporary application access restriction expired' "
+            " ELSE 'Temporary application access restriction revoked' END, "
             " jsonb_build_object('block_id', sb.id, 'revoked_by', sb.revoked_by), NULL::varchar "
             " FROM lifelink_security_subject_blocks sb WHERE sb.revoked_at IS NOT NULL "
             " UNION ALL "
@@ -1510,11 +1525,13 @@ async def admin_security_incidents(
             "FROM incident_events "
             "WHERE (CAST(:user_id AS varchar) IS NULL OR user_id = CAST(:user_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
-            "ORDER BY occurred_at DESC, event_id DESC LIMIT :limit OFFSET :offset"
+            "ORDER BY occurred_at DESC, event_id DESC LIMIT :fetch_limit OFFSET :offset"
         ),
-        {"user_id": user_id, "correlation_id": correlation_id, "limit": limit, "offset": offset},
+        {"user_id": user_id, "correlation_id": correlation_id, "fetch_limit": limit + 1, "offset": offset},
     )
-    rows = result.mappings().all()
+    fetched_rows = result.mappings().all()
+    has_more = len(fetched_rows) > limit
+    rows = fetched_rows[:limit]
     await _write_audit(
         session, principal.subject, "admin.security.incidents.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
@@ -1533,7 +1550,7 @@ async def admin_security_incidents(
         ],
         "limit": limit,
         "offset": offset,
-        "has_more": len(rows) == limit,
+        "has_more": has_more,
     }
 
 
