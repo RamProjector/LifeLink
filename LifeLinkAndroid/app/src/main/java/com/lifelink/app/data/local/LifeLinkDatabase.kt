@@ -174,10 +174,6 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                         ELSE 'LifeLink update'
                     END,
                     body = 'Open LifeLink to view this update.'
-                    WHERE type IN (
-                        'MESSAGE', 'CONTACT_SHARE', 'LOCATION_SHARE',
-                        'DONOR_RESPONSE', 'CONTACT_STATUS', 'REQUEST_STATUS'
-                    )
                     """.trimIndent(),
                 )
             }
