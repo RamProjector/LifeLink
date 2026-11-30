@@ -99,3 +99,61 @@ def test_create_backup_removes_partial_archive_when_dump_fails(tmp_path, monkeyp
         )
 
     assert list((tmp_path / "private-backups").iterdir()) == []
+
+
+def test_create_backup_removes_archive_when_archive_validation_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(command, *, env, check, capture_output, text):
+        if Path(command[0]).name == "pg_dump":
+            Path(command[command.index("--file") + 1]).write_bytes(b"not-a-valid-dump")
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        raise subprocess.CalledProcessError(1, command)
+
+    monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="pg_restore failed"):
+        backup_postgres.create_backup(
+            "postgresql://backup-user:secret@localhost/lifelink",
+            tmp_path / "private-backups",
+        )
+
+    assert list((tmp_path / "private-backups").iterdir()) == []
+
+
+def test_create_backup_rejects_empty_dump_and_cleans_temporary_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(command, *, env, check, capture_output, text):
+        if Path(command[0]).name == "pg_dump":
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        raise AssertionError("pg_restore must not run for an empty archive")
+
+    monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
+    with pytest.raises(RuntimeError, match="empty backup"):
+        backup_postgres.create_backup(
+            "postgresql://backup-user:secret@localhost/lifelink",
+            tmp_path / "private-backups",
+        )
+
+    assert list((tmp_path / "private-backups").iterdir()) == []
+
+
+def test_create_backup_refuses_to_overwrite_existing_timestamped_archive(tmp_path, monkeypatch):
+    output_dir = tmp_path / "private-backups"
+    output_dir.mkdir()
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(backup_postgres, "datetime", type(
+        "FixedDateTime",
+        (),
+        {"now": staticmethod(lambda tz: backup_postgres.datetime.fromisoformat("2026-11-30T00:00:00+00:00"))},
+    ))
+    archive = output_dir / "lifelink-20261130T000000Z.dump"
+    archive.write_bytes(b"existing")
+
+    with pytest.raises(FileExistsError):
+        backup_postgres.create_backup(
+            "postgresql://backup-user:secret@localhost/lifelink",
+            output_dir,
+        )
+
+    assert archive.read_bytes() == b"existing"
