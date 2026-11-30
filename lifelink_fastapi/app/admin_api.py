@@ -1915,6 +1915,25 @@ async def admin_security_rule_configuration(
     return {"items": items, "configuration_source": "server_environment", "client_editable": False}
 
 
+@router.get("/security/alerts/count")
+async def admin_security_alert_count(
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    """Return the minimal open-alert count used by the periodic navigation badge.
+
+    This low-sensitivity polling read is intentionally not written to the audit
+    log on every interval; opening the alert queue remains audited normally.
+    """
+    count = int(
+        await session.scalar(
+            text("SELECT count(*) FROM lifelink_security_alerts WHERE status = 'open'")
+        )
+        or 0
+    )
+    return {"open_count": count}
+
+
 @router.get("/security/alerts")
 async def admin_security_alerts(
     request: Request,
