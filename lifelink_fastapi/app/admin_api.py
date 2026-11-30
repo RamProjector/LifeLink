@@ -2157,11 +2157,18 @@ def _role_mismatch_reason(role_key: str, user_id: str, profile: dict | None) -> 
 
 async def _record_rbac_mismatch(session, principal, request: Request | None, user_id: str, role_key: str, reason: str,
                                correlation_id: str | None = None) -> None:
-    """Persist an IDS finding and deduplicated administrator alert."""
-    await _write_audit(session, principal.subject, "security.rbac.role_mismatch", request=request,
-        session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
-        correlation_id=correlation_id,
-        metadata={"role_key": role_key, "mismatch_reason": reason, "rule_id": "RBAC-01"})
+    """Persist a deduplicated finding; audit only its first appearance or evidence change."""
+    evidence_json = __import__("json").dumps({"role_key": role_key, "mismatch_reason": reason})
+    prior_evidence_changed = await session.scalar(text(
+        "SELECT evidence IS DISTINCT FROM CAST(:evidence AS jsonb) "
+        "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
+        "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
+    ), {"user_id": user_id, "evidence": evidence_json})
+    if prior_evidence_changed is None or prior_evidence_changed:
+        await _write_audit(session, principal.subject, "security.rbac.role_mismatch", request=request,
+            session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
+            correlation_id=correlation_id,
+            metadata={"role_key": role_key, "mismatch_reason": reason, "rule_id": "RBAC-01"})
     await session.execute(text(
         "INSERT INTO lifelink_security_alerts "
         "(rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
@@ -2174,7 +2181,7 @@ async def _record_rbac_mismatch(session, principal, request: Request | None, use
         "session_id = EXCLUDED.session_id, evidence = EXCLUDED.evidence, "
         "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
     ), {"user_id": user_id, "session_id": principal.session_id,
-        "evidence": __import__("json").dumps({"role_key": role_key, "mismatch_reason": reason}),
+        "evidence": evidence_json,
         "correlation_id": correlation_id or (_correlation_id(request.headers.get("x-correlation-id")) if request else None)})
 
 class AdminUserRolesUpdate(BaseModel):
