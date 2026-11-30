@@ -2137,34 +2137,38 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
  }
  async function retryPendingPushRevocation(token=accessToken) {
-   const scope=adminEmail.trim().toLowerCase();
-   if(!token||!scope||!pendingPushRevocation||pendingPushRevocation.scope!==scope)return true;
+   const scopeHash=await currentPushScopeHash();
+   if(!token||!scopeHash||!pendingPushRevocation||pendingPushRevocation.scopeHash!==scopeHash)return true;
+   const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
    try {
      const response=await fetch(url("/v1/admin/security/push/subscriptions/"+pendingPushRevocation.hash),{
        method:"DELETE",
        headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+       signal:controller.signal,
      });
      if(!response.ok&&response.status!==404)throw new Error("The server could not confirm push revocation ("+response.status+").");
-     pendingPushRevocation=null;
+     clearPendingPushRevocation();
      return true;
    } catch(error) {
      $("browser-notifications-status").textContent=safeError(error,"The server could not confirm push revocation. Retry while signed in.");
      return false;
+   } finally {
+     window.clearTimeout(timeout);
    }
  }
  async function disableBrowserNotifications() {
    ++pushStateGeneration;
-   const token=accessToken,scope=adminEmail.trim().toLowerCase();
+   const token=accessToken,scopeHash=await currentPushScopeHash();
    let revokeError=null;
    try {
      if("serviceWorker" in navigator) {
        const registration=await navigator.serviceWorker.getRegistration("/");
        const subscription=await registration?.pushManager.getSubscription();
-       if(subscription&&scope) {
+       if(subscription&&scopeHash) {
          const hash=await pushEndpointHash(subscription.endpoint);
-         pendingPushRevocation={scope,hash};
+         savePendingPushRevocation({scopeHash,hash});
        }
-       if(token&&pendingPushRevocation?.scope===scope) {
+       if(token&&pendingPushRevocation?.scopeHash===scopeHash) {
          const revoked=await retryPendingPushRevocation(token);
          if(!revoked)revokeError=new Error("The server could not confirm push revocation. The endpoint hash is retained for retry.");
        }
@@ -2181,7 +2185,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function initializeBrowserNotificationState() {
    if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
    const generation=++pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
-   if(pendingPushRevocation?.scope===adminEmail.trim().toLowerCase())await retryPendingPushRevocation(sessionToken);
+   if(pendingPushRevocation?.scopeHash===await currentPushScopeHash())await retryPendingPushRevocation(sessionToken);
    const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
    try {
      const [keyResult,registration]=await Promise.all([
