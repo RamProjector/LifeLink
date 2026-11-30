@@ -257,6 +257,18 @@ def main() -> None:
     ):
         fail("Admin service worker must display generic push events and safely open the same-origin console")
 
+    push_migration = (ROOT / "lifelink_fastapi" / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+    if (
+        "'sourceType', event_source" not in push_migration
+        or "'sourceId', NEW.id::text" not in push_migration
+        or "'tag', 'lifelink-security-event:' || event_source || ':' || NEW.id::text" not in push_migration
+        or 'const sourceType = ["security_alert", "role_policy"].includes(payload.sourceType)' not in service_worker
+        or "const sourceId = typeof payload.sourceId === \"string\"" not in service_worker
+        or "`lifelink-security-event:${sourceType}:${sourceId}`" not in service_worker
+        or "data: { url: \"/\", sourceType, sourceId }" not in service_worker
+    ):
+        fail("Admin Web Push must preserve distinct event identities and deduplicate retries per source event")
+
     if (
         'function stopBrowserNotifications(statusText="Off") {' not in html
         or 'async function disableBrowserNotifications()' not in html
