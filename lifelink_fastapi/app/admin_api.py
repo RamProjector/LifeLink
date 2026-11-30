@@ -1347,6 +1347,64 @@ async def admin_role_integrity_findings(
     }
 
 
+@router.patch("/security/role-integrity/{finding_id}")
+async def admin_update_role_integrity_finding(
+    finding_id: str,
+    payload: AdminAlertUpdate,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.manage")),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Record a role-policy investigation transition without changing the role registry."""
+    if payload.status in {"resolved", "false_positive"} and not payload.reason:
+        raise HTTPException(status_code=422, detail="A reason is required when closing a role policy finding")
+    try:
+        normalized_finding_id = str(UUID(finding_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid role policy finding identifier")
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_role_security_findings SET status = :status, "
+            "resolved_at = CASE WHEN :closed THEN now() ELSE resolved_at END, "
+            "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
+            "COALESCE(evidence->'response_history', '[]'::jsonb) || "
+            "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
+            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "WHERE id = CAST(:finding_id AS uuid) "
+            "AND status IN ('open', 'acknowledged', 'investigating') "
+            "RETURNING id, rule_id, role_key, status"
+        ),
+        {
+            "status": payload.status,
+            "closed": payload.status in {"resolved", "false_positive"},
+            "reason": payload.reason,
+            "actor_id": principal.subject,
+            "finding_id": normalized_finding_id,
+        },
+    )
+    row = result.mappings().first()
+    if row is None:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail="Open role policy finding not found")
+    await _write_audit(
+        session, principal.subject, "admin.security.role_integrity.update", request=request,
+        session_id=principal.session_id, session_expires_at=principal.session_expires_at,
+        target_type="role_security_finding", target_id=normalized_finding_id,
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={"rule_id": row["rule_id"], "role_key": row["role_key"],
+                  "status": payload.status, "reason": payload.reason},
+    )
+    await session.commit()
+    return {
+        "id": str(row["id"]),
+        "rule_id": row["rule_id"],
+        "role_key": row["role_key"],
+        "status": row["status"],
+    }
+
+
 @router.get("/security/scanner")
 async def admin_security_scanner_health(
     request: Request,
