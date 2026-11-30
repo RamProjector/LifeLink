@@ -36,4 +36,10 @@ BEGIN
 END;
 $role_guard$;
 
+-- The trusted API runtime uses the service role; client roles remain denied.
+GRANT SELECT, INSERT, UPDATE ON TABLE lifelink_security_subject_blocks TO service_role;
+
+COMMENT ON TABLE lifelink_security_subject_blocks IS
+    'Temporary application-level access restrictions enforced by the authenticated API; not a Supabase Auth ban.';
+
 COMMIT;
