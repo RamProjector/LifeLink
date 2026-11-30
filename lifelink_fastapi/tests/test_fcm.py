@@ -35,9 +35,16 @@ def test_push_failure_does_not_fail_the_api_request(monkeypatch):
         raise RuntimeError("synthetic delivery failure")
 
     monkeypatch.setattr(fcm, "send_push_detailed", fail)
-    assert asyncio.run(
-        fcm.send_push_safely([("alice", "device-a")], "Update", "Body", {})
-    ) == []
+    outcomes = asyncio.run(
+        fcm.send_push_safely(
+            [("alice", "device-a"), ("bob", "device-b")], "Update", "Body", {}
+        )
+    )
+    assert [(item.owner_id, item.state, item.error_code) for item in outcomes] == [
+        ("alice", "transient_failure", "delivery_unavailable"),
+        ("bob", "transient_failure", "delivery_unavailable"),
+    ]
+    assert all(not hasattr(item, "token") for item in outcomes)
 
 
 def test_fcm_provider_errors_are_classified_without_exposing_provider_payloads():
