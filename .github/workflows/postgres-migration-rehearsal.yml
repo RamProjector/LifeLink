@@ -6,7 +6,9 @@ on:
     branches: [main]
     paths:
       - "lifelink_fastapi/sql/**"
-      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"\n      - "lifelink_fastapi/tests/test_security_migration_preflight.py"\n      - "lifelink_fastapi/scripts/security_migration_preflight.py"
+      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
+      - "lifelink_fastapi/tests/test_security_migration_preflight.py"
+      - "lifelink_fastapi/scripts/security_migration_preflight.py"
       - ".github/workflows/postgres-migration-rehearsal.yml"
 
 permissions:
@@ -51,6 +53,7 @@ jobs:
           # coverage threshold is not meaningful when only this small test module runs.
           pytest -q -rs --no-cov \
             tests/test_security_migrations_postgres.py \
+            tests/test_security_migration_preflight.py \
             --junitxml=postgres-migration-rehearsal.xml
 
       - name: Upload rehearsal evidence
