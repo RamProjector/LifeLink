@@ -245,3 +245,5 @@ The Admin authorization boundary now checks denied Admin-surface audit events fo
 ### Operator severity escalation
 
 Active alerts can be escalated to high or critical severity by an authorized administrator with `security.alerts.manage`. A non-empty rationale (at least 10 characters) is required. The API appends each escalation to the alert evidence response history with actor, timestamp, prior severity, and new severity, and records a dedicated audit event. Escalation is upward-only and does not close or suppress the alert. The Admin Console exposes these controls in the alert queue. This is implementation source; it has not been deployed.
+
+Alert acknowledgement, investigation, resolution, and false-positive classification are appended to the alert evidence `response_history` with the prior/new status, acting administrator, timestamp, and supplied rationale. Closing an alert as resolved or false positive requires a reason of at least 10 characters in both the Admin Console and API. The reason is also retained in the audit event metadata. Status transitions apply only to active alerts.
