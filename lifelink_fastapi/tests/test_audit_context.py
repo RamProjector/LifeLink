@@ -12,6 +12,7 @@ def test_saved_message_mutation_remains_add():
 def test_read_suffix_takes_precedence_over_mutation_resource_tokens():
     assert normalized_audit_action("saved_message_viewed") == "OTHER"
 
+
 def test_request_context_middleware_keeps_correlation_id_available_after_call_next():
     import asyncio
     from types import SimpleNamespace
