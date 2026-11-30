@@ -2709,9 +2709,12 @@ async function loadUsers() {
      const data=await api("/v1/admin/"+kind+"?limit="+pageSize+"&offset="+offset+(kind==="audit"&&auditAction?"&action="+encodeURIComponent(auditAction):"")+(kind==="audit"&&auditActor?"&actor_id="+encodeURIComponent(auditActor):"")+(correlation?"&correlation_id="+encodeURIComponent(correlation):"")+(kind==="audit"&&auditLogId?"&log_id="+encodeURIComponent(auditLogId):""));
      if(token!==pageLoadToken||activePage!==kind)return;
       if(!data||!Array.isArray(data.items)) throw new Error("Unexpected "+kind+" response");
+     const total=Number.isFinite(data.total)?data.total:null;
      $(kind+"-prev").disabled=offset===0;
-     $(kind+"-next").disabled=data.items.length<pageSize;
-     $(kind+"-page").textContent=data.items.length===0?"No records on this page":"Showing "+(offset+1)+"–"+(offset+data.items.length);
+     $(kind+"-next").disabled=typeof data.has_more==="boolean"?!data.has_more:data.items.length<pageSize;
+     $(kind+"-page").textContent=data.items.length===0
+       ?(total===null?"No records on this page":"No records · "+total+" total")
+       :"Showing "+(offset+1)+"–"+(offset+data.items.length)+(total===null?"":" of "+total);
      if(kind==="audit") $("audit-filter-note").textContent=[auditAction?"Action: "+auditAction:"",auditActor?"User ID: "+auditActor:"",auditCorrelation?"Correlation ID: "+auditCorrelation:"",auditLogId?"Log ID: "+auditLogId:""].filter(Boolean).join(" · ")||"Showing all audit actions.";
      else $("errors-filter-note").textContent=errorsCorrelation?"Filtering correlation ID: "+errorsCorrelation:"Showing all recorded errors and denied events.";
      if(data.items.length===0){
