@@ -123,7 +123,7 @@ The Admin Console supports standards-based Web Push through a service worker; un
 
 To enable it in a hosted environment:
 
-1. Apply migrations `025_admin_web_push_delivery.sql` through `031_ids_ips_audit_correlation_indexes.sql` only after the existing migration ledger/schema has been reconciled and each migration has been rehearsed in non-production. Do not run them against production without explicit approval.
+1. Apply migrations `025_admin_web_push_delivery.sql` through `033_push_delivery_outcomes.sql` only after the existing migration ledger/schema has been reconciled and each migration has been rehearsed in non-production. This range includes durable Web Push worker heartbeats (`032_admin_push_worker_heartbeats.sql`) and the mobile FCM delivery-outcome ledger (`033_push_delivery_outcomes.sql`). Do not run them against production without explicit approval.
 2. Generate a VAPID key pair with a trusted Web Push implementation. Set `LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY` to the URL-safe base64 public key.
 3. Store the VAPID private key as a PEM secret file and set `LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY` to that file's path. Never commit the private key.
 4. Generate a random 32-byte key and encode it as unpadded URL-safe base64 for `LIFELINK_WEB_PUSH_ENCRYPTION_KEY`. Keep this key stable and backed up securely; losing it makes existing encrypted subscriptions unreadable.
@@ -133,7 +133,7 @@ The API intentionally reports push configuration as unavailable until the requir
 
 ## PostgreSQL package
 
-- `sql/001_initial_schema.sql`–`sql/031_ids_ips_audit_correlation_indexes.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, encrypted administrator Web Push subscriptions with a durable delivery outbox, the normalized audit-event contract, the backend-only two-operator MFA recovery approval ledger, its dedicated route permission, temporary application-level account access restrictions for incident containment, and explicit RLS/client-role revocation for the session registry and security-alert tables. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
+- `sql/001_initial_schema.sql`–`sql/033_push_delivery_outcomes.sql` — ordered PostgreSQL/PostGIS schema migrations, constraints, indexes, triggers, requester/donor privacy workflows, audit and IDS/IPS foundations, RBAC, three-role registry normalization, encrypted administrator Web Push subscriptions with a durable delivery outbox and multi-instance worker heartbeat registry, the normalized audit-event contract, the backend-only two-operator MFA recovery approval ledger, its dedicated route permission, temporary application-level account access restriction, and privacy-safe per-recipient mobile FCM delivery outcomess for incident containment, and explicit RLS/client-role revocation for the session registry and security-alert tables. Apply only the migrations not already recorded in the target database's migration ledger; never rerun the initial migration loop against an existing database.
 - `app/db_models.py` — SQLAlchemy 2.0 typed models.
 - `app/db.py` — async engine and session dependency.
 - `app/repositories.py` — PostgreSQL donor and request repositories.
@@ -195,3 +195,5 @@ The in-memory demo adapter's bearer check is only a development seam and must no
 ## Production integration points
 
 Before production rollout, verify the deployed Supabase JWT verification and runtime database identity, complete the approved migration-ledger reconciliation, and perform requester/donor multi-account acceptance. A real routing provider may replace the current explainable travel-time estimate when approved. Run schema changes through the reviewed versioned migration process; never call `Base.metadata.create_all()` as a production migration mechanism.
+
+Mobile FCM notifications currently have durable per-recipient delivery outcome telemetry for requester contact-request notifications. The Admin Security Center reports aggregate counts and attempt freshness without exposing recipient IDs or device tokens. Firebase `UNREGISTERED` responses clear only the exact token that was sent; other provider failures do not clear registrations. This is delivery-attempt telemetry, not proof of Android notification display or receipt. Migration 033 must be included in the approved migration reconciliation and rehearsal before deploying the matching API source.
