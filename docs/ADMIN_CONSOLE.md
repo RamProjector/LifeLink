@@ -272,3 +272,5 @@ This is application source only. Migration 029 and the existing schema reconcili
 ### Security alert severity escalation
 
 Administrators with `security.alerts.manage` can escalate an active alert through `POST /v1/admin/security/alerts/{alert_id}/escalate`. The request must include a target severity (`high` or `critical`) and a meaningful reason. Escalation is strictly upward, applies only to active alerts, and rejects closed alerts or alerts already at/above the requested severity. Each escalation appends actor, timestamp, prior severity, new severity, and reason to the alert evidence `response_history` array without replacing the original detection evidence. The action also writes a dedicated audit event. This endpoint is source code only until the existing PR is reviewed and deployed; no production changes were made.
+
+The Admin Console alert queue exposes reasoned escalation controls for active alerts. Operators can raise an alert to high or critical severity and must provide a reason; the API retains that reason and the operator/time/severity transition in the alert response history. Closed alerts cannot be escalated.
