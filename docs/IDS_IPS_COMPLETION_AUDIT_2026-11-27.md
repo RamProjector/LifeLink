@@ -611,3 +611,7 @@ The Android Room database is now version 12. Migration 11→12 replaces historic
 ### Sign-out notification cleanup — 2026-12-01
 
 The Android account-removal cleanup now cancels that account's tagged system notifications in addition to cancelling account-tagged WorkManager jobs and clearing owner-scoped Room rows. Notification tags use a stable SHA-256 account-scope digest rather than the raw Auth user ID, so replacement cleanup remains account-specific without exposing the account identifier through Android notification metadata. Incoming FCM messages remain gated by the current session owner before persistence or display. This is source-level hardening; notification dismissal and account-switch behavior still require physical-device acceptance.
+
+### Android Updates repository privacy boundary — 2026-12-01
+
+The local Updates repository now independently enforces fixed, locally allowlisted titles and generic body text for every event type, rather than relying only on the FCM notification handler to sanitize content. This prevents future repository callers from persisting arbitrary server-provided notification previews into the account-scoped feed. The repository regression tests verify hostile preview text is discarded, read state and navigation metadata are retained, and observations remain scoped to the repository owner. Test execution and physical-device acceptance remain outstanding.
