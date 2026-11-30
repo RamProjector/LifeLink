@@ -158,12 +158,15 @@ async def inspect(database_url: str) -> dict[str, Any]:
     try:
         async with engine.connect() as connection, connection.begin():
             await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
-            identity = dict((await connection.execute(text("""
-                SELECT current_database() AS database_name,
-                       current_user AS current_role,
-                       session_user AS session_role,
-                       current_setting('server_version') AS server_version
-            """))).mappings().one())
+            identity_result = await connection.execute(
+                text("""
+                    SELECT current_database() AS database_name,
+                           current_user AS current_role,
+                           session_user AS session_role,
+                           current_setting('server_version') AS server_version
+                """)
+            )
+            identity = dict(identity_result.mappings().one())
             catalog: dict[str, list[dict[str, Any]]] = {}
             for name, query in QUERIES.items():
                 result = await connection.execute(query)
@@ -194,10 +197,12 @@ def main() -> int:
         return 2
     try:
         report = asyncio.run(inspect(database_url))
-    except Exception as exc:
+    except Exception:
         # Exception strings from database drivers may include connection details.
         print(
-            json.dumps({"error": type(exc).__name__, "message": "catalog inspection failed"}),
+            json.dumps(
+                {"error": "inspection_failed", "message": "catalog inspection failed"}
+            ),
             file=sys.stderr,
         )
         return 1
