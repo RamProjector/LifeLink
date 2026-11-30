@@ -24,7 +24,7 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         "valid_ready_indexes": [
             item.split(":", 1)[1]
             for item in present
-            if item.startswith("index:")
+            if item.startswith("valid_index:")
         ],
         "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
@@ -79,6 +79,17 @@ def test_partial_migration_is_distinguished_from_missing_migration():
     assert report["migrations"]["022"]["status"] == "PARTIAL"
     assert report["migrations"]["022"]["missing"] == [
         "index:ix_lifelink_security_scanner_runs_status"
+    ]
+
+
+def test_031_detects_present_but_invalid_or_unready_indexes():
+    report = classify(snapshot(missing={
+        "valid_index:ix_audit_events_denied_peer_time"
+    }))
+
+    assert report["migrations"]["031"]["status"] == "PARTIAL"
+    assert report["migrations"]["031"]["missing"] == [
+        "valid_index:ix_audit_events_denied_peer_time"
     ]
 
 
