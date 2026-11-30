@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+from datetime import datetime as DateTime
 from pathlib import Path
 
 import pytest
@@ -145,7 +146,7 @@ def test_create_backup_refuses_to_overwrite_existing_timestamped_archive(tmp_pat
     monkeypatch.setattr(backup_postgres, "datetime", type(
         "FixedDateTime",
         (),
-        {"now": staticmethod(lambda tz: backup_postgres.datetime.fromisoformat("2026-11-30T00:00:00+00:00"))},
+        {"now": staticmethod(lambda tz: DateTime.fromisoformat("2026-11-30T00:00:00+00:00"))},
     ))
     archive = output_dir / "lifelink-20261130T000000Z.dump"
     archive.write_bytes(b"existing")
