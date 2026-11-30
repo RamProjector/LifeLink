@@ -534,3 +534,16 @@ The later source continuation closes the scale and recipient-authorization gaps 
 - The delivery-health API returns a fixed generic provider-configuration error code rather than exception-derived information.
 
 Earlier paragraphs that say batching or active-role delivery checks were outstanding describe the historical state at the time they were written; this continuation records the current source state. Production migration, provider configuration, deployed worker execution, and real browser receipt remain operational release gates.
+
+
+## 2026-12-01 continuation — policy visibility and Admin alert awareness
+
+The branch now includes an audited, Admin-authorized `GET /v1/admin/security/rules` endpoint. It reports effective IDS-03–IDS-12 thresholds, rolling windows, severities, readable response modes, and applicable Admin cooldown durations. The endpoint reads only bounded server-side configuration; it never returns raw environment values and cannot be edited from the browser.
+
+The Admin Security Center now renders a read-only Detection policy table alongside the incident timeline, alert queue, scanner health, and Web Push delivery telemetry. The Security alerts navigation item displays the open-alert count and refreshes every 60 seconds during a verified administrator session.
+
+Alert-badge lifecycle handling now stops and clears polling while entering MFA management, on sign-out, and on cancelled MFA; it restarts when the verified administrator returns to the console. The User sessions page now explicitly identifies its data as sessions observed by the LifeLink API rather than a complete Supabase Auth session inventory.
+
+The IDS-03/IDS-04 severity values in the policy endpoint were aligned with the detector definitions. IDS-10 and IDS-11 remain alert-only because shared network peers are not safe automatic blocking identities.
+
+**Status:** source implementation committed on PR #227. No tests or CI were run during this continuation, as requested. No production environment values, migrations, grants, role assignments, deployment, or merge were changed. Exact-head validation, independent review, and operational acceptance remain separate release gates.
