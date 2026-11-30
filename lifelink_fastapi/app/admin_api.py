@@ -1709,8 +1709,8 @@ async def admin_web_push_delivery_health(
     else:
         latest_worker = worker_instances[0]
         summary_state = (
-            "healthy" if any(item["state"] == "healthy" for item in active_workers)
-            else "degraded" if active_workers
+            "degraded" if any(item["state"] == "degraded" for item in active_workers)
+            else "healthy" if active_workers
             else "stale"
         )
         worker_snapshot = {
