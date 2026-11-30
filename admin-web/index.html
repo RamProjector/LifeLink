@@ -2080,7 +2080,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    if(status===404) return "That information is no longer available.";
    if(status===408) return "The request timed out. Check your connection and try again.";
    if(status===409) return "This information changed on the server. Refresh and try again.";
-   if(status===429) return "Too many attempts. Please wait a moment and try again.";
+   if(status===429){const retry=Number(error && error.retryAfterSeconds);return Number.isFinite(retry)&&retry>0?`Too many attempts. Please wait ${Math.ceil(retry)} seconds and try again.`:"Too many attempts. Please wait a moment and try again."; }
    if(status>=500 && status<=599) return "LifeLink is temporarily unavailable. Please try again shortly.";
    if(error instanceof TypeError || !status) return "A connection problem occurred. Check your connection and try again.";
    return fallback;
@@ -2402,7 +2402,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    $("signin").disabled=true;message("login-message","Signing in…");
    try {
      const response=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});
-     const session=await response.json();if(flow!==mfaFlowGeneration){if(session.access_token)try{await window.LifeLinkAdminMFA.signOut({...currentMfaConfig(),accessToken:session.access_token});}catch{}return;}if(!response.ok||!session.access_token||!session.refresh_token){const error=new Error("Sign-in failed");error.status=response.status;throw error;}
+     const session=await response.json();if(flow!==mfaFlowGeneration){if(session.access_token)try{await window.LifeLinkAdminMFA.signOut({...currentMfaConfig(),accessToken:session.access_token});}catch{}return;}if(!response.ok||!session.access_token||!session.refresh_token){const error=new Error("Sign-in failed");error.status=response.status;error.retryAfterSeconds=window.LifeLinkAdminMFA.retryAfterSeconds(response.headers);throw error;}
      accessToken=session.access_token;refreshToken=session.refresh_token;accessTokenExpiresAt=Date.now()+Math.max(0,Number(session.expires_in)||0)*1000;adminEmail=session.user?.email||"";
      await api("/v1/admin/preflight");if(flow!==mfaFlowGeneration)return;
      await refreshIfNeeded();if(flow!==mfaFlowGeneration)return;mfaFactors=await window.LifeLinkAdminMFA.listFactors(currentMfaConfig());if(flow!==mfaFlowGeneration)return;
