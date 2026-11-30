@@ -531,3 +531,7 @@ async def create_all_tables() -> None:
             await connection.execute(text(
                 "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM authenticated"
             ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role')")):
+            await connection.execute(text(
+                "GRANT SELECT, INSERT, UPDATE ON TABLE lifelink_security_subject_blocks TO service_role"
+            ))
