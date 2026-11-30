@@ -24,7 +24,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .audit_context import get_audit_request_context, reset_audit_request_context, set_audit_request_context
 from .db import AsyncSessionLocal, create_all_tables, get_db_session
-from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 from .db_models import (
     AuditEvent,
     Conversation,
@@ -39,6 +38,7 @@ from .db_models import (
     Message,
     RequestStatusEnum,
 )
+from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 from .fcm import send_push_safely
 from . import admin_push
 from .main import (
