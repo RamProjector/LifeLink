@@ -207,6 +207,16 @@ class LifeLinkApplication : Application() {
                 // Session removal triggers cleanup even when no Activity is composed.
                 applicationScope.launch { clearLocalAccountData(ownerId) }
             },
+            revokePushRegistration = { activeSession ->
+                // Stop queued registration before revoking the current device token.
+                WorkManager.getInstance(this).cancelAllWorkByTag(
+                    "lifelink-account-${activeSession.userId}",
+                ).await()
+                val response = accountContainer(activeSession.userId).api.unregisterPushToken()
+                if (!response.isSuccessful) {
+                    throw IOException("Push registration revocation returned HTTP ${response.code()}.")
+                }
+            },
         )
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
