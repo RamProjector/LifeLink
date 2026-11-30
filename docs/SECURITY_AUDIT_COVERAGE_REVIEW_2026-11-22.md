@@ -28,7 +28,7 @@
 | `POST .../report`, `POST .../block` | Safety/moderation actions | Yes | Retain; ensure reason text is not copied into broadly readable metadata |
 | `POST .../manual-broadcast` | Expands emergency request audience | Yes | Retain; verify failures/denials |
 | `POST .../cancel`, `POST .../fulfill` | Ends or resolves emergency request | Yes | Retain; ensure actor and prior/new status are represented |
-| `PUT /v1/donor-profile` | Donor identity/profile changes | No | Record profile create/update without blood type, coordinates, or free-text note |
+| `PUT /v1/donor-profile` | Donor identity/profile changes | Yes | Atomic create/update event with changed field names only; no blood type, coordinates, contact values, or free-text note |
 | `POST /v1/donor-profile/presence` | GPS/presence update | Added in this PR | Atomically record authenticated actor/resource, client-reported provider label, and coarse precision bucket; never store coordinates or raw precision |
 | `PATCH /v1/donor-profile/availability` | Changes availability | Added in this PR | Atomic `donor_availability_changed` event records previous/new preference only when it changes |
 | `DELETE /v1/donor-profile` | Deletes donor profile and disables donor | Added in this PR | Profile deletion, operational donor disablement, account capability reset, and audit event commit together |
@@ -38,32 +38,28 @@
 | `PUT /v1/donors/{donor_id}/map-visibility` | Consent/privacy preference | Yes | Repository commits consent change, share revocations, and audit event atomically |
 | `POST .../location-share` | Enables disclosure of exact GPS location | Yes | Atomic `location_share_activated` event records actor and request/donor scope; metadata excludes coordinates |
 | `DELETE .../location-share` | Revokes exact GPS disclosure | Yes | Atomic `location_share_revoked` event records actor and request/donor scope |
-| `GET .../location` | Reads exact GPS location | No | Consider a minimal access event (actor, request/donor scope, result) with retention limits; do not log coordinates |
+| `GET .../location` | Reads exact GPS location | Yes | One deduplicated `exact_location_viewed` event per actor/request/donor share; commit before disclosure and fail closed; never log coordinates or precision |
 | `POST /v1/conversations` | Creates/opens a conversation | Yes | Retain; verify idempotent/reused conversation outcomes |
-| `PUT .../messages/{message_id}/saved`, `DELETE .../saved` | Saves/removes private message bookmark | No | Optional lower-priority event; do not log message content |
-| `POST .../messages` | Sends private message | No | Record message ID and conversation ID only; never message body or attachments |
+| `PUT .../messages/{message_id}/saved`, `DELETE .../saved` | Saves/removes private message bookmark | Yes | Atomic content-free `message_saved` / `message_unsaved` events; no-op retries do not duplicate events |
+| `POST .../messages` | Sends private message | Yes | Atomic content-free `message_sent` event; message body and attachments are never copied to audit metadata |
 | `POST .../contact-shares` | Explicitly discloses phone/email | Yes | Disclosure and audit share one transaction; metadata records field type and conversation reference, never the disclosed value |
 | `POST .../report`, `POST .../block` (conversation) | Safety/moderation actions | Yes | Retain; capture outcome and target references without sensitive report text |
 
-Read-only profile, request history, donor inbox, donor map, and conversation-list/message reads are not automatically recommended for full audit logging. Exact-location access is a special case because it reveals highly sensitive location data. Define a proportionate access-event policy and retention period before enabling broad read auditing.
+Read-only profile, request history, donor inbox, donor map, and conversation-list reads are not automatically logged as full access trails. Conversation message/saved-message views and exact-location disclosure have scoped, content-free access events. Broad read auditing still requires a proportionate policy and retention period.
 
 ## Confirmed coverage gaps
 
-1. **Implemented in the current branch:** 401/403 responses across `/v1/` now produce denial audit events. Valid authenticated principals are attributed by the application activity writer; requests without a verifiable identity are system-attributed and retain only safe route/status/correlation metadata. Expected 400/404 outcomes are not classified as intrusion denials.
-2. **High-impact successful mutations without explicit audit events.** Remaining candidates include emergency-request creation, contact-status transitions, donor-profile create/update, GPS presence observations, exact-location reads, message sending, and saved-message changes. This PR adds profile account create/update and separate donor availability/delete audit coverage. Map visibility, exact-location grant/revocation, and contact disclosure already have atomic audit writes in the inspected repository.
-3. **Exact-location reads are not explicitly audited.** This should be evaluated as a high-priority privacy access event.
-4. **No complete detection-rule/alert lifecycle demonstrated by these files.** Error records alone do not establish an IDS/IPS engine, alert acknowledgement, deduplication, or automated response.
-5. **Pagination metadata is incomplete.** Admin audit endpoint returns page items but not total count, making total-based pagination and reliable page counts impossible.
-6. **Session/device/IP attribution is not represented as dedicated fields in the inspected audit model.** Add only after defining trusted-proxy rules, data minimization, retention, and access controls.
+1. **Denial audit coverage is implemented in source:** 401/403 responses across `/v1/` produce denial audit events. Valid principals are attributed by the application activity writer; unverifiable credentials use a system-attributed event with safe route/status/correlation metadata. Expected validation/not-found outcomes are not classified as intrusion denials.
+2. **High-impact successful mutation audit coverage is implemented in source** for emergency-request creation/cancellation/fulfillment, contact lifecycle, donor profile and presence changes (including retained legacy routes), availability, map visibility, exact-location share activation/revocation, contact disclosure, message sending, and saved-message changes. These writes use content/field-limited metadata and transaction-bound audit events where the mutation is performed.
+3. **Exact-location reads are explicitly audited:** one deduplicated event is committed before coordinates are returned; audit failure prevents disclosure.
+4. **IDS/IPS detection and alert lifecycle are implemented in source:** IDS-03 through IDS-12, RBAC-01/02/03, deduplicated alert/finding storage, investigation status changes, escalation history, restriction controls, and the periodic scanner exist. Deployed runtime observation and controlled acceptance remain separate release gates.
+5. **Admin audit/error pagination now exposes filtered totals and `has_more`** alongside limit/offset. The personal `/v1/audit/me` endpoint still returns limit/offset without a total.
+6. **Dedicated attribution fields exist** for session, log ID, action, description, peer IP, timestamp, and coarse device class. Forwarded client IP remains untrusted until the Render proxy chain is explicitly configured and verified; historical raw User-Agent values are not rewritten.
 
 ## Implementation order
 
 ### P0 — Audit the highest-impact changes
-- Add explicit audit events for emergency-request creation and cancellation/fulfillment outcome consistency.
-- Add explicit audit events for remaining donor-profile create/update and GPS-presence policy. Profile create/update, current donor-profile presence, separate donor availability/delete, and map-visibility consent events are covered or added in this PR. The legacy donor routes remain in service for compatibility and now have explicit audit coverage for profile create/update, GPS presence, and availability changes; retain the route-level tests while the client migration is verified.
-- Exact-location grant/revocation events are already implemented atomically; add a minimal exact-location read event only after defining retention and failure semantics.
-- Add audit events for message send and contact status changes, excluding message bodies and sensitive content.
-- Make audit writes part of the same database transaction as the protected mutation where feasible. A failed audit write must not silently leave an untraceable high-risk mutation committed.
+Prior P0 audit tasks are implemented in source for the listed high-impact mutations and sensitive disclosures. Preserve transaction-bound writes, content-free metadata, no-op/idempotency suppression, and fail-closed behavior for exact-location disclosure and message/bookmark mutations. Remaining work is current-head regression evidence, client route tracing, and deployed non-production acceptance—not adding duplicate audit events.
 
 ### P1 — Denied and failed operations
 - Add a centralized, bounded event mechanism for 401/403 responses on sensitive routes.
@@ -72,7 +68,7 @@ Read-only profile, request history, donor inbox, donor map, and conversation-lis
 
 ### P2 — Attribution and dashboard
 - Add trusted-proxy-aware client IP attribution and a sanitized user-agent/device classification.
-- Add explicit total counts or cursor pagination to audit APIs.
+Admin audit and error APIs now return filtered `total` and `has_more` metadata; consider adding equivalent total metadata to the personal audit-history endpoint if its client requires total-based pagination.
 - Build security alerts only after detection rules, deduplication keys, severity, lifecycle, and retention are specified.
 
 ## Privacy and security constraints
