@@ -255,8 +255,14 @@ def main() -> None:
     if 'id="alert-status-filter"' not in html or 'alertStatus?"&status="' not in html:
         fail("security alerts must expose and use the server-side status filter")
 
-    if 'id="role-integrity-table"' not in html or '/v1/admin/security/role-integrity?limit=50&offset=0&status=open' not in html or "async function loadRoleIntegrity()" not in html:
-        fail("security center must display role-level RBAC-03 findings from the protected role-integrity endpoint")
+    if (
+        'id="role-integrity-table"' not in html
+        or 'roleIntegrityStatus = "open"' not in html
+        or 'async function loadRoleIntegrity()' not in html
+        or 'api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):""))' not in html
+        or '@router.get("/security/role-integrity")' not in admin_api
+    ):
+        fail("security center must display role-level RBAC-03 findings through its paginated, server-filtered endpoint")
 
     service_worker = SERVICE_WORKER_PATH.read_text(encoding="utf-8")
     if (
