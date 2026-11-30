@@ -2064,6 +2064,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  let refreshToken = null, accessTokenExpiresAt = 0, refreshInFlight = null, mfaFactors = [], pendingMfaFactor = null, mfaMode = "", adminEmail = "", mfaFlowGeneration = 0, mfaReturnToManage = false, pendingMfaEnrollmentCompletion = false;
  const ADMIN_REDIRECT_URL = "https://lifelink-admin-console.onrender.com/";
  const pageSize = 50;
+ const PENDING_PUSH_REVOCATION_KEY="lifelink.admin.push.pending-revocation.v1";
  let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false, pendingPushRevocation = readPendingPushRevocation();
  let auditAction = "";
  let auditActor = "";
@@ -2108,7 +2109,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const button=$("browser-notifications-toggle");if(button){button.textContent="Enable background notifications";button.dataset.enabled="false";}
    const status=$("browser-notifications-status");if(status)status.textContent=statusText;
  }
- const PENDING_PUSH_REVOCATION_KEY="lifelink.admin.push.pending-revocation.v1";
  function readPendingPushRevocation(){
    try{
      const value=JSON.parse(localStorage.getItem(PENDING_PUSH_REVOCATION_KEY)||"null");
