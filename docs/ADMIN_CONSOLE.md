@@ -217,7 +217,7 @@ See `docs/IDS_IPS_COMPLETION_AUDIT_2026-11-27.md` for the criteria matrix, live 
 
 ## User inventory, role policy, and device telemetry (2026-11-28)
 
-The Audit activity page supports server-side exact-action, actor/user-ID, correlation-ID, and exact log-ID filters; the audit, error, and Security alerts pages display filtered result totals and use `has_more` for next-page state. The personal `GET /v1/audit/me` endpoint remains scoped to the verified caller, returns its own filtered total/has_more metadata, and does not accept a caller-selected actor ID.
+The Audit activity page supports server-side exact-action, actor/user-ID, correlation-ID, and exact log-ID filters; the audit, error, and Security alerts pages display filtered result totals and use `has_more` for next-page state. The Security alerts rule filter includes IDS-03 through IDS-12 plus RBAC-01/RBAC-02; RBAC-03 remains in the separate role-policy integrity view. The personal `GET /v1/audit/me` endpoint remains scoped to the verified caller, returns its own filtered total/has_more metadata, and does not accept a caller-selected actor ID.
 
 The paginated Admin Console user inventory starts from Supabase `auth.users`, joins optional `lifelink_profiles`, and aggregates only active/non-expired `lifelink_user_roles` with their mapped permissions. It includes users without profiles, total count, legacy capability flags, active role keys, and effective permission keys. Missing-profile accounts remain visible but capability mutation buttons are unavailable until a profile exists.
 
