@@ -158,3 +158,13 @@ def test_create_backup_refuses_to_overwrite_existing_timestamped_archive(tmp_pat
         )
 
     assert archive.read_bytes() == b"existing"
+
+
+def test_libpq_environment_accepts_unix_socket_host_query():
+    env, database = backup_postgres.libpq_environment(
+        "postgresql://backup-user@/lifelink?host=%2Ftmp%2Fpostgres-socket&port=5544"
+    )
+
+    assert database == "lifelink"
+    assert env["PGHOST"] == "/tmp/postgres-socket"
+    assert env["PGPORT"] == "5544"
