@@ -203,6 +203,22 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     f"public.{table}",
                 ) is False, f"authenticated can SELECT {table}"
 
+            client_privileges = await conn.fetchval("""
+                SELECT count(*)
+                FROM information_schema.table_privileges
+                WHERE table_schema = 'public'
+                  AND grantee IN ('anon', 'authenticated')
+                  AND table_name = ANY($1::text[])
+            """, [
+                "lifelink_user_sessions",
+                "lifelink_security_alerts",
+                "lifelink_roles",
+                "lifelink_permissions",
+                "lifelink_user_roles",
+                "lifelink_role_permissions",
+            ])
+            assert client_privileges == 0, "client roles retain direct privileges on sensitive IDS/IPS state"
+
             assert await conn.fetchval("""
                 SELECT
                     has_table_privilege('service_role', 'public.lifelink_admin_mfa_recovery_approvals', 'SELECT')
