@@ -45,7 +45,17 @@ SELECT
     WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
   COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
-  COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles
+  COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles,
+  COALESCE((SELECT array_agg(grantee || '.' || table_name || '.' || privilege_type
+      ORDER BY grantee, table_name, privilege_type)
+    FROM information_schema.table_privileges
+    WHERE table_schema = 'public'
+      AND grantee IN ('anon', 'authenticated')
+      AND table_name IN (
+        'lifelink_user_sessions', 'lifelink_security_alerts',
+        'lifelink_roles', 'lifelink_permissions',
+        'lifelink_user_roles', 'lifelink_role_permissions'
+      )), ARRAY[]::text[]) AS client_table_privileges
 """)
 
 RBAC_SQL = text("""
@@ -134,6 +144,9 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "index:ux_lifelink_security_subject_blocks_unrevoked_user",
             "index:ix_lifelink_security_subject_blocks_expiry",
             "rls:lifelink_security_subject_blocks"),
+    "030": ("rls:lifelink_user_sessions",
+            "rls:lifelink_security_alerts",
+            "client_grants:zero"),
     "031": ("index:ix_audit_events_denied_peer_time",
             "index:ix_audit_events_denied_actor_action_time",
             "valid_index:ix_audit_events_denied_peer_time",
@@ -150,6 +163,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     functions = set(snapshot["functions"])
     constraints = set(snapshot["constraints"])
     rls = set(snapshot["rls_tables"])
+    client_table_privileges = set(snapshot.get("client_table_privileges", []))
     rbac = snapshot["rbac"]
     found = {
         **{f"table:{name}": name in tables for name in tables},
@@ -165,6 +179,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3
     )
     found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
+    found["client_grants:zero"] = not client_table_privileges
     found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
     found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
 
