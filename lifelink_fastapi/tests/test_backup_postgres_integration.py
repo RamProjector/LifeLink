@@ -28,7 +28,7 @@ def _matching_postgres_client(tool: str, server_major: int) -> str:
         capture_output=True,
         text=True,
     ).stdout
-    match = re.search(r"\\(PostgreSQL\\) (\\d+)", version)
+    match = re.search(r"\(PostgreSQL\)\s+(\d+)", version)
     if not match or int(match.group(1)) != server_major:
         raise RuntimeError(f"{tool} must match disposable PostgreSQL server major {server_major}")
     return executable
