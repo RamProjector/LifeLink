@@ -152,3 +152,7 @@ These are source changes on PR #227. No database migration, production assignmen
 - The audit coverage review was reconciled with source: exact-location disclosure, message sends, and saved-message changes have content-free audit events; the exact-location event commits before coordinates are returned and is deduplicated per active share.
 
 No tests were run for these source changes, consistent with the current implementation-first instruction. No production migration, data write, deployment, or merge was performed.
+
+## RBAC scanner audit-volume control — source implementation
+
+RBAC-01 and RBAC-02 now compare the proposed evidence with the active deduplicated alert before writing a corresponding audit event. Repeated unchanged scans continue to refresh the alert's last-seen timestamp without generating a new audit row; a first detection or changed evidence still produces an audit event. This preserves incident visibility while preventing the periodic scanner from creating an unbounded stream of identical audit records.
