@@ -1743,7 +1743,7 @@ async def admin_web_push_delivery_health(
     )
     fcm_last_24h = int(await session.scalar(
         text(
-            "SELECT count(*) FROM lifelink_push_delivery_outcomes "
+            "SELECT COALESCE(sum(attempt_count), 0) FROM lifelink_push_delivery_outcomes "
             "WHERE last_attempt_at >= clock_timestamp() - interval '24 hours'"
         )
     ) or 0)
