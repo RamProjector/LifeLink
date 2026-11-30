@@ -1874,6 +1874,13 @@ async def admin_security_rule_configuration(
         ("IDS-11", "Repeated unauthenticated API denials", "medium", 20, 10, "alert_only_shared_network_safe"),
         ("IDS-12", "Consecutive RBAC scanner failures", "high", 3, None, "scanner_health_alert"),
     ]
+    response_labels = {
+        "admin_surface_cooldown": "Admin-only cooldown",
+        "authorization_denied": "Deny access and alert",
+        "application_account_block": "Enforce temporary account restriction",
+        "alert_only_shared_network_safe": "Alert only · no IP blocking",
+        "scanner_health_alert": "Scanner health alert",
+    }
     items = []
     for rule_id, name, severity, default_threshold, default_window, response in rules:
         items.append({
@@ -1884,6 +1891,7 @@ async def admin_security_rule_configuration(
             "window_minutes": ids_rule_window_minutes(rule_id, default_window) if default_window is not None else None,
             "cooldown_seconds": ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else None,
             "response": response,
+            "response_label": response_labels[response],
         })
     await _write_audit(
         session, principal.subject, "admin.security.rules.read", request=request,
