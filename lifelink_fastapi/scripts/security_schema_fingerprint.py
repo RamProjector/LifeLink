@@ -138,6 +138,17 @@ QUERIES = {
 }
 
 
+def _json_safe(value: Any) -> Any:
+    """Normalize asyncpg catalog values such as PostgreSQL name arrays."""
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).decode("utf-8")
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    return value
+
+
 def stable_fingerprint(snapshot: dict[str, Any]) -> str:
     """Hash a deterministic JSON representation of catalog metadata."""
     encoded = json.dumps(
@@ -170,7 +181,9 @@ async def inspect(database_url: str) -> dict[str, Any]:
             catalog: dict[str, list[dict[str, Any]]] = {}
             for name, query in QUERIES.items():
                 result = await connection.execute(query)
-                catalog[name] = [dict(row) for row in result.mappings().all()]
+                catalog[name] = [
+                    _json_safe(dict(row)) for row in result.mappings().all()
+                ]
             snapshot = {"identity": identity, "catalog": catalog}
             return {
                 "fingerprint": stable_fingerprint(snapshot),
