@@ -263,7 +263,7 @@ The authenticated API records each blocked request as `security.account.blocked_
 
 ### IPS incident timeline
 
-The Security Alerts page includes a unified IPS incident timeline backed by `GET /v1/admin/security/incidents`. It presents restriction creation, early restoration, expiry, blocked access attempts, and IDS-09 alert escalation in chronological order. The API supports paging and optional account/correlation filters; the Admin Console currently displays the latest 25 records and applies its existing correlation filter. Event details are escaped before rendering. The endpoint is read-only apart from its own audit event and requires `security.alerts.read`.
+The Security Alerts page includes a unified IPS incident timeline backed by `GET /v1/admin/security/incidents`. It presents restriction creation, early restoration, expiry, blocked access attempts, and IDS-09 alert escalation in chronological order. The API supports paging and optional account/correlation filters; the Admin Console displays 25 records per page and provides account UUID filtering, previous/next navigation, and the existing correlation filter. Event details are escaped before rendering. The endpoint is read-only apart from its own audit event and requires `security.alerts.read`.
 
 This is application source only. Migration 029 and the existing schema reconciliation, non-production rehearsal, review, and deployment gates remain in force.
 
