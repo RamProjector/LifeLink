@@ -283,6 +283,8 @@ The Security Alerts queue supports server-side filtering by detection rule (`IDS
 
 ## IDS/IPS alert awareness and rule tuning
 
+The Security Center also includes a read-only Detection policy table backed by `GET /v1/admin/security/rules`. It shows the effective server-side threshold, rolling window (or consecutive-failure semantics), severity, response mode, and applicable Admin cooldown for IDS-03 through IDS-12. The endpoint is protected by `security.alerts.read` and writes an audit event; it never exposes raw environment values or permits browser-side policy changes.
+
 The Security alerts navigation item displays the current count of open security alerts and refreshes that count every 60 seconds while an authenticated administrator session is active. The badge is cleared and its polling loop is stopped when the administrator signs out or cancels the MFA flow. This is an in-console awareness aid; it does not replace the opt-in Web Push delivery path or prove that a human has read an alert.
 
 Detection thresholds and rolling windows are configurable only through trusted FastAPI environment settings. See [IDS/IPS rule configuration](IDS_IPS_RULE_CONFIGURATION.md) and the matching defaults in `lifelink_fastapi/.env.example`. IDS-10 and IDS-11 remain alert-only; shared network peer addresses are not automatically blocked.
