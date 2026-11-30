@@ -1020,3 +1020,9 @@ The cloud-package backend suite reports **444 passed, 1 skipped, 1 warning**, wi
 - Independent review/approval and explicit production rollout authorization remain outstanding.
 
 **Disposition:** The exact-head automated source checks are green. Production readiness is not established. Keep PR #227 open and unmerged; do not deploy, apply production migrations, change Auth settings, alter grants/assignments, or trigger a production rollout without the required independent review, verified backup, non-production rehearsal, manual acceptance, and explicit authorization.
+
+## Current source continuation — migration 030 RLS boundary
+
+Migration 030 enables RLS on the existing session registry and IDS/IPS security-alert table and revokes direct table privileges from PUBLIC, anon, and authenticated roles. The startup schema verifier now requires RLS on audit events, the role/permission registry, role findings, sessions, alerts, scanner health, Web Push subscription/outbox tables, MFA recovery approvals, and temporary security restrictions.
+
+This is a new source migration only. The connected production migration ledger/catalog mismatch remains unresolved; do not apply migration 030 or replay earlier migrations against production until a sanitized schema/grant reconciliation and non-production rehearsal are approved. The effective Render database identity and its least-privilege grants remain unverified.
