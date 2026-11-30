@@ -27,6 +27,7 @@ class SupabaseAuthRepository(
     private val sessionStore: AuthSessionStore,
     baseUrl: String = BuildConfig.SUPABASE_URL,
     private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    private val revokePushRegistration: suspend (AuthSession) -> Unit = {},
 ) {
     private val refreshMutex = Mutex()
     private val _sessionExpired = MutableStateFlow(false)
@@ -194,12 +195,12 @@ class SupabaseAuthRepository(
     @Suppress("TooGenericExceptionCaught")
     suspend fun signOut(): Result<Unit> {
         val activeSession = sessionStore.session.value
-        // Remove credentials from local storage immediately; the captured token is
-        // used only for the best-effort server-side revocation request.
+        // Clear local credentials immediately; captured credentials are used only for revocation.
         sessionStore.clear()
         if (activeSession == null) return Result.success(Unit)
         return withContext(Dispatchers.IO) {
             try {
+                val pushRevocationFailure = runCatching { revokePushRegistration(activeSession) }.exceptionOrNull()
                 val response = api?.signOut(
                     publishableKey,
                     "Bearer ${activeSession.accessToken}",
@@ -208,7 +209,11 @@ class SupabaseAuthRepository(
                 if (!response.isSuccessful) {
                     error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
                 }
-                Result.success(Unit)
+                if (pushRevocationFailure != null) {
+                    Result.failure(IllegalStateException("You are signed out, but this device notification registration could not be revoked.", pushRevocationFailure))
+                } else {
+                    Result.success(Unit)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
