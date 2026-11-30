@@ -201,8 +201,8 @@ class DatabaseMigrationTest {
             migrated.pendingSubmissionDao().findById(legacyOwner, "legacy-draft")?.attempts,
         )
         val legacySystemUpdate = migrated.updateDao().findById(legacyOwner, "legacy-event")
-        assertEquals("Private title", legacySystemUpdate?.title)
-        assertEquals("Private body", legacySystemUpdate?.body)
+        assertEquals("LifeLink update", legacySystemUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", legacySystemUpdate?.body)
         assertEquals(1L, legacySystemUpdate?.createdAtEpochMillis)
         assertEquals(false, legacySystemUpdate?.isRead)
         val redactedPrivateUpdate = migrated.updateDao().findById(legacyOwner, "legacy-private-event")
