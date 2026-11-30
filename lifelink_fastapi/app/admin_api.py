@@ -344,6 +344,19 @@ async def _record_denied_admin_attempt(
 class AdminAlertUpdate(BaseModel):
     status: str = Field(pattern="^(acknowledged|investigating|resolved|false_positive)$")
 
+class AdminAlertEscalation(BaseModel):
+    severity: Literal["high", "critical"]
+    reason: str = Field(min_length=10, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("A meaningful escalation reason is required")
+        return normalized
+
+
 
 class AdminProfileUpdate(BaseModel):
     role: str = Field(pattern="^(requester|donor)$")
@@ -1682,6 +1695,87 @@ async def admin_update_security_alert(
     )
     await session.commit()
     return {"id": str(row["id"]), "rule_id": row["rule_id"], "status": row["status"]}
+
+
+
+@router.post("/security/alerts/{alert_id}/escalate")
+async def admin_escalate_security_alert(
+    alert_id: str,
+    payload: AdminAlertEscalation,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.manage")),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Raise alert severity with a required rationale and append-only response history."""
+    try:
+        normalized_alert_id = str(UUID(alert_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid security alert identifier")
+
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_security_alerts "
+            "SET severity = :severity, "
+            "evidence = jsonb_set("
+            "  COALESCE(evidence, '{}'::jsonb), "
+            "  '{response_history}', "
+            "  COALESCE(evidence->'response_history', '[]'::jsonb) || "
+            "  jsonb_build_array(jsonb_build_object("
+            "    'event', 'severity_escalated', "
+            "    'from_severity', severity, "
+            "    'to_severity', :severity, "
+            "    'reason', :reason, "
+            "    'actor_id', :actor_id, "
+            "    'occurred_at', statement_timestamp()"
+            "  )), "
+            "  true"
+            ") "
+            "WHERE id = CAST(:alert_id AS uuid) "
+            "AND status IN ('open', 'acknowledged', 'investigating') "
+            "AND CASE severity WHEN 'low' THEN 0 WHEN 'medium' THEN 1 "
+            "     WHEN 'high' THEN 2 WHEN 'critical' THEN 3 ELSE 3 END "
+            "< CASE :severity WHEN 'high' THEN 2 WHEN 'critical' THEN 3 ELSE 3 END "
+            "RETURNING id, rule_id, severity, status"
+        ),
+        {
+            "severity": payload.severity,
+            "reason": payload.reason,
+            "actor_id": principal.subject,
+            "alert_id": normalized_alert_id,
+        },
+    )
+    row = result.mappings().first()
+    if row is None:
+        await session.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail="Alert is closed, unavailable, or already at the requested severity",
+        )
+
+    await _write_audit(
+        session,
+        principal.subject,
+        "admin.security.alert.escalate",
+        request=request,
+        session_id=principal.session_id,
+        session_expires_at=principal.session_expires_at,
+        target_type="security_alert",
+        target_id=normalized_alert_id,
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={
+            "rule_id": row["rule_id"],
+            "severity": payload.severity,
+            "reason": payload.reason,
+        },
+    )
+    await session.commit()
+    return {
+        "id": str(row["id"]),
+        "rule_id": row["rule_id"],
+        "severity": row["severity"],
+        "status": row["status"],
+    }
 
 
 @router.get("/sessions")
