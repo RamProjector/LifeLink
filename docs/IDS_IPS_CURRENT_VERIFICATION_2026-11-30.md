@@ -189,3 +189,12 @@ A source review found and corrected two IDS correlation gaps on PR #227:
 - IDS-10's distributed Admin-denial query now includes the security.admin_access.* action family emitted by IDS-03. The previous prefix set covered Admin permission, session, MFA, and revoked-session events but omitted this underscore-separated action family.
 
 These are source corrections only. No tests or CI were run, no production database or deployment changes were made, and the branch remains subject to the existing release gates.
+
+## IDS denial-query performance migration — 2026-12-01
+
+Source review found that the IDS rolling-window queries filter audit events by trusted peer address or by actor/action and timestamp, while migration 026 did not provide matching composite indexes. Added migration 031 with two partial indexes:
+
+- `ix_audit_events_denied_peer_time` on peer address and event time, including actor/action, for IDS-10 and IDS-11.
+- `ix_audit_events_denied_actor_action_time` on actor, action, and event time for per-identity denial detection.
+
+The read-only security migration preflight now classifies migration 031 and checks both index markers. This is a source-only migration addition. It has not been applied to the hosted database, and no tests, CI, production writes, or deployments were performed in this continuation.
