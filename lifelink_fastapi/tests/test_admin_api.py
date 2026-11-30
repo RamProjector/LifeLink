@@ -1863,6 +1863,62 @@ def test_admin_user_inventory_includes_auth_accounts_and_effective_rbac_permissi
 
 
 
+def test_admin_user_inventory_hides_rbac_assignments_without_roles_read_in_enforce_mode(monkeypatch):
+    from datetime import datetime, timezone
+
+    from app import admin_api
+
+    monkeypatch.setenv("LIFELINK_RBAC_ENFORCEMENT_MODE", "enforce")
+
+    class Rows:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [{
+                "user_id": "user-1",
+                "email": "user@example.test",
+                "account_state": "active",
+                "email_confirmed": True,
+                "is_anonymous": False,
+                "role": "requester",
+                "display_name": None,
+                "can_request": True,
+                "can_donate": False,
+                "created_at": datetime(2026, 1, 1, tzinfo=timezone.utc),
+                "has_profile": True,
+                "rbac_roles": ["requester"],
+                "rbac_permissions": ["requests.read"],
+            }]
+
+    class UserInventorySession(FakeSession):
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            self.statements.append(sql)
+            if "FROM auth.users u" in sql:
+                return Rows()
+            return None
+
+    session = UserInventorySession([42, False])
+
+    async def check():
+        result = await admin_api.admin_list_users(
+            request=_request_context(),
+            session=session,
+            principal=Principal(subject="admin-1", email_verified=True),
+            limit=25,
+            offset=0,
+            x_correlation_id=None,
+        )
+        assert result["total"] == 42
+        assert "rbac_roles" not in result["items"][0]
+        assert "rbac_permissions" not in result["items"][0]
+        assert "p.permission_key = 'roles.read'" in session.scalar_statements[-1]
+
+    asyncio.run(check())
+
+
+
 def test_rbac_discrepancy_scan_uses_statement_time_for_active_assignments(monkeypatch):
     from app import admin_api
 
