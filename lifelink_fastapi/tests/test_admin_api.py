@@ -2641,6 +2641,7 @@ def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypa
 )
 def test_admin_web_push_subscription_rejects_malformed_key_material(p256dh, auth):
     from pydantic import ValidationError
+
     from app.admin_api import AdminWebPushKeys
 
     with pytest.raises(ValidationError):
@@ -2649,6 +2650,7 @@ def test_admin_web_push_subscription_rejects_malformed_key_material(p256dh, auth
 
 def test_admin_web_push_subscription_accepts_browser_key_shapes():
     import base64
+
     from app.admin_api import AdminWebPushKeys
 
     p256dh = base64.urlsafe_b64encode(b"\\x04" + bytes(range(1, 65))).decode("ascii").rstrip("=")
