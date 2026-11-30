@@ -204,6 +204,16 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                   AND subscription_id = $2
             """, str(alert_id), subscription_id)
             assert deliveries == 1
+            alert_payload = await conn.fetchrow("""
+                SELECT payload->>'tag' AS tag, payload->>'sourceType' AS source_type,
+                       payload->>'sourceId' AS source_id
+                FROM public.lifelink_admin_notification_deliveries
+                WHERE source_type = 'security_alert' AND source_id = $1
+                  AND subscription_id = $2
+            """, str(alert_id), subscription_id)
+            assert alert_payload["tag"] == f"lifelink-security-event:security_alert:{alert_id}"
+            assert alert_payload["source_type"] == "security_alert"
+            assert alert_payload["source_id"] == str(alert_id)
 
             finding_id = await conn.fetchval("""
                 INSERT INTO public.lifelink_role_security_findings
@@ -217,6 +227,16 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                   AND subscription_id = $2
             """, str(finding_id), subscription_id)
             assert role_deliveries == 1
+            finding_payload = await conn.fetchrow("""
+                SELECT payload->>'tag' AS tag, payload->>'sourceType' AS source_type,
+                       payload->>'sourceId' AS source_id
+                FROM public.lifelink_admin_notification_deliveries
+                WHERE source_type = 'role_policy' AND source_id = $1
+                  AND subscription_id = $2
+            """, str(finding_id), subscription_id)
+            assert finding_payload["tag"] == f"lifelink-security-event:role_policy:{finding_id}"
+            assert finding_payload["source_type"] == "role_policy"
+            assert finding_payload["source_id"] == str(finding_id)
 
             # Two distinct operators can approve one target; the target cannot
             # approve itself and duplicate operator/ticket approvals are blocked.
