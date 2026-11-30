@@ -1082,6 +1082,17 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                     "AND status IN ('open', 'acknowledged', 'investigating')"
                 ), {"user_id": admin_user_id})
 
+    # Removing an identity from the server allowlist is also a valid
+    # reconciliation path for allowlist-provisioning findings.
+    await session.execute(text(
+        "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+        "WHERE rule_id = 'RBAC-01' "
+        "AND evidence->>'mismatch_reason' IN "
+        "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+        "AND status IN ('open', 'acknowledged', 'investigating') "
+        "AND user_id <> ALL(CAST(:admin_ids AS varchar[]))"
+    ), {"admin_ids": configured_admin_ids})
+
     for row in result.mappings().all():
         user_id, role_key = row["user_id"], row["role_key"]
         profile = {"can_request": row["can_request"], "can_donate": row["can_donate"], "has_donor_profile": row["has_donor_profile"]}
