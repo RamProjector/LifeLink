@@ -87,7 +87,7 @@ class SupabaseAuthRepository(
 
     suspend fun completeEmailConfirmation(callback: AuthCallback): Result<AuthSession> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 val response =
                     api?.getUser(
                         publishableKey,
@@ -252,7 +252,7 @@ class SupabaseAuthRepository(
 
     suspend fun updatePassword(accessToken: String, password: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
                 val response =
                     api?.updateUser(
@@ -345,7 +345,7 @@ class SupabaseAuthRepository(
 
     private suspend fun authenticate(call: suspend () -> Response<SupabaseAuthResponse>): Result<AuthResult> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) {
                     error("Add the Supabase URL and publishable key to the Android build")
                 }
@@ -380,7 +380,7 @@ class SupabaseAuthRepository(
 
     private suspend fun simpleAuthAction(call: suspend () -> Response<Unit>): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
                 val response = call()
                 if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
