@@ -979,3 +979,44 @@ Read-only Render application-log inspection found a historical production failur
 - Complete authenticated AAL2 acceptance for the current live endpoint remains required before release.
 
 **Disposition:** The nullable status-filter production incident has an identified fix, regression test, and successful later deployment. Keep the current authenticated end-to-end acceptance gate open until it is executed in a controlled test session. No production endpoint was invoked with credentials, no production database was changed, and no Render configuration or deployment was changed during this investigation.
+
+
+## 30. Exact-head validation and review-state refresh — 2026-11-30
+
+This section supersedes older branch-head CI snapshots in this document. It records the current PR head and the exact workflow evidence inspected on November 30. It does not supersede or clear any production-readiness gate.
+
+### Exact source and pull-request state
+
+- PR [#227](https://github.com/RamProjector/LifeLink/pull/227) targets `main` from `security/ids-ips-consolidated-completion`.
+- Exact PR head: `cc7ce431ee37cfcb418de83ac05e3365abecbc6a`.
+- PR remains open and unmerged; GitHub reports `mergeable=true`. The PR contains 85 changed files.
+- The latest review-thread inspection returned 67 historical inline threads, with **zero unresolved threads**. This is not independent approval: the recorded review submissions still include historical CodeRabbit `CHANGES_REQUESTED` states, and no independent human approval for this exact head was evidenced.
+- The PR description was revised to the repository template, with concise summary, completed self-review checklist, explicit migration rollback implications, versionCode/cleartext explanations, and manual-evidence limitations.
+
+### Exact-head automated validation
+
+All six workflow runs associated with this exact SHA completed successfully:
+
+| Workflow | Run | Result |
+|---|---:|---|
+| Validate cloud package | [46412554616](https://github.com/RamProjector/LifeLink/actions/runs/46412554616) | Passed: backend lint, backend, Dockerfile, Android jobs |
+| Build Android APKs | [46412554561](https://github.com/RamProjector/LifeLink/actions/runs/46412554561) | Passed |
+| Android UI test APK (fake backend) | [46412554565](https://github.com/RamProjector/LifeLink/actions/runs/46412554565) | Passed |
+| CodeQL | [46412554570](https://github.com/RamProjector/LifeLink/actions/runs/46412554570) | Python and Java/Kotlin passed |
+| Security scan | [46412555133](https://github.com/RamProjector/LifeLink/actions/runs/46412555133) | Gitleaks passed |
+| Isolated PostgreSQL migration rehearsal | [46412554935](https://github.com/RamProjector/LifeLink/actions/runs/46412554935) | Passed |
+
+The cloud-package backend suite reports **444 passed, 1 skipped, 1 warning**, with **64.64% total coverage**. The isolated PostgreSQL migration/preflight suite reports **32 passed**. The Android debug APK and fake-backend UI APK builds both completed successfully. The Android build emitted existing deprecation warnings; they did not fail the jobs.
+
+### Production and acceptance gates — still open
+
+- The last documented Supabase catalog inspection is dated November 29, 2026. It observed a mixed schema/migration-ledger state and zero user-role assignments. This is a historical read-only snapshot, not a fresh November 30 inspection and not permission to mutate production.
+- No verified full production backup and restore rehearsal is evidenced. The backup utility's synthetic disposable-database test is not a production backup.
+- The actual Render API database login role and its least-privilege access remain unverified. The SQL inspection role must not be assumed to be the application runtime role.
+- Production migration reconciliation for 021–028, including migration 024's role-registry effects, remains open. Do not replay the sequence blindly.
+- RBAC must remain in `observe` until approved administrator assignments and non-production enforcement tests are complete.
+- Migration 025 Web Push tables, VAPID/private-key/encryption configuration, worker execution, and a real browser provider receipt remain unverified in a controlled non-production environment.
+- Two-operator MFA recovery rehearsal with authorized identities, deployed scanner observation, authenticated AAL2 Admin acceptance, and manual requester/donor/admin browser and Android emulator/physical-device acceptance remain outstanding.
+- Independent review/approval and explicit production rollout authorization remain outstanding.
+
+**Disposition:** The exact-head automated source checks are green. Production readiness is not established. Keep PR #227 open and unmerged; do not deploy, apply production migrations, change Auth settings, alter grants/assignments, or trigger a production rollout without the required independent review, verified backup, non-production rehearsal, manual acceptance, and explicit authorization.
