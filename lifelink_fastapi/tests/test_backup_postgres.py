@@ -168,3 +168,35 @@ def test_libpq_environment_accepts_unix_socket_host_query():
     assert database == "lifelink"
     assert env["PGHOST"] == "/tmp/postgres-socket"
     assert env["PGPORT"] == "5544"
+
+def test_backup_cli_withholds_connection_and_path_details_on_failure(monkeypatch, tmp_path, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["backup_postgres.py", "--output-dir", str(tmp_path / "private")])
+    monkeypatch.setenv(
+        "LIFELINK_DATABASE_URL",
+        "postgresql://backup-user:private-password@db.internal:5432/lifelink",
+    )
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+
+    def fail_backup(_database_url, _output_dir):
+        raise RuntimeError(
+            "could not connect to postgresql://backup-user:private-password@db.internal:5432/lifelink"
+            f" while writing to {tmp_path / 'private'}"
+        )
+
+    monkeypatch.setattr(backup_postgres, "create_backup", fail_backup)
+
+    assert backup_postgres.main() == 1
+    captured = capsys.readouterr()
+    report = json.loads(captured.err)
+
+    assert report == {
+        "error": "backup_failed",
+        "error_type": "RuntimeError",
+        "message": "backup could not be completed; exception details withheld",
+    }
+    assert captured.out == ""
+    assert "private-password" not in captured.err
+    assert "db.internal" not in captured.err
+    assert str(tmp_path) not in captured.err
