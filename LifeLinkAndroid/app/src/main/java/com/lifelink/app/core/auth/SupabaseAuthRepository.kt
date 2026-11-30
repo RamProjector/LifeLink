@@ -210,7 +210,12 @@ class SupabaseAuthRepository(
                     error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
                 }
                 if (pushRevocationFailure != null) {
-                    Result.failure(IllegalStateException("You are signed out, but this device notification registration could not be revoked.", pushRevocationFailure))
+                    Result.failure(
+                        IllegalStateException(
+                            "You are signed out, but this device notification registration could not be revoked.",
+                            pushRevocationFailure,
+                        ),
+                    )
                 } else {
                     Result.success(Unit)
                 }
