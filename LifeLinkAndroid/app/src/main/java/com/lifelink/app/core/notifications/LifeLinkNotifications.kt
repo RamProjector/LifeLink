@@ -123,17 +123,12 @@ object LifeLinkNotifications {
 }
 
 
-private val PRIVATE_NOTIFICATION_TYPES = setOf(
-    "message",
-    "contact_share",
-    "location_share",
-    "donor_response",
-    "contact_status",
-)
+private const val PUBLIC_REQUEST_STATUS_TYPE = "request_status"
 
 internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
-    if (type?.lowercase()?.let { it in PRIVATE_NOTIFICATION_TYPES } != true) return title to body
-    val safeTitle = when (type?.lowercase()) {
+    val normalizedType = type?.lowercase()
+    if (normalizedType == PUBLIC_REQUEST_STATUS_TYPE) return title to body
+    val safeTitle = when (normalizedType) {
         "message" -> "New LifeLink message"
         "contact_share" -> "Contact details shared"
         "location_share" -> "Location shared"
@@ -141,6 +136,8 @@ internal fun privacySafeNotificationContent(type: String?, title: String, body: 
         "contact_status" -> "Contact request updated"
         else -> "LifeLink update"
     }
+    // Unknown event types fail closed: future payloads must opt into public copy
+    // rather than accidentally exposing participant or patient information.
     return safeTitle to "Open LifeLink to view this update."
 }
 
