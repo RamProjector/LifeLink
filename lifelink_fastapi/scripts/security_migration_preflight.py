@@ -48,6 +48,7 @@ SELECT
    WHERE r.role_key NOT IN ('requester', 'donor', 'admin')) AS legacy_role_assignments,
   (SELECT count(*) FROM public.lifelink_roles
    WHERE role_key IN ('requester', 'donor', 'admin')) AS target_roles_present,
+  (SELECT count(*) FROM public.lifelink_roles) AS total_roles,
   (SELECT count(*) FROM public.lifelink_permissions
    WHERE permission_key = 'security.mfa.recovery.approve') AS recovery_permission_present,
   (SELECT count(*) FROM public.lifelink_role_permissions rp
@@ -115,7 +116,9 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
-    found["role_registry:requester,donor,admin"] = (\n        rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3\n    )
+    found["role_registry:requester,donor,admin"] = (
+        rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3
+    )
     found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
     found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
     found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
