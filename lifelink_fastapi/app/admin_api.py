@@ -1024,7 +1024,7 @@ def _rbac_permission_mismatch(role_key: str, actual_permissions: set[str]) -> tu
 
 async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, request: Request | None) -> int:
     """Detect inapplicable roles and permission grants outside the approved role policy."""
-    result = await session.execute(text(
+    scan_query = text(
         "SELECT ur.user_id::text AS user_id, r.role_key, "
         "COALESCE(p.can_request, false) AS can_request, COALESCE(p.can_donate, false) AS can_donate, "
         "EXISTS (SELECT 1 FROM donor_profiles dp WHERE dp.user_id = ur.user_id::text) "
@@ -1034,9 +1034,11 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         "LEFT JOIN lifelink_profiles p ON p.user_id = ur.user_id::text "
         "LEFT JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
         "LEFT JOIN lifelink_permissions perm ON perm.id = rp.permission_id "
-        "WHERE ur.expires_at IS NULL OR ur.expires_at > statement_timestamp() "
-        "GROUP BY ur.user_id, r.role_key, p.can_request, p.can_donate"
-    ))
+        "WHERE (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()) "
+        "AND (ur.user_id::text, r.role_key) > (:after_user_id, :after_role_key) "
+        "GROUP BY ur.user_id, r.role_key, p.can_request, p.can_donate "
+        "ORDER BY ur.user_id::text, r.role_key LIMIT :batch_size"
+    )
     count = 0
     correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
 
@@ -1093,53 +1095,74 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         "AND user_id <> ALL(CAST(:admin_ids AS varchar[]))"
     ), {"admin_ids": configured_admin_ids})
 
-    for row in result.mappings().all():
-        user_id, role_key = row["user_id"], row["role_key"]
-        profile = {"can_request": row["can_request"], "can_donate": row["can_donate"], "has_donor_profile": row["has_donor_profile"]}
-        reason = _role_mismatch_reason(role_key, user_id, profile)
-        if reason:
-            await _record_rbac_mismatch(session, principal, request, user_id, role_key, reason, correlation_id)
-            count += 1
-        else:
-            await session.execute(text(
-                "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
-                "WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
-                "AND evidence->>'role_key' = :role_key "
-                "AND evidence->>'mismatch_reason' NOT IN "
-                "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
-                "AND status IN ('open', 'acknowledged', 'investigating')"
-            ), {"user_id": user_id, "role_key": role_key})
-        permission_mismatch = _rbac_permission_mismatch(role_key, set(row["permissions"] or []))
-        if permission_mismatch is not None:
-            missing, unexpected = permission_mismatch
-            if missing or unexpected:
-                evidence_json = __import__("json").dumps({
-                    "role_key": role_key, "missing_permission_keys": missing,
-                    "unexpected_permission_keys": unexpected,
-                })
-                prior_evidence_changed = await session.scalar(text(
-                    "SELECT evidence IS DISTINCT FROM CAST(:evidence AS jsonb) "
-                    "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
-                    "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
-                ), {"user_id": user_id, "evidence": evidence_json})
-                if prior_evidence_changed is None or prior_evidence_changed:
-                    await _write_audit(session, principal.subject, "security.rbac.permission_mismatch", request=request,
-                        session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
-                        correlation_id=correlation_id,
-                        metadata={"role_key": role_key, "missing_permission_keys": missing,
-                                  "unexpected_permission_keys": unexpected, "rule_id": "RBAC-02"})
-                await session.execute(text(
-                    "INSERT INTO lifelink_security_alerts (rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
-                    "VALUES ('RBAC-02', 'high', 'open', :user_id, :session_id, 'Role permission mapping differs from approved policy', CAST(:evidence AS jsonb), 1, :correlation_id) "
-                    "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
-                    "DO UPDATE SET last_seen_at = now(), "
-                    "occurrences = lifelink_security_alerts.occurrences + CASE "
-                    "WHEN lifelink_security_alerts.evidence IS DISTINCT FROM EXCLUDED.evidence THEN 1 ELSE 0 END, "
-                    "evidence = EXCLUDED.evidence, "
-                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
-                ), {"user_id": user_id, "session_id": principal.session_id,
-                    "evidence": evidence_json, "correlation_id": correlation_id})
+    after_user_id, after_role_key = "", ""
+    batch_size = 500
+    while True:
+        result = await session.execute(
+            scan_query,
+            {
+                "after_user_id": after_user_id,
+                "after_role_key": after_role_key,
+                "batch_size": batch_size,
+            },
+        )
+        rows = result.mappings().all()
+        if not rows:
+            break
+        for row in rows:
+            user_id, role_key = row["user_id"], row["role_key"]
+            profile = {"can_request": row["can_request"], "can_donate": row["can_donate"], "has_donor_profile": row["has_donor_profile"]}
+            reason = _role_mismatch_reason(role_key, user_id, profile)
+            if reason:
+                await _record_rbac_mismatch(session, principal, request, user_id, role_key, reason, correlation_id)
                 count += 1
+            else:
+                await session.execute(text(
+                    "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                    "WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
+                    "AND evidence->>'role_key' = :role_key "
+                    "AND evidence->>'mismatch_reason' NOT IN "
+                    "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+                    "AND status IN ('open', 'acknowledged', 'investigating')"
+                ), {"user_id": user_id, "role_key": role_key})
+            permission_mismatch = _rbac_permission_mismatch(role_key, set(row["permissions"] or []))
+            if permission_mismatch is not None:
+                missing, unexpected = permission_mismatch
+                if missing or unexpected:
+                    evidence_json = __import__("json").dumps({
+                        "role_key": role_key, "missing_permission_keys": missing,
+                        "unexpected_permission_keys": unexpected,
+                    })
+                    prior_evidence_changed = await session.scalar(text(
+                        "SELECT evidence IS DISTINCT FROM CAST(:evidence AS jsonb) "
+                        "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
+                        "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
+                    ), {"user_id": user_id, "evidence": evidence_json})
+                    if prior_evidence_changed is None or prior_evidence_changed:
+                        await _write_audit(session, principal.subject, "security.rbac.permission_mismatch", request=request,
+                            session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
+                            correlation_id=correlation_id,
+                            metadata={"role_key": role_key, "missing_permission_keys": missing,
+                                      "unexpected_permission_keys": unexpected, "rule_id": "RBAC-02"})
+                    await session.execute(text(
+                        "INSERT INTO lifelink_security_alerts (rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
+                        "VALUES ('RBAC-02', 'high', 'open', :user_id, :session_id, 'Role permission mapping differs from approved policy', CAST(:evidence AS jsonb), 1, :correlation_id) "
+                        "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
+                        "DO UPDATE SET last_seen_at = now(), "
+                        "occurrences = lifelink_security_alerts.occurrences + CASE "
+                        "WHEN lifelink_security_alerts.evidence IS DISTINCT FROM EXCLUDED.evidence THEN 1 ELSE 0 END, "
+                        "evidence = EXCLUDED.evidence, "
+                        "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                    ), {"user_id": user_id, "session_id": principal.session_id,
+                        "evidence": evidence_json, "correlation_id": correlation_id})
+                    count += 1
+                else:
+                    await session.execute(text(
+                        "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                        "WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
+                        "AND evidence->>'role_key' = :role_key "
+                        "AND status IN ('open', 'acknowledged', 'investigating')"
+                    ), {"user_id": user_id, "role_key": role_key})
             else:
                 await session.execute(text(
                     "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
@@ -1147,13 +1170,8 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                     "AND evidence->>'role_key' = :role_key "
                     "AND status IN ('open', 'acknowledged', 'investigating')"
                 ), {"user_id": user_id, "role_key": role_key})
-        else:
-            await session.execute(text(
-                "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
-                "WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
-                "AND evidence->>'role_key' = :role_key "
-                "AND status IN ('open', 'acknowledged', 'investigating')"
-            ), {"user_id": user_id, "role_key": role_key})
+    
+        after_user_id, after_role_key = rows[-1]["user_id"], rows[-1]["role_key"]
 
     # A removed or expired assignment can no longer reproduce its old mismatch.
     # Resolve only findings tied to that now-absent user/role pair.
