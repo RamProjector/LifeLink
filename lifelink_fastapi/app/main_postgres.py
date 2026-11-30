@@ -387,6 +387,49 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
                 },
             )
             await session.commit()
+            # Alert on sustained unauthenticated API probing, but never block by IP:
+            # mobile carriers, campuses, and public Wi-Fi commonly share NAT addresses.
+            peer_ip = request.client.host if request.client else None
+            status_code = getattr(exc, "status_code", 500)
+            if outcome == "denied" and status_code == 401 and peer_ip:
+                peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+                attempts = await session.scalar(
+                    text(
+                        "SELECT count(*) FROM audit_events WHERE ip_address = :ip_address "
+                        "AND action = 'error.api' AND outcome = 'denied' "
+                        "AND timestamp >= now() - interval '10 minutes'"
+                    ),
+                    {"ip_address": peer_ip},
+                ) or 0
+                if int(attempts) >= 20:
+                    await session.execute(
+                        text(
+                            "INSERT INTO lifelink_security_alerts "
+                            "(rule_id, severity, status, user_id, summary, evidence, occurrences, correlation_id) "
+                            "VALUES ('IDS-11', 'medium', 'open', :user_id, "
+                            "'Repeated unauthenticated API denials from one network peer', "
+                            "CAST(:evidence AS jsonb), :occurrences, :correlation_id) "
+                            "ON CONFLICT (rule_id, user_id) "
+                            "WHERE status IN ('open', 'acknowledged', 'investigating') "
+                            "DO UPDATE SET last_seen_at = now(), "
+                            "occurrences = lifelink_security_alerts.occurrences + 1, "
+                            "evidence = EXCLUDED.evidence, correlation_id = EXCLUDED.correlation_id"
+                        ),
+                        {
+                            "user_id": "network:" + peer_key,
+                            "evidence": __import__("json").dumps({
+                                "denied_attempts_10m": int(attempts),
+                                "endpoint": str(route_path)[:128],
+                                "method": request.method,
+                                "network_peer_fingerprint": peer_key,
+                                "response_status": 401,
+                                "prevention": "alert_only_shared_network_safe",
+                            }),
+                            "occurrences": int(attempts),
+                            "correlation_id": getattr(request.state, "correlation_id", None),
+                        },
+                    )
+                    await session.commit()
     except Exception:
         # Logging failure must not mask the original API response; operational
         # logs still contain the exception class and route without request data.
