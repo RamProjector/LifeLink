@@ -1456,6 +1456,87 @@ async def admin_security_notifications(
     return {"items": items, "cursor": cursor}
 
 
+@router.get("/security/incidents")
+async def admin_security_incidents(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+    limit: int = Query(default=50, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    user_id: str | None = Query(default=None, max_length=36),
+    correlation_id: str | None = Query(default=None, max_length=80),
+    x_correlation_id: str | None = Header(default=None),
+):
+    """Return a unified, read-only timeline of IPS restrictions and related activity."""
+    if user_id is not None:
+        try:
+            user_id = str(UUID(user_id))
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    result = await session.execute(
+        text(
+            "WITH incident_events AS ("
+            " SELECT sb.id::text AS event_id, 'restriction.created'::varchar AS event_type, "
+            " sb.user_id::text AS user_id, sb.created_at AS occurred_at, "
+            " 'Temporary application access restriction created'::text AS summary, "
+            " jsonb_build_object('block_id', sb.id, 'blocked_until', sb.blocked_until, "
+            " 'reason', sb.reason, 'created_by', sb.created_by) AS details, "
+            " NULL::varchar AS correlation_id "
+            " FROM lifelink_security_subject_blocks sb "
+            " UNION ALL "
+            " SELECT sb.id::text || ':revoked', 'restriction.revoked', sb.user_id::text, "
+            " sb.revoked_at, 'Temporary application access restriction revoked', "
+            " jsonb_build_object('block_id', sb.id, 'revoked_by', sb.revoked_by), NULL::varchar "
+            " FROM lifelink_security_subject_blocks sb WHERE sb.revoked_at IS NOT NULL "
+            " UNION ALL "
+            " SELECT sb.id::text || ':expired', 'restriction.expired', sb.user_id::text, "
+            " sb.blocked_until, 'Temporary application access restriction expired', "
+            " jsonb_build_object('block_id', sb.id), NULL::varchar "
+            " FROM lifelink_security_subject_blocks sb "
+            " WHERE sb.revoked_at IS NULL AND sb.blocked_until <= statement_timestamp() "
+            " UNION ALL "
+            " SELECT ae.id::text, 'access.blocked_attempt', ae.actor_id, ae.timestamp, "
+            " 'Request denied by active temporary restriction', "
+            " COALESCE(ae.metadata, '{}'::jsonb), ae.correlation_id "
+            " FROM audit_events ae WHERE ae.action = 'security.account.blocked_access' "
+            " UNION ALL "
+            " SELECT alert.id::text, 'alert.ids09', alert.user_id, alert.created_at, "
+            " alert.summary, jsonb_build_object('alert_id', alert.id, 'rule_id', alert.rule_id, "
+            " 'severity', alert.severity, 'status', alert.status, 'occurrences', alert.occurrences, "
+            " 'evidence', alert.evidence), alert.correlation_id "
+            " FROM lifelink_security_alerts alert WHERE alert.rule_id = 'IDS-09' "
+            ") "
+            "SELECT event_id, event_type, user_id, occurred_at, summary, details, correlation_id "
+            "FROM incident_events "
+            "WHERE (CAST(:user_id AS varchar) IS NULL OR user_id = CAST(:user_id AS varchar)) "
+            "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
+            "ORDER BY occurred_at DESC, event_id DESC LIMIT :limit OFFSET :offset"
+        ),
+        {"user_id": user_id, "correlation_id": correlation_id, "limit": limit, "offset": offset},
+    )
+    rows = result.mappings().all()
+    await _write_audit(
+        session, principal.subject, "admin.security.incidents.read", request=request,
+        session_id=principal.session_id, session_expires_at=principal.session_expires_at,
+        target_type="security_incident_timeline",
+        correlation_id=_correlation_id(x_correlation_id),
+        metadata={"limit": limit, "offset": offset, "user_filtered": user_id is not None,
+                  "correlation_filtered": correlation_id is not None, "returned_count": len(rows)},
+    )
+    await session.commit()
+    return {
+        "items": [
+            {**dict(row),
+             "occurred_at": row["occurred_at"].isoformat() if row["occurred_at"] else None,
+             "details": _safe_audit_metadata(row["details"])}
+            for row in rows
+        ],
+        "limit": limit,
+        "offset": offset,
+        "has_more": len(rows) == limit,
+    }
+
+
 @router.get("/security/alerts")
 async def admin_security_alerts(
     request: Request,
