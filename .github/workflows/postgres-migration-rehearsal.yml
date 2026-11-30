@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - "lifelink_fastapi/sql/**"
-      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
+      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"\n      - "lifelink_fastapi/tests/test_security_migration_preflight.py"\n      - "lifelink_fastapi/scripts/security_migration_preflight.py"
       - ".github/workflows/postgres-migration-rehearsal.yml"
 
 permissions:
