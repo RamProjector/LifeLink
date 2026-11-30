@@ -303,10 +303,10 @@ async def _record_denied_admin_attempt(
             text(
                 "SELECT count(DISTINCT actor_id) FROM audit_events "
                 "WHERE ip_address = :ip_address AND outcome = 'denied' "
-                "AND timestamp >= now() - interval '10 minutes' "
+                "AND timestamp >= now() - make_interval(mins => :window_minutes) "
                 "AND (action LIKE 'security.admin.%' OR action = 'security.revoked_session.reuse')"
             ),
-            {"ip_address": peer_ip},
+            {"ip_address": peer_ip, "window_minutes": ids10_window_minutes},
         ) or 0
         ids10_threshold = ids_rule_threshold("IDS-10", 8)
         ids10_window_minutes = ids_rule_window_minutes("IDS-10", 10)
