@@ -95,7 +95,7 @@ Merging PR #227 would trigger automatic production deployment. No deployment, ma
 
 LifeLink already has Firebase Cloud Messaging integration for Android requester/donor notifications. The backend reads its server-side credential from the Render environment variable `FIREBASE_SERVICE_ACCOUNT_JSON`; this review did not inspect or expose its value and did not establish that the secret is currently configured and valid.
 
-The Admin Console provides opt-in foreground authenticated-console polling and a background Web Push path in the current PR source. Migration 025 defines encrypted per-admin browser subscriptions, an alert/role-finding trigger that creates one transactional outbox row per active subscription, privacy-safe generic payloads, bounded retries/backoff, stale-claim recovery, invalid-endpoint revocation, removed-admin revocation, and delivery telemetry. The delivery worker is part of the FastAPI lifespan and stops with the service.
+The Admin Console provides opt-in foreground authenticated-console polling and a background Web Push path in the current PR source. Migration 025 defines encrypted per-admin browser subscriptions, an alert/role-finding trigger that creates one transactional outbox row per active subscription, privacy-safe generic payloads, bounded retries/backoff, stale-claim recovery, invalid-endpoint revocation, removed-admin revocation, and delivery telemetry. The delivery worker is part of the FastAPI lifespan and stops with the service. The worker now requires both server allowlist membership and an active, non-expired `admin` role assignment; loss of either condition revokes the subscription and terminates unsent deliveries.
 
 The following remain unverified or incomplete:
 
