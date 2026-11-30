@@ -17,19 +17,29 @@ class _Result:
     def scalar_one_or_none(self):
         return self.value
 
+    def mappings(self):
+        return self
+
+    def first(self):
+        return None
+
 
 class _Session:
     def __init__(self, result_value="session-1"):
         self.result_value = result_value
         self.statement = ""
+        self.statements = []
         self.params = {}
+        self.execute_count = 0
         self.committed = False
         self.rolled_back = False
 
     async def execute(self, statement, params):
         self.statement = str(statement)
+        self.statements.append(self.statement)
         self.params = params
-        return _Result(self.result_value)
+        self.execute_count += 1
+        return _Result(self.result_value if self.execute_count == 1 else None)
 
     async def commit(self):
         self.committed = True
@@ -58,14 +68,15 @@ def test_active_principal_registers_session_before_request():
     )
 
     assert result is principal
-    assert "INSERT INTO lifelink_user_sessions" in session.statement
-    assert "FROM auth.sessions AS supabase_session" in session.statement
-    assert "supabase_session.id::varchar = CAST(:session_id AS varchar)" in session.statement
-    assert "supabase_session.user_id::varchar = CAST(:user_id AS varchar)" in session.statement
-    assert "supabase_session.not_after IS NULL OR supabase_session.not_after > :now" in session.statement
-    assert "ON CONFLICT (session_id) DO UPDATE" in session.statement
-    assert "lifelink_user_sessions.revoked_at IS NULL" in session.statement
-    assert "lifelink_user_sessions.status <> 'revoked'" in session.statement
+    registry_sql = session.statements[0]
+    assert "INSERT INTO lifelink_user_sessions" in registry_sql
+    assert "FROM auth.sessions AS supabase_session" in registry_sql
+    assert "supabase_session.id::varchar = CAST(:session_id AS varchar)" in registry_sql
+    assert "supabase_session.user_id::varchar = CAST(:user_id AS varchar)" in registry_sql
+    assert "supabase_session.not_after IS NULL OR supabase_session.not_after > :now" in registry_sql
+    assert "ON CONFLICT (session_id) DO UPDATE" in registry_sql
+    assert "lifelink_user_sessions.revoked_at IS NULL" in registry_sql
+    assert "lifelink_user_sessions.status <> 'revoked'" in registry_sql
     assert session.params["user_id"] == "user-1"
     assert session.params["session_id"] == "session-1"
     assert session.committed is True
