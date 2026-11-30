@@ -647,23 +647,28 @@ async def _clear_unregistered_fcm_tokens(
     """Clear only exact token values explicitly rejected as UNREGISTERED by FCM."""
     tokens_by_owner = {owner_id: token for owner_id, token in recipients}
     invalidated = 0
-    for outcome in outcomes:
-        if outcome.state != "invalid_token":
-            continue
-        token = tokens_by_owner.get(outcome.owner_id)
-        if not token:
-            continue
-        result = await session.execute(
-            update(LifeLinkProfile)
-            .where(
-                LifeLinkProfile.user_id == outcome.owner_id,
-                LifeLinkProfile.fcm_token == token,
+    try:
+        for outcome in outcomes:
+            if outcome.state != "invalid_token":
+                continue
+            token = tokens_by_owner.get(outcome.owner_id)
+            if not token:
+                continue
+            result = await session.execute(
+                update(LifeLinkProfile)
+                .where(
+                    LifeLinkProfile.user_id == outcome.owner_id,
+                    LifeLinkProfile.fcm_token == token,
+                )
+                .values(fcm_token=None)
             )
-            .values(fcm_token=None)
-        )
-        invalidated += max(0, int(result.rowcount or 0))
-    if invalidated:
-        await session.commit()
+            invalidated += max(0, int(result.rowcount or 0))
+        if invalidated:
+            await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Unable to clear a provider-rejected FCM registration")
+        return 0
     return invalidated
 
 
