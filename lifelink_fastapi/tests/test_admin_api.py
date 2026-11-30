@@ -2585,7 +2585,7 @@ def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypa
 
     class Session:
         def __init__(self):
-            self.scalar_values = iter([3, 2])
+            self.scalar_values = iter([3, 2, 0])
             self.statements = []
 
         async def execute(self, statement, params=None):
@@ -2627,6 +2627,9 @@ def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypa
         assert result["counts"] == {"failed": 4, "sent": 8}
         assert result["unknown_outcomes"] == 3
         assert result["active_subscriptions"] == 2
+        assert result["mobile_fcm"] == {
+            "counts": {}, "attempts": 0, "last_24h": 0, "last_attempt_at": None
+        }
         assert any("delivery_outcome_unknown" in sql for sql in session.statements)
 
     asyncio.run(check())
