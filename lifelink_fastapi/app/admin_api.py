@@ -2152,12 +2152,12 @@ async def admin_replace_user_roles(
     profile = dict(profile_row.mappings().one())
     mismatches = [
         (role_key, reason) for role_key in role_keys
-        if (reason := _role_mismatch_reason(role_key, user_id, profile)) is not None
+        if (reason := _role_mismatch_reason(role_key, normalized_user_id, profile)) is not None
     ]
     if mismatches:
         for role_key, reason in mismatches:
             await _record_rbac_mismatch(
-                session, principal, request, user_id, role_key, reason,
+                session, principal, request, normalized_user_id, role_key, reason,
                 _correlation_id(request.headers.get("x-correlation-id")),
             )
         await session.commit()
