@@ -207,7 +207,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 SELECT count(*)
                 FROM information_schema.table_privileges
                 WHERE table_schema = 'public'
-                  AND grantee IN ('anon', 'authenticated')
+                  AND grantee IN ('PUBLIC', 'anon', 'authenticated')
                   AND table_name = ANY($1::text[])
             """, [
                 "lifelink_user_sessions",
