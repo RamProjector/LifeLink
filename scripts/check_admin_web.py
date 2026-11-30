@@ -96,8 +96,21 @@ def main() -> None:
         fail("service workers must be restricted to the same origin")
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
-    if "localStorage" in html or "sessionStorage" in html:
-        fail("administrator access and recovery tokens must not be persisted in browser storage")
+    storage_calls = re.findall(
+        r"\\b(?:localStorage|sessionStorage)\\.(?:getItem|setItem|removeItem)\\(([^)]*)\\)",
+        html,
+    )
+    # The only permitted persistent browser state is a per-account-scope hash of
+    # a Web Push endpoint awaiting server-side revocation. Auth, refresh, MFA, and
+    # recovery credentials must remain in memory and must never enter Web Storage.
+    if (
+        "sessionStorage" in html
+        or storage_calls != ["key", "key,hash", "key"]
+        or "pendingPushRevocationStorageKey" not in html
+        or "pushEndpointHash" not in html
+        or re.search(r"\\b(?:accessToken|refreshToken|recoveryAccessToken|access_token|refresh_token)\\b", ",".join(storage_calls))
+    ):
+        fail("only scoped hashed Web Push revocation metadata may use browser storage; administrator access and recovery tokens must remain in memory")
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
         fail("admin console must prevent referrer leakage and search indexing")
 
