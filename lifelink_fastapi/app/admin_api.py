@@ -1780,7 +1780,7 @@ async def admin_security_alerts(
     offset: int = Query(default=0, ge=0),
     alert_status: str | None = Query(default=None, alias="status", pattern="^(open|acknowledged|investigating|resolved|false_positive)$"),
     correlation_id: str | None = Query(default=None, max_length=80),
-    rule_id: str | None = Query(default=None, pattern=r"^IDS-[0-9]{2}$"),
+    rule_id: str | None = Query(default=None, pattern=r"^(?:IDS-[0-9]{2}|RBAC-0[12])$"),
     x_correlation_id: str | None = Header(default=None),
 ):
     # Detection runs in the independent lifespan scanner. Keep this GET read-only:
