@@ -343,6 +343,17 @@ async def _record_denied_admin_attempt(
 
 class AdminAlertUpdate(BaseModel):
     status: str = Field(pattern="^(acknowledged|investigating|resolved|false_positive)$")
+    reason: str | None = Field(default=None, min_length=10, max_length=500)
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) < 10:
+            raise ValueError("A meaningful response reason is required")
+        return normalized
 
 class AdminAlertEscalation(BaseModel):
     severity: Literal["high", "critical"]
@@ -1664,23 +1675,45 @@ async def admin_update_security_alert(
     principal: Principal = Depends(require_admin_permission("security.alerts.manage")),
     x_correlation_id: str | None = Header(default=None),
 ):
+    if payload.status in {"resolved", "false_positive"} and not payload.reason:
+        raise HTTPException(status_code=422, detail="A reason is required when closing an alert")
+    try:
+        normalized_alert_id = str(UUID(alert_id))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Invalid security alert identifier")
+
     if payload.status in {"acknowledged", "investigating"}:
         update_sql = (
             "UPDATE lifelink_security_alerts SET status = :status, "
-            "acknowledged_at = COALESCE(acknowledged_at, now()), acknowledged_by = :actor_id "
-            "WHERE id = :alert_id AND status IN ('open', 'acknowledged', 'investigating') "
+            "acknowledged_at = COALESCE(acknowledged_at, now()), acknowledged_by = :actor_id, "
+            "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
+            "COALESCE(evidence->'response_history', '[]'::jsonb) || "
+            "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
+            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
         )
     else:
         update_sql = (
             "UPDATE lifelink_security_alerts SET status = :status, "
-            "resolved_at = now(), resolved_by = :actor_id "
-            "WHERE id = :alert_id AND status IN ('open', 'acknowledged', 'investigating') "
+            "resolved_at = now(), resolved_by = :actor_id, "
+            "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
+            "COALESCE(evidence->'response_history', '[]'::jsonb) || "
+            "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
+            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
         )
     result = await session.execute(
         text(update_sql),
-        {"status": payload.status, "actor_id": principal.subject, "alert_id": alert_id},
+        {
+            "status": payload.status,
+            "reason": payload.reason,
+            "actor_id": principal.subject,
+            "alert_id": normalized_alert_id,
+        },
     )
     row = result.mappings().first()
     if row is None:
@@ -1689,13 +1722,12 @@ async def admin_update_security_alert(
     await _write_audit(
         session, principal.subject, "admin.security.alert.update", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
-        target_type="security_alert", target_id=alert_id,
+        target_type="security_alert", target_id=normalized_alert_id,
         correlation_id=_correlation_id(x_correlation_id),
-        metadata={"status": payload.status},
+        metadata={"status": payload.status, "reason": payload.reason},
     )
     await session.commit()
     return {"id": str(row["id"]), "rule_id": row["rule_id"], "status": row["status"]}
-
 
 
 @router.post("/security/alerts/{alert_id}/escalate")
