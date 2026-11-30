@@ -27,7 +27,7 @@ self.addEventListener("push", event => {
     renotify: false,
     icon: "/favicon.svg",
     badge: "/favicon.svg",
-    data: { url: "/" },
+    data: { url: "/", sourceType, sourceId },
   }));
 });
 
