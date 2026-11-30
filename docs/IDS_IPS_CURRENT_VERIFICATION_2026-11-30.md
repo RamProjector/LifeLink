@@ -119,3 +119,14 @@ The managed RBAC discrepancy scanner now raises a deduplicated high-severity IDS
 ## IDS-10 alert privacy hardening — 2026-11-30
 
 The distributed Admin-denial detector now deduplicates alerts by a one-way SHA-256-derived network-peer fingerprint and no longer copies the raw peer address into alert evidence or the alert key. The raw address remains only in the restricted audit envelope used for the server-side detection query. IDS-10 remains alert-only; shared IPs are never automatically blocked. This is source implementation only and has not been tested or deployed in this continuation.
+
+## Allowlisted administrator assignment drift — source implementation
+
+The RBAC scanner now reconciles every configured server-side administrator allowlist entry against both `auth.users` and the active role registry:
+
+- A configured identity with no matching Auth account raises a deduplicated RBAC-01 finding (`admin_allowlist_account_missing`).
+- An existing configured identity without a non-expired `admin` role assignment raises a deduplicated RBAC-01 finding (`admin_role_assignment_missing`).
+- Once the account and active assignment are restored, the scanner resolves only these two exact finding reasons for that identity. Other RBAC-01 findings remain open for investigation.
+- Configuration values are compared as text; malformed or stale allowlist entries are not cast to UUID and cannot abort the scan.
+
+This is source implementation on PR #227 only. It does not provision accounts or role assignments, change the production allowlist, enable enforcement, or establish production readiness. No tests or production writes were performed for this change.
