@@ -47,7 +47,9 @@ jobs:
 
       - name: Rehearse migrations 021–028 and recovery invariants
         run: |
-          pytest -q -rs \
+          # This focused migration suite has its own assertions; the repository-wide
+          # coverage threshold is not meaningful when only this small test module runs.
+          pytest -q -rs --no-cov \
             tests/test_security_migrations_postgres.py \
             --junitxml=postgres-migration-rehearsal.xml
 
