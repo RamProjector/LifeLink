@@ -71,7 +71,7 @@ New writes use coarse device/OS labels rather than raw User-Agent strings. Histo
 
 ## 6. Detection and prevention scope
 
-The reviewed implementation includes narrow IDS rules for unauthorized Admin access, missing Admin session context, revoked-session reuse, AAL2 deficiencies, insufficient verified TOTP factors, denied per-route RBAC permissions, and repeated attempts to access an account under an active IPS restriction (IDS-09). RBAC scanning separately checks active assignment applicability and the exact reviewed role-permission policy.
+The reviewed implementation includes narrow IDS rules for unauthorized Admin access, missing Admin session context, revoked-session reuse, AAL2 deficiencies, insufficient verified TOTP factors, denied per-route RBAC permissions, and repeated attempts to access an account under an active IPS restriction (IDS-09), repeated unauthenticated API denials (IDS-11), and repeated RBAC scanner failures (IDS-12). IDS-10 remains alert-only for distributed denied Admin access attempts; IDS-11 is alert-only for shared-network-safe detection; IDS-12 reports scanner operational failure. RBAC scanning separately checks active assignment applicability and the exact reviewed role-permission policy.
 
 The three-role registry must contain only `requester`, `donor`, and `admin`. Requester and donor receive no administrative permission grants. Admin permissions are granular and route-specific. Legacy administrator subroles must not be treated as additional product roles.
 
@@ -249,3 +249,8 @@ Active alerts can be escalated to high or critical severity by an authorized adm
 Alert acknowledgement, investigation, resolution, and false-positive classification are appended to the alert evidence `response_history` with the prior/new status, acting administrator, timestamp, and supplied rationale. Closing an alert as resolved or false positive requires a reason of at least 10 characters in both the Admin Console and API. The reason is also retained in the audit event metadata. Status transitions apply only to active alerts.
 
 The Security Alerts queue supports server-side filtering by detection rule (`IDS-03`, `IDS-06`–`IDS-10`), investigation status, and correlation ID. Changing a filter resets pagination so the displayed records and page position stay aligned.
+
+
+## 17. IDS/IPS detection coverage continuation — 2026-11-30
+
+The branch adds two further source-level detectors: IDS-11 creates an alert after 20 unauthenticated HTTP 401 denials from one observed network peer within ten minutes, using a one-way peer fingerprint and no automatic IP block; IDS-12 creates a high-severity operational alert after three consecutive RBAC discrepancy scanner failures, with sanitized evidence only. The Admin Console rule filter now exposes IDS-11 and IDS-12. The unified incident timeline now includes all `IDS-*` alerts rather than only IDS-09, alongside restriction creation/restoration/expiry and blocked-access events. These updates are not deployed or validated by a new exact-head test run.
