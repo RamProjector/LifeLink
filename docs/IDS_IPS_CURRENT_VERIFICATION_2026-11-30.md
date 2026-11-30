@@ -160,3 +160,7 @@ RBAC-01 and RBAC-02 now compare the proposed evidence with the active deduplicat
 ## Web Push authorization reconciliation — source implementation
 
 The delivery worker now requires both server-side allowlist membership and an active, non-expired `admin` role assignment before claiming or sending a notification. It revokes subscriptions and terminates unsent deliveries when either condition is no longer true. This closes the gap where a still-allowlisted identity could otherwise continue receiving push notifications after its admin role assignment was removed or expired.
+
+## RBAC scanner bounded keyset batches — source implementation
+
+The account-role discrepancy scan now reads active user/role pairs in deterministic keyset pages of 500, ordered by user ID and role key. It advances from the last row in each page rather than loading the entire assignment registry into one result set or relying on offset pagination. The role-policy registry scan remains a bounded three-role registry check. This reduces peak result memory and keeps scanner work predictable as assignments grow; it does not replace the separate database statement timeout or deployment lifecycle verification.
