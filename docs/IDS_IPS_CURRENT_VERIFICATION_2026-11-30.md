@@ -85,3 +85,10 @@ The Render LifeLink API service and Admin Console still auto-deploy from `main`.
 ### Release disposition
 
 The remaining release gates are unchanged: a verified hosted backup and restore rehearsal; production-shaped schema reconciliation; actual Render runtime-role verification; non-production RBAC, scanner, push-provider, MFA and AAL2 acceptance; manual browser and Android acceptance; and fresh independent review. Keep enforcement in observe mode. Do not merge or deploy until those gates and explicit production authorization are satisfied.
+
+
+## IPS containment source update — 2026-11-30
+
+The PR branch now includes migration 029 and the application-level restriction workflow. The Admin Console can temporarily restrict an account for 5 minutes to 30 days and restore access early. The authenticated API enforces the restriction across requester, donor, and Admin routes, records blocked attempts, and exposes restriction status in the user directory. Repeated protected Admin authorization denials also trigger a ten-minute cooldown.
+
+This is not deployed evidence. Migration 029 has not been applied to the hosted database, no user has been restricted, and no production Auth identity or credential was changed. The current production migration/catalog reconciliation and release authorization gates remain in force.
