@@ -39,6 +39,26 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
     }
 
 
+def test_role_catalog_preview_exposes_permissions_and_aggregate_assignments_only():
+    data = snapshot()
+    data["role_catalog"] = [
+        {
+            "role_key": "admin",
+            "display_name": "Administrator",
+            "permission_keys": ["audit.read", "dashboard.read"],
+        }
+    ]
+    data["permission_registry"] = ["audit.read", "dashboard.read"]
+    data["assignment_counts"] = [{"role_key": "admin", "assignment_count": 0}]
+
+    report = classify(data)
+
+    assert report["rbac_catalog"]["roles"] == data["role_catalog"]
+    assert report["rbac_catalog"]["permission_keys"] == data["permission_registry"]
+    assert report["rbac_catalog"]["assignment_counts"] == data["assignment_counts"]
+    assert report["rbac_catalog"]["user_identifiers_returned"] is False
+
+
 def test_complete_catalog_is_reported_present_without_claiming_migrations_applied():
     report = classify(snapshot())
 
