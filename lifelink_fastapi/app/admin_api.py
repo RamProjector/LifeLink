@@ -1039,6 +1039,49 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
     ))
     count = 0
     correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
+
+    # A server-allowlisted identity is not fully provisioned merely because it
+    # passes the outer identity gate. Require a live admin role assignment as
+    # well, and surface stale allowlist entries without casting configuration
+    # values to UUID.
+    configured_admin_ids = sorted(_configured_admin_ids())
+    if configured_admin_ids:
+        admin_assignments = await session.execute(text(
+            "SELECT configured.user_id, "
+            "EXISTS (SELECT 1 FROM auth.users account "
+            "WHERE account.id::text = configured.user_id) AS account_exists, "
+            "EXISTS (SELECT 1 FROM lifelink_user_roles ur "
+            "JOIN lifelink_roles role ON role.id = ur.role_id "
+            "WHERE ur.user_id::text = configured.user_id AND role.role_key = 'admin' "
+            "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp())) "
+            "AS has_active_admin_role "
+            "FROM unnest(CAST(:admin_ids AS varchar[])) AS configured(user_id)"
+        ), {"admin_ids": configured_admin_ids})
+        for admin_row in admin_assignments.mappings().all():
+            admin_user_id = admin_row["user_id"]
+            mismatch_reason = (
+                "admin_allowlist_account_missing"
+                if not admin_row["account_exists"]
+                else "admin_role_assignment_missing"
+                if not admin_row["has_active_admin_role"]
+                else None
+            )
+            if mismatch_reason:
+                await _record_rbac_mismatch(
+                    session, principal, request, admin_user_id, "admin",
+                    mismatch_reason, correlation_id,
+                )
+                count += 1
+            else:
+                # Resolve only the exact scanner finding owned by this check.
+                await session.execute(text(
+                    "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                    "WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
+                    "AND evidence->>'mismatch_reason' IN "
+                    "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+                    "AND status IN ('open', 'acknowledged', 'investigating')"
+                ), {"user_id": admin_user_id})
+
     for row in result.mappings().all():
         user_id, role_key = row["user_id"], row["role_key"]
         profile = {"can_request": row["can_request"], "can_donate": row["can_donate"], "has_donor_profile": row["has_donor_profile"]}
