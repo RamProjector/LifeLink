@@ -278,6 +278,8 @@ async def _record_denied_admin_attempt(
                     "attempt_count_10m": int(count),
                     "endpoint": request.url.path[:128],
                     "method": request.method,
+                    "prevention": "admin_surface_cooldown" if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else "authorization_denied",
+                    "cooldown_seconds": 600 if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else 0,
                 }),
                 "occurrences": int(count),
                 "correlation_id": correlation_id,
