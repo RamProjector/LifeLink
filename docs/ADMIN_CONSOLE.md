@@ -131,7 +131,7 @@ Until these conditions pass review and rollout is explicitly approved, do not en
 - GET /v1/admin/dashboard — profile, donor and request counts.
 - GET /v1/admin/users?limit=50&offset=0 — paginated profile list.
 - PATCH /v1/admin/users/{user_id} — update requester/donor capability fields; records before/after values.
-- GET /v1/admin/audit?limit=50&offset=0 — recent audit events.
+- GET /v1/admin/audit?limit=50&offset=0 — recent audit events with filtered `total` and `has_more` pagination metadata.
 - GET /v1/admin/sessions?limit=50&offset=0 — observed administrator sessions.
 - GET /v1/admin/security/alerts?limit=50&offset=0 — user/session-scoped security alert queue.
 - GET /v1/admin/security/role-integrity?limit=50&offset=0&status=open — role-scoped RBAC-03 policy findings; displayed in the Security alerts page without overloading user alert identities.
@@ -139,7 +139,7 @@ Until these conditions pass review and rollout is explicitly approved, do not en
 - GET /v1/admin/security/notifications — cursor-based, non-sensitive event feed for opt-in browser notifications.
 - PATCH /v1/admin/security/alerts/{alert_id} — acknowledge, investigate, resolve, or mark an alert as false positive.
 - POST /v1/admin/sessions/{session_id}/revoke — revoke an observed session for subsequent admin API access.
-- GET /v1/admin/errors?limit=50&offset=0 — recorded API errors and denied admin requests.
+- GET /v1/admin/errors?limit=50&offset=0 — recorded API errors and denied requests with filtered `total` and `has_more` pagination metadata.
 
 All admin endpoints require a valid Supabase access token and an allowlisted user UUID. Admin authorization is not based on the role field returned by the normal profile endpoint.
 
@@ -217,7 +217,7 @@ See `docs/IDS_IPS_COMPLETION_AUDIT_2026-11-27.md` for the criteria matrix, live 
 
 ## User inventory, role policy, and device telemetry (2026-11-28)
 
-The Audit activity page supports server-side exact-action, actor/user-ID, and correlation-ID filters; the personal `GET /v1/audit/me` endpoint remains scoped to the verified caller and does not accept a caller-selected actor ID.
+The Audit activity page supports server-side exact-action, actor/user-ID, correlation-ID, and exact log-ID filters; the audit and error pages display filtered result totals and use `has_more` for next-page state. The personal `GET /v1/audit/me` endpoint remains scoped to the verified caller and does not accept a caller-selected actor ID.
 
 The paginated Admin Console user inventory starts from Supabase `auth.users`, joins optional `lifelink_profiles`, and aggregates only active/non-expired `lifelink_user_roles` with their mapped permissions. It includes users without profiles, total count, legacy capability flags, active role keys, and effective permission keys. Missing-profile accounts remain visible but capability mutation buttons are unavailable until a profile exists.
 
