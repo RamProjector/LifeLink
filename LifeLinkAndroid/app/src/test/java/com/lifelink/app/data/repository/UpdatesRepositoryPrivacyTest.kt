@@ -89,8 +89,10 @@ class UpdatesRepositoryPrivacyTest {
         }
 
         override suspend fun markAllRead(ownerId: String) {
-            rows.replaceAll { key, value ->
-                if (key.first == ownerId) value.copy(isRead = true) else value
+            rows.entries.toList().forEach { entry ->
+                if (entry.key.first == ownerId) {
+                    rows[entry.key] = entry.value.copy(isRead = true)
+                }
             }
             state.value = rows.values.toList()
         }
