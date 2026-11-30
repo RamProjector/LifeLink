@@ -209,6 +209,24 @@ async def verify_production_schema() -> None:
         missing.extend(
             f"grant:{row[0]}.{row[1]}" for row in client_grants.fetchall()
         )
+        backend_rls_access = await connection.execute(
+            text(
+                "SELECT required.table_name "
+                "FROM unnest(CAST(:table_names AS text[])) AS required(table_name) "
+                "JOIN pg_class relation ON relation.relname = required.table_name "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "AND namespace.nspname = 'public' "
+                "CROSS JOIN pg_roles backend_role "
+                "WHERE backend_role.rolname = current_user "
+                "AND NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
+                "(relation.relowner = backend_role.oid AND NOT relation.relforcerowsecurity)) "
+                "ORDER BY required.table_name"
+            ),
+            {"table_names": sorted(required_rls_tables)},
+        )
+        missing.extend(
+            f"rls_backend_access:{row[0]}" for row in backend_rls_access.fetchall()
+        )
         missing_triggers = await connection.execute(
             text(
                 "SELECT required.table_name, required.trigger_name "
