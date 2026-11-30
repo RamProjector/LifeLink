@@ -132,7 +132,7 @@ private val PRIVATE_NOTIFICATION_TYPES = setOf(
 )
 
 internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
-    if (type?.lowercase() !in PRIVATE_NOTIFICATION_TYPES) return title to body
+    if (type?.lowercase()?.let { it in PRIVATE_NOTIFICATION_TYPES } != true) return title to body
     val safeTitle = when (type?.lowercase()) {
         "message" -> "New LifeLink message"
         "contact_share" -> "Contact details shared"
