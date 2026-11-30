@@ -152,10 +152,12 @@ async def _deliver_admin_push_forever() -> None:
         try:
             async with AsyncSessionLocal() as session:
                 from .admin_api import _configured_admin_ids
-                await admin_push.deliver_pending(session, _configured_admin_ids())
+                delivered = await admin_push.deliver_pending(session, _configured_admin_ids())
+            admin_push.record_worker_heartbeat(delivered_count=delivered)
         except asyncio.CancelledError:
             raise
         except Exception:
+            admin_push.record_worker_heartbeat(error_code="worker_sweep_failed")
             logger.exception("Administrator Web Push delivery sweep failed")
         await asyncio.sleep(interval)
 
