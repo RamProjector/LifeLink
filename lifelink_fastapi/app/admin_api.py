@@ -1113,11 +1113,21 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         if permission_mismatch is not None:
             missing, unexpected = permission_mismatch
             if missing or unexpected:
-                await _write_audit(session, principal.subject, "security.rbac.permission_mismatch", request=request,
-                    session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
-                    correlation_id=correlation_id,
-                    metadata={"role_key": role_key, "missing_permission_keys": missing,
-                              "unexpected_permission_keys": unexpected, "rule_id": "RBAC-02"})
+                evidence_json = __import__("json").dumps({
+                    "role_key": role_key, "missing_permission_keys": missing,
+                    "unexpected_permission_keys": unexpected,
+                })
+                prior_evidence_changed = await session.scalar(text(
+                    "SELECT evidence IS DISTINCT FROM CAST(:evidence AS jsonb) "
+                    "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
+                    "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
+                ), {"user_id": user_id, "evidence": evidence_json})
+                if prior_evidence_changed is None or prior_evidence_changed:
+                    await _write_audit(session, principal.subject, "security.rbac.permission_mismatch", request=request,
+                        session_id=principal.session_id, outcome="denied", target_type="user", target_id=user_id,
+                        correlation_id=correlation_id,
+                        metadata={"role_key": role_key, "missing_permission_keys": missing,
+                                  "unexpected_permission_keys": unexpected, "rule_id": "RBAC-02"})
                 await session.execute(text(
                     "INSERT INTO lifelink_security_alerts (rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
                     "VALUES ('RBAC-02', 'high', 'open', :user_id, :session_id, 'Role permission mapping differs from approved policy', CAST(:evidence AS jsonb), 1, :correlation_id) "
@@ -1128,10 +1138,7 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                     "evidence = EXCLUDED.evidence, "
                     "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
                 ), {"user_id": user_id, "session_id": principal.session_id,
-                    "evidence": __import__("json").dumps({
-                        "role_key": role_key, "missing_permission_keys": missing,
-                        "unexpected_permission_keys": unexpected,
-                    }), "correlation_id": correlation_id})
+                    "evidence": evidence_json, "correlation_id": correlation_id})
                 count += 1
             else:
                 await session.execute(text(
