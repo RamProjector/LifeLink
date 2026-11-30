@@ -232,7 +232,19 @@ async def main() -> int:
     try:
         report = await inspect(url)
     except Exception as exc:
-        print(f"Preflight failed safely: {type(exc).__name__}: {exc}", file=sys.stderr)
+        # Driver exception text may contain SQL, bound parameters, hostnames, or
+        # connection metadata. Keep diagnostics useful without echoing that data.
+        print(
+            json.dumps(
+                {
+                    "error": "preflight_failed",
+                    "error_type": type(exc).__name__,
+                    "message": "catalog preflight failed; exception details withheld",
+                },
+                sort_keys=True,
+            ),
+            file=sys.stderr,
+        )
         return 1
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
