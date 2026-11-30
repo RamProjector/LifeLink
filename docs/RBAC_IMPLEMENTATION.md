@@ -69,7 +69,7 @@ RBAC-01 checks whether active role assignments are applicable to their accounts,
 
 RBAC-02 checks each active assignment against its role applicability and permission policy.
 
-RBAC-03 checks the exact three-role registry, including missing requester/donor/admin definitions, unexpected administrative grants on requester/donor, missing or unexpected grants on admin, and any unapproved extra role definitions. Findings remain deduplicated and are resolved only when the actual registry returns to the approved state.
+RBAC-03 checks the exact three-role registry, including missing requester/donor/admin definitions, unexpected administrative grants on requester/donor, missing or unexpected grants on admin, and any unapproved extra role definitions. Findings remain deduplicated and are resolved when the approved mapping is restored or an unapproved role definition is removed. RBAC-01/02 account findings are resolved when the exact mismatch is corrected or the affected assignment expires/is removed; allowlist-account and missing-admin-assignment findings remain open until the allowlisted identity is validly provisioned or removed from configuration.
 
 ## Personal activity history
 
