@@ -436,6 +436,11 @@ fun AuthScreen(
                                 isError = false,
                             )
                         }
+                        AuthState.EmailChangePending ->
+                            MessageCard(
+                                "Your new email has received its first confirmation. Keep using your current email and check that inbox for the final confirmation link.",
+                                isError = false,
+                            )
                         AuthState.EmailConfirmationRequired ->
                             MessageCard(
                                 "Account created. Check your inbox and click the confirmation link, then choose Sign in.",
