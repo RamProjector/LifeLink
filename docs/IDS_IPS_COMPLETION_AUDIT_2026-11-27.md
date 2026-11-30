@@ -20,7 +20,7 @@ Existing components include:
 - A role/permission registry, least-privilege seed mappings, role-applicability checks, assignment-scoped RBAC-01/RBAC-02 checks, and role-scoped RBAC-03 policy integrity findings.
 - Admin UI/API surfaces for viewing alerts, sessions, audit records, users, and role assignments.
 
-The largest remaining gaps are rollout and evidence: live administrator-role assignments are still absent; production runtime scanner/MFA verification is outstanding; background administrator notification delivery is not implemented; audit coverage and Android/web screen-to-route tracing still need evidence; and manual end-to-end acceptance has not been completed.
+The largest remaining gaps are rollout and evidence: live administrator-role assignments are still absent; production runtime scanner/MFA verification is outstanding; Web Push is implemented in source but its production migration, provider configuration, and real browser receipt are unverified; FCM/email delivery is not implemented; audit coverage and Android/web screen-to-route tracing still need evidence; and manual end-to-end acceptance has not been completed.
 
 ## Criteria-to-implementation matrix
 
@@ -318,7 +318,7 @@ flowchart TD
     O -. delivery result / retry state required .-> M
 ```
 
-**Flowchart interpretation:** Authentication, application-session checks, the server-side admin allowlist, audit persistence, alert storage/lifecycle, and the periodic FastAPI-lifespan scanner exist in the reviewed branch. Operational Admin API routes now declare permission-specific guards, but `LIFELINK_RBAC_ENFORCEMENT_MODE` defaults to `observe`; exact role-permission enforcement is staged and must not be enabled while live user-role assignments remain empty. Persisted scanner-health reporting is implemented in code but not yet verified in the deployed runtime. Browser notifications are opt-in and foreground-only; background push/email delivery remains incomplete.
+**Flowchart interpretation (historical section):** Authentication, application-session checks, the server-side admin allowlist, audit persistence, alert storage/lifecycle, and the periodic FastAPI-lifespan scanner exist in the reviewed branch. Operational Admin API routes now declare permission-specific guards, but `LIFELINK_RBAC_ENFORCEMENT_MODE` defaults to `observe`; exact role-permission enforcement is staged and must not be enabled while live user-role assignments remain empty. Persisted scanner-health reporting is implemented in code but not yet verified in the deployed runtime. The later continuation adds opt-in foreground polling and a background Web Push subscription/outbox/provider path; these are source implementations only and remain unverified against the production schema and a real browser receipt. FCM/email delivery remains incomplete.
 
 ### Independent scan implementation constraints confirmed by source inspection
 
@@ -386,7 +386,7 @@ flowchart TD
     V -. not background delivery .-> W
 ```
 
-**Current limitations:** scanner execution is in-process with the FastAPI lifespan; background push/email and durable per-recipient delivery receipts are not implemented; request-to-screen manual tracing and deployed runtime verification remain open.
+**Current limitations at the time of this section:** scanner execution is in-process with the FastAPI lifespan. The later continuation implements a durable Web Push outbox and per-subscription delivery telemetry in source; production migration/configuration and a real browser receipt remain unverified. FCM/email delivery, request-to-screen manual tracing, and deployed runtime verification remain open.
 
 ## 2026-11-27 independent RBAC scanner implementation update
 
@@ -417,7 +417,7 @@ Migration 021 defines the role-finding table, partial unique index, status index
 
 RBAC-02 still writes a per-user audit event when an assigned user's permissions differ; repeated unchanged evidence does not inflate the alert occurrence count, but audit-volume behavior remains a candidate for further review. RBAC-03 currently records its finding in the role-scoped table and does not emit a per-poll audit event.
 
-Scanner health persistence and route-level permission guards are implemented in this branch. The safe default remains `observe` because there are zero live user-role assignments. Administrator push/email delivery remains unimplemented; foreground browser notifications are the only implemented notification channel.
+Scanner health persistence and route-level permission guards are implemented in this branch. The safe default remains `observe` because there are zero live user-role assignments. A later continuation implements encrypted administrator Web Push subscriptions, an outbox, bounded delivery retries, and telemetry in source; these still require migration 025 reconciliation, non-production VAPID/encryption configuration, and a real browser receipt. FCM/email delivery remains unimplemented.
 
 ### FCM administrator-notification design gate
 
