@@ -1674,6 +1674,59 @@ async def admin_web_push_delivery_health(
     active_subscriptions = int(await session.scalar(
         text("SELECT count(*) FROM lifelink_admin_push_subscriptions WHERE revoked_at IS NULL")
     ) or 0)
+    try:
+        configured_interval = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+        if not math.isfinite(configured_interval):
+            raise ValueError("invalid worker interval")
+        stale_after = max(45, int(min(300.0, max(5.0, configured_interval)) * 3))
+    except (TypeError, ValueError, OverflowError):
+        stale_after = 45
+    worker_result = await session.execute(
+        text(
+            "SELECT worker_id::text AS worker_id, state, started_at, last_heartbeat_at, "
+            "last_success_at, consecutive_failures, last_error_code, last_delivered_count, "
+            "GREATEST(0, floor(EXTRACT(EPOCH FROM (clock_timestamp() - last_heartbeat_at))))::integer "
+            "AS heartbeat_age_seconds "
+            "FROM lifelink_admin_push_worker_heartbeats "
+            "WHERE last_heartbeat_at >= clock_timestamp() - interval '7 days' "
+            "ORDER BY last_heartbeat_at DESC LIMIT 20"
+        )
+    )
+    worker_rows = worker_result.mappings().all()
+    worker_instances = []
+    for worker_row in worker_rows:
+        item = dict(worker_row)
+        age = int(item["heartbeat_age_seconds"] or 0)
+        item["state"] = "stale" if age > stale_after else (
+            "degraded" if item["state"] == "degraded" else "healthy"
+        )
+        for field in ("started_at", "last_heartbeat_at", "last_success_at"):
+            item[field] = item[field].isoformat() if item[field] else None
+        worker_instances.append(item)
+    active_workers = [item for item in worker_instances if item["state"] != "stale"]
+    if not worker_instances:
+        worker_snapshot = admin_push.worker_health_snapshot()
+    else:
+        latest_worker = worker_instances[0]
+        summary_state = (
+            "healthy" if any(item["state"] == "healthy" for item in active_workers)
+            else "degraded" if active_workers
+            else "stale"
+        )
+        worker_snapshot = {
+            "state": summary_state,
+            "started_at": latest_worker["started_at"],
+            "last_heartbeat_at": latest_worker["last_heartbeat_at"],
+            "last_success_at": latest_worker["last_success_at"],
+            "heartbeat_age_seconds": latest_worker["heartbeat_age_seconds"],
+            "stale_after_seconds": stale_after,
+            "consecutive_failures": latest_worker["consecutive_failures"],
+            "last_error_code": latest_worker["last_error_code"],
+            "last_delivered_count": latest_worker["last_delivered_count"],
+            "scope": "database_shared",
+            "active_instances": len(active_workers),
+            "stale_instances": len(worker_instances) - len(active_workers),
+        }
     rows_result = await session.execute(
         text(
             "SELECT source_type, status, attempt_count, last_error_code, created_at, sent_at "
@@ -1695,7 +1748,8 @@ async def admin_web_push_delivery_health(
         "unknown_outcomes": unknown_outcomes,
         "active_subscriptions": active_subscriptions,
         "provider_configuration": provider_configuration,
-        "worker": admin_push.worker_health_snapshot(),
+        "worker": worker_snapshot,
+        "worker_instances": worker_instances,
         "items": [
             {
                 **dict(row),
