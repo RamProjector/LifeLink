@@ -139,7 +139,6 @@ async def verify_production_schema() -> None:
         "lifelink_admin_push_subscriptions",
         "lifelink_admin_push_worker_heartbeats",
         "lifelink_admin_notification_deliveries",
-        "lifelink_admin_push_worker_heartbeats",
         "lifelink_roles",
         "lifelink_role_permissions",
         "lifelink_permissions",
@@ -149,6 +148,7 @@ async def verify_production_schema() -> None:
     }
     required_rls_tables = {
         "audit_events",
+        "lifelink_admin_push_worker_heartbeats",
         "lifelink_admin_mfa_recovery_approvals",
         "lifelink_admin_notification_deliveries",
         "lifelink_admin_push_subscriptions",
