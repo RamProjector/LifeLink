@@ -1,0 +1,61 @@
+name: Isolated PostgreSQL migration rehearsal
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "lifelink_fastapi/sql/**"
+      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
+      - ".github/workflows/postgres-migration-rehearsal.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: postgres-migration-rehearsal-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-rehearsal:
+    name: Rehearse security migrations on disposable PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: lifelink_fastapi
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: lifelink_fastapi/requirements-dev.txt
+
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+          pip install pgserver
+
+      - name: Require isolated PostgreSQL runtime
+        run: |
+          python -c "import pgserver; print('Disposable PostgreSQL runtime available')"
+
+      - name: Rehearse migrations 021–028 and recovery invariants
+        run: |
+          pytest -q -rs \
+            tests/test_security_migrations_postgres.py \
+            --junitxml=postgres-migration-rehearsal.xml
+
+      - name: Upload rehearsal evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: postgres-migration-rehearsal-${{ github.sha }}
+          path: lifelink_fastapi/postgres-migration-rehearsal.xml
+          if-no-files-found: warn
+          retention-days: 14
