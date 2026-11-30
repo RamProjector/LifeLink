@@ -2609,6 +2609,11 @@ async function loadUsers() {
      const query="/v1/admin/security/incidents?limit=25&offset="+incidentOffset+(incidentUserFilter?"&user_id="+encodeURIComponent(incidentUserFilter):"")+(alertCorrelation?"&correlation_id="+encodeURIComponent(alertCorrelation):"");
      const data=await api(query);
      if(!data||!Array.isArray(data.items))throw new Error("Unexpected IPS incident timeline response");
+     $("ips-incident-prev").disabled=incidentOffset===0;
+     $("ips-incident-next").disabled=!data.has_more;
+     $("ips-incident-page").textContent=data.items.length===0
+       ?"No incidents on this page"
+       :"Showing "+(incidentOffset+1)+"–"+(incidentOffset+data.items.length);
      if(data.items.length===0){
        target.innerHTML='<div class="empty"><strong>No IDS/IPS incident activity found</strong><span class="muted small">IDS/RBAC alerts, role-policy findings, restriction events, and blocked attempts will appear here when recorded.</span></div>';
        return;
@@ -2620,9 +2625,6 @@ async function loadUsers() {
        {label:"Details",render:e=>'<details class="cell-detail"><summary>View event details</summary><pre>'+esc(JSON.stringify(e.details||{},null,2))+'</pre></details>'}
      ]);
      wireTableTools(target);
-     $("ips-incident-prev").disabled=incidentOffset===0;
-     $("ips-incident-next").disabled=!data.has_more;
-     $("ips-incident-page").textContent="Showing "+(incidentOffset+1)+"–"+(incidentOffset+data.items.length);
    } catch(error) {
      target.innerHTML='<div class="empty"><strong>IDS/IPS incident history unavailable</strong><span class="muted small">'+esc(safeError(error,"The incident timeline could not be retrieved."))+'</span><button id="ips-timeline-retry" class="secondary" type="button">Retry</button></div>';
      $("ips-timeline-retry")?.addEventListener("click",loadIpsIncidentTimeline);
