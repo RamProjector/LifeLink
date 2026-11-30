@@ -157,6 +157,8 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
 async def inspect(database_url: str) -> dict[str, Any]:
     if not database_url.startswith(("postgresql://", "postgresql+asyncpg://")):
         raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    if database_url.startswith("postgresql://"):
+        database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     try:
         async with engine.connect() as connection:
