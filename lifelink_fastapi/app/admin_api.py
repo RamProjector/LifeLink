@@ -1770,6 +1770,7 @@ async def admin_security_incidents(
     offset: int = Query(default=0, ge=0),
     user_id: str | None = Query(default=None, max_length=36),
     correlation_id: str | None = Query(default=None, max_length=80),
+    session_id: str | None = Query(default=None, max_length=128),
     x_correlation_id: str | None = Header(default=None),
 ):
     """Return a unified, read-only timeline of IPS restrictions and related activity."""
@@ -1786,7 +1787,7 @@ async def admin_security_incidents(
             " 'Temporary application access restriction created'::text AS summary, "
             " jsonb_build_object('block_id', sb.id, 'blocked_until', sb.blocked_until, "
             " 'reason', sb.reason, 'created_by', sb.created_by) AS details, "
-            " NULL::varchar AS correlation_id "
+            " NULL::varchar AS correlation_id, NULL::varchar AS session_id "
             " FROM lifelink_security_subject_blocks sb "
             " UNION ALL "
             " SELECT sb.id::text || ':revoked', "
@@ -1794,25 +1795,25 @@ async def admin_security_incidents(
             " sb.user_id::text, sb.revoked_at, "
             " CASE WHEN sb.revoked_by = 'system:expiry' THEN 'Temporary application access restriction expired' "
             " ELSE 'Temporary application access restriction revoked' END, "
-            " jsonb_build_object('block_id', sb.id, 'revoked_by', sb.revoked_by), NULL::varchar "
+            " jsonb_build_object('block_id', sb.id, 'revoked_by', sb.revoked_by), NULL::varchar, NULL::varchar "
             " FROM lifelink_security_subject_blocks sb WHERE sb.revoked_at IS NOT NULL "
             " UNION ALL "
             " SELECT sb.id::text || ':expired', 'restriction.expired', sb.user_id::text, "
             " sb.blocked_until, 'Temporary application access restriction expired', "
-            " jsonb_build_object('block_id', sb.id), NULL::varchar "
+            " jsonb_build_object('block_id', sb.id), NULL::varchar, NULL::varchar "
             " FROM lifelink_security_subject_blocks sb "
             " WHERE sb.revoked_at IS NULL AND sb.blocked_until <= statement_timestamp() "
             " UNION ALL "
             " SELECT ae.id::text, 'access.blocked_attempt', ae.actor_id, ae.timestamp, "
             " 'Request denied by active temporary restriction', "
-            " COALESCE(ae.metadata, '{}'::jsonb), ae.correlation_id "
+            " COALESCE(ae.metadata, '{}'::jsonb), ae.correlation_id, ae.session_id "
             " FROM audit_events ae WHERE ae.action = 'security.account.blocked_access' "
             " UNION ALL "
             " SELECT alert.id::text, CASE WHEN alert.rule_id LIKE 'IDS-%' "
             " THEN 'alert.ids' ELSE 'alert.rbac' END, alert.user_id, alert.created_at, "
             " alert.summary, jsonb_build_object('alert_id', alert.id, 'rule_id', alert.rule_id, "
             " 'severity', alert.severity, 'status', alert.status, 'occurrences', alert.occurrences, "
-            " 'evidence', alert.evidence), alert.correlation_id "
+            " 'evidence', alert.evidence), alert.correlation_id, alert.session_id "
             " FROM lifelink_security_alerts alert "
             " WHERE alert.rule_id LIKE 'IDS-%' OR alert.rule_id IN ('RBAC-01', 'RBAC-02') "
             " UNION ALL "
@@ -1821,16 +1822,17 @@ async def admin_security_incidents(
             " 'rule_id', finding.rule_id, 'role_key', finding.role_key, "
             " 'severity', finding.severity, 'status', finding.status, "
             " 'occurrences', finding.occurrences, 'evidence', finding.evidence), "
-            " finding.correlation_id "
+            " finding.correlation_id, NULL::varchar "
             " FROM lifelink_role_security_findings finding "
             ") "
-            "SELECT event_id, event_type, user_id, occurred_at, summary, details, correlation_id "
+            "SELECT event_id, event_type, user_id, occurred_at, summary, details, correlation_id, session_id "
             "FROM incident_events "
             "WHERE (CAST(:user_id AS varchar) IS NULL OR user_id = CAST(:user_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
+            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
             "ORDER BY occurred_at DESC, event_id DESC LIMIT :fetch_limit OFFSET :offset"
         ),
-        {"user_id": user_id, "correlation_id": correlation_id, "fetch_limit": limit + 1, "offset": offset},
+        {"user_id": user_id, "correlation_id": correlation_id, "session_id": session_id, "fetch_limit": limit + 1, "offset": offset},
     )
     fetched_rows = result.mappings().all()
     has_more = len(fetched_rows) > limit
@@ -1841,7 +1843,7 @@ async def admin_security_incidents(
         target_type="security_incident_timeline",
         correlation_id=_correlation_id(x_correlation_id),
         metadata={"limit": limit, "offset": offset, "user_filtered": user_id is not None,
-                  "correlation_filtered": correlation_id is not None, "returned_count": len(rows)},
+                  "correlation_filtered": correlation_id is not None, "session_filtered": session_id is not None, "returned_count": len(rows)},
     )
     await session.commit()
     return {
