@@ -8,6 +8,7 @@ import logging
 import os
 import secrets
 from pathlib import Path
+from datetime import datetime, timezone
 from typing import Any
 
 from cryptography.hazmat.primitives import serialization
@@ -20,6 +21,70 @@ logger = logging.getLogger("lifelink.admin_push")
 _AAD = b"lifelink-admin-web-push:v1"
 _MAX_ATTEMPTS = 5
 _BATCH_SIZE = 10
+
+# Process-local liveness telemetry. It deliberately contains no recipient,
+# subscription, endpoint, payload, or provider response data. It is not a
+# durable history or a cross-instance consensus signal.
+_worker_health: dict[str, Any] = {
+    "started_at": datetime.now(timezone.utc),
+    "last_heartbeat_at": None,
+    "last_success_at": None,
+    "consecutive_failures": 0,
+    "last_error_code": None,
+    "last_delivered_count": 0,
+}
+
+
+def record_worker_heartbeat(*, delivered_count: int = 0, error_code: str | None = None) -> None:
+    """Record one completed worker sweep using fixed, sanitized error codes."""
+    now = datetime.now(timezone.utc)
+    _worker_health["last_heartbeat_at"] = now
+    if error_code:
+        _worker_health["consecutive_failures"] = min(
+            100000, int(_worker_health["consecutive_failures"]) + 1
+        )
+        _worker_health["last_error_code"] = (
+            error_code if error_code in {"worker_sweep_failed"} else "worker_sweep_failed"
+        )
+        _worker_health["last_delivered_count"] = 0
+    else:
+        _worker_health["last_success_at"] = now
+        _worker_health["consecutive_failures"] = 0
+        _worker_health["last_error_code"] = None
+        _worker_health["last_delivered_count"] = max(0, min(1000, int(delivered_count)))
+
+
+def worker_health_snapshot() -> dict[str, Any]:
+    """Return sanitized process-local worker liveness and freshness."""
+    try:
+        configured = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+        interval = min(300.0, max(5.0, configured)) if configured > 0 else 15.0
+    except (TypeError, ValueError, OverflowError):
+        interval = 15.0
+    now = datetime.now(timezone.utc)
+    heartbeat = _worker_health["last_heartbeat_at"]
+    age = max(0, int((now - heartbeat).total_seconds())) if heartbeat else None
+    if heartbeat is None:
+        state = "starting"
+    elif age is not None and age > max(45, int(interval * 3)):
+        state = "stale"
+    elif int(_worker_health["consecutive_failures"]) > 0:
+        state = "degraded"
+    else:
+        state = "healthy"
+    return {
+        "state": state,
+        "started_at": _worker_health["started_at"].isoformat(),
+        "last_heartbeat_at": heartbeat.isoformat() if heartbeat else None,
+        "last_success_at": _worker_health["last_success_at"].isoformat()
+        if _worker_health["last_success_at"] else None,
+        "heartbeat_age_seconds": age,
+        "stale_after_seconds": max(45, int(interval * 3)),
+        "consecutive_failures": int(_worker_health["consecutive_failures"]),
+        "last_error_code": _worker_health["last_error_code"],
+        "last_delivered_count": int(_worker_health["last_delivered_count"]),
+        "scope": "process_local",
+    }
 
 
 def _encryption_key() -> bytes:
