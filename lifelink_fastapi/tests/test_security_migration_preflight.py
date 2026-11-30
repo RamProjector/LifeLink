@@ -112,3 +112,29 @@ def test_preflight_rejects_non_postgresql_urls_without_connecting():
 
     with pytest.raises(ValueError, match="PostgreSQL URL"):
         asyncio.run(inspect("sqlite:///not-a-real-database.db"))
+
+def test_preflight_failure_output_withholds_raw_exception_details(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    async def fail(_database_url):
+        raise RuntimeError("postgres://private-user:private-password@db.internal:5432/app SELECT secret_value")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://placeholder.invalid/app")
+    monkeypatch.setattr(preflight, "inspect", fail)
+
+    assert asyncio.run(preflight.main()) == 1
+    captured = capsys.readouterr()
+    report = json.loads(captured.err)
+
+    assert report == {
+        "error": "preflight_failed",
+        "error_type": "RuntimeError",
+        "message": "catalog preflight failed; exception details withheld",
+    }
+    assert "private-password" not in captured.err
+    assert "db.internal" not in captured.err
+    assert "secret_value" not in captured.err
+    assert captured.out == ""
