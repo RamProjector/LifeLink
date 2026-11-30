@@ -603,3 +603,7 @@ Android now performs local Updates persistence and system notification display i
 ## Android notification privacy correction — 2026-12-01
 
 Android notification previews now use locally allowlisted generic copy for all supported event types, including request-status events. The client no longer trusts server-supplied title/body text for lock-screen display or the local Updates feed. Unknown event types remain generic until explicitly reviewed. Regression coverage includes private payload redaction for request-status events. This is source-level behavior; physical-device lock-screen and notification-permission acceptance remain release gates.
+
+### Historical Android request-status preview redaction — 2026-12-01
+
+The Android Room database is now version 12. Migration 11→12 replaces historical `REQUEST_STATUS` titles and bodies with fixed generic copy, because those previews may contain facility, patient, or location details. It preserves update identity, account ownership, timestamps, read state, and request navigation metadata. The migration regression fixture now includes a historical private request-status update and checks those preserved fields. Automated test execution and on-device upgrade acceptance remain outstanding.
