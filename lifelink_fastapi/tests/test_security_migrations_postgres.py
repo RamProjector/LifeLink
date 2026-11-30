@@ -628,3 +628,194 @@ def test_three_role_migration_reconciles_production_shaped_empty_assignment_cata
             await conn.close()
 
     asyncio.run(scenario())
+
+
+
+def test_mixed_production_schema_reconciliation_rehearsal(pg_url):
+    """Rehearse forward repair from the hosted mixed-schema marker state.
+
+    The fixture models migration 021 already present, migrations 022/023/025/027/028
+    absent, migration 024's seven-role catalog with no assignments, and migration
+    026's eleven envelope columns plus unique log-id index but missing its remaining
+    indexes, constraints, and normalization trigger. It is synthetic and isolated.
+    """
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn, seed_legacy_audit=True)
+
+            # Match the hosted catalog: 021 is already present and must not be
+            # replayed as part of the repair sequence.
+            await apply(conn, "021_role_policy_integrity_findings.sql")
+
+            # Reproduce the partial 026 footprint observed in Supabase.
+            await conn.execute("""
+                ALTER TABLE public.audit_events
+                    ADD COLUMN IF NOT EXISTS log_id UUID,
+                    ADD COLUMN IF NOT EXISTS actions VARCHAR(16),
+                    ADD COLUMN IF NOT EXISTS description TEXT,
+                    ADD COLUMN IF NOT EXISTS session_id VARCHAR(128),
+                    ADD COLUMN IF NOT EXISTS ip_address VARCHAR(64),
+                    ADD COLUMN IF NOT EXISTS "timestamp" TIMESTAMPTZ,
+                    ADD COLUMN IF NOT EXISTS device_used VARCHAR(255),
+                    ADD COLUMN IF NOT EXISTS outcome VARCHAR(16),
+                    ADD COLUMN IF NOT EXISTS target_type VARCHAR(64),
+                    ADD COLUMN IF NOT EXISTS target_id VARCHAR(128),
+                    ADD COLUMN IF NOT EXISTS correlation_id VARCHAR(80)
+            """)
+            await conn.execute("""
+                UPDATE public.audit_events
+                SET log_id = gen_random_uuid()
+                WHERE log_id IS NULL
+            """)
+            await conn.execute("""
+                CREATE UNIQUE INDEX ux_audit_events_log_id
+                ON public.audit_events (log_id)
+            """)
+
+            # Assert the partial state before forward repair so this test cannot
+            # silently become another clean-install migration test.
+            assert await conn.fetchval("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'audit_events'
+                  AND column_name IN (
+                    'log_id', 'actions', 'description', 'session_id', 'ip_address',
+                    'timestamp', 'device_used', 'outcome', 'target_type',
+                    'target_id', 'correlation_id'
+                  )
+            """) == 11
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname LIKE 'ix_audit_events_%'
+            """) == 0
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid
+                WHERE c.oid = 'public.audit_events'::regclass
+                  AND t.tgname = 'trg_lifelink_normalize_audit_event'
+                  AND NOT t.tgisinternal
+            """) == 0
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_roles
+            """) == 7
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_user_roles
+            """) == 0
+
+            # Apply only the missing/partial migrations. 021 is intentionally
+            # excluded because its catalog objects already exist.
+            for filename in (
+                "022_security_scanner_health.sql",
+                "023_rbac_assigned_by_index.sql",
+                "024_three_product_roles.sql",
+                "025_admin_web_push_delivery.sql",
+                "026_audit_event_contract.sql",
+                "027_admin_mfa_two_operator_recovery.sql",
+                "028_admin_mfa_recovery_permission.sql",
+            ):
+                await apply(conn, filename)
+
+            # Scanner telemetry, RBAC, and Web Push objects are repaired.
+            assert await conn.fetchval("""
+                SELECT count(*) FROM information_schema.tables
+                WHERE table_schema = 'public'
+                  AND table_name IN (
+                    'lifelink_security_scanner_runs',
+                    'lifelink_admin_push_subscriptions',
+                    'lifelink_admin_notification_deliveries',
+                    'lifelink_admin_mfa_recovery_approvals'
+                  )
+            """) == 4
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname IN (
+                    'ix_lifelink_security_scanner_runs_status',
+                    'ix_lifelink_user_roles_assigned_by',
+                    'ix_audit_events_actions_timestamp',
+                    'ix_audit_events_session_id',
+                    'ix_audit_events_correlation_id',
+                    'ix_lifelink_recovery_active_approvals'
+                  )
+            """) == 6
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_trigger t
+                JOIN pg_class c ON c.oid = t.tgrelid
+                WHERE NOT t.tgisinternal
+                  AND t.tgname IN (
+                    'trg_lifelink_alert_admin_push',
+                    'trg_lifelink_role_finding_admin_push',
+                    'trg_lifelink_normalize_audit_event'
+                  )
+            """) == 3
+
+            # The partially present audit envelope is normalized, constrained,
+            # and retains legacy metadata during backfill.
+            legacy = await conn.fetchrow("""
+                SELECT actions, session_id, correlation_id, description,
+                       "timestamp", outcome, device_used
+                FROM public.audit_events
+                WHERE id = 'legacy-created'
+            """)
+            assert legacy["actions"] == "ADD"
+            assert legacy["session_id"] == "legacy-session"
+            assert legacy["correlation_id"] == "legacy-correlation"
+            assert legacy["description"]
+            assert legacy["timestamp"] is not None
+            assert legacy["outcome"] == "success"
+            assert legacy["device_used"] == "unknown"
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_constraint
+                WHERE conrelid = 'public.audit_events'::regclass
+                  AND conname IN ('ck_audit_events_actions', 'ck_audit_events_outcome')
+            """) == 2
+
+            # Migration 024 must produce only the approved three roles and
+            # preserve the full permission registry while narrowing mappings.
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_roles
+            """) == 3
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_permissions
+            """) == 19
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_role_permissions
+            """) == 13
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_user_roles
+            """) == 0
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_role_permissions rp
+                JOIN public.lifelink_roles r ON r.id = rp.role_id
+                JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+                WHERE r.role_key = 'admin'
+                  AND p.permission_key = 'security.mfa.recovery.approve'
+            """) == 1
+
+            # All security-owned tables remain RLS protected and inaccessible
+            # to client roles after the forward repair.
+            for table in (
+                "lifelink_role_security_findings",
+                "lifelink_security_scanner_runs",
+                "lifelink_admin_push_subscriptions",
+                "lifelink_admin_notification_deliveries",
+                "lifelink_admin_mfa_recovery_approvals",
+                "audit_events",
+            ):
+                assert await conn.fetchval("""
+                    SELECT relrowsecurity FROM pg_class
+                    WHERE oid = format('public.%s', $1::text)::regclass
+                """, table) is True
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('anon', $1, 'SELECT')",
+                    f"public.{table}",
+                ) is False
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('authenticated', $1, 'SELECT')",
+                    f"public.{table}",
+                ) is False
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
