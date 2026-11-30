@@ -204,3 +204,9 @@ The read-only security migration preflight now classifies migration 031 and chec
 The Admin Console audit activity view now supports exact filtering by observed application session ID and server-observed network peer IP, in addition to action, actor, correlation ID, and log ID. The PostgreSQL-backed audit endpoint applies the same filters to both the page query and filtered total, so pagination counts remain consistent with the displayed result set. Filter metadata records only that the query was filtered and its page bounds; it does not duplicate the supplied session or IP values into the audit metadata.
 
 The new filters are restricted to the existing `audit.read` administrator permission and do not create a new route or broaden access to ordinary requester/donor clients. The IP field represents the server-observed peer address, not a verified end-user address behind an unconfigured proxy chain. This is a source implementation update only; no tests, CI, production database changes, or deployment were performed.
+
+## Incident timeline session correlation — 2026-12-01
+
+The unified IDS/IPS incident timeline now returns the session ID for alert and blocked-access events where the source event has one, and supports exact server-side filtering by observed session ID. Restriction lifecycle and role-policy events that do not originate from a user session remain explicitly unassociated rather than receiving a fabricated session. The Admin Console displays the session alongside the event correlation ID and exposes a session filter. Existing account and correlation filters remain available.
+
+This is a source-only administrator investigation improvement. It does not change detection thresholds, authorization, or production data. No tests, CI, hosted database changes, or deployment were performed.
