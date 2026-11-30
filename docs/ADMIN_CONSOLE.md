@@ -260,3 +260,9 @@ The authenticated principal dependency enforces the block across the shared API 
 ### IDS-09: repeated access attempts against an IPS-restricted account
 
 The authenticated API records each blocked request as `security.account.blocked_access`. At five attempts by the same account within ten minutes, the API creates or updates a deduplicated high-severity IDS-09 alert in the existing Security alerts queue. Evidence is limited to the block identifier, attempt count, and detection window. This does not alter Supabase Auth credentials and does not replace the temporary application restriction.
+
+### IPS incident timeline
+
+The Security Alerts page includes a unified IPS incident timeline backed by `GET /v1/admin/security/incidents`. It presents restriction creation, early restoration, expiry, blocked access attempts, and IDS-09 alert escalation in chronological order. The API supports paging and optional account/correlation filters; the Admin Console currently displays the latest 25 records and applies its existing correlation filter. Event details are escaped before rendering. The endpoint is read-only apart from its own audit event and requires `security.alerts.read`.
+
+This is application source only. Migration 029 and the existing schema reconciliation, non-production rehearsal, review, and deployment gates remain in force.
