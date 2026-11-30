@@ -231,3 +231,9 @@ After the authenticated API has validated and registered a Supabase session, an 
 The Admin API now exposes `GET /v1/admin/security/incidents` for a unified, read-only incident timeline. It combines restriction creation, early restoration, natural expiry, denied access attempts, and IDS-09 alert records. Administrators with `security.alerts.read` can page through the timeline and narrow it by account UUID or correlation ID. Restriction reasons and operator attribution remain visible only through this Admin-authorized endpoint; the API does not expose the underlying block ledger to client roles.
 
 The endpoint records its own read in the audit stream and does not mutate restriction, alert, or Auth state. This is source implementation only: the existing migration 029 rollout/reconciliation gate still applies, and this feature has not been deployed or tested in this continuation.
+
+### Incident-history retention and operator navigation — 2026-11-30
+
+When an administrator applies a new restriction to an account whose previous restriction has naturally expired, the API now closes the old ledger row with the explicit system actor `system:expiry` before inserting the new row. This preserves each restriction's original reason, operator, and time window instead of overwriting an expired row through the partial unique index. The incident timeline distinguishes system expiry from an administrator's early restoration.
+
+The timeline now uses limit-plus-one pagination to report whether another page actually exists. The Admin Console exposes account UUID filtering and previous/next navigation in addition to the existing correlation filter. These changes do not alter the restriction's application-level scope or Supabase Auth state.
