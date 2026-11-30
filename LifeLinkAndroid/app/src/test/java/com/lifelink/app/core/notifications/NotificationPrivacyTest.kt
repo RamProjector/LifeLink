@@ -28,10 +28,14 @@ class NotificationPrivacyTest {
     }
 
     @Test
-    fun nonPrivateEventTypesKeepTheirConciseServerCopy() {
+    fun requestStatusDoesNotTrustServerSuppliedPreviewText() {
         assertEquals(
-            "Request updated" to "Your request is now matching.",
-            privacySafeNotificationContent("request_status", "Request updated", "Your request is now matching."),
+            "Request status updated" to "Open LifeLink to view this update.",
+            privacySafeNotificationContent(
+                "request_status",
+                "Private facility and patient details",
+                "Sensitive request description and location",
+            ),
         )
     }
 
