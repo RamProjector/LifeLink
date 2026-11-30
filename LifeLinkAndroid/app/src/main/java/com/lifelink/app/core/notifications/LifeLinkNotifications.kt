@@ -78,8 +78,12 @@ object LifeLinkNotifications {
     }
 
     fun showRemoteMessage(context: Context, message: RemoteMessage) {
-        val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
+        val canPostNotification =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    "android.permission.POST_NOTIFICATIONS",
+                ) == PackageManager.PERMISSION_GRANTED
         createChannels(context)
         val data = message.data
         val requestId = data["request_id"]
