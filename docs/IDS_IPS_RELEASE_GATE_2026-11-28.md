@@ -95,16 +95,16 @@ Merging PR #227 would trigger automatic production deployment. No deployment, ma
 
 LifeLink already has Firebase Cloud Messaging integration for Android requester/donor notifications. The backend reads its server-side credential from the Render environment variable `FIREBASE_SERVICE_ACCOUNT_JSON`; this review did not inspect or expose its value and did not establish that the secret is currently configured and valid.
 
-The Admin Console implementation provides opt-in foreground browser notifications while the authenticated console is open. It stops polling after sign-out or authorization failure. This is not background delivery.
+The Admin Console provides opt-in foreground authenticated-console polling and a background Web Push path in the current PR source. Migration 025 defines encrypted per-admin browser subscriptions, an alert/role-finding trigger that creates one transactional outbox row per active subscription, privacy-safe generic payloads, bounded retries/backoff, stale-claim recovery, invalid-endpoint revocation, removed-admin revocation, and delivery telemetry. The delivery worker is part of the FastAPI lifespan and stops with the service.
 
-The following remain unimplemented or unverified:
+The following remain unverified or incomplete:
 
-- Background browser push or email delivery for administrators.
-- Durable per-recipient delivery receipts and retry/backoff state.
-- An unread alert indicator backed by actual delivery state.
-- An end-to-end test from an induced RBAC discrepancy through administrator receipt and acknowledgement.
+- Migration 025 has not been reconciled/applied to production; the inspected production schema did not contain its subscription/outbox tables.
+- Render VAPID public/private keypair, VAPID subject, and subscription-encryption key configuration have not been verified in a controlled non-production environment.
+- A real browser provider receipt and an induced-alert-to-browser-receipt/acknowledgement rehearsal have not been evidenced.
+- FCM/email delivery is not implemented as an administrator channel. The existing Android FCM path must not be treated as an administrator feature in Android; administrative operations remain web-only.
 
-Do not claim that a stored security-alert row or foreground browser notification proves out-of-band delivery. Do not introduce a paid provider or a new external service without approval. The existing Android FCM path must not be treated as an administrator feature in Android; administrative operations remain web-only.
+Do not claim that a stored security-alert row, queued outbox row, or provider acceptance proves that an administrator saw or acknowledged a notification. Do not introduce a paid provider or a new external service without approval.
 
 ## 5. Review and acceptance gates
 
@@ -262,7 +262,7 @@ This section is a superseding research and repository-state snapshot. It does no
 | Object and property-level authorization | Per-user audit filters, user inventory rooted in `auth.users`, profile-less accounts represented, restricted role/permission disclosure | Route-by-route cross-account and field-disclosure acceptance; confirm every ID-bearing handler checks ownership/scope |
 | Resource consumption and scanner safety | Bounded scanner interval, advisory lock, bounded statement timeout, pagination limits, persisted scanner health | Load/abuse testing and deployed non-production scanner start/success/failure/recovery/shutdown verification |
 | Security logging and privacy | Structured audit events, correlation IDs, coarse device labels for new writes, transaction-aware audit behavior | Complete route-to-audit matrix and manual rollback/idempotency tests; historical raw User-Agent records remain historical data and are not claimed to have been rewritten |
-| Alerting and incident response | Protected alert feed and opt-in foreground browser notification polling | Background administrator delivery and durable per-recipient receipts are not implemented; test end-to-end alert triage, acknowledgement, escalation, and recovery only after a channel is approved |
+| Alerting and incident response | Protected alert feed, foreground polling, encrypted Web Push subscriptions, transactional per-subscription outbox, bounded retry/revocation, and delivery telemetry are implemented in PR source | Reconcile/apply migration 025 only after approved rehearsal; verify VAPID/encryption configuration and real browser receipt; test end-to-end alert triage, acknowledgement, escalation, and recovery |
 | Platform and inventory security | Gitleaks, CodeQL, RLS decision checks, Android quality checks, CSP/static Admin Console validation | Independent review and manual browser/physical-device acceptance remain required |
 
 ### Current PR and review state — live GitHub verification
