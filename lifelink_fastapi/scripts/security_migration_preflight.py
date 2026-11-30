@@ -50,7 +50,7 @@ SELECT
       ORDER BY grantee, table_name, privilege_type)
     FROM information_schema.table_privileges
     WHERE table_schema = 'public'
-      AND grantee IN ('anon', 'authenticated')
+      AND grantee IN ('PUBLIC', 'anon', 'authenticated')
       AND table_name IN (
         'lifelink_user_sessions', 'lifelink_security_alerts',
         'lifelink_roles', 'lifelink_permissions',
