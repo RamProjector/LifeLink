@@ -599,3 +599,7 @@ The Android Room database is now version 11. Migration 10→11 redacts previousl
 ### Push display/session-switch race hardening
 
 Android now performs local Updates persistence and system notification display inside the same account-scoped write coordinator. The callback rechecks the current signed-in owner before persistence and again immediately before system display. This narrows the race where a push passed its initial owner check, then an account switch occurred before the asynchronous local write completed. The existing account-coordinator serialization keeps the operation ordered with account cleanup. This source guard has not been device-tested in this continuation.
+
+## Android notification privacy correction — 2026-12-01
+
+Android notification previews now use locally allowlisted generic copy for all supported event types, including request-status events. The client no longer trusts server-supplied title/body text for lock-screen display or the local Updates feed. Unknown event types remain generic until explicitly reviewed. Regression coverage includes private payload redaction for request-status events. This is source-level behavior; physical-device lock-screen and notification-permission acceptance remain release gates.
