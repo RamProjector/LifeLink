@@ -164,3 +164,9 @@ The read-only preflight now classifies migration 031 independently and reports e
 ### Migration 031 catalog validity
 
 The 031 preflight does not treat an index name alone as proof of readiness. It separately checks PostgreSQL's `pg_index.indisvalid` and `pg_index.indisready` flags for both IDS indexes. A named but invalid or not-ready index is reported as a partial migration, not as present. The isolated PostgreSQL migration fixture also checks both flags in its source assertions.
+
+## Migration 030 — sensitive IDS/IPS state access closure
+
+Migration 030 is now included explicitly in the preflight. It requires RLS on `lifelink_user_sessions` and `lifelink_security_alerts`, and verifies that neither `anon` nor `authenticated` has any direct table privilege on the six server-managed RBAC/session/alert tables covered by the migration. A surviving client grant makes migration 030 report `PARTIAL`, even when the RLS flags are enabled.
+
+The isolated PostgreSQL rehearsal source now applies migration 030 and includes all six tables in its RLS and client-role privilege assertions. This corrects a gap where the preflight and focused migration fixture previously skipped migration 030 despite the migration file being present.
