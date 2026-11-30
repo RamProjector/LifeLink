@@ -699,17 +699,40 @@ async def admin_list_users(
     )
     users = result.mappings().all()
     total = await session.scalar(text("SELECT count(*) FROM auth.users")) or 0
+    # In enforce mode, user inventory and role-assignment disclosure are separate
+    # capabilities. Match the dedicated /users/{id}/roles endpoint's roles.read
+    # grant instead of implicitly exposing assignments through users.read.
+    can_read_roles = True
+    if os.getenv("LIFELINK_RBAC_ENFORCEMENT_MODE", "observe").strip().lower() == "enforce":
+        can_read_roles = bool(await session.scalar(
+            text(
+                "SELECT EXISTS ("
+                "SELECT 1 FROM lifelink_user_roles ur "
+                "JOIN lifelink_roles r ON r.id = ur.role_id "
+                "JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
+                "JOIN lifelink_permissions p ON p.id = rp.permission_id "
+                "WHERE ur.user_id = CAST(:user_id AS uuid) "
+                "AND r.role_key = 'admin' AND p.permission_key = 'roles.read' "
+                "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp())"
+                ")"
+            ),
+            {"user_id": principal.subject},
+        ))
     await _write_audit(session, principal.subject, "admin.users.list", request=request, session_id=principal.session_id, session_expires_at=principal.session_expires_at, target_type="user_list",
                        correlation_id=_correlation_id(x_correlation_id), metadata={"limit": limit, "offset": offset})
     await session.commit()
+    items = []
+    for row in users:
+        item = {
+            **dict(row),
+            "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+        }
+        if not can_read_roles:
+            item.pop("rbac_roles", None)
+            item.pop("rbac_permissions", None)
+        items.append(item)
     return {
-        "items": [
-            {
-                **dict(row),
-                "created_at": row["created_at"].isoformat() if row["created_at"] else None,
-            }
-            for row in users
-        ],
+        "items": items,
         "total": total,
         "limit": limit,
         "offset": offset,
