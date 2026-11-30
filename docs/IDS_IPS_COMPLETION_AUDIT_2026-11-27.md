@@ -607,3 +607,7 @@ Android notification previews now use locally allowlisted generic copy for all s
 ### Historical Android request-status preview redaction — 2026-12-01
 
 The Android Room database is now version 12. Migration 11→12 replaces historical `REQUEST_STATUS` titles and bodies with fixed generic copy, because those previews may contain facility, patient, or location details. It preserves update identity, account ownership, timestamps, read state, and request navigation metadata. The migration regression fixture now includes a historical private request-status update and checks those preserved fields. Automated test execution and on-device upgrade acceptance remain outstanding.
+
+### Sign-out notification cleanup — 2026-12-01
+
+The Android account-removal cleanup now cancels already-posted system notifications in addition to cancelling account-tagged WorkManager jobs and clearing owner-scoped Room rows. This prevents stale notification cards and their navigation intents from remaining visible on the lock screen after sign-out or account replacement. Incoming FCM messages remain gated by the current session owner before persistence or display. This is source-level hardening; notification dismissal and account-switch behavior still require physical-device acceptance.
