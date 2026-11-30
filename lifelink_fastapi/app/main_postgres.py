@@ -666,6 +666,53 @@ async def _clear_unregistered_fcm_tokens(
     return invalidated
 
 
+async def _persist_fcm_delivery_outcomes(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    event_key: str,
+    outcomes,
+) -> None:
+    """Persist bounded provider outcomes without tokens, payloads, or provider bodies."""
+    if event_type != "contact_request" or not event_key or len(event_key) > 160:
+        raise ValueError("invalid_push_delivery_event")
+    if not outcomes:
+        return
+    try:
+        for outcome in outcomes:
+            if not outcome.owner_id or len(outcome.owner_id) > 160:
+                continue
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_push_delivery_outcomes "
+                    "(event_type, event_key, recipient_user_id, state, http_status, error_code, "
+                    "attempt_count, first_attempt_at, last_attempt_at, last_success_at, updated_at) "
+                    "VALUES (:event_type, :event_key, :recipient_user_id, :state, :http_status, "
+                    ":error_code, 1, now(), now(), "
+                    "CASE WHEN :state = 'sent' THEN now() ELSE NULL END, now()) "
+                    "ON CONFLICT (event_type, event_key, recipient_user_id) DO UPDATE SET "
+                    "state = EXCLUDED.state, http_status = EXCLUDED.http_status, "
+                    "error_code = EXCLUDED.error_code, "
+                    "attempt_count = lifelink_push_delivery_outcomes.attempt_count + 1, "
+                    "last_attempt_at = now(), "
+                    "last_success_at = CASE WHEN EXCLUDED.state = 'sent' THEN now() "
+                    "ELSE lifelink_push_delivery_outcomes.last_success_at END, updated_at = now()"
+                ),
+                {
+                    "event_type": event_type,
+                    "event_key": event_key,
+                    "recipient_user_id": outcome.owner_id,
+                    "state": outcome.state,
+                    "http_status": outcome.http_status,
+                    "error_code": outcome.error_code,
+                },
+            )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Unable to persist FCM delivery outcome ledger")
+
+
 async def _push_recipient_for_user(session: AsyncSession, user_id: str) -> list[tuple[str, str]]:
     token = await session.scalar(select(LifeLinkProfile.fcm_token).where(LifeLinkProfile.user_id == user_id))
     return [(user_id, token)] if token else []
@@ -1173,6 +1220,9 @@ async def contact_selected_donors_postgres(
             {"type": "contact_request", "request_id": request_id},
         )
         await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
+        await _persist_fcm_delivery_outcomes(
+            session, event_type="contact_request", event_key=request_id, outcomes=outcomes
+        )
     return ContactSelectedDonorsOut(request_id=request_id, donor_ids=newly_contacted)
 
 
