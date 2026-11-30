@@ -7,7 +7,7 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-7EZaR7jHc8250euBG+Oc1Hs0OFH5jfZSRx4SbrqEl0s='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pw+lDpUdQILWwrJMcvh1xIPHaioxA1/yTutYi2SZHQI='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
 <style>
 :root {
@@ -2649,7 +2649,7 @@ async function loadUsers() {
          {label:"Incident",render:a=>'<div class="alert-incident"><strong>'+esc(a.rule_id||"Unknown rule")+'</strong><span>'+esc(a.summary||"No summary provided")+'</span><span class="muted small">'+esc(a.occurrences??"—")+' recorded occurrences · Last observed '+esc(a.last_seen_at?new Date(a.last_seen_at).toLocaleString():"—")+'</span><details class="cell-detail alert-evidence"><summary>Evidence &amp; history</summary><div class="alert-evidence-grid"><span>Created</span><span>'+esc(a.created_at?new Date(a.created_at).toLocaleString():"—")+'</span><span>Acknowledged</span><span>'+esc(a.acknowledged_at?new Date(a.acknowledged_at).toLocaleString():"—")+' · '+esc(a.acknowledged_by||"—")+'</span><span>Resolved</span><span>'+esc(a.resolved_at?new Date(a.resolved_at).toLocaleString():"—")+' · '+esc(a.resolved_by||"—")+'</span><span>Correlation</span><code>'+esc(a.correlation_id||"—")+'</code></div><pre>'+esc(JSON.stringify(a.evidence||{},null,2))+'</pre></details></div>'},
          {label:"Severity & status",render:a=>'<div class="alert-state"><span class="tag severity-'+String(a.severity||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.severity||"Unknown")+'</span><span class="tag status-'+String(a.status||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.status||"Unknown")+'</span></div>'},
          {label:"Affected account",render:a=>{const user=String(a.user_id||"—"),session=String(a.session_id||"—");return '<div class="alert-identifiers"><span class="muted small">Account</span><code title="'+esc(user)+'">'+esc(user)+'</code><span class="muted small">Session</span><code title="'+esc(session)+'">'+esc(session)+'</code></div>';}},
-         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button><button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button><button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved"><span class="ll-icon" data-icon="shieldCheck"></span>Resolve</button></div>'}
+         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button><button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button><button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved"><span class="ll-icon" data-icon="shieldCheck"></span>Resolve</button>'+(a.severity!=="high"&&a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="high">Escalate high</button>':'')+(a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="critical">Escalate critical</button>':'')+'</div>'}
        ],{disableLocalStatusFilter:true});
      }
      renderIcons(tableEl);
@@ -2666,6 +2666,21 @@ async function loadUsers() {
        btn.disabled=true;
        try{await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert),{method:"PATCH",body:JSON.stringify({status:nextStatus})});message("app-message","Alert updated: "+nextStatus+".");if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");}
        catch(e){if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The alert could not be updated. Please retry."),true);}}
+     }));
+     tableEl.querySelectorAll("button[data-escalate]").forEach(btn=>btn.addEventListener("click",async()=>{
+       const alertRecord=data.items.find(item=>String(item.id)===btn.dataset.alert);if(!alertRecord)return;
+       const severity=btn.dataset.escalate;
+       const reason=prompt("Reason for escalating "+(alertRecord.rule_id||"this alert")+" to "+severity+". This reason is retained in incident response history:");
+       if(reason===null)return;
+       if(reason.trim().length<10){message("app-message","Enter an escalation reason of at least 10 characters.",true);return;}
+       btn.disabled=true;
+       try{
+         await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert)+"/escalate",{method:"POST",body:JSON.stringify({severity,reason:reason.trim()})});
+         message("app-message","Alert severity escalated to "+severity+".");
+         if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");
+       }catch(e){
+         if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The alert could not be escalated."),true);}
+       }
      }));
    } catch(e) {
      if(token!==pageLoadToken||activePage!=="alerts")return;
