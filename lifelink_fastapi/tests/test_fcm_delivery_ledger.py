@@ -104,3 +104,74 @@ def test_fcm_outcome_persistence_rejects_unapproved_event_type():
     else:
         raise AssertionError("unapproved event type must be rejected")
     assert session.calls == []
+
+def test_delivery_ledger_accepts_each_supported_mobile_event_type():
+    from app.main_postgres import _persist_fcm_delivery_outcomes
+
+    for event_type in ("contact_request", "donor_response", "location_share", "message", "contact_share"):
+        session = FakeSession()
+        asyncio.run(
+            _persist_fcm_delivery_outcomes(
+                session,
+                event_type=event_type,
+                event_key="stable-event-key",
+                outcomes=[
+                    SimpleNamespace(
+                        owner_id="recipient",
+                        state="sent",
+                        http_status=200,
+                        error_code=None,
+                    )
+                ],
+            )
+        )
+        assert session.commits == 1
+        assert session.calls[0][1]["event_type"] == event_type
+
+
+def test_send_and_record_fcm_cleans_and_persists_outcomes(monkeypatch):
+    from app import main_postgres
+
+    session = FakeSession()
+    recipients = [("recipient", "device-secret")]
+    outcome = SimpleNamespace(
+        owner_id="recipient",
+        state="invalid_token",
+        http_status=404,
+        error_code="unregistered",
+    )
+    calls = []
+
+    async def send(_recipients, _title, _body, _data):
+        calls.append(("send", list(_recipients)))
+        return [outcome]
+
+    async def clear(_session, _recipients, outcomes):
+        calls.append(("clear", list(outcomes)))
+        return 1
+
+    async def persist(_session, **kwargs):
+        calls.append(("persist", kwargs))
+
+    monkeypatch.setattr(main_postgres, "send_push_safely", send)
+    monkeypatch.setattr(main_postgres, "_clear_unregistered_fcm_tokens", clear)
+    monkeypatch.setattr(main_postgres, "_persist_fcm_delivery_outcomes", persist)
+
+    asyncio.run(
+        main_postgres._send_and_record_fcm(
+            session,
+            event_type="message",
+            event_key="message-123",
+            recipients=recipients,
+            title="New message",
+            body="Open LifeLink",
+            data={"type": "message"},
+        )
+    )
+
+    assert [item[0] for item in calls] == ["send", "clear", "persist"]
+    assert calls[0][1] == recipients
+    assert calls[1][1] == [outcome]
+    assert calls[2][1]["event_type"] == "message"
+    assert calls[2][1]["event_key"] == "message-123"
+    assert "device-secret" not in repr(calls[2])
