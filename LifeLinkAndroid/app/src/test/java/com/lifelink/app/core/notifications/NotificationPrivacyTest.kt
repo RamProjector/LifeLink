@@ -45,4 +45,17 @@ class NotificationPrivacyTest {
         assertTrue(first.matches(Regex("[0-9a-f]{64}")))
         assertNotEquals(first, fallbackNotificationEventId(data, 123457L))
     }
+
+    
+    @Test
+    fun unknownEventTypesFailClosedInsteadOfShowingUnreviewedPayloadText() {
+        val (title, body) = privacySafeNotificationContent(
+            "future_private_event",
+            "Unreviewed participant detail",
+            "Unreviewed sensitive payload",
+        )
+
+        assertEquals("LifeLink update", title)
+        assertEquals("Open LifeLink to view this update.", body)
+    }
 }
