@@ -20,6 +20,11 @@ import java.security.MessageDigest
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
 
+    /** Removes lock-screen notifications when the owning account is signed out. */
+    fun cancelAll(context: Context) {
+        ContextCompat.getSystemService(context, NotificationManager::class.java)?.cancelAll()
+    }
+
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
