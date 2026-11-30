@@ -20,25 +20,25 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 CATALOG_SQL = text("""
 SELECT
-  COALESCE((SELECT array_agg(table_name ORDER BY table_name)
+  COALESCE((SELECT array_agg(table_name::text ORDER BY table_name)
     FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'), ARRAY[]::text[]) AS tables,
   COALESCE((SELECT array_agg(table_name || '.' || column_name ORDER BY table_name, column_name)
     FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS columns,
-  COALESCE((SELECT array_agg(indexname ORDER BY indexname)
+  COALESCE((SELECT array_agg(indexname::text ORDER BY indexname)
     FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
-  COALESCE((SELECT array_agg(c.relname ORDER BY c.relname)
+  COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
-  COALESCE((SELECT array_agg(t.tgname ORDER BY t.tgname)
+  COALESCE((SELECT array_agg(t.tgname::text ORDER BY t.tgname)
     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')), ARRAY[]::text[]) AS triggers,
-  COALESCE((SELECT array_agg(p.proname ORDER BY p.proname)
+  COALESCE((SELECT array_agg(p.proname::text ORDER BY p.proname)
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
-  COALESCE((SELECT array_agg(conname ORDER BY conname)
+  COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
-  COALESCE((SELECT array_agg(rolname ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles
+  COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles
 """)
 
 RBAC_SQL = text("""
@@ -133,10 +133,6 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
             status = "PARTIAL"
         results[migration] = {"status": status, "missing": missing}
 
-    results["028"]["missing"] = [
-        item for item in results["028"]["missing"]
-        if item != "permission:security.mfa.recovery.approve"
-    ]
     if rbac["recovery_permission_present"] == 1 and rbac["recovery_permission_mapped"] != 1:
         results["028"]["missing"].append("permission_mapped:security.mfa.recovery.approve")
         results["028"]["status"] = "PARTIAL"
