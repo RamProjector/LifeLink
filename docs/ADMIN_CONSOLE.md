@@ -249,7 +249,7 @@ This control does not itself validate the external incident ticket or prove that
 
 ## Temporary IPS account containment
 
-Migration `029_security_subject_blocks.sql` adds the backend-only, RLS-protected `lifelink_security_subject_blocks` ledger. Migration `030_security_alerts_and_sessions_rls.sql` enables RLS and revokes PUBLIC/anon/authenticated access on `lifelink_user_sessions` and `lifelink_security_alerts`; startup schema verification now requires RLS across the complete set of sensitive security-control tables. The table grants SELECT/INSERT/UPDATE only to the trusted backend service role; client roles receive no direct access. The Admin API exposes:
+Migration `029_security_subject_blocks.sql` adds the backend-only, RLS-protected `lifelink_security_subject_blocks` ledger. Migration `030_security_alerts_and_sessions_rls.sql` enables RLS and revokes PUBLIC/anon/authenticated access on `lifelink_user_sessions` and `lifelink_security_alerts`, and explicitly revokes client-role grants on the backend-only RBAC registry. Startup schema verification now requires RLS across the complete set of sensitive security-control tables and rejects any inherited table privileges for `anon` or `authenticated`. The table grants SELECT/INSERT/UPDATE only to the trusted backend service role; client roles receive no direct access. The Admin API exposes:
 
 - `POST /v1/admin/users/{user_id}/suspension` — apply a temporary block with `duration_minutes` (5–43200) and a required reason.
 - `DELETE /v1/admin/users/{user_id}/suspension` — revoke an active block.
