@@ -1855,6 +1855,46 @@ async def admin_security_incidents(
     }
 
 
+@router.get("/security/rules")
+async def admin_security_rule_configuration(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(require_admin_permission("security.alerts.read")),
+):
+    """Return effective IDS thresholds and responses without exposing environment values."""
+    rules = [
+        ("IDS-03", "Repeated unauthorized Admin access", "medium", 5, 10, "admin_surface_cooldown"),
+        ("IDS-04", "Missing Admin session context", "high", 3, 10, "authorization_denied"),
+        ("IDS-05", "Revoked Admin session reuse", "high", 1, 10, "authorization_denied"),
+        ("IDS-06", "Admin access without AAL2", "high", 3, 10, "admin_surface_cooldown"),
+        ("IDS-07", "Admin access without two verified TOTP factors", "high", 3, 10, "admin_surface_cooldown"),
+        ("IDS-08", "Denied per-route Admin permission", "medium", 3, 10, "admin_surface_cooldown"),
+        ("IDS-09", "Repeated access to a temporarily restricted account", "high", 5, 10, "application_account_block"),
+        ("IDS-10", "Distributed denied Admin access", "medium", 8, 10, "alert_only_shared_network_safe"),
+        ("IDS-11", "Repeated unauthenticated API denials", "medium", 20, 10, "alert_only_shared_network_safe"),
+        ("IDS-12", "Consecutive RBAC scanner failures", "high", 3, None, "scanner_health_alert"),
+    ]
+    items = []
+    for rule_id, name, severity, default_threshold, default_window, response in rules:
+        items.append({
+            "rule_id": rule_id,
+            "name": name,
+            "severity": severity,
+            "threshold": ids_rule_threshold(rule_id, default_threshold),
+            "window_minutes": ids_rule_window_minutes(rule_id, default_window) if default_window is not None else None,
+            "cooldown_seconds": ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else None,
+            "response": response,
+        })
+    await _write_audit(
+        session, principal.subject, "admin.security.rules.read", request=request,
+        session_id=principal.session_id, session_expires_at=principal.session_expires_at,
+        target_type="security_detection_policy", target_id="ids",
+        metadata={"rule_count": len(items)},
+    )
+    await session.commit()
+    return {"items": items, "configuration_source": "server_environment", "client_editable": False}
+
+
 @router.get("/security/alerts")
 async def admin_security_alerts(
     request: Request,
