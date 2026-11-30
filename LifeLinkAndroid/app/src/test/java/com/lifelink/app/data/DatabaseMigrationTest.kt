@@ -102,6 +102,17 @@ class DatabaseMigrationTest {
             VALUES ('legacy-private-event', 'MESSAGE', 'Private sender', 'Sensitive chat content', 2, 'request-1', 'request', 1)
             """.trimIndent(),
         )
+        listOf(
+            "CONTACT_SHARE" to "Contact details shared",
+            "LOCATION_SHARE" to "Location shared",
+            "DONOR_RESPONSE" to "A donor responded",
+            "CONTACT_STATUS" to "Contact request updated",
+        ).forEachIndexed { index, (type, _) ->
+            old.execSQL(
+                "INSERT INTO updates VALUES (?, ?, ?, ?, ?, NULL, NULL, 0)",
+                arrayOf("legacy-private-$index", type, "Private title", "Sensitive payload", index + 3),
+            )
+        }
         val ownerColumn = if (version >= 7) "ownerId," else ""
         val ownerValue =
             when (version) {
@@ -194,6 +205,17 @@ class DatabaseMigrationTest {
         assertEquals("request-1", redactedPrivateUpdate?.requestId)
         assertEquals("request", redactedPrivateUpdate?.actionKey)
         assertEquals(true, redactedPrivateUpdate?.isRead)
+        val expectedRedactedTitles = mapOf(
+            "legacy-private-0" to "Contact details shared",
+            "legacy-private-1" to "Location shared",
+            "legacy-private-2" to "A donor responded",
+            "legacy-private-3" to "Contact request updated",
+        )
+        expectedRedactedTitles.forEach { (id, title) ->
+            val update = migrated.updateDao().findById(legacyOwner, id)
+            assertEquals(title, update?.title)
+            assertEquals("Open LifeLink to view this update.", update?.body)
+        }
         assertNull(migrated.activeRequestDao().observeLatest("bob").first())
         assertTrue(migrated.donorDao().observeRequests("bob").first().isEmpty())
         val expectedOwner = if (version == 8) "alice" else ""
