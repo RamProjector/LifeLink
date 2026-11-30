@@ -668,10 +668,8 @@ def test_mixed_production_schema_reconciliation_rehearsal(pg_url):
                 SET log_id = gen_random_uuid()
                 WHERE log_id IS NULL
             """)
-            await conn.execute("""
-                CREATE UNIQUE INDEX ux_audit_events_log_id
-                ON public.audit_events (log_id)
-            """)
+            # Migration 017 already created the unique log-id index; it is
+            # intentionally part of the pre-existing partial 026 footprint.
 
             # Assert the partial state before forward repair so this test cannot
             # silently become another clean-install migration test.
