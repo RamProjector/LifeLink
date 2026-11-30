@@ -95,6 +95,19 @@ QUERIES = {
         WHERE table_schema = 'public'
         ORDER BY grantee, table_name, privilege_type
     """),
+    "sequence_grants": text("""
+        SELECT grantee, object_schema AS schema_name, object_name AS sequence_name,
+               privilege_type, is_grantable
+        FROM information_schema.role_usage_grants
+        WHERE object_type = 'SEQUENCE' AND object_schema = 'public'
+        ORDER BY grantee, object_name, privilege_type
+    """),
+    "routine_grants": text("""
+        SELECT grantee, routine_name, specific_name, privilege_type, is_grantable
+        FROM information_schema.role_routine_grants
+        WHERE routine_schema = 'public'
+        ORDER BY grantee, routine_name, specific_name, privilege_type
+    """),
     "extensions": text("""
         SELECT e.extname AS extension_name, e.extversion AS extension_version,
                n.nspname AS schema_name
