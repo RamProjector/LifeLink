@@ -16,11 +16,6 @@ pgserver = pytest.importorskip("pgserver")
 
 
 def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_path):
-    pg_dump = shutil.which("pg_dump")
-    pg_restore = shutil.which("pg_restore")
-    if not pg_dump or not pg_restore:
-        pytest.skip("PostgreSQL client tools are required for backup/restore integration")
-
     server = pgserver.get_server(tempfile.mkdtemp(prefix="lifelink-backup-restore-"))
     host = parse_qs(urlsplit(server.get_uri()).query)["host"][0]
     suffix = uuid.uuid4().hex[:12]
@@ -30,6 +25,17 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
     async def exercise_restore() -> None:
         admin = await asyncpg.connect(user="postgres", database="postgres", host=host)
         try:
+            server_version_num = int(await admin.fetchval("SHOW server_version_num"))
+            server_major = server_version_num // 10000
+            client_bin = Path("/usr/lib/postgresql") / str(server_major) / "bin"
+            pg_dump_path = client_bin / "pg_dump"
+            pg_restore_path = client_bin / "pg_restore"
+            pg_dump = str(pg_dump_path) if pg_dump_path.is_file() else shutil.which("pg_dump")
+            pg_restore = str(pg_restore_path) if pg_restore_path.is_file() else shutil.which("pg_restore")
+            if not pg_dump or not pg_restore:
+                raise RuntimeError(
+                    f"PostgreSQL {server_major} client tools are required for this server"
+                )
             await admin.execute(f'CREATE DATABASE "{source_name}"')
             await admin.execute(f'CREATE DATABASE "{target_name}"')
 
