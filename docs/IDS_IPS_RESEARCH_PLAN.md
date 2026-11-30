@@ -241,3 +241,7 @@ The timeline now uses limit-plus-one pagination to report whether another page a
 ### IDS-10 — distributed Admin access attempts
 
 The Admin authorization boundary now checks denied Admin-surface audit events for a concentration of distinct account identities behind one observed peer IP. Eight or more distinct identities denied within ten minutes create/update a medium-severity IDS-10 alert. The detector uses the ASGI peer address, not client-supplied forwarding headers. This is deliberately alert-only: shared NAT and reverse-proxy addresses can represent legitimate users, so IDS-10 never automatically blocks an IP or account. The evidence records the observed address, distinct identity count, time window, and explicit no-IP-block response.
+
+### Operator severity escalation
+
+Active alerts can be escalated to high or critical severity by an authorized administrator with `security.alerts.manage`. A non-empty rationale (at least 10 characters) is required. The API appends each escalation to the alert evidence response history with actor, timestamp, prior severity, and new severity, and records a dedicated audit event. Escalation is upward-only and does not close or suppress the alert. The Admin Console exposes these controls in the alert queue. This is implementation source; it has not been deployed.
