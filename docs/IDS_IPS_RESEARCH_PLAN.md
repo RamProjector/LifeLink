@@ -273,3 +273,18 @@ This is source implementation and operator documentation only. No environment va
 ### Push worker runtime liveness — 2026-12-01
 
 The Admin Console delivery-health response now includes a sanitized per-process worker heartbeat snapshot alongside provider configuration and durable queue counts. It reports starting/healthy/degraded/stale state, last heartbeat age, consecutive sweep failures, last successful sweep, and last-sweep delivery count. The worker records a heartbeat after each completed sweep and a fixed `worker_sweep_failed` code after an exception; exception details remain server logs only. The snapshot is process-local and resets on restart, so it is a liveness hint for the API instance serving the request—not durable history, cross-instance consensus, or proof of provider/browser receipt. Provider configuration readiness and worker liveness remain independent signals. No production deployment or provider receipt is claimed, and no tests or CI were run for this source addition.
+
+## 19. Mobile push delivery observability continuation — 2026-12-01
+
+The existing Android FCM contact-request notification path now has source-level per-recipient delivery telemetry:
+
+- Migration `033_push_delivery_outcomes.sql` adds a backend-only RLS-protected ledger keyed by event type, event key, and recipient account. Repeated attempts update the same event/recipient row and increment its attempt counter.
+- The ledger stores only a bounded delivery state, HTTP status, fixed error code, attempt count, and timestamps. It never stores registration tokens, notification content, raw provider response bodies, or credentials.
+- The sender's safe wrapper returns privacy-safe per-device outcomes. Unexpected sender exceptions become sanitized transient-failure outcomes so attempts are not silently lost.
+- The contact-request caller clears a registration only for explicit Firebase `UNREGISTERED`, using owner ID plus the exact token sent as a compare-and-clear guard. `INVALID_ARGUMENT`, transient failures, and permanent payload/provider rejections do not clear tokens.
+- The Admin Security Center delivery-health API exposes aggregate counts by outcome, total attempts, last-24-hour attempts, and latest attempt time. It does not disclose recipient IDs or device tokens.
+- Schema preflight requires the new ledger table and RLS state. Migration 033 has not been applied to any environment; production migration and runtime provider acceptance remain release gates.
+
+This telemetry currently covers contact-request FCM notifications only. It does not claim coverage for every mobile event, email delivery, Android display/receipt, or user-visible notification. The Admin Web Push channel remains separate and is still the administrator security-alert delivery path.
+
+A compatibility guard normalizes an absent outcome list from legacy/test sender adapters to an empty list, keeping notification delivery best-effort. Regression tests were added for privacy-safe ledger writes, database failure rollback, invalid-token cleanup, token-rotation races, and wrapper exception outcomes. These tests have not been executed on the current branch head.
