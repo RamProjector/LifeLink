@@ -724,6 +724,30 @@ async def register_push_token(
     await session.commit()
 
 
+@app.delete("/v1/push-token", status_code=204)
+async def unregister_push_token(
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Revoke the authenticated account FCM registration without exposing the token."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    row = await session.get(LifeLinkProfile, principal.subject)
+    if row is None or not row.fcm_token:
+        return Response(status_code=204)
+    row.fcm_token = None
+    await _write_audit(
+        session,
+        principal.subject,
+        "api.deleted.push_token",
+        request=request,
+        session_id=principal.session_id,
+        metadata={"description": "Push notification token registration revoked"},
+    )
+    await session.commit()
+    return Response(status_code=204)
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Liveness probe: the process is up and serving."""
