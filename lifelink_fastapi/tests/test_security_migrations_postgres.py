@@ -152,19 +152,26 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             assert by_id["legacy-created"]["outcome"] == "success"
 
             correlation_indexes = await conn.fetch("""
-                SELECT indexname, indexdef
-                FROM pg_indexes
-                WHERE schemaname = 'public'
-                  AND indexname IN (
+                SELECT idx.relname AS indexname,
+                       pg_get_indexdef(i.indexrelid) AS indexdef,
+                       i.indisvalid AS is_valid,
+                       i.indisready AS is_ready
+                FROM pg_index i
+                JOIN pg_class idx ON idx.oid = i.indexrelid
+                JOIN pg_class tbl ON tbl.oid = i.indrelid
+                JOIN pg_namespace n ON n.oid = tbl.relnamespace
+                WHERE n.nspname = 'public'
+                  AND idx.relname IN (
                     'ix_audit_events_denied_peer_time',
                     'ix_audit_events_denied_actor_action_time'
                   )
-                ORDER BY indexname
+                ORDER BY idx.relname
             """)
             assert [row["indexname"] for row in correlation_indexes] == [
                 "ix_audit_events_denied_actor_action_time",
                 "ix_audit_events_denied_peer_time",
             ]
+            assert all(row["is_valid"] and row["is_ready"] for row in correlation_indexes)
             assert all("outcome = 'denied'::text" in row["indexdef"] for row in correlation_indexes)
 
             protected_tables = (
