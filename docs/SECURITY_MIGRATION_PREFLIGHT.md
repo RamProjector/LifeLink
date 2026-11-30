@@ -108,3 +108,43 @@ The preview intentionally reports aggregate counts rather than account-level
 assignments. If an assignment requires investigation, use a separately
 approved, access-controlled administrative review; do not expand this
 preflight to print user identifiers or commit live catalog output.
+
+## Backup creation and restore verification
+
+The repository includes a PostgreSQL custom-format backup utility. From
+`lifelink_fastapi/`, run it only in an approved environment with the trusted
+connection supplied through the environment (never as a command-line
+argument):
+
+```sh
+LIFELINK_DATABASE_URL='postgresql://…' \
+  python scripts/backup_postgres.py --output-dir /secure/encrypted-volume/lifelink
+```
+
+The utility uses `pg_dump` without owner/ACL metadata, validates the archive
+table of contents with `pg_restore --list`, and writes a SHA-256 checksum and
+JSON manifest. It creates a private output directory (mode 0700) and private
+archive/metadata files (mode 0600), refuses timestamp collisions, and removes
+partial temporary output on failure. The manifest explicitly records
+`restore_rehearsal_completed: false`; archive-list validation is not a restore
+test.
+
+**Important:** the utility does not encrypt the dump. The output path must
+already be on approved encrypted storage with controlled access and retention.
+Do not write a production dump to a repository workspace, CI artifact, chat,
+or ordinary unencrypted disk. Keep the checksum and manifest alongside the
+archive in the same protected evidence store.
+
+The disposable PostgreSQL integration test
+`tests/test_backup_postgres_integration.py` creates a synthetic source
+database, dumps it, restores it into a separate empty database, and compares
+the restored probe rows. The migration-rehearsal workflow runs this test with
+the backup unit tests. This proves the utility's isolated test path only; it
+does not prove that a production backup exists, that every production object
+and row is restorable, or that the restored application is operational.
+
+Before production migration approval, obtain a separately verified full
+logical backup, validate its checksum, restore it into an isolated
+production-shaped non-production database, compare schema fingerprints and
+approved row-count/data-integrity checks, and record the restore duration and
+result. Do not run a production restore over the live database as a test.
