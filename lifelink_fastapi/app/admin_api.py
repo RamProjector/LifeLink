@@ -1799,6 +1799,15 @@ async def admin_security_alerts(
         {"status": alert_status, "correlation_id": correlation_id, "rule_id": rule_id, "limit": limit, "offset": offset},
     )
     rows = result.mappings().all()
+    total = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM lifelink_security_alerts "
+            "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar)) "
+            "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
+            "AND (CAST(:rule_id AS varchar) IS NULL OR rule_id = CAST(:rule_id AS varchar))"
+        ),
+        {"status": alert_status, "correlation_id": correlation_id, "rule_id": rule_id},
+    ) or 0)
     await _write_audit(
         session, principal.subject, "admin.security.alerts.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
@@ -1816,6 +1825,8 @@ async def admin_security_alerts(
         ],
         "limit": limit,
         "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
     }
 
 
