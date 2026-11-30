@@ -87,6 +87,8 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration9To10,
                     migration10To11,
                     migration11To12,
+                    migration10To11,
+                    migration11To12,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -146,6 +148,37 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                 database.execSQL(
                     "ALTER TABLE emergency_request_drafts " +
                         "ADD COLUMN locationSource TEXT NOT NULL DEFAULT 'unknown'",
+                )
+            }
+        }
+
+        // Version 11 reserves a safe upgrade boundary for installs already on v10.
+        internal val migration10To11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) = Unit
+        }
+
+        // Historical notification previews may contain patient, facility, contact, or location data.
+        // Preserve ownership, event identity, timestamps, read state, and navigation metadata.
+        internal val migration11To12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL(
+                    """
+                    UPDATE updates
+                    SET title = CASE type
+                        WHEN 'MESSAGE' THEN 'New LifeLink message'
+                        WHEN 'CONTACT_SHARE' THEN 'Contact details shared'
+                        WHEN 'LOCATION_SHARE' THEN 'Location shared'
+                        WHEN 'DONOR_RESPONSE' THEN 'A donor responded'
+                        WHEN 'CONTACT_STATUS' THEN 'Contact request updated'
+                        WHEN 'REQUEST_STATUS' THEN 'Request status updated'
+                        ELSE 'LifeLink update'
+                    END,
+                    body = 'Open LifeLink to view this update.'
+                    WHERE type IN (
+                        'MESSAGE', 'CONTACT_SHARE', 'LOCATION_SHARE',
+                        'DONOR_RESPONSE', 'CONTACT_STATUS', 'REQUEST_STATUS'
+                    )
+                    """.trimIndent(),
                 )
             }
         }
