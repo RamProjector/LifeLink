@@ -218,3 +218,11 @@ The implementation must not add a permanent Info tab back into the shell. It mus
 [6]: https://developer.android.com/training/app-links/create-deeplinks "Android deep linking guidance"
 
 **Author:** Manus AI
+
+## Implementation follow-up — 2026-12-01
+
+The Android FCM receiver now treats message, contact-share, location-share, donor-response, and contact-status previews as private by default. For those event types, both the operating-system notification and the locally persisted Updates item use a generic title and the body “Open LifeLink to view this update.” Provider-supplied message/contact/location content is not copied into the notification preview or local Updates row. Request-status and other non-private system events retain their concise server copy.
+
+When the provider does not supply a stable event ID, Android now derives a SHA-256 identifier from event type, request/conversation/message/share identifiers, and provider send time. The fallback no longer hashes notification title or body, so private copy is not incorporated into a local identifier and repeated deliveries with the same event metadata deduplicate consistently. The identifier remains deterministic; a provider-issued event ID or FCM message ID takes precedence.
+
+Regression coverage was added for private-preview redaction, preservation of non-private request-status copy, deterministic 64-character fallback IDs, and independence from private title/body text. These tests have been added but not executed in this continuation. This source change does not establish Android notification receipt/display on a physical device.
