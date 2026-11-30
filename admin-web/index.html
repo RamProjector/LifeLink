@@ -2610,12 +2610,12 @@ async function loadUsers() {
      const data=await api(query);
      if(!data||!Array.isArray(data.items))throw new Error("Unexpected IPS incident timeline response");
      if(data.items.length===0){
-       target.innerHTML='<div class="empty"><strong>No IDS/IPS incident activity found</strong><span class="muted small">IDS alerts, restriction events, and blocked attempts will appear here when recorded.</span></div>';
+       target.innerHTML='<div class="empty"><strong>No IDS/IPS incident activity found</strong><span class="muted small">IDS/RBAC alerts, role-policy findings, restriction events, and blocked attempts will appear here when recorded.</span></div>';
        return;
      }
      target.innerHTML=table(data.items,[
        {label:"Event",render:e=>'<div class="alert-incident"><strong>'+esc(e.event_type||"security.event")+'</strong><span>'+esc(e.summary||"No event summary")+'</span><span class="muted small">'+esc(e.occurred_at?new Date(e.occurred_at).toLocaleString():"Time unavailable")+'</span></div>'},
-       {label:"Affected identity / peer",render:e=>'<code title="'+esc(e.user_id||"")+'">'+esc(e.user_id||"Unavailable")+'</code>'},
+       {label:"Affected identity / role",render:e=>{const subject=e.user_id||e.details?.role_key||"Unavailable";return '<code title="'+esc(subject)+'">'+esc(subject)+'</code>'; }},
        {label:"Correlation",render:e=>'<code>'+esc(e.correlation_id||"—")+'</code>'},
        {label:"Details",render:e=>'<details class="cell-detail"><summary>View event details</summary><pre>'+esc(JSON.stringify(e.details||{},null,2))+'</pre></details>'}
      ]);
