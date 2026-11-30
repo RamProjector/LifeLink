@@ -188,7 +188,19 @@ def main() -> int:
     try:
         archive, checksum, manifest = create_backup(database_url, args.output_dir)
     except (FileExistsError, OSError, RuntimeError, ValueError) as exc:
-        print(f"Backup failed: {exc}", file=sys.stderr)
+        # Exception text may contain a DSN, host, local path, or provider detail.
+        # Emit a stable failure code without leaking connection or filesystem data.
+        print(
+            json.dumps(
+                {
+                    "error": "backup_failed",
+                    "error_type": type(exc).__name__,
+                    "message": "backup could not be completed; exception details withheld",
+                },
+                sort_keys=True,
+            ),
+            file=sys.stderr,
+        )
         return 1
     print(f"Backup created: {archive}")
     print(f"Checksum: {checksum}")
