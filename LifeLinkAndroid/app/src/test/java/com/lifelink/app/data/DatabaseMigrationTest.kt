@@ -102,6 +102,12 @@ class DatabaseMigrationTest {
             VALUES ('legacy-private-event', 'MESSAGE', 'Private sender', 'Sensitive chat content', 2, 'request-1', 'request', 1)
             """.trimIndent(),
         )
+        old.execSQL(
+            """
+            INSERT INTO updates
+            VALUES ('legacy-request-status', 'REQUEST_STATUS', 'Private facility details', 'Patient and location details', 7, 'request-status-1', 'request', 1)
+            """.trimIndent(),
+        )
         listOf(
             "CONTACT_SHARE" to "Contact details shared",
             "LOCATION_SHARE" to "Location shared",
@@ -166,6 +172,7 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration8To9,
                 LifeLinkDatabase.migration9To10,
                 LifeLinkDatabase.migration10To11,
+                LifeLinkDatabase.migration11To12,
             )
             .allowMainThreadQueries()
             .build()
@@ -206,6 +213,13 @@ class DatabaseMigrationTest {
         assertEquals("request-1", redactedPrivateUpdate?.requestId)
         assertEquals("request", redactedPrivateUpdate?.actionKey)
         assertEquals(true, redactedPrivateUpdate?.isRead)
+        val requestStatusUpdate = migrated.updateDao().findById(legacyOwner, "legacy-request-status")
+        assertEquals("Request status updated", requestStatusUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", requestStatusUpdate?.body)
+        assertEquals(7L, requestStatusUpdate?.createdAtEpochMillis)
+        assertEquals("request-status-1", requestStatusUpdate?.requestId)
+        assertEquals("request", requestStatusUpdate?.actionKey)
+        assertEquals(true, requestStatusUpdate?.isRead)
         val expectedRedactedTitles = mapOf(
             "legacy-private-0" to "Contact details shared",
             "legacy-private-1" to "Location shared",
