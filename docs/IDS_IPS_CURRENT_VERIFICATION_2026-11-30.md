@@ -147,6 +147,7 @@ These are source changes on PR #227. No database migration, production assignmen
 - `GET /v1/admin/audit` now returns filtered `total` and `has_more` values in addition to `limit`/`offset`.
 - `GET /v1/admin/errors` returns the same pagination metadata for its error/denial filter.
 - The caller-scoped `GET /v1/audit/me` endpoint also returns filtered totals and `has_more` without allowing actor selection.
+- `GET /v1/admin/security/alerts` returns filtered totals and `has_more`; the Security alerts page now uses those values for accurate next-page state and total display.
 - The Audit activity and Application errors pages use `has_more` to enable/disable Next and display the filtered result total.
 - The alert table now labels the affected subject as “Identity / peer”, accommodating network-fingerprint pseudo-identities used by distributed/unauthenticated IDS rules.
 - The audit coverage review was reconciled with source: exact-location disclosure, message sends, and saved-message changes have content-free audit events; the exact-location event commits before coordinates are returned and is deduplicated per active share.
