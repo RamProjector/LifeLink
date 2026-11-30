@@ -91,22 +91,45 @@ QUERIES = {
     """),
     "table_grants": text("""
         SELECT grantee, table_name, privilege_type, is_grantable
-        FROM information_schema.role_table_grants
+        FROM information_schema.table_privileges
         WHERE table_schema = 'public'
         ORDER BY grantee, table_name, privilege_type
     """),
     "sequence_grants": text("""
-        SELECT grantee, object_schema AS schema_name, object_name AS sequence_name,
-               privilege_type, is_grantable
-        FROM information_schema.role_usage_grants
-        WHERE object_type = 'SEQUENCE' AND object_schema = 'public'
-        ORDER BY grantee, object_name, privilege_type
+        SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
+               c.relname AS sequence_name,
+               CASE acl.privilege_type
+                 WHEN 'r' THEN 'SELECT' WHEN 'w' THEN 'UPDATE' WHEN 'U' THEN 'USAGE'
+               END AS privilege_type,
+               acl.is_grantable
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL aclexplode(
+          COALESCE(c.relacl, acldefault('S', c.relowner))
+        ) AS acl
+        LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+        WHERE n.nspname = 'public' AND c.relkind = 'S'
+        ORDER BY grantee, c.relname, privilege_type
     """),
     "routine_grants": text("""
         SELECT grantee, routine_name, specific_name, privilege_type, is_grantable
-        FROM information_schema.role_routine_grants
+        FROM information_schema.routine_privileges
         WHERE routine_schema = 'public'
         ORDER BY grantee, routine_name, specific_name, privilege_type
+    """),
+    "schema_grants": text("""
+        SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
+               n.nspname AS schema_name,
+               CASE acl.privilege_type WHEN 'U' THEN 'USAGE' WHEN 'C' THEN 'CREATE' END
+                 AS privilege_type,
+               acl.is_grantable
+        FROM pg_namespace n
+        CROSS JOIN LATERAL aclexplode(
+          COALESCE(n.nspacl, acldefault('n', n.nspowner))
+        ) AS acl
+        LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+        WHERE n.nspname = 'public'
+        ORDER BY grantee, n.nspname, privilege_type
     """),
     "extensions": text("""
         SELECT e.extname AS extension_name, e.extversion AS extension_version,
