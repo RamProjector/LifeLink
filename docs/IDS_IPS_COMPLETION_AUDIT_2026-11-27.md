@@ -596,3 +596,6 @@ Regression tests were added for all five ledger event types, shared helper order
 ### Existing-device notification-preview cleanup
 
 The Android Room database is now version 11. Migration 10→11 redacts previously stored private Updates rows for MESSAGE, CONTACT_SHARE, LOCATION_SHARE, DONOR_RESPONSE, and CONTACT_STATUS. It preserves owner IDs, event IDs, read state, timestamps, request IDs, and action keys, and leaves other event types unchanged. This addresses existing local data as well as new incoming notification writes. The migration test covers both legacy private and non-private rows; it has been added but not executed. Device upgrade acceptance remains open.
+### Push display/session-switch race hardening
+
+Android now performs local Updates persistence and system notification display inside the same account-scoped write coordinator. The callback rechecks the current signed-in owner before persistence and again immediately before system display. This narrows the race where a push passed its initial owner check, then an account switch occurred before the asynchronous local write completed. The existing account-coordinator serialization keeps the operation ordered with account cleanup. This source guard has not been device-tested in this continuation.
