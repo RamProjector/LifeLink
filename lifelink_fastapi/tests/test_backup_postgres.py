@@ -82,13 +82,13 @@ def test_create_backup_validates_archive_and_writes_private_integrity_files(tmp_
     assert all(env["PGPASSWORD"] == "secret" for env in environments)
 
 
-def test_create_backup_removes_partial_archive_when_dump_validation_fails(tmp_path, monkeypatch):
+def test_create_backup_removes_partial_archive_when_dump_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
 
     def fake_run(command, *, env, check, capture_output, text):
         if Path(command[0]).name == "pg_dump":
             Path(command[command.index("--file") + 1]).write_bytes(b"partial")
-            return subprocess.CompletedProcess(command, 1, stdout="", stderr="failure")
+            raise subprocess.CalledProcessError(1, command)
         raise AssertionError("pg_restore must not run after pg_dump fails")
 
     monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
