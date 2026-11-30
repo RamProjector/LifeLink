@@ -1179,7 +1179,7 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                     "AND evidence->>'role_key' = :role_key "
                     "AND status IN ('open', 'acknowledged', 'investigating')"
                 ), {"user_id": user_id, "role_key": role_key})
-    
+
         after_user_id, after_role_key = rows[-1]["user_id"], rows[-1]["role_key"]
 
     # A removed or expired assignment can no longer reproduce its old mismatch.
@@ -1380,7 +1380,7 @@ async def admin_update_role_integrity_finding(
     try:
         normalized_finding_id = str(UUID(finding_id))
     except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid role policy finding identifier")
+        raise HTTPException(status_code=422, detail="Invalid role policy finding identifier") from None
     result = await session.execute(
         text(
             "UPDATE lifelink_role_security_findings SET status = :status, "
@@ -2014,7 +2014,7 @@ async def admin_update_security_alert(
     try:
         normalized_alert_id = str(UUID(alert_id))
     except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid security alert identifier")
+        raise HTTPException(status_code=422, detail="Invalid security alert identifier") from None
 
     if payload.status in {"acknowledged", "investigating"}:
         update_sql = (
@@ -2077,7 +2077,7 @@ async def admin_escalate_security_alert(
     try:
         normalized_alert_id = str(UUID(alert_id))
     except ValueError:
-        raise HTTPException(status_code=422, detail="Invalid security alert identifier")
+        raise HTTPException(status_code=422, detail="Invalid security alert identifier") from None
 
     result = await session.execute(
         text(
