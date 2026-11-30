@@ -22,6 +22,9 @@ class FakeSession:
     async def commit(self):
         self.commits += 1
 
+    async def rollback(self):
+        self.rollbacks = getattr(self, "rollbacks", 0) + 1
+
 
 def test_only_provider_confirmed_unregistered_token_is_cleared():
     from app.main_postgres import _clear_unregistered_fcm_tokens
@@ -78,3 +81,21 @@ def test_non_invalid_delivery_outcomes_never_trigger_token_cleanup():
     assert invalidated == 0
     assert session.statements == []
     assert session.commits == 0
+
+def test_token_cleanup_database_failure_is_nonfatal_and_rolled_back():
+    from app.main_postgres import _clear_unregistered_fcm_tokens
+
+    class BrokenSession(FakeSession):
+        async def execute(self, statement):
+            raise RuntimeError("synthetic cleanup failure")
+
+    session = BrokenSession(rowcount=0)
+    invalid = [SimpleNamespace(owner_id="alice", state="invalid_token")]
+
+    result = asyncio.run(
+        _clear_unregistered_fcm_tokens(session, [("alice", "old-token")], invalid)
+    )
+
+    assert result == 0
+    assert session.commits == 0
+    assert session.rollbacks == 1
