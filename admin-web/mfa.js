@@ -4,13 +4,13 @@
 (() => {
   "use strict";
 
-  const normalizeBaseUrl = value => String(value || "").replace(/\\/+$/, "");
+  const normalizeBaseUrl = value => String(value || "").replace(/\/+$/, "");
 
   function retryAfterSeconds(headers) {
     const raw = headers && typeof headers.get === "function" ? headers.get("Retry-After") : null;
     if (typeof raw !== "string" || !raw.trim()) return null;
     const value = raw.trim();
-    if (/^\\d+$/.test(value)) return Math.min(3600, Math.max(1, Number(value)));
+    if (/^\d+$/.test(value)) return Math.min(3600, Math.max(1, Number(value)));
     const timestamp = Date.parse(value);
     if (!Number.isFinite(timestamp)) return null;
     return Math.min(3600, Math.max(1, Math.ceil((timestamp - Date.now()) / 1000)));
