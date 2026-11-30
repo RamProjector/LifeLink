@@ -87,8 +87,6 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration9To10,
                     migration10To11,
                     migration11To12,
-                    migration10To11,
-                    migration11To12,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
