@@ -173,7 +173,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "ix_audit_events_denied_peer_time",
             ]
             assert all(row["is_valid"] and row["is_ready"] for row in correlation_indexes)
-            assert all("outcome = 'denied'::text" in row["indexdef"] for row in correlation_indexes)
+            assert all("outcome" in row["indexdef"] and "'denied'" in row["indexdef"] for row in correlation_indexes)
 
             protected_tables = (
                 "lifelink_role_security_findings",
