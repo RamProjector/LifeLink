@@ -411,8 +411,25 @@ def donor_setup_complete(row: DonorRow) -> bool:
 
 @app.middleware("http")
 async def audit_admin_denials(request: Request, call_next):
+    """Persist admin failures and unauthenticated application denials without request secrets."""
     response = await call_next(request)
-    if request.url.path.startswith("/v1/admin/") and response.status_code >= 400:
+    path = request.url.path
+    is_admin_route = path.startswith("/v1/admin/")
+    is_application_denial = path.startswith("/v1/") and response.status_code in {401, 403}
+    if not is_admin_route and is_application_denial:
+        # Valid authenticated application denials are captured with the real actor by
+        # audit_authenticated_application_activity. This fallback covers missing,
+        # malformed, expired, or otherwise unverifiable credentials without logging
+        # the Authorization header or trusting caller-supplied identity fields.
+        try:
+            authorization = request.headers.get("authorization")
+            if authorization:
+                principal = get_postgres_principal(authorization)
+                if principal.subject != "development-user":
+                    return response
+        except Exception:
+            pass
+    if is_admin_route and response.status_code >= 400 or is_application_denial:
         await _record_api_error(
             request,
             HTTPException(status_code=response.status_code),
