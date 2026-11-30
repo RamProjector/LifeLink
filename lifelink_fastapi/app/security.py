@@ -259,7 +259,7 @@ async def get_active_postgres_principal(
                 "INSERT INTO audit_events "
                 "(id, log_id, actor_id, action, actions, description, session_id, ip_address, "
                 "timestamp, device_used, metadata, created_at, outcome, target_type, target_id) "
-                "VALUES (gen_random_uuid(), gen_random_uuid(), :actor_id, "
+                "VALUES (gen_random_uuid()::varchar, gen_random_uuid(), :actor_id, "
                 "'security.account.blocked_access', 'OTHER', "
                 "'Access denied by temporary application security block', :session_id, :ip_address, "
                 ":event_time, :device_used, CAST(:metadata AS jsonb), :event_time, 'denied', "
