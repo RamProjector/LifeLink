@@ -165,3 +165,12 @@ The delivery worker now requires both server-side allowlist membership and an ac
 ## RBAC scanner bounded keyset batches — source implementation
 
 The account-role discrepancy scan now reads active user/role pairs in deterministic keyset pages of 500, ordered by user ID and role key. It advances from the last row in each page rather than loading the entire assignment registry into one result set or relying on offset pagination. The role-policy registry scan remains a bounded three-role registry check. This reduces peak result memory and keeps scanner work predictable as assignments grow; it does not replace the separate database statement timeout or deployment lifecycle verification.
+
+## Unified incident timeline and RBAC-03 lifecycle — source implementation
+
+- The unified incident timeline now includes IDS-03 through IDS-12, RBAC-01/RBAC-02 account alerts, RBAC-03 role-policy findings, restriction creation/restoration/expiry, and blocked-access attempts.
+- RBAC-03 findings now support audited acknowledge, investigate, resolve, and false-positive transitions. Closing requires a reason; actor, timestamp, prior status, new status, and reason are appended to the finding response history.
+- The role-policy findings view supports all lifecycle status filters, filtered totals, and 50-row pagination. Closed findings do not display active investigation controls.
+- The incident timeline pagination controls now reset correctly when a filter returns an empty page.
+
+These are source changes on PR #227. They have not been tested or deployed in this continuation.
