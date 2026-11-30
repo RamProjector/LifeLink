@@ -99,7 +99,8 @@ def test_031_detects_present_but_invalid_or_unready_indexes():
 def test_030_detects_direct_client_table_grants():
     data = snapshot()
     data["client_table_privileges"] = [
-        "authenticated.lifelink_security_alerts.SELECT"
+        "PUBLIC.lifelink_security_alerts.SELECT",
+        "authenticated.lifelink_user_sessions.UPDATE",
     ]
 
     report = classify(data)
