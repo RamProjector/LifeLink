@@ -174,3 +174,9 @@ The account-role discrepancy scan now reads active user/role pairs in determinis
 - The incident timeline pagination controls now reset correctly when a filter returns an empty page.
 
 These are source changes on PR #227. They have not been tested or deployed in this continuation.
+
+## Direct database access hardening — migration 030
+
+The source migrations previously enabled RLS on the role registry, role findings, scanner health, Web Push storage, MFA recovery approvals, subject restrictions, and audit events, but the original session-registry and security-alert migrations did not enable RLS or explicitly revoke PostgREST roles. Added migration 030 to enable RLS and revoke PUBLIC/anon/authenticated access on both sensitive tables. The authenticated startup schema verifier now requires RLS on all security-control tables, including audit, role registry, findings, sessions, alerts, scanner health, push delivery, MFA recovery, and restrictions.
+
+Migration 030 is source-only and has not been applied to Supabase. Reconcile it against the live catalog and grants before any production migration; do not assume the Render runtime database role bypasses RLS or has the required owner privileges.
