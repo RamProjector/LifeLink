@@ -2065,7 +2065,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  const ADMIN_REDIRECT_URL = "https://lifelink-admin-console.onrender.com/";
  const pageSize = 50;
  const PENDING_PUSH_REVOCATION_KEY="lifelink.admin.push.pending-revocation.v1";
- let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false, pendingPushRevocation = readPendingPushRevocation();
+ let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false, pendingPushRevocation = null;
  let auditAction = "";
  let auditActor = "";
  let auditCorrelation = "";
@@ -2109,19 +2109,31 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const button=$("browser-notifications-toggle");if(button){button.textContent="Enable background notifications";button.dataset.enabled="false";}
    const status=$("browser-notifications-status");if(status)status.textContent=statusText;
  }
- function readPendingPushRevocation(){
+ function pendingPushRevocationStorageKey(scopeHash){
+   return /^[a-f0-9]{64}$/.test(scopeHash||"")?PENDING_PUSH_REVOCATION_KEY+"."+scopeHash:null;
+ }
+ function readPendingPushRevocation(scopeHash){
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   if(!key)return null;
    try{
-     const value=JSON.parse(localStorage.getItem(PENDING_PUSH_REVOCATION_KEY)||"null");
-     return value&&/^[a-f0-9]{64}$/.test(value.scopeHash||"")&&/^[a-f0-9]{64}$/.test(value.hash||"")?value:null;
+     const hash=localStorage.getItem(key);
+     return hash&&/^[a-f0-9]{64}$/.test(hash)?{scopeHash,hash}:null;
    }catch{return null;}
  }
- function savePendingPushRevocation(value){
+ function savePendingPushRevocation(scopeHash,hash){
+   const value={scopeHash,hash};
    pendingPushRevocation=value;
-   try{localStorage.setItem(PENDING_PUSH_REVOCATION_KEY,JSON.stringify(value));}catch{}
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   try{if(key)localStorage.setItem(key,hash);}catch{}
  }
- function clearPendingPushRevocation(){
-   pendingPushRevocation=null;
-   try{localStorage.removeItem(PENDING_PUSH_REVOCATION_KEY);}catch{}
+ function clearPendingPushRevocation(scopeHash,hash){
+   const current=readPendingPushRevocation(scopeHash);
+   if(current?.hash!==hash)return;
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   try{if(key)localStorage.removeItem(key);}catch{}
+   if(pendingPushRevocation?.scopeHash===scopeHash&&pendingPushRevocation?.hash===hash){
+     pendingPushRevocation=null;
+   }
  }
  async function currentPushScopeHash(){
    const scope=adminEmail.trim().toLowerCase();
@@ -2139,8 +2151,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  }
  async function retryPendingPushRevocation(token=accessToken) {
    const scopeHash=await currentPushScopeHash();
-   const pending=pendingPushRevocation;
-   if(!token||!scopeHash||!pending||pending.scopeHash!==scopeHash)return true;
+   const pending=readPendingPushRevocation(scopeHash);
+   pendingPushRevocation=pending;
+   if(!token||!scopeHash||!pending)return true;
    const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
    try {
      const response=await fetch(url("/v1/admin/security/push/subscriptions/"+pending.hash),{
@@ -2149,9 +2162,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
        signal:controller.signal,
      });
      if(!response.ok&&response.status!==404)throw new Error("The server could not confirm push revocation ("+response.status+").");
-     if(pendingPushRevocation?.scopeHash===pending.scopeHash&&pendingPushRevocation?.hash===pending.hash){
-       clearPendingPushRevocation();
-     }
+     clearPendingPushRevocation(scopeHash,pending.hash);
      return true;
    } catch(error) {
      $("browser-notifications-status").textContent=safeError(error,"The server could not confirm push revocation. Retry while signed in.");
@@ -2170,9 +2181,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
        const subscription=await registration?.pushManager.getSubscription();
        if(subscription&&scopeHash) {
          const hash=await pushEndpointHash(subscription.endpoint);
-         savePendingPushRevocation({scopeHash,hash});
+         savePendingPushRevocation(scopeHash,hash);
        }
-       if(token&&pendingPushRevocation?.scopeHash===scopeHash) {
+       if(token&&readPendingPushRevocation(scopeHash)) {
          const revoked=await retryPendingPushRevocation(token);
          if(!revoked)revokeError=new Error("The server could not confirm push revocation. The endpoint hash is retained for retry.");
        }
@@ -2189,7 +2200,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function initializeBrowserNotificationState() {
    if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
    const generation=++pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
-   if(pendingPushRevocation?.scopeHash===await currentPushScopeHash())await retryPendingPushRevocation(sessionToken);
+   if(readPendingPushRevocation(await currentPushScopeHash()))await retryPendingPushRevocation(sessionToken);
    const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
    try {
      const [keyResult,registration]=await Promise.all([
@@ -2241,7 +2252,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
      }
      button.disabled=true;status.textContent="Requesting notification permission…";
      try {
-       if(pendingPushRevocation?.scopeHash===await currentPushScopeHash()){
+       if(readPendingPushRevocation(await currentPushScopeHash())){
          const revoked=await retryPendingPushRevocation(sessionToken);
          if(!revoked)throw new Error("The previous browser subscription could not be revoked yet. Retry before enabling a new subscription.");
          if(!stillCurrent())return;
