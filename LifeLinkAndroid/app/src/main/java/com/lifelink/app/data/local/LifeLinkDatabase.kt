@@ -53,7 +53,7 @@ interface EmergencyRequestDraftDao {
         DonorRequestEntity::class,
         UpdateEntity::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -86,6 +86,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration8To9,
                     migration9To10,
                     migration10To11,
+                    migration11To12,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -170,6 +171,22 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                         'MESSAGE', 'CONTACT_SHARE', 'LOCATION_SHARE',
                         'DONOR_RESPONSE', 'CONTACT_STATUS'
                     )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        internal val migration11To12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Request-status previews can contain facility, patient, or location details.
+                // Redact historical rows while preserving identity, ownership, read state,
+                // timestamps, and request navigation metadata.
+                database.execSQL(
+                    """
+                    UPDATE updates
+                    SET title = 'Request status updated',
+                        body = 'Open LifeLink to view this update.'
+                    WHERE UPPER(type) = 'REQUEST_STATUS'
                     """.trimIndent(),
                 )
             }
