@@ -10,7 +10,7 @@ import os
 import re
 
 
-_RULE_ID = re.compile(r"IDS-[0-9]{2}\\Z")
+_RULE_ID = re.compile(r"IDS-[0-9]{2}\Z")
 
 
 def _bounded_integer(name: str, default: int, minimum: int, maximum: int) -> int:
