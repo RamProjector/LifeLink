@@ -320,7 +320,7 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
     implementation("com.google.android.gms:play-services-location:21.4.0")
-    implementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.7.1")
+    implementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.8.0")
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
     implementation("com.squareup.retrofit2:converter-gson:3.0.0")
     implementation("com.squareup.okhttp3:logging-interceptor:5.5.1")
