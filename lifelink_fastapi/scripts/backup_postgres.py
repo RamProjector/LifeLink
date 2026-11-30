@@ -90,11 +90,17 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def create_backup(database_url: str, output_dir: Path) -> tuple[Path, Path, Path]:
+def create_backup(
+    database_url: str,
+    output_dir: Path,
+    *,
+    pg_dump_executable: str | None = None,
+    pg_restore_executable: str | None = None,
+) -> tuple[Path, Path, Path]:
     """Create a custom-format backup, verify its TOC, and write integrity metadata."""
     env, database_name = libpq_environment(database_url)
-    pg_dump = shutil.which("pg_dump")
-    pg_restore = shutil.which("pg_restore")
+    pg_dump = pg_dump_executable or shutil.which("pg_dump")
+    pg_restore = pg_restore_executable or shutil.which("pg_restore")
     if not pg_dump or not pg_restore:
         raise RuntimeError("PostgreSQL client tools pg_dump and pg_restore are required")
 
