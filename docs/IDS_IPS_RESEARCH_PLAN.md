@@ -51,7 +51,7 @@ References:
 4. Critical mutations write their audit event in the same database transaction as the mutation.
 5. IDS rules and the independent RBAC discrepancy scanner evaluate relevant audit/session/role state and persist deduplicated security alerts or role-policy findings.
 6. The Admin Console reads alerts, audit history, session inventory, role integrity, and scanner health through protected endpoints.
-7. An administrator notification provider must persist per-recipient delivery attempts, retry outcomes, and final status. An alert row or foreground browser toast alone is not proof of delivery.
+7. An administrator notification provider must persist per-recipient delivery attempts, retry outcomes, and final status. The Admin Console exposes provider configuration readiness separately from delivery receipts and failure telemetry. An alert row or foreground browser toast alone is not proof of delivery.
 
 The Mermaid flowchart in the completion audit is the detailed visual reference. Dashed notification stages represent required behavior until actual provider delivery is verified.
 
@@ -254,3 +254,6 @@ The Security Alerts queue supports server-side filtering by detection rule (`IDS
 ## 17. IDS/IPS detection coverage continuation — 2026-11-30
 
 The branch adds two further source-level detectors: IDS-11 creates an alert after 20 unauthenticated HTTP 401 denials from one observed network peer within ten minutes, using a one-way peer fingerprint and no automatic IP block; IDS-12 creates a high-severity operational alert after three consecutive RBAC discrepancy scanner failures, with sanitized evidence only. The Admin Console rule filter now exposes IDS-11 and IDS-12. The unified incident timeline now includes all `IDS-*` alerts rather than only IDS-09, alongside restriction creation/restoration/expiry and blocked-access events. These updates are not deployed or validated by a new exact-head test run.
+
+
+The notification work package now includes a protected, sanitized Web Push configuration-readiness signal in addition to per-delivery status telemetry. It confirms that the configured VAPID keypair and encryption key are structurally available to the API; it does not prove that the worker is running, a provider accepted a message, or a browser displayed it. Those acceptance gates remain open until a controlled non-production receipt is observed.
