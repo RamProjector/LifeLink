@@ -1023,6 +1023,6 @@ The cloud-package backend suite reports **444 passed, 1 skipped, 1 warning**, wi
 
 ## Current source continuation — migration 030 RLS boundary
 
-Migration 030 enables RLS on the existing session registry and IDS/IPS security-alert table and revokes direct table privileges from PUBLIC, anon, and authenticated roles. The startup schema verifier now requires RLS on audit events, the role/permission registry, role findings, sessions, alerts, scanner health, Web Push subscription/outbox tables, MFA recovery approvals, and temporary security restrictions.
+Migration 030 enables RLS on the existing session registry and IDS/IPS security-alert table, revokes direct table privileges from PUBLIC/anon/authenticated on those tables, and explicitly revokes client-role grants from the backend-only RBAC role/permission registry. The startup schema verifier now requires RLS on audit events, the role/permission registry, role findings, sessions, alerts, scanner health, Web Push subscription/outbox tables, MFA recovery approvals, and temporary security restrictions.
 
 This is a new source migration only. The connected production migration ledger/catalog mismatch remains unresolved; do not apply migration 030 or replay earlier migrations against production until a sanitized schema/grant reconciliation and non-production rehearsal are approved. The effective Render database identity and its least-privilege grants remain unverified.
