@@ -27,11 +27,11 @@ Install PostgreSQL client tools (`pg_dump` and `pg_restore`) compatible with the
 database server's major version. Then set the connection string in the local
 shell or secret manager; do not paste it into chat or commit it.
 
-\`\`\`bash
+~~~bash
 cd lifelink_fastapi
 export LIFELINK_DATABASE_URL='postgresql://BACKUP_USER:PASSWORD@HOST:5432/DATABASE?sslmode=require'
 python scripts/backup_postgres.py --output-dir /secure/lifelink-backups
-\`\`\`
+~~~
 
 The command creates:
 
@@ -61,11 +61,11 @@ Never use a production connection string as the restore target.
    (including PostGIS where the schema requires it).
 3. Restore into that empty database:
 
-   \`\`\`bash
-   pg_restore --exit-on-error --no-owner --no-acl \\
-     --dbname="$LIFELINK_RESTORE_DATABASE_URL" \\
+   ~~~bash
+   pg_restore --exit-on-error --no-owner --no-acl \
+     --dbname="$LIFELINK_RESTORE_DATABASE_URL" \
      /secure/lifelink-backups/lifelink-<UTC timestamp>.dump
-   \`\`\`
+   ~~~
 
 4. Run the project's PostgreSQL migration and end-to-end test suites against the
    restored database, plus the security migration preflight and key application
