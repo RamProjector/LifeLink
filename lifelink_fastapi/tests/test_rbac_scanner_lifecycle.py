@@ -98,3 +98,53 @@ def test_background_rbac_scanner_respects_advisory_lock_and_cancels_cleanly(
         assert calls == []
         assert session.rolled_back is True
         assert session.committed is False
+
+
+def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
+    from app import admin_api, db, main_postgres
+
+    scan_session = ScannerSession(lock_acquired=True)
+    running_health_session = ScannerSession(lock_acquired=True)
+    failure_health_session = ScannerSession(lock_acquired=True)
+    sessions = iter((scan_session, running_health_session, failure_health_session))
+
+    class SessionFactory:
+        def __call__(self):
+            return ScannerSessionContext(next(sessions))
+
+    monkeypatch.setattr(db, "AsyncSessionLocal", SessionFactory())
+
+    async def fail_scan(session_arg, principal, request):
+        raise RuntimeError("synthetic scanner failure")
+
+    monkeypatch.setattr(admin_api, "_scan_rbac_discrepancies", fail_scan)
+
+    async def cancel_on_interval(_delay):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(main_postgres.asyncio, "sleep", cancel_on_interval)
+    monkeypatch.setenv("LIFELINK_RBAC_SCAN_SECONDS", "60")
+
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(main_postgres._scan_rbac_discrepancies_forever())
+
+    running_write = next(
+        statement for statement in running_health_session.statements
+        if "RETURNING last_started_at" in statement
+    )
+    assert "clock_timestamp()" in running_write
+    assert running_health_session.committed is True
+
+    failure_write = next(
+        (statement, params)
+        for statement, params in zip(
+            failure_health_session.statements,
+            failure_health_session.parameters,
+        )
+        if "last_error_code = 'scan_failed'" in statement
+    )
+    statement, parameters = failure_write
+    assert "AND status = 'running'" in statement
+    assert "AND last_started_at = :scan_started_at" in statement
+    assert parameters["scan_started_at"] == SCANNER_STARTED_AT
+    assert failure_health_session.committed is True
