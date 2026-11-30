@@ -22,6 +22,7 @@ from .audit_context import get_audit_request_context, normalized_audit_action
 from .db import get_db_session
 from .db_models import Donor, EmergencyRequest, LifeLinkProfile
 from .security import Principal, device_class, get_active_postgres_principal, require_verified_email
+from .ids_rules import ids_admin_cooldown_seconds, ids_rule_threshold, ids_rule_window_minutes
 
 router = APIRouter(prefix="/v1/admin", tags=["admin"])
 
@@ -233,6 +234,9 @@ async def _record_denied_admin_attempt(
     summary: str,
 ) -> None:
     """Persist denied admin access and raise a deduplicated alert after a threshold."""
+    threshold = ids_rule_threshold(rule_id, threshold)
+    window_minutes = ids_rule_window_minutes(rule_id, 10)
+    cooldown_seconds = ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else 0
     correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
     await _write_audit(
         session,
@@ -251,9 +255,9 @@ async def _record_denied_admin_attempt(
         text(
             "SELECT count(*) FROM audit_events "
             "WHERE actor_id = :actor_id AND action = :action "
-            "AND timestamp >= now() - interval '10 minutes'"
+            "AND timestamp >= now() - make_interval(mins => :window_minutes)"
         ),
-        {"actor_id": principal.subject, "action": action},
+        {"actor_id": principal.subject, "action": action, "window_minutes": window_minutes},
     ) or 0
     if count >= threshold:
         await session.execute(
@@ -275,11 +279,12 @@ async def _record_denied_admin_attempt(
                 "session_id": principal.session_id,
                 "summary": summary,
                 "evidence": __import__("json").dumps({
-                    "attempt_count_10m": int(count),
+                    "attempt_count": int(count),
+                    "window_minutes": window_minutes,
                     "endpoint": request.url.path[:128],
                     "method": request.method,
                     "prevention": "admin_surface_cooldown" if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else "authorization_denied",
-                    "cooldown_seconds": 600 if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else 0,
+                    "cooldown_seconds": cooldown_seconds,
                 }),
                 "occurrences": int(count),
                 "correlation_id": correlation_id,
@@ -303,7 +308,9 @@ async def _record_denied_admin_attempt(
             ),
             {"ip_address": peer_ip},
         ) or 0
-        if int(distinct_subjects) >= 8:
+        ids10_threshold = ids_rule_threshold("IDS-10", 8)
+        ids10_window_minutes = ids_rule_window_minutes("IDS-10", 10)
+        if int(distinct_subjects) >= ids10_threshold:
             await session.execute(
                 text(
                     "INSERT INTO lifelink_security_alerts "
@@ -322,7 +329,7 @@ async def _record_denied_admin_attempt(
                     "session_id": None,
                     "evidence": __import__("json").dumps({
                         "rule_id": "IDS-10",
-                        "window_minutes": 10,
+                        "window_minutes": ids10_window_minutes,
                         "distinct_denied_subjects": int(distinct_subjects),
                         "peer_fingerprint": peer_key,
                         "response": "alert_only_no_ip_block",
@@ -337,11 +344,11 @@ async def _record_denied_admin_attempt(
     # instances, so an attacker cannot bypass the cooldown by reaching another
     # worker. This affects only the protected Admin surface; it does not suspend
     # the underlying LifeLink account or block ordinary requester/donor APIs.
-    if count >= threshold and rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"}:
+    if count >= threshold and cooldown_seconds > 0:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after ten minutes.",
-            headers={"Retry-After": "600"},
+            detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after the indicated cooldown.",
+            headers={"Retry-After": str(cooldown_seconds)},
         )
 
 
