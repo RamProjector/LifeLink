@@ -46,7 +46,10 @@ checksum after transfer. Keep backup access separate from ordinary application
 credentials.
 
 The tool deliberately does not create a backup from the hosted environment
-automatically, upload it to a third party, or delete old backups. A successful
+automatically, upload it to a third party, or delete old backups. The isolated
+PostgreSQL CI rehearsal also creates a synthetic source database, runs this
+backup utility, restores the archive into a fresh disposable database, and
+checks that the seeded rows survive the round trip. A successful
 `pg_restore --list` confirms the archive can be read; it is **not** a restore
 rehearsal and does not prove that the application can run from the restored DB.
 
@@ -82,9 +85,10 @@ Do not assume this file alone is a complete Supabase project backup.
 
 ## Current verification boundary
 
-The repository utility and its automated tests validate safe command
-construction, private file permissions, archive listing, checksum generation,
-and cleanup after a failed dump. They do not prove that a real hosted database
-has been backed up or restored. Production backup execution, off-site storage,
+The repository utility tests validate safe command construction, private file
+permissions, archive listing, checksum generation, and failure cleanup. The
+isolated PostgreSQL integration rehearsal verifies a real local dump/restore
+round trip with synthetic data. Neither proves that a real hosted database has
+been backed up or restored. Production backup execution, off-site storage,
 retention verification, and a successful restore rehearsal remain operational
 release gates.
