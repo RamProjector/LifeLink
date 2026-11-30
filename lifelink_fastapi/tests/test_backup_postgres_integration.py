@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import shutil
 import subprocess
 import tempfile
 import uuid
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import asyncpg
@@ -13,6 +15,23 @@ import pytest
 from scripts.backup_postgres import create_backup, libpq_environment
 
 pgserver = pytest.importorskip("pgserver")
+
+
+def _matching_postgres_client(tool: str, server_major: int) -> str:
+    candidate = Path("/usr/lib/postgresql") / str(server_major) / "bin" / tool
+    executable = str(candidate) if candidate.is_file() else shutil.which(tool)
+    if not executable:
+        raise RuntimeError(f"PostgreSQL {server_major} client tool {tool} is required")
+    version = subprocess.run(
+        [executable, "--version"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    match = re.search(r"\\(PostgreSQL\\) (\\d+)", version)
+    if not match or int(match.group(1)) != server_major:
+        raise RuntimeError(f"{tool} must match disposable PostgreSQL server major {server_major}")
+    return executable
 
 
 def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_path):
@@ -27,15 +46,8 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
         try:
             server_version_num = int(await admin.fetchval("SHOW server_version_num"))
             server_major = server_version_num // 10000
-            client_bin = Path("/usr/lib/postgresql") / str(server_major) / "bin"
-            pg_dump_path = client_bin / "pg_dump"
-            pg_restore_path = client_bin / "pg_restore"
-            pg_dump = str(pg_dump_path) if pg_dump_path.is_file() else shutil.which("pg_dump")
-            pg_restore = str(pg_restore_path) if pg_restore_path.is_file() else shutil.which("pg_restore")
-            if not pg_dump or not pg_restore:
-                raise RuntimeError(
-                    f"PostgreSQL {server_major} client tools are required for this server"
-                )
+            pg_dump = _matching_postgres_client("pg_dump", server_major)
+            pg_restore = _matching_postgres_client("pg_restore", server_major)
             await admin.execute(f'CREATE DATABASE "{source_name}"')
             await admin.execute(f'CREATE DATABASE "{target_name}"')
 
