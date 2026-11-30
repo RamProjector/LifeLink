@@ -156,3 +156,7 @@ No tests were run for these source changes, consistent with the current implemen
 ## RBAC scanner audit-volume control — source implementation
 
 RBAC-01 and RBAC-02 now compare the proposed evidence with the active deduplicated alert before writing a corresponding audit event. Repeated unchanged scans continue to refresh the alert's last-seen timestamp without generating a new audit row; a first detection or changed evidence still produces an audit event. This preserves incident visibility while preventing the periodic scanner from creating an unbounded stream of identical audit records.
+
+## Web Push authorization reconciliation — source implementation
+
+The delivery worker now requires both server-side allowlist membership and an active, non-expired `admin` role assignment before claiming or sending a notification. It revokes subscriptions and terminates unsent deliveries when either condition is no longer true. This closes the gap where a still-allowlisted identity could otherwise continue receiving push notifications after its admin role assignment was removed or expired.
