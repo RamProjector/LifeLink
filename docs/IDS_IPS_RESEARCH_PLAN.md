@@ -278,7 +278,7 @@ The Admin Console delivery-health response now includes a sanitized per-process 
 
 The Android FCM notification paths now share source-level per-recipient delivery telemetry across contact requests, donor responses, exact-location sharing, conversation messages, and contact sharing:
 
-- Migration `033_push_delivery_outcomes.sql` adds a backend-only RLS-protected ledger keyed by event type, event key, and recipient account. Repeated attempts update the same event/recipient row and increment its attempt counter.
+- Migration `033_push_delivery_outcomes.sql` adds a backend-only RLS-protected ledger keyed by event type, event key, and recipient account. Both the database constraint and application allowlist restrict writes to the five reviewed event types. Repeated attempts update the same event/recipient row and increment its attempt counter.
 - The ledger stores only a bounded delivery state, HTTP status, fixed error code, attempt count, and timestamps. It never stores registration tokens, notification content, raw provider response bodies, or credentials.
 - The sender's safe wrapper returns privacy-safe per-device outcomes. Unexpected sender exceptions become sanitized transient-failure outcomes so attempts are not silently lost.
 - Every covered event clears a registration only for explicit Firebase `UNREGISTERED`, using owner ID plus the exact token sent as a compare-and-clear guard. `INVALID_ARGUMENT`, transient failures, and permanent payload/provider rejections do not clear tokens.
