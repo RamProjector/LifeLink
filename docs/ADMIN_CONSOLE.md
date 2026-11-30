@@ -268,3 +268,7 @@ The Security Alerts page includes a unified IPS incident timeline backed by `GET
 This is application source only. Migration 029 and the existing schema reconciliation, non-production rehearsal, review, and deployment gates remain in force.
 
 - **IDS-10:** Alert-only detection for eight or more distinct identities denied at the Admin boundary from one observed peer IP within ten minutes. No IP auto-blocking is performed because shared networks and NAT can create false positives.
+
+### Security alert severity escalation
+
+Administrators with `security.alerts.manage` can escalate an active alert through `POST /v1/admin/security/alerts/{alert_id}/escalate`. The request must include a target severity (`high` or `critical`) and a meaningful reason. Escalation is strictly upward, applies only to active alerts, and rejects closed alerts or alerts already at/above the requested severity. Each escalation appends actor, timestamp, prior severity, new severity, and reason to the alert evidence `response_history` array without replacing the original detection evidence. The action also writes a dedicated audit event. This endpoint is source code only until the existing PR is reviewed and deployed; no production changes were made.
