@@ -606,7 +606,7 @@ Android notification previews now use locally allowlisted generic copy for all s
 
 ### Historical Android request-status preview redaction — 2026-12-01
 
-The Android Room database is now version 12. Migration 11→12 replaces historical `REQUEST_STATUS` titles and bodies with fixed generic copy, because those previews may contain facility, patient, or location details. It preserves update identity, account ownership, timestamps, read state, and request navigation metadata. The migration regression fixture now includes a historical private request-status update and checks those preserved fields. Automated test execution and on-device upgrade acceptance remain outstanding.
+The Android Room database is now version 12. Migration 11→12 replaces all historical update titles and bodies with locally allowlisted generic copy, because legacy previews may contain private message, contact, facility, patient, or location details. It preserves update identity, account ownership, timestamps, read state, and request navigation metadata. The migration regression fixture verifies both generic and sensitive event types and checks those preserved fields. Automated test execution and on-device upgrade acceptance remain outstanding.
 
 ### Sign-out notification cleanup — 2026-12-01
 
@@ -615,3 +615,8 @@ The Android account-removal cleanup now cancels that account's tagged system not
 ### Android Updates repository privacy boundary — 2026-12-01
 
 The local Updates repository now independently enforces fixed, locally allowlisted titles and generic body text for every event type, rather than relying only on the FCM notification handler to sanitize content. This prevents future repository callers from persisting arbitrary server-provided notification previews into the account-scoped feed. The repository regression tests verify hostile preview text is discarded, read state and navigation metadata are retained, and observations remain scoped to the repository owner. Test execution and physical-device acceptance remain outstanding.
+
+
+### Android notification migration and helper integrity follow-up — 2026-12-01
+
+Removed duplicate Room migration registrations so each migration is registered exactly once. Restored the tested notification-copy and fallback-event-ID helpers and routed the FCM handler through them, ensuring the tests exercise the same privacy rules as production handling. The historical-update migration now redacts all existing update rows, including legacy system/account entries, rather than limiting redaction to a subset of event types. Exact-head Android CI and migration execution are still required.
