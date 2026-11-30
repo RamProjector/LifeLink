@@ -146,8 +146,19 @@ async def verify_production_schema() -> None:
         "lifelink_security_subject_blocks",
     }
     required_rls_tables = {
+        "audit_events",
         "lifelink_admin_mfa_recovery_approvals",
+        "lifelink_admin_notification_deliveries",
+        "lifelink_admin_push_subscriptions",
+        "lifelink_permissions",
+        "lifelink_role_permissions",
+        "lifelink_roles",
+        "lifelink_role_security_findings",
+        "lifelink_security_alerts",
+        "lifelink_security_scanner_runs",
         "lifelink_security_subject_blocks",
+        "lifelink_user_roles",
+        "lifelink_user_sessions",
     }
     async with engine.connect() as connection:
         missing_tables = await connection.execute(
