@@ -95,11 +95,19 @@ const config = {
   assert.equal(mfa.qrImageSource("<svg></svg>").startsWith("data:image/svg+xml;utf-8,"), true);
   assert.equal(mfa.qrImageSource("javascript:alert(1)"), "");
 
-  nextResponse = { ok: false, status: 429, json: async () => ({ error_code: "over_request_rate_limit" }) };
+  nextResponse = {
+    ok: false,
+    status: 429,
+    headers: { get: name => name.toLowerCase() === "retry-after" ? "45" : null },
+    json: async () => ({ error_code: "over_request_rate_limit" })
+  };
   await assert.rejects(
     () => mfa.authRequest({ ...config, path: "user" }),
-    error => error.status === 429 && error.code === "over_request_rate_limit"
+    error => error.status === 429 && error.code === "over_request_rate_limit" &&
+      error.retryAfterSeconds === 45
   );
+  assert.equal(mfa.retryAfterSeconds({ get: () => "0" }), 1);
+  assert.equal(mfa.retryAfterSeconds({ get: () => "not-a-date" }), null);
   await assert.rejects(() => mfa.authRequest({ ...config, accessToken: null, path: "user" }));
   await assert.rejects(() => mfa.authRequest({ ...config, path: "../logout" }));
 
