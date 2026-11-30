@@ -134,7 +134,8 @@ Until these conditions pass review and rollout is explicitly approved, do not en
 - GET /v1/admin/audit?limit=50&offset=0 — recent audit events with filtered `total` and `has_more` pagination metadata.
 - GET /v1/admin/sessions?limit=50&offset=0 — observed administrator sessions.
 - GET /v1/admin/security/alerts?limit=50&offset=0 — user/session-scoped security alert queue.
-- GET /v1/admin/security/role-integrity?limit=50&offset=0&status=open — role-scoped RBAC-03 policy findings; displayed in the Security alerts page without overloading user alert identities.
+- GET /v1/admin/security/role-integrity?limit=50&offset=0&status=open — role-scoped RBAC-03 policy findings with status filtering and total-based pagination; displayed separately from user-scoped alert identities.
+- PATCH /v1/admin/security/role-integrity/{finding_id} — acknowledge, investigate, resolve, or mark an RBAC-03 finding as false positive; closure requires a reason and appends actor/time/reason to response history.
 - GET /v1/admin/security/scanner — persisted RBAC scanner health and last success/failure metadata.
 - GET /v1/admin/security/notifications — cursor-based, non-sensitive event feed for opt-in browser notifications.
 - PATCH /v1/admin/security/alerts/{alert_id} — acknowledge, investigate, resolve, or mark an alert as false positive.
