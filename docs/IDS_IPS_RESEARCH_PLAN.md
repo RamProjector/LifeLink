@@ -240,7 +240,7 @@ The timeline now uses limit-plus-one pagination to report whether another page a
 
 ### IDS-10 — distributed Admin access attempts
 
-The Admin authorization boundary now checks denied Admin-surface audit events for a concentration of distinct account identities behind one observed peer IP. Eight or more distinct identities denied within ten minutes create/update a medium-severity IDS-10 alert. The detector uses the ASGI peer address, not client-supplied forwarding headers. This is deliberately alert-only: shared NAT and reverse-proxy addresses can represent legitimate users, so IDS-10 never automatically blocks an IP or account. The evidence records the observed address, distinct identity count, time window, and explicit no-IP-block response.
+The Admin authorization boundary now checks denied Admin-surface audit events for a concentration of distinct account identities behind one observed peer IP. Eight or more distinct identities denied within ten minutes create/update a medium-severity IDS-10 alert. The detector uses the ASGI peer address, not client-supplied forwarding headers. This is deliberately alert-only: shared NAT and reverse-proxy addresses can represent legitimate users, so IDS-10 never automatically blocks an IP or account. The alert is deduplicated by a one-way network-peer fingerprint and records the distinct identity count, time window, and explicit no-IP-block response; the raw peer address is not copied into alert evidence.
 
 ### Operator severity escalation
 
@@ -248,7 +248,7 @@ Active alerts can be escalated to high or critical severity by an authorized adm
 
 Alert acknowledgement, investigation, resolution, and false-positive classification are appended to the alert evidence `response_history` with the prior/new status, acting administrator, timestamp, and supplied rationale. Closing an alert as resolved or false positive requires a reason of at least 10 characters in both the Admin Console and API. The reason is also retained in the audit event metadata. Status transitions apply only to active alerts.
 
-The Security Alerts queue supports server-side filtering by detection rule (`IDS-03`, `IDS-06`–`IDS-10`), investigation status, and correlation ID. Changing a filter resets pagination so the displayed records and page position stay aligned.
+The Security Alerts queue supports server-side filtering by detection rule (`IDS-03`, `IDS-06`–`IDS-12`), investigation status, and correlation ID. Changing a filter resets pagination so the displayed records and page position stay aligned.
 
 
 ## 17. IDS/IPS detection coverage continuation — 2026-11-30
@@ -257,3 +257,8 @@ The branch adds two further source-level detectors: IDS-11 creates an alert afte
 
 
 The notification work package now includes a protected, sanitized Web Push configuration-readiness signal in addition to per-delivery status telemetry. It confirms that the configured VAPID keypair and encryption key are structurally available to the API; it does not prove that the worker is running, a provider accepted a message, or a browser displayed it. Those acceptance gates remain open until a controlled non-production receipt is observed.
+
+
+### IDS-10 privacy hardening — 2026-11-30
+
+IDS-10 now uses the same 32-character SHA-256-derived peer fingerprint strategy as IDS-11 for alert deduplication. The raw observed peer address remains available only through the existing restricted audit envelope used for the detection query; it is no longer duplicated in the security-alert evidence or alert key. The detector remains alert-only and never blocks a shared network address.
