@@ -168,8 +168,12 @@ async def send_push(recipients: list[tuple[str, str]], title: str, body: str, da
     return sum(result.state == "sent" for result in results)
 
 
-async def send_push_safely(recipients: list[tuple[str, str]], title: str, body: str, data: dict[str, str]) -> None:
+async def send_push_safely(
+    recipients: list[tuple[str, str]], title: str, body: str, data: dict[str, str]
+) -> list[PushDeliveryResult]:
+    """Return safe delivery outcomes while keeping notification failure non-fatal."""
     try:
-        await send_push(recipients, title, body, data)
+        return await send_push_detailed(recipients, title, body, data)
     except Exception:
         logger.exception("FCM delivery failed without affecting the API request")
+        return []
