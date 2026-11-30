@@ -279,3 +279,10 @@ The Admin Console alert queue exposes reasoned escalation controls for active al
 Alert acknowledgement, investigation, resolution, and false-positive classification are appended to the alert evidence `response_history` with the prior/new status, acting administrator, timestamp, and supplied rationale. Closing an alert as resolved or false positive requires a reason of at least 10 characters in both the Admin Console and API. The reason is also retained in the audit event metadata. Status transitions apply only to active alerts.
 
 The Security Alerts queue supports server-side filtering by detection rule (`IDS-03`–`IDS-12`), investigation status, and correlation ID. Changing a filter resets pagination so the displayed records and page position stay aligned.
+
+
+## IDS/IPS alert awareness and rule tuning
+
+The Security alerts navigation item displays the current count of open security alerts and refreshes that count every 60 seconds while an authenticated administrator session is active. The badge is cleared and its polling loop is stopped when the administrator signs out or cancels the MFA flow. This is an in-console awareness aid; it does not replace the opt-in Web Push delivery path or prove that a human has read an alert.
+
+Detection thresholds and rolling windows are configurable only through trusted FastAPI environment settings. See [IDS/IPS rule configuration](IDS_IPS_RULE_CONFIGURATION.md) and the matching defaults in `lifelink_fastapi/.env.example`. IDS-10 and IDS-11 remain alert-only; shared network peer addresses are not automatically blocked.
