@@ -877,3 +877,187 @@ def test_schema_fingerprint_captures_migrated_catalog_read_only(pg_url):
         assert all("definition" not in row for row in catalog["functions"])
 
     asyncio.run(scenario())
+
+
+def test_mfa_recovery_receipt_consumes_two_persisted_approvals_once_and_preserves_expired_rows(pg_url):
+    """Exercise the receipt transaction against PostgreSQL, not a mocked count."""
+    target_id = "00000000-0000-0000-0000-000000000101"
+    operator_one = "00000000-0000-0000-0000-000000000102"
+    operator_two = "00000000-0000-0000-0000-000000000103"
+
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            for filename in (
+                "021_role_policy_integrity_findings.sql",
+                "022_security_scanner_health.sql",
+                "023_rbac_assigned_by_index.sql",
+                "024_three_product_roles.sql",
+                "025_admin_web_push_delivery.sql",
+                "026_audit_event_contract.sql",
+                "027_admin_mfa_two_operator_recovery.sql",
+                "028_admin_mfa_recovery_permission.sql",
+            ):
+                await apply(conn, filename)
+
+            await conn.executemany(
+                "INSERT INTO auth.users (id, email) VALUES ($1::uuid, $2)",
+                [
+                    (target_id, "target@example.invalid"),
+                    (operator_one, "operator-one@example.invalid"),
+                    (operator_two, "operator-two@example.invalid"),
+                ],
+            )
+
+            # Two distinct, persisted approvals for the same target and ticket.
+            await conn.executemany(
+                """
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ($1, $2::uuid, $3::uuid, statement_timestamp(),
+                        statement_timestamp() + interval '24 hours')
+                """,
+                [
+                    ("SEC-RECEIPT-101", target_id, operator_one),
+                    ("SEC-RECEIPT-101", target_id, operator_two),
+                ],
+            )
+
+            # Match the endpoint's transaction boundary: serialize by ticket/target,
+            # verify two live approvals, then atomically consume and inspect RETURNING.
+            async with conn.transaction():
+                await conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+                    f"SEC-RECEIPT-101:{target_id}",
+                )
+                count = await conn.fetchval(
+                    """
+                    SELECT count(DISTINCT operator_user_id)
+                    FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND operator_user_id <> $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    """,
+                    "SEC-RECEIPT-101",
+                    target_id,
+                )
+                assert count == 2
+                consumed = await conn.fetch(
+                    """
+                    UPDATE public.lifelink_admin_mfa_recovery_approvals
+                    SET consumed_at = statement_timestamp()
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND operator_user_id <> $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    RETURNING operator_user_id
+                    """,
+                    "SEC-RECEIPT-101",
+                    target_id,
+                )
+                assert {str(row["operator_user_id"]) for row in consumed} == {
+                    operator_one,
+                    operator_two,
+                }
+
+            assert await conn.fetchval(
+                """
+                SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                  AND consumed_at IS NOT NULL
+                """,
+                "SEC-RECEIPT-101",
+                target_id,
+            ) == 2
+
+            # A replay sees no unconsumed approvals and cannot consume them again.
+            async with conn.transaction():
+                replay_count = await conn.fetchval(
+                    """
+                    SELECT count(DISTINCT operator_user_id)
+                    FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND operator_user_id <> $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    """,
+                    "SEC-RECEIPT-101",
+                    target_id,
+                )
+                assert replay_count == 0
+                replayed = await conn.fetch(
+                    """
+                    UPDATE public.lifelink_admin_mfa_recovery_approvals
+                    SET consumed_at = statement_timestamp()
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    RETURNING operator_user_id
+                    """,
+                    "SEC-RECEIPT-101",
+                    target_id,
+                )
+                assert replayed == []
+
+            # Expired approvals fail closed and remain unchanged for auditability.
+            await conn.executemany(
+                """
+                INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                VALUES ($1, $2::uuid, $3::uuid,
+                        statement_timestamp() - interval '2 hours',
+                        statement_timestamp() - interval '1 hour')
+                """,
+                [
+                    ("SEC-EXPIRED-101", target_id, operator_one),
+                    ("SEC-EXPIRED-101", target_id, operator_two),
+                ],
+            )
+            before = await conn.fetch(
+                """
+                SELECT operator_user_id, approved_at, expires_at, consumed_at
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                ORDER BY operator_user_id
+                """,
+                "SEC-EXPIRED-101",
+                target_id,
+            )
+            async with conn.transaction():
+                expired_count = await conn.fetchval(
+                    """
+                    SELECT count(DISTINCT operator_user_id)
+                    FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND operator_user_id <> $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    """,
+                    "SEC-EXPIRED-101",
+                    target_id,
+                )
+                assert expired_count == 0
+                expired_receipt = await conn.fetch(
+                    """
+                    UPDATE public.lifelink_admin_mfa_recovery_approvals
+                    SET consumed_at = statement_timestamp()
+                    WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                      AND consumed_at IS NULL AND expires_at > statement_timestamp()
+                    RETURNING operator_user_id
+                    """,
+                    "SEC-EXPIRED-101",
+                    target_id,
+                )
+                assert expired_receipt == []
+            after = await conn.fetch(
+                """
+                SELECT operator_user_id, approved_at, expires_at, consumed_at
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2::uuid
+                ORDER BY operator_user_id
+                """,
+                "SEC-EXPIRED-101",
+                target_id,
+            )
+            assert [tuple(row) for row in after] == [tuple(row) for row in before]
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
