@@ -49,8 +49,6 @@ internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Lo
 
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
-    private const val GENERIC_BODY = "Open LifeLink to view this update."
-
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
