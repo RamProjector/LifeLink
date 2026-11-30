@@ -1034,6 +1034,6 @@ PR #227 now includes a protected, audited IDS policy-read endpoint and Admin Sec
 
 The IDS-03/IDS-04 policy severity metadata was aligned with the detector definitions. IDS-10 and IDS-11 remain alert-only for shared-network safety.
 
-**Exact source continuation head at this note:** `7bf511e00a4af38192643a4fe0db1058f41fb3f3`. Subsequent source/documentation commits may advance the PR head; query GitHub before any release decision.
+**Source implementation snapshot referenced by this note:** `7bf511e00a4af38192643a4fe0db1058f41fb3f3`. This release-gate documentation update itself advances the branch; query GitHub for the current PR head before any release decision.
 
 No tests or CI were run during this continuation. These changes are source-only and do not establish deployment, schema, runtime, provider, backup, manual acceptance, or independent-review readiness. PR #227 remains open and unmerged; do not apply production migrations, change production configuration, deploy, or merge without the existing release approvals.
