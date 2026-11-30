@@ -1231,19 +1231,14 @@ async def contact_selected_donors_postgres(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if donors_to_notify:
-        recipients = await _push_recipients_for_donors(session, donors_to_notify)
-        outcomes = await send_push_safely(
-            recipients,
-            "LifeLink contact request",
-            "A requester selected you for contact. Open LifeLink to review the request.",
-            {"type": "contact_request", "request_id": request_id},
-        )
-        # Keep notification delivery best-effort even when an injected sender
-        # adapter has no outcome contract; production sender always returns a list.
-        outcomes = outcomes or []
-        await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
-        await _persist_fcm_delivery_outcomes(
-            session, event_type="contact_request", event_key=request_id, outcomes=outcomes
+        await _send_and_record_fcm(
+            session,
+            event_type="contact_request",
+            event_key=request_id,
+            recipients=await _push_recipients_for_donors(session, donors_to_notify),
+            title="LifeLink contact request",
+            body="A requester selected you for contact. Open LifeLink to review the request.",
+            data={"type": "contact_request", "request_id": request_id},
         )
     return ContactSelectedDonorsOut(request_id=request_id, donor_ids=newly_contacted)
 
@@ -2261,11 +2256,14 @@ async def donor_response_postgres(
         raise HTTPException(status_code=409 if conflict else 400, detail=message) from exc
     request = await session.get(EmergencyRequestRow, request_id)
     if request is not None:
-        await send_push_safely(
-            await _push_recipient_for_user(session, request.requester_id),
-            "LifeLink donor response",
-            f"A donor has {payload.response}ed your request. Open LifeLink to view the update.",
-            {"type": "donor_response", "request_id": request_id},
+        await _send_and_record_fcm(
+            session,
+            event_type="donor_response",
+            event_key=f"{request_id}:{donor_id}",
+            recipients=await _push_recipient_for_user(session, request.requester_id),
+            title="LifeLink donor response",
+            body=f"A donor has {payload.response}ed your request. Open LifeLink to view the update.",
+            data={"type": "donor_response", "request_id": request_id},
         )
     return DonorResponseOut(
         request_id=request_id,
@@ -2395,11 +2393,14 @@ async def activate_location_share(
         raise HTTPException(status_code=404, detail="Request or donor profile not found") from None
     # Tell the donor their exact location is now visible to the matched requester,
     # so the disclosure is never silent and they can revoke it.
-    await send_push_safely(
-        await _push_recipient_for_user(session, donor.user_id or donor.id),
-        "Exact location shared",
-        "A matched requester can now see your exact location for this request. You can revoke it at any time.",
-        {"type": "location_share", "request_id": request_id},
+    await _send_and_record_fcm(
+        session,
+        event_type="location_share",
+        event_key=f"{request_id}:{donor.id}",
+        recipients=await _push_recipient_for_user(session, donor.user_id or donor.id),
+        title="Exact location shared",
+        body="A matched requester can now see your exact location for this request. You can revoke it at any time.",
+        data={"type": "location_share", "request_id": request_id},
     )
     return LocationShareOut(
         request_id=request_id,
@@ -2518,11 +2519,14 @@ async def open_conversation(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         if donors_to_notify:
-            await send_push_safely(
-                await _push_recipients_for_donors(session, donors_to_notify),
-                "LifeLink contact request",
-                "A requester selected you for contact. Open LifeLink to review the request.",
-                {"type": "contact_request", "request_id": request_id},
+            await _send_and_record_fcm(
+                session,
+                event_type="contact_request",
+                event_key=request_id,
+                recipients=await _push_recipients_for_donors(session, donors_to_notify),
+                title="LifeLink contact request",
+                body="A requester selected you for contact. Open LifeLink to review the request.",
+                data={"type": "contact_request", "request_id": request_id},
             )
     try:
         conversation = await store.get_or_create_conversation(request_id, donor.id, request.requester_id)
@@ -2740,11 +2744,14 @@ async def send_conversation_message(
             status_code=503,
             detail="The message could not be sent because its audit record could not be saved. Please retry.",
         ) from None
-    await send_push_safely(
-        await _conversation_recipient(session, conversation, principal.subject),
-        "New message",
-        "You have a new message in your LifeLink conversation.",
-        {"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
+    await _send_and_record_fcm(
+        session,
+        event_type="message",
+        event_key=message.message_id,
+        recipients=await _conversation_recipient(session, conversation, principal.subject),
+        title="New message",
+        body="You have a new message in your LifeLink conversation.",
+        data={"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
     )
     return MessageOut(
         message_id=message.id,
@@ -2838,11 +2845,14 @@ async def share_contact_details(
     except Exception:
         await session.rollback()
         raise
-    await send_push_safely(
-        await _conversation_recipient(session, conversation, principal.subject),
-        "Contact details shared",
-        f"The other person shared their {payload.field} with you.",
-        {"type": "contact_share", "request_id": conversation.request_id, "conversation_id": conversation.id},
+    await _send_and_record_fcm(
+        session,
+        event_type="contact_share",
+        event_key=str(share.id),
+        recipients=await _conversation_recipient(session, conversation, principal.subject),
+        title="Contact details shared",
+        body=f"The other person shared their {payload.field} with you.",
+        data={"type": "contact_share", "request_id": conversation.request_id, "conversation_id": conversation.id},
     )
     return ContactShareOut(
         share_id=share.id,
