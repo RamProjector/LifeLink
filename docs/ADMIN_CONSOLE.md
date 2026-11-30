@@ -295,3 +295,9 @@ Detection thresholds and rolling windows are configurable only through trusted F
 ## Multi-instance Web Push worker health
 
 The delivery-health endpoint now reads a durable heartbeat row per API process from `lifelink_admin_push_worker_heartbeats` (migration `032_admin_push_worker_heartbeats.sql`). Each process retains a generated worker UUID and reports running, healthy, or degraded state, last heartbeat/success, consecutive sweep failures, fixed error code, and last delivered count. The Admin Security Center receives a shared summary plus up to 20 recent worker instances; stale rows remain visible for up to seven days and are not counted as active. This replaces the earlier process-local-only health view when durable rows are available. A database outage can prevent a heartbeat write, in which case the last persisted heartbeat naturally ages to stale. Migration application and multi-instance runtime behavior remain release checks.
+
+## Mobile FCM delivery telemetry
+
+The Security Center's Background push delivery section also reports aggregate mobile FCM outcomes from `lifelink_push_delivery_outcomes` (migration `033_push_delivery_outcomes.sql`). It displays counts by outcome, total attempts, attempts in the last 24 hours, and the most recent attempt time. The API returns aggregate values only; it does not disclose recipient account IDs, device tokens, notification contents, or provider response bodies. This is separate from the administrator Web Push outbox and worker telemetry.
+
+The initial durable ledger covers contact-request notifications. Other mobile notification types should be added only with an explicit event-key and retention contract. Migration 033 and real FCM provider delivery remain release gates; source implementation does not establish that the migration has been applied or that devices received notifications.
