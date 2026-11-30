@@ -58,6 +58,34 @@ SELECT
      AND p.permission_key = 'security.mfa.recovery.approve') AS recovery_permission_mapped
 """)
 
+ROLE_CATALOG_SQL = text("""
+SELECT r.role_key, r.display_name,
+       COALESCE(
+         array_agg(p.permission_key ORDER BY p.permission_key)
+           FILTER (WHERE p.permission_key IS NOT NULL),
+         ARRAY[]::text[]
+       ) AS permission_keys
+FROM public.lifelink_roles r
+LEFT JOIN public.lifelink_role_permissions rp ON rp.role_id = r.id
+LEFT JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+GROUP BY r.role_key, r.display_name
+ORDER BY r.role_key
+""")
+
+PERMISSION_REGISTRY_SQL = text("""
+SELECT permission_key
+FROM public.lifelink_permissions
+ORDER BY permission_key
+""")
+
+ROLE_ASSIGNMENT_COUNTS_SQL = text("""
+SELECT r.role_key, count(ur.role_id)::integer AS assignment_count
+FROM public.lifelink_roles r
+LEFT JOIN public.lifelink_user_roles ur ON ur.role_id = r.id
+GROUP BY r.role_key
+ORDER BY r.role_key
+""")
+
 REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "021": ("table:lifelink_role_security_findings",
             "index:ux_lifelink_role_security_findings_open_rule_role",
@@ -145,6 +173,12 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     return {
         "migrations": results,
         "rbac": rbac,
+        "rbac_catalog": {
+            "roles": snapshot.get("role_catalog", []),
+            "permission_keys": snapshot.get("permission_registry", []),
+            "assignment_counts": snapshot.get("assignment_counts", []),
+            "user_identifiers_returned": False,
+        },
         "safety": {
             "read_only": True,
             "migrations_applied": False,
@@ -172,6 +206,19 @@ async def inspect(database_url: str) -> dict[str, Any]:
                 raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
             rbac_result = await connection.execute(RBAC_SQL)
             catalog["rbac"] = dict(rbac_result.mappings().one())
+            roles_result = await connection.execute(ROLE_CATALOG_SQL)
+            catalog["role_catalog"] = [
+                dict(row) for row in roles_result.mappings().all()
+            ]
+            permissions_result = await connection.execute(PERMISSION_REGISTRY_SQL)
+            catalog["permission_registry"] = [
+                row["permission_key"]
+                for row in permissions_result.mappings().all()
+            ]
+            assignments_result = await connection.execute(ROLE_ASSIGNMENT_COUNTS_SQL)
+            catalog["assignment_counts"] = [
+                dict(row) for row in assignments_result.mappings().all()
+            ]
             return classify(catalog)
     finally:
         await engine.dispose()
