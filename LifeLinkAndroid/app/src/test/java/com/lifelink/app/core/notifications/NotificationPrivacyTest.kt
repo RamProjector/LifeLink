@@ -1,0 +1,48 @@
+package com.lifelink.app.core.notifications
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class NotificationPrivacyTest {
+    @Test
+    fun privateEventTypesNeverExposePayloadTextInPreviewOrLocalUpdate() {
+        val privateTypes = listOf("message", "contact_share", "location_share", "donor_response", "contact_status")
+        privateTypes.forEach { type ->
+            val (title, body) = privacySafeNotificationContent(
+                type,
+                "Private participant name",
+                "Sensitive message or contact details",
+            )
+            assertNotEquals("Private participant name", title)
+            assertEquals("Open LifeLink to view this update.", body)
+        }
+    }
+
+    @Test
+    fun nonPrivateEventTypesKeepTheirConciseServerCopy() {
+        assertEquals(
+            "Request updated" to "Your request is now matching.",
+            privacySafeNotificationContent("request_status", "Request updated", "Your request is now matching."),
+        )
+    }
+
+    @Test
+    fun fallbackEventIdIsStableAndDoesNotDependOnPrivateText() {
+        val data = mapOf(
+            "type" to "message",
+            "request_id" to "request-1",
+            "conversation_id" to "conversation-1",
+            "title" to "First private title",
+            "body" to "First private body",
+        )
+        val changedPrivateCopy = data + mapOf("title" to "Different title", "body" to "Different body")
+        val first = fallbackNotificationEventId(data, 123456L)
+        val second = fallbackNotificationEventId(changedPrivateCopy, 123456L)
+
+        assertEquals(first, second)
+        assertTrue(first.matches(Regex("[0-9a-f]{64}")))
+        assertNotEquals(first, fallbackNotificationEventId(data, 123457L))
+    }
+}
