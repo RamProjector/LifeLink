@@ -160,3 +160,7 @@ Migration 031 adds two partial indexes for the rolling-window denial queries:
 - `ix_audit_events_denied_actor_action_time` supports per-actor/action rolling-window queries used by the Admin denial and restricted-account detectors.
 
 The read-only preflight now classifies migration 031 independently and reports either index as missing until the exact catalog object is present. The migration does not alter audit data, permissions, RLS, or detection thresholds. It must still be reviewed and applied through the normal schema-reconciliation process; adding it to the preflight does not mean it has been applied to production.
+
+### Migration 031 catalog validity
+
+The 031 preflight does not treat an index name alone as proof of readiness. It separately checks PostgreSQL's `pg_index.indisvalid` and `pg_index.indisready` flags for both IDS indexes. A named but invalid or not-ready index is reported as a partial migration, not as present. The isolated PostgreSQL migration fixture also checks both flags in its source assertions.
