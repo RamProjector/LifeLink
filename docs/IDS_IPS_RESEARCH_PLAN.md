@@ -71,7 +71,7 @@ New writes use coarse device/OS labels rather than raw User-Agent strings. Histo
 
 ## 6. Detection and prevention scope
 
-The reviewed implementation includes narrow IDS rules for unauthorized Admin access, missing Admin session context, revoked-session reuse, AAL2 deficiencies, insufficient verified TOTP factors, and denied per-route RBAC permissions. RBAC scanning separately checks active assignment applicability and the exact reviewed role-permission policy.
+The reviewed implementation includes narrow IDS rules for unauthorized Admin access, missing Admin session context, revoked-session reuse, AAL2 deficiencies, insufficient verified TOTP factors, denied per-route RBAC permissions, and repeated attempts to access an account under an active IPS restriction (IDS-09). RBAC scanning separately checks active assignment applicability and the exact reviewed role-permission policy.
 
 The three-role registry must contain only `requester`, `donor`, and `admin`. Requester and donor receive no administrative permission grants. Admin permissions are granular and route-specific. Legacy administrator subroles must not be treated as additional product roles.
 
@@ -219,3 +219,8 @@ Migration `029_security_subject_blocks.sql` creates the backend-only RLS-protect
 ### IPS containment source update — 2026-11-30
 
 The current branch adds temporary application-level account containment in migration 029, with backend enforcement at the authenticated FastAPI principal boundary, a protected Admin restrict/restore API, and Admin user-directory controls. Repeated Admin authorization denials also receive a shared ten-minute Admin-surface cooldown. These are source changes only; migration 029 is not deployed and no account was restricted in production.
+
+
+### IDS-09 — repeated attempts against a restricted account
+
+After the authenticated API has validated and registered a Supabase session, an active temporary application access restriction denies the request and records `security.account.blocked_access`. Five or more such denied attempts by the same account within ten minutes create or update a deduplicated high-severity IDS-09 alert. The alert evidence includes the restriction identifier, count, and window; it does not copy the restriction reason or request payload. IDS-09 is an alerting signal in addition to the existing IPS block, not a second Auth ban. It uses the existing security alert lifecycle and Admin alert queue.
