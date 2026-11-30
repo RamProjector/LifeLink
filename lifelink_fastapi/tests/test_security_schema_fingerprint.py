@@ -32,6 +32,10 @@ def test_queries_return_definition_hashes_not_raw_function_or_trigger_definition
     assert "definition_hash" in str(QUERIES["triggers"])
 
 
+def test_policy_roles_are_serialized_as_text_for_json_output():
+    assert "roles::text as roles" in str(QUERIES["policies"]).lower()
+
+
 def test_privilege_queries_preserve_postgresql_acl_names():
     assert "acl.privilege_type" in str(QUERIES["sequence_grants"])
     assert "acl.privilege_type" in str(QUERIES["schema_grants"])
