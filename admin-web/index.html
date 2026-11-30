@@ -2238,6 +2238,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
      }
      button.disabled=true;status.textContent="Requesting notification permission…";
      try {
+       if(pendingPushRevocation?.scopeHash===await currentPushScopeHash()){
+         const revoked=await retryPendingPushRevocation(sessionToken);
+         if(!revoked)throw new Error("The previous browser subscription could not be revoked yet. Retry before enabling a new subscription.");
+         if(!stillCurrent())return;
+       }
        const permission=await Notification.requestPermission();
        if(permission!=="granted"){status.textContent=permission==="denied"?"Notifications blocked in browser settings":"Permission not granted";return;}
        let subscription=await browserPushRegistration.pushManager.getSubscription();
