@@ -57,10 +57,30 @@ class UpdatesRepositoryPrivacyTest {
     fun repositoryOnlyObservesRowsForItsOwner() = runBlocking {
         val dao = FakeUpdateDao()
         dao.upsert(
-            UpdateEntity("account-a", "a", "SYSTEM", "LifeLink update", "Open LifeLink to view this update.", 1, null, null, false),
+            UpdateEntity(
+                ownerId = "account-a",
+                id = "a",
+                type = "SYSTEM",
+                title = "LifeLink update",
+                body = "Open LifeLink to view this update.",
+                createdAtEpochMillis = 1,
+                requestId = null,
+                actionKey = null,
+                isRead = false,
+            ),
         )
         dao.upsert(
-            UpdateEntity("account-b", "b", "SYSTEM", "LifeLink update", "Open LifeLink to view this update.", 2, null, null, false),
+            UpdateEntity(
+                ownerId = "account-b",
+                id = "b",
+                type = "SYSTEM",
+                title = "LifeLink update",
+                body = "Open LifeLink to view this update.",
+                createdAtEpochMillis = 2,
+                requestId = null,
+                actionKey = null,
+                isRead = false,
+            ),
         )
 
         val items = UpdatesRepository(dao, "account-a").observe().first()
