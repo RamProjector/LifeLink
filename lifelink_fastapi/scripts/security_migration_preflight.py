@@ -115,7 +115,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
-    found["role_registry:requester,donor,admin"] = rbac["target_roles_present"] == 3
+    found["role_registry:requester,donor,admin"] = (\n        rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3\n    )
     found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
     found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
     found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
