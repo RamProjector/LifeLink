@@ -69,7 +69,7 @@ The listed high-impact mutations and sensitive disclosures are implemented in so
 ### P2 — Attribution and dashboard
 - Implemented: coarse device-class normalization for new audit/session writes. Historical raw User-Agent values remain unchanged.
 - Partially implemented: server peer IP is recorded; forwarded client IP remains untrusted pending explicit Render proxy-chain configuration and verification.
-- Implemented: admin audit/error endpoints return filtered total and has_more pagination metadata. Personal audit history remains limit/offset only.
+- Implemented: admin audit/error endpoints and the caller-scoped personal audit-history endpoint return filtered total and has_more pagination metadata.
 - Implemented: IDS/IPS detection, deduplicated alerts/findings, status lifecycle, escalation history, account restrictions, and periodic RBAC scanning exist in source. Retention policy tuning and deployed observation remain operational acceptance items.
 
 ## Privacy and security constraints
