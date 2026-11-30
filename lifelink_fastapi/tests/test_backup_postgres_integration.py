@@ -46,8 +46,11 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
         try:
             server_version_num = int(await admin.fetchval("SHOW server_version_num"))
             server_major = server_version_num // 10000
-            pg_dump = _matching_postgres_client("pg_dump", server_major)
-            pg_restore = _matching_postgres_client("pg_restore", server_major)
+            try:
+                pg_dump = _matching_postgres_client("pg_dump", server_major)
+                pg_restore = _matching_postgres_client("pg_restore", server_major)
+            except RuntimeError as exc:
+                pytest.skip(str(exc))
             await admin.execute(f'CREATE DATABASE "{source_name}"')
             await admin.execute(f'CREATE DATABASE "{target_name}"')
 
