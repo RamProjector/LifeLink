@@ -78,3 +78,79 @@ def test_push_token_registration_is_audited_without_recording_token(
     }
     assert "new-secret-token" not in repr(captured)
     assert "previous-secret-token" not in repr(captured)
+
+def test_push_token_unregistration_is_audited_without_recording_token(monkeypatch):
+    from app import main_postgres
+
+    profile = FakeProfile("registered-secret-token")
+    session = FakeSession(profile)
+    captured = {}
+
+    async def capture_audit(*args, **kwargs):
+        captured["actor_id"] = args[1]
+        captured["action"] = args[2]
+        captured.update(kwargs)
+
+    monkeypatch.setattr(main_postgres, "_write_audit", capture_audit)
+    request = SimpleNamespace(
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"user-agent": "LifeLinkTest/1.0"},
+    )
+    principal = Principal(
+        subject="user-123",
+        email_verified=True,
+        session_id="session-123",
+    )
+
+    response = asyncio.run(
+        main_postgres.unregister_push_token(
+            request=request,
+            session=session,
+            principal=principal,
+        )
+    )
+
+    assert response.status_code == 204
+    assert profile.fcm_token is None
+    assert session.committed is True
+    assert captured["actor_id"] == "user-123"
+    assert captured["action"] == "api.deleted.push_token"
+    assert captured["session_id"] == "session-123"
+    assert captured["metadata"] == {
+        "description": "Push notification token registration revoked"
+    }
+    assert "registered-secret-token" not in repr(captured)
+
+
+def test_push_token_unregistration_is_idempotent_when_no_token_exists(monkeypatch):
+    from app import main_postgres
+
+    profile = FakeProfile(None)
+    session = FakeSession(profile)
+    audit_calls = []
+
+    async def capture_audit(*args, **kwargs):
+        audit_calls.append((args, kwargs))
+
+    monkeypatch.setattr(main_postgres, "_write_audit", capture_audit)
+    request = SimpleNamespace(
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"user-agent": "LifeLinkTest/1.0"},
+    )
+    principal = Principal(
+        subject="user-123",
+        email_verified=True,
+        session_id="session-123",
+    )
+
+    response = asyncio.run(
+        main_postgres.unregister_push_token(
+            request=request,
+            session=session,
+            principal=principal,
+        )
+    )
+
+    assert response.status_code == 204
+    assert session.committed is False
+    assert audit_calls == []
