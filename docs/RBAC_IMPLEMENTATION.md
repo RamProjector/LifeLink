@@ -65,7 +65,7 @@ Keep observe mode until migration 024 has been applied and verified in non-produ
 
 ## Scanner policy
 
-RBAC-01 checks whether an active role assignment is applicable to the target account and, for admin, whether the account remains in the server-managed admin allowlist.
+RBAC-01 checks whether active role assignments are applicable to their accounts, whether assigned admin identities remain in the server-managed allowlist, and whether every configured allowlisted administrator still exists and has an active, non-expired admin role assignment. Stale allowlist entries and missing/expired admin assignments create deduplicated high-severity alerts; only those exact scanner-owned findings are automatically resolved when the account and assignment are restored.
 
 RBAC-02 checks each active assignment against its role applicability and permission policy.
 
