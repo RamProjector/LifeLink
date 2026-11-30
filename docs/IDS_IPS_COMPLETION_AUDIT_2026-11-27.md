@@ -560,3 +560,12 @@ Further source updates on PR #227:
 - Android draft persistence now retains facility name, area, and verification metadata even when the facility ID is absent.
 
 **Status:** committed source changes only. No tests or CI were run during this continuation. Production schema/configuration, real provider receipts, scanner runtime observation, manual acceptance, and independent review remain release gates.
+
+
+## FCM provider outcome foundation — 2026-12-01
+
+The shared FCM sender now exposes a privacy-safe per-device result through `send_push_detailed` while preserving the existing integer-count `send_push` contract for current callers. Outcomes are classified as sent, invalid token, transient provider/network failure, or permanent provider rejection. Results include only the owner ID, bounded HTTP status, and fixed error code; registration tokens and raw provider response bodies are never returned or logged. Firebase project IDs are validated before constructing the provider URL.
+
+Only the explicit FCM `UNREGISTERED` response is classified as an invalid registration token. `INVALID_ARGUMENT` is treated as a permanent payload/provider rejection because it can indicate malformed message data rather than a stale token; it must not trigger deletion of a valid device registration.
+
+This is a provider-layer prerequisite, **not completion of administrator alert delivery**. The durable admin FCM outbox, current-allowlist plus active-admin-role recipient resolver, alert/event deduplication, bounded persisted retry schedule, invalid-token registration cleanup, delivery-state UI, and end-to-end scanner-to-device acceptance are still outstanding. No tests were run in this continuation; new regression cases were added but remain unexecuted.
