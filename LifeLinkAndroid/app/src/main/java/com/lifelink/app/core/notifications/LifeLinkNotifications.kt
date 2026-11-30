@@ -17,6 +17,36 @@ import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.UpdateType
 import java.security.MessageDigest
 
+internal fun privacySafeNotificationContent(
+    type: String?,
+    @Suppress("UNUSED_PARAMETER") serverTitle: String?,
+    @Suppress("UNUSED_PARAMETER") serverBody: String?,
+): Pair<String, String> {
+    val safeTitle = when (type?.lowercase()) {
+        "donor_response" -> "A donor responded"
+        "contact_status" -> "Contact request updated"
+        "message" -> "New LifeLink message"
+        "contact_share" -> "Contact details shared"
+        "location_share" -> "Location shared"
+        "account" -> "Account update"
+        "request_status" -> "Request status updated"
+        else -> "LifeLink update"
+    }
+    return safeTitle to "Open LifeLink to view this update."
+}
+
+internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
+    val stableParts = listOf(
+        data["type"].orEmpty(),
+        data["request_id"].orEmpty(),
+        data["conversation_id"].orEmpty(),
+        sentTime.toString(),
+    ).joinToString(":")
+    return MessageDigest.getInstance("SHA-256")
+        .digest(stableParts.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+}
+
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
     private const val GENERIC_BODY = "Open LifeLink to view this update."
@@ -57,7 +87,7 @@ object LifeLinkNotifications {
         val requestId = data["request_id"]
         val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId?.takeIf { it.isNotBlank() }
-            ?: sha256(listOf(data["type"], requestId, data["conversation_id"], message.sentTime).joinToString(":"))
+            ?: fallbackNotificationEventId(data, message.sentTime)
         val updateType = when (data["type"]?.lowercase()) {
             "donor_response" -> UpdateType.DONOR_RESPONSE
             "contact_status" -> UpdateType.CONTACT_STATUS
@@ -68,16 +98,7 @@ object LifeLinkNotifications {
             "request_status" -> UpdateType.REQUEST_STATUS
             else -> UpdateType.SYSTEM
         }
-        val safeTitle = when (updateType) {
-            UpdateType.DONOR_RESPONSE -> "A donor responded"
-            UpdateType.CONTACT_STATUS -> "Contact request updated"
-            UpdateType.MESSAGE -> "New LifeLink message"
-            UpdateType.CONTACT_SHARE -> "Contact details shared"
-            UpdateType.LOCATION_SHARE -> "Location shared"
-            UpdateType.ACCOUNT -> "Account update"
-            UpdateType.REQUEST_STATUS -> "Request status updated"
-            UpdateType.SYSTEM -> "LifeLink update"
-        }
+        val (safeTitle, safeBody) = privacySafeNotificationContent(data["type"], data["title"], data["body"])
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
         val app = context.applicationContext as? LifeLinkApplication ?: return
         if (ownerId != app.authRepository.session.value?.userId) return
@@ -86,14 +107,14 @@ object LifeLinkNotifications {
                 id = eventId,
                 type = updateType,
                 title = safeTitle,
-                body = GENERIC_BODY,
+                body = safeBody,
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
         }
         if (!canPostNotification) return
         val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-        postNotification(context, ownerId, safeTitle, GENERIC_BODY, eventId, pendingIntent)
+        postNotification(context, ownerId, safeTitle, safeBody, eventId, pendingIntent)
     }
 
     private fun buildNotificationIntent(
