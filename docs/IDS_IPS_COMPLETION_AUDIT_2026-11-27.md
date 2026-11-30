@@ -92,6 +92,7 @@ Confirmed request-time intrusion rules:
 - IDS-07: administrator access without two server-verified TOTP factors; threshold is three attempts.
 - IDS-08: denied per-route RBAC permission; threshold is three attempts.
 - IDS-11: repeated unauthenticated API denials from one observed network peer; threshold is 20 HTTP 401 responses within ten minutes. The detector stores a one-way peer fingerprint and raises an alert only; it never blocks by IP because shared NAT addresses are common.
+- IDS-12: repeated RBAC discrepancy scanner failures; threshold is three consecutive failed scans. The alert stores only the scanner key, failure count, threshold, and sanitized error code; it does not expose exception text or connection details.
 
 These rules block the current request at the corresponding authorization boundary and create deduplicated security alerts when their configured thresholds are met. IDS-11 is a separate alert-only network pattern detector and does not automatically block traffic. They are narrow admin-focused detectors, not a claim of general anomaly detection across all application traffic.
 
@@ -488,3 +489,6 @@ The branch now includes a temporary application-level access restriction control
 - Repeated IDS-03, IDS-06, IDS-07, and IDS-08 denials trigger a ten-minute shared-database cooldown on the protected Admin surface; this does not suspend the underlying Auth identity or ordinary requester/donor access.
 
 The new control is source-implemented only. Migration 029 must be reconciled and applied through an approved migration process before deployment. No production migration, account restriction, grant change, or deployment was performed.
+
+
+IDS-12 is an operational-availability detector for the managed RBAC scanner. A later successful scan resets the consecutive-failure health counter, but does not silently resolve an already-open alert; an administrator must review and close it with a reason.
