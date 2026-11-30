@@ -284,6 +284,17 @@ async def _record_denied_admin_attempt(
             },
         )
     await session.commit()
+    # Active prevention: repeated denied access is throttled at the server-side
+    # administrator boundary. The rolling audit window is shared across API
+    # instances, so an attacker cannot bypass the cooldown by reaching another
+    # worker. This affects only the protected Admin surface; it does not suspend
+    # the underlying LifeLink account or block ordinary requester/donor APIs.
+    if count >= threshold and rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"}:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after ten minutes.",
+            headers={"Retry-After": "600"},
+        )
 
 
 class AdminAlertUpdate(BaseModel):
