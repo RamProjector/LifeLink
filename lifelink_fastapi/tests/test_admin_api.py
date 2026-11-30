@@ -2631,6 +2631,7 @@ def test_admin_push_delivery_health_reports_ambiguous_provider_outcomes(monkeypa
             "counts": {}, "attempts": 0, "last_24h": 0, "last_attempt_at": None
         }
         assert any("delivery_outcome_unknown" in sql for sql in session.statements)
+        assert any("sum(attempt_count)" in sql and "24 hours" in sql for sql in session.statements)
 
     asyncio.run(check())
 
