@@ -54,7 +54,7 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
             restore_env, parsed_database = libpq_environment(source_url)
             assert parsed_database == source_name
             restore_env["PGDATABASE"] = target_name
-            subprocess.run(
+            restore_result = subprocess.run(
                 [
                     pg_restore,
                     "--exit-on-error",
@@ -65,10 +65,11 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                     str(archive),
                 ],
                 env=restore_env,
-                check=True,
+                check=False,
                 capture_output=True,
                 text=True,
             )
+            assert restore_result.returncode == 0, restore_result.stderr
 
             restored = await asyncpg.connect(user="postgres", database=target_name, host=host)
             try:
