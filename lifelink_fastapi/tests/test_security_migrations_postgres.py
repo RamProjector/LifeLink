@@ -537,3 +537,74 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
 
     asyncio.run(scenario())
 
+
+
+def test_three_role_migration_reconciles_production_shaped_empty_assignment_catalog(pg_url):
+    """Rehearse migration 024 against the observed seven-role/19-map catalog shape."""
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            before = await conn.fetchrow("""
+                SELECT
+                    (SELECT count(*) FROM public.lifelink_roles) AS roles,
+                    (SELECT count(*) FROM public.lifelink_permissions) AS permissions,
+                    (SELECT count(*) FROM public.lifelink_role_permissions) AS mappings,
+                    (SELECT count(*) FROM public.lifelink_user_roles) AS assignments
+            """)
+            assert tuple(before) == (7, 19, 19, 0)
+
+            await apply(conn, "024_three_product_roles.sql")
+
+            roles = await conn.fetch(
+                "SELECT role_key FROM public.lifelink_roles ORDER BY role_key"
+            )
+            assert [row["role_key"] for row in roles] == ["admin", "donor", "requester"]
+            after = await conn.fetchrow("""
+                SELECT
+                    (SELECT count(*) FROM public.lifelink_roles) AS roles,
+                    (SELECT count(*) FROM public.lifelink_permissions) AS permissions,
+                    (SELECT count(*) FROM public.lifelink_role_permissions) AS mappings,
+                    (SELECT count(*) FROM public.lifelink_user_roles) AS assignments
+            """)
+            assert tuple(after) == (3, 19, 13, 0)
+
+            admin_permissions = await conn.fetch("""
+                SELECT p.permission_key
+                FROM public.lifelink_role_permissions rp
+                JOIN public.lifelink_roles r ON r.id = rp.role_id
+                JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+                WHERE r.role_key = 'admin'
+                ORDER BY p.permission_key
+            """)
+            assert {row["permission_key"] for row in admin_permissions} == {
+                "audit.read",
+                "dashboard.read",
+                "operations.read",
+                "reports.read",
+                "requests.read",
+                "roles.read",
+                "security.alerts.manage",
+                "security.alerts.read",
+                "security.sessions.read",
+                "security.sessions.revoke",
+                "users.read",
+                "users.suspend",
+                "users.update",
+            }
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_role_permissions rp
+                JOIN public.lifelink_roles r ON r.id = rp.role_id
+                WHERE r.role_key IN ('requester', 'donor')
+            """) == 0
+            assert await conn.fetchval("""
+                SELECT count(*) FROM public.lifelink_permissions
+                WHERE permission_key IN (
+                    'communications.metadata.read', 'permissions.manage',
+                    'requests.update', 'roles.assign', 'settings.read', 'settings.update'
+                )
+            """) == 6
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
