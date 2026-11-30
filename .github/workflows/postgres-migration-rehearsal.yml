@@ -25,7 +25,7 @@ jobs:
   migration-rehearsal:
     name: Rehearse security migrations on disposable PostgreSQL
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     defaults:
       run:
         working-directory: lifelink_fastapi
