@@ -299,6 +299,8 @@ async def _record_denied_admin_attempt(
         # The raw peer address remains only in the existing restricted audit
         # envelope; it is not copied into the alert evidence or alert key.
         peer_key = hashlib.sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+        ids10_threshold = ids_rule_threshold("IDS-10", 8)
+        ids10_window_minutes = ids_rule_window_minutes("IDS-10", 10)
         distinct_subjects = await session.scalar(
             text(
                 "SELECT count(DISTINCT actor_id) FROM audit_events "
@@ -308,8 +310,6 @@ async def _record_denied_admin_attempt(
             ),
             {"ip_address": peer_ip, "window_minutes": ids10_window_minutes},
         ) or 0
-        ids10_threshold = ids_rule_threshold("IDS-10", 8)
-        ids10_window_minutes = ids_rule_window_minutes("IDS-10", 10)
         if int(distinct_subjects) >= ids10_threshold:
             await session.execute(
                 text(
