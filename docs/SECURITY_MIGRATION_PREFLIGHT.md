@@ -49,3 +49,35 @@ commit them to the repository. A verified backup and restore rehearsal,
 per-migration reconciliation, runtime DB identity verification, non-production
 functional acceptance, independent review, and explicit rollout approval
 remain required.
+
+
+## Definition-level catalog fingerprint
+
+The marker preflight is complemented by a read-only catalog fingerprint. Run
+both tools against the same approved connection:
+
+```sh
+LIFELINK_DATABASE_URL='postgresql+asyncpg://…' \
+  python scripts/security_schema_fingerprint.py > /secure/lifelink-catalog.json
+```
+
+The fingerprint records table and column metadata, RLS/forced-RLS flags,
+index and constraint definition hashes, policy expression hashes, trigger
+definition hashes and enabled states, function definition hashes and security
+attributes, table/sequence/routine grants, and installed extensions. It also
+records the connected database identity and PostgreSQL version. Raw function
+bodies, column defaults, connection strings, and application row payloads are
+not emitted. The command uses a PostgreSQL read-only transaction and performs
+no DDL or DML.
+
+The top-level SHA-256 fingerprint includes connection identity and is useful
+for confirming whether a captured catalog snapshot changed. When comparing a
+production snapshot with a sanitized clone, compare the `snapshot.catalog`
+sections rather than the top-level fingerprint because database names and
+connection roles may intentionally differ. Preserve both reports in the
+approved secure evidence store; do not commit live catalog output.
+
+This is a definition-level inventory, not an automatic proof that the catalog
+matches every migration. Review changed hashes and privilege rows against the
+migration SQL and the intended least-privilege model. It does not read row
+payloads, validate application behavior, or replace a backup/restore rehearsal.
