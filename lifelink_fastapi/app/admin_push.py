@@ -35,6 +35,11 @@ _worker_health: dict[str, Any] = {
 }
 
 
+def touch_worker_heartbeat() -> None:
+    """Refresh liveness while a bounded sweep or provider batch is in progress."""
+    _worker_health["last_heartbeat_at"] = datetime.now(timezone.utc)
+
+
 def record_worker_heartbeat(*, delivered_count: int = 0, error_code: str | None = None) -> None:
     """Record one completed worker sweep using fixed, sanitized error codes."""
     now = datetime.now(timezone.utc)
@@ -295,6 +300,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
 
     delivered = 0
     for row in claimed:
+        touch_worker_heartbeat()
         delivery_id = row["id"]
         subscription_id = row["subscription_id"]
         attempt = int(row["attempt"])
