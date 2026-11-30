@@ -2583,7 +2583,9 @@ async function loadUsers() {
      const data=await api("/v1/admin/security/push/deliveries?limit=20");
      const counts=data?.counts||{};
      const statuses=["queued","sending","sent","failed"];
-     const summary='<span class="tag">active devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span>';
+     const providerReady=data?.provider_configuration?.ready===true;
+     const providerLabel=providerReady?"Web Push configuration ready":"Web Push configuration unavailable"+(data?.provider_configuration?.error_code?": "+data.provider_configuration.error_code:"");
+     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span>';
      const items=Array.isArray(data?.items)?data.items:[];
      target.innerHTML='<div class="actions" aria-label="Push delivery totals">'+summary+'</div>'+table(items,[
        {label:"Source",render:item=>esc(item.source_type||"—")},
