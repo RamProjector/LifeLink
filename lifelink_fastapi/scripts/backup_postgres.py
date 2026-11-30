@@ -187,7 +187,7 @@ def main() -> int:
         parser.error("set LIFELINK_DATABASE_URL (preferred) or DATABASE_URL")
     try:
         archive, checksum, manifest = create_backup(database_url, args.output_dir)
-    except (FileExistsError, OSError, RuntimeError, ValueError) as exc:
+    except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
         print(
