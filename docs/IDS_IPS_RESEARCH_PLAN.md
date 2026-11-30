@@ -282,7 +282,7 @@ The existing Android FCM contact-request notification path now has source-level 
 - The ledger stores only a bounded delivery state, HTTP status, fixed error code, attempt count, and timestamps. It never stores registration tokens, notification content, raw provider response bodies, or credentials.
 - The sender's safe wrapper returns privacy-safe per-device outcomes. Unexpected sender exceptions become sanitized transient-failure outcomes so attempts are not silently lost.
 - The contact-request caller clears a registration only for explicit Firebase `UNREGISTERED`, using owner ID plus the exact token sent as a compare-and-clear guard. `INVALID_ARGUMENT`, transient failures, and permanent payload/provider rejections do not clear tokens.
-- The Admin Security Center delivery-health API exposes aggregate counts by outcome, total attempts, last-24-hour attempts, and latest attempt time. It does not disclose recipient IDs or device tokens.
+- The Admin Security Center delivery-health API exposes aggregate counts by outcome, total attempts across retained event rows, the number of event-recipient records with an attempt in the last 24 hours, and latest attempt time. It does not disclose recipient IDs or device tokens.
 - Schema preflight requires the new ledger table and RLS state. Migration 033 has not been applied to any environment; production migration and runtime provider acceptance remain release gates.
 
 This telemetry currently covers contact-request FCM notifications only. It does not claim coverage for every mobile event, email delivery, Android display/receipt, or user-visible notification. The Admin Web Push channel remains separate and is still the administrator security-alert delivery path.
