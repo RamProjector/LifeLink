@@ -56,20 +56,21 @@ Read-only profile, request history, donor inbox, donor map, and conversation-lis
 5. **Admin audit/error pagination now exposes filtered totals and `has_more`** alongside limit/offset. The personal `/v1/audit/me` endpoint still returns limit/offset without a total.
 6. **Dedicated attribution fields exist** for session, log ID, action, description, peer IP, timestamp, and coarse device class. Forwarded client IP remains untrusted until the Render proxy chain is explicitly configured and verified; historical raw User-Agent values are not rewritten.
 
-## Implementation order
+## Implementation order and current disposition
 
 ### P0 — Audit the highest-impact changes
-Prior P0 audit tasks are implemented in source for the listed high-impact mutations and sensitive disclosures. Preserve transaction-bound writes, content-free metadata, no-op/idempotency suppression, and fail-closed behavior for exact-location disclosure and message/bookmark mutations. Remaining work is current-head regression evidence, client route tracing, and deployed non-production acceptance—not adding duplicate audit events.
+The listed high-impact mutations and sensitive disclosures are implemented in source with transaction-bound, content-limited audit events. Preserve no-op/idempotency suppression and fail-closed behavior for exact-location disclosure and message/bookmark mutations. Remaining work is current-head regression evidence, client route tracing, and deployed non-production acceptance—not duplicate audit events.
 
 ### P1 — Denied and failed operations
-- Add a centralized, bounded event mechanism for 401/403 responses on sensitive routes.
-- Avoid logging every 404/400 as an intrusion: distinguish expected validation/not-found outcomes from authorization denials.
-- Ensure exception events include stable route template, method, status, correlation ID, and safe error class only.
+- Implemented: centralized 401/403 denial auditing across /v1/, with authenticated actor attribution when verifiable and privacy-safe system attribution otherwise.
+- Implemented: expected 400/404 validation and not-found outcomes are not automatically classified as intrusion denials.
+- Implemented: denial/error metadata uses stable route template, method, status, correlation ID, and safe error class; credentials and request bodies are excluded.
 
 ### P2 — Attribution and dashboard
-- Add trusted-proxy-aware client IP attribution and a sanitized user-agent/device classification.
-Admin audit and error APIs now return filtered `total` and `has_more` metadata; consider adding equivalent total metadata to the personal audit-history endpoint if its client requires total-based pagination.
-- Build security alerts only after detection rules, deduplication keys, severity, lifecycle, and retention are specified.
+- Implemented: coarse device-class normalization for new audit/session writes. Historical raw User-Agent values remain unchanged.
+- Partially implemented: server peer IP is recorded; forwarded client IP remains untrusted pending explicit Render proxy-chain configuration and verification.
+- Implemented: admin audit/error endpoints return filtered total and has_more pagination metadata. Personal audit history remains limit/offset only.
+- Implemented: IDS/IPS detection, deduplicated alerts/findings, status lifecycle, escalation history, account restrictions, and periodic RBAC scanning exist in source. Retention policy tuning and deployed observation remain operational acceptance items.
 
 ## Privacy and security constraints
 
