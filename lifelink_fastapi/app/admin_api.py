@@ -1863,8 +1863,8 @@ async def admin_security_rule_configuration(
 ):
     """Return effective IDS thresholds and responses without exposing environment values."""
     rules = [
-        ("IDS-03", "Repeated unauthorized Admin access", "medium", 5, 10, "admin_surface_cooldown"),
-        ("IDS-04", "Missing Admin session context", "high", 3, 10, "authorization_denied"),
+        ("IDS-03", "Repeated unauthorized Admin access", "high", 5, 10, "admin_surface_cooldown"),
+        ("IDS-04", "Missing Admin session context", "medium", 3, 10, "authorization_denied"),
         ("IDS-05", "Revoked Admin session reuse", "high", 1, 10, "authorization_denied"),
         ("IDS-06", "Admin access without AAL2", "high", 3, 10, "admin_surface_cooldown"),
         ("IDS-07", "Admin access without two verified TOTP factors", "high", 3, 10, "admin_surface_cooldown"),
