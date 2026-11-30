@@ -172,7 +172,7 @@ def test_libpq_environment_accepts_unix_socket_host_query():
 def test_backup_cli_withholds_connection_and_path_details_on_failure(monkeypatch, tmp_path, capsys):
     import sys
 
-    monkeypatch.setattr(sys, "argv", ["backup_postgres.py", "--output-dir", str(tmp_path / "private")])
+    monkeypatch.setattr(\n        sys, "argv", ["backup_postgres.py", "--output-dir", str(tmp_path / "private")]\n    )
     monkeypatch.setenv(
         "LIFELINK_DATABASE_URL",
         "postgresql://backup-user:private-password@db.internal:5432/lifelink",
