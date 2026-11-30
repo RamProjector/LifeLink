@@ -2891,9 +2891,30 @@ async function loadUsers() {
         {label:"Role",render:f=>'<strong>'+esc(f.role_key||"Unknown role")+'</strong><span class="muted small">'+esc(f.rule_id||"RBAC-03")+'</span>'},
         {label:"Policy difference",render:f=>'<div class="alert-incident"><strong>'+esc(f.summary||"Role policy differs")+'</strong><details class="cell-detail"><summary>View permission differences</summary><pre>'+esc(JSON.stringify(f.evidence||{},null,2))+'</pre></details></div>'},
         {label:"Severity",render:f=>'<span class="tag severity-'+String(f.severity||"high").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(f.severity||"Unknown")+'</span>'},
-        {label:"Occurrences",render:f=>'<strong>'+esc(f.occurrences??"—")+'</strong><span class="muted small">Last observed '+esc(f.last_seen_at?new Date(f.last_seen_at).toLocaleString():"—")+'</span>'}
+        {label:"Occurrences",render:f=>'<strong>'+esc(f.occurrences??"—")+'</strong><span class="muted small">Last observed '+esc(f.last_seen_at?new Date(f.last_seen_at).toLocaleString():"—")+'</span>'},
+        {label:"Investigation actions",render:f=>'<div class="actions alert-actions"><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="acknowledged">Acknowledge</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="investigating">Investigate</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="false_positive">False positive</button><button data-role-finding="'+esc(f.id)+'" data-status="resolved">Resolve</button></div>'}
       ]);
       wireTableTools(tableEl);
+      tableEl.querySelectorAll("button[data-role-finding]").forEach(btn=>btn.addEventListener("click",async()=>{
+        const finding=data.items.find(item=>String(item.id)===btn.dataset.roleFinding);if(!finding)return;
+        const nextStatus=btn.dataset.status;
+        if(!["acknowledged","investigating","resolved","false_positive"].includes(nextStatus))return;
+        let reason=null;
+        if(nextStatus==="resolved"||nextStatus==="false_positive"){
+          reason=prompt("Required reason for "+(nextStatus==="resolved"?"resolving":"classifying as false positive")+" this role policy finding (at least 10 characters):");
+          if(reason===null)return;
+          if(reason.trim().length<10){message("app-message","Enter a closure reason of at least 10 characters.",true);return;}
+          if(!confirm("Review role policy finding "+(finding.role_key||"unknown role")+" ("+(finding.rule_id||"RBAC-03")+") and its evidence before closing it. Proceed?"))return;
+        }
+        btn.disabled=true;
+        try{
+          await api("/v1/admin/security/role-integrity/"+encodeURIComponent(finding.id),{method:"PATCH",body:JSON.stringify({status:nextStatus,reason:reason?reason.trim():null})});
+          message("app-message","Role policy finding updated: "+nextStatus+".");
+          if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");
+        }catch(error){
+          if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(error,"The role policy finding could not be updated."),true);}
+        }
+      }));
     } catch(e) {
       if(token!==pageLoadToken||activePage!=="alerts")return;
       setErrorState("role-integrity-table","Role policy findings unavailable",safeError(e,"The role integrity records could not be retrieved."),()=>loadPage("alerts"));
