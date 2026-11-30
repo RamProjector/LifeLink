@@ -783,12 +783,14 @@ def test_mixed_production_schema_reconciliation_rehearsal(pg_url):
             assert await conn.fetchval("""
                 SELECT count(*) FROM public.lifelink_roles
             """) == 3
+            # Migration 028 adds one dedicated recovery permission and maps it
+            # to admin after migration 024's 19-permission/13-mapping baseline.
             assert await conn.fetchval("""
                 SELECT count(*) FROM public.lifelink_permissions
-            """) == 19
+            """) == 20
             assert await conn.fetchval("""
                 SELECT count(*) FROM public.lifelink_role_permissions
-            """) == 13
+            """) == 14
             assert await conn.fetchval("""
                 SELECT count(*) FROM public.lifelink_user_roles
             """) == 0
