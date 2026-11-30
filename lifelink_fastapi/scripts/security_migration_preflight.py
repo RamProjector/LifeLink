@@ -26,6 +26,13 @@ SELECT
     FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS columns,
   COALESCE((SELECT array_agg(indexname::text ORDER BY indexname)
     FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
+  COALESCE((SELECT array_agg(idx.relname::text ORDER BY idx.relname)
+    FROM pg_index i
+    JOIN pg_class idx ON idx.oid = i.indexrelid
+    JOIN pg_class tbl ON tbl.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = tbl.relnamespace
+    WHERE n.nspname = 'public' AND i.indisvalid AND i.indisready),
+    ARRAY[]::text[]) AS valid_ready_indexes,
   COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
@@ -128,7 +135,9 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "index:ix_lifelink_security_subject_blocks_expiry",
             "rls:lifelink_security_subject_blocks"),
     "031": ("index:ix_audit_events_denied_peer_time",
-            "index:ix_audit_events_denied_actor_action_time"),
+            "index:ix_audit_events_denied_actor_action_time",
+            "valid_index:ix_audit_events_denied_peer_time",
+            "valid_index:ix_audit_events_denied_actor_action_time"),
 }
 
 
@@ -136,6 +145,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     tables = set(snapshot["tables"])
     columns = set(snapshot["columns"])
     indexes = set(snapshot["indexes"])
+    valid_ready_indexes = set(snapshot.get("valid_ready_indexes", []))
     triggers = set(snapshot["triggers"])
     functions = set(snapshot["functions"])
     constraints = set(snapshot["constraints"])
@@ -145,6 +155,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"table:{name}": name in tables for name in tables},
         **{f"column:{name}": name in columns for name in columns},
         **{f"index:{name}": name in indexes for name in indexes},
+        **{f"valid_index:{name}": name in valid_ready_indexes for name in indexes},
         **{f"trigger:{name}": name in triggers for name in triggers},
         **{f"function:{name}": name in functions for name in functions},
         **{f"constraint:{name}": name in constraints for name in constraints},
