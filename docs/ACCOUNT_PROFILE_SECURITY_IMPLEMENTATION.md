@@ -9,7 +9,7 @@ The Android Profile screen exposes account email and password management alongsi
 - The app submits the requested address to Supabase Auth `PUT /auth/v1/user` using the current account's access token and the `lifelink://auth/email-change` redirect.
 - A 401 response may refresh the same account's session once before retrying. The operation checks the active account again before returning a result.
 - The app does not optimistically replace the current email. The old address remains active until Supabase completes its configured confirmation flow.
-- The first confirmation callback is treated as pending and tells the user to check the other inbox. The final `email_change` callback retrieves the authoritative user from Supabase and only then saves the returned identity/session.
+- The first confirmation callback is treated as pending and tells the user to check the other inbox. The final `email_change` callback retrieves the authoritative user from Supabase and only then saves the returned identity/session. If another account is currently signed in, the callback is rejected unless its user ID matches that active account.
 
 ## Password change
 
