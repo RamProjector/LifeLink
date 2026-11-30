@@ -298,8 +298,9 @@ def main() -> None:
         or 'browserPushPublicKey=keyResult.public_key;' not in html
         or 'browserPushRegistration.pushManager.subscribe({' not in html
         or 'await api("/v1/admin/security/push/subscription"' not in html
-        or 'fetch(url("/v1/admin/security/push/subscriptions/"+pendingPushRevocation.hash)' not in html
-        or "pendingPushRevocation={scope,hash}" not in html
+        or 'fetch(url("/v1/admin/security/push/subscriptions/"+pending.hash)' not in html
+        or "pendingPushRevocation=value" not in html
+        or "savePendingPushRevocation(scopeHash,hash)" not in html
         or "async function retryPendingPushRevocation(token=accessToken)" not in html
         or '"Authorization":"Bearer "+token' not in html
         or 'await disableBrowserNotifications()' not in html
