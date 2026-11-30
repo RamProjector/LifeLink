@@ -21,6 +21,11 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         "tables": [item.split(":", 1)[1] for item in present if item.startswith("table:")],
         "columns": [item.split(":", 1)[1] for item in present if item.startswith("column:")],
         "indexes": [item.split(":", 1)[1] for item in present if item.startswith("index:")],
+        "valid_ready_indexes": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("index:")
+        ],
         "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
         "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
