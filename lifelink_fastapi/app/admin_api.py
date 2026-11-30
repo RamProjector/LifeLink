@@ -1089,6 +1089,15 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         if reason:
             await _record_rbac_mismatch(session, principal, request, user_id, role_key, reason, correlation_id)
             count += 1
+        else:
+            await session.execute(text(
+                "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                "WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
+                "AND evidence->>'role_key' = :role_key "
+                "AND evidence->>'mismatch_reason' NOT IN "
+                "('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+                "AND status IN ('open', 'acknowledged', 'investigating')"
+            ), {"user_id": user_id, "role_key": role_key})
         permission_mismatch = _rbac_permission_mismatch(role_key, set(row["permissions"] or []))
         if permission_mismatch is not None:
             missing, unexpected = permission_mismatch
@@ -1113,6 +1122,13 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                         "unexpected_permission_keys": unexpected,
                     }), "correlation_id": correlation_id})
                 count += 1
+            else:
+                await session.execute(text(
+                    "UPDATE lifelink_security_alerts SET status = 'resolved', resolved_at = now() "
+                    "WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
+                    "AND evidence->>'role_key' = :role_key "
+                    "AND status IN ('open', 'acknowledged', 'investigating')"
+                ), {"user_id": user_id, "role_key": role_key})
     count += await _scan_rbac_role_policy_integrity(session, principal, request)
     return count
 
@@ -1143,6 +1159,11 @@ async def _scan_rbac_role_policy_integrity(
         else:
             mismatch = _rbac_permission_mismatch(role_key, actual_by_role[role_key])
             if mismatch is None:
+                await session.execute(text(
+                    "UPDATE lifelink_role_security_findings SET status = 'resolved', resolved_at = now() "
+                    "WHERE rule_id = 'RBAC-03' AND role_key = :role_key "
+                    "AND status IN ('open', 'acknowledged', 'investigating')"
+                ), {"role_key": role_key})
                 continue
             missing, unexpected = mismatch
         evidence = {
