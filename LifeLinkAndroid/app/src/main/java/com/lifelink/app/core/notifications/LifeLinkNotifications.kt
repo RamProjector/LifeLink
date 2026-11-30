@@ -62,6 +62,11 @@ object LifeLinkNotifications {
         val currentOwner = app.authRepository.session.value?.userId
         if (ownerId != currentOwner) return
         app.launchAccountWrite(ownerId) {
+            // Keep both local persistence and system display inside the same
+            // account-scoped critical section. A session switch between the
+            // initial payload check and this coroutine must not surface a
+            // previous account's notification on the newly signed-in account.
+            if (app.authRepository.session.value?.userId != ownerId) return@launchAccountWrite
             UpdatesRepository(LifeLinkDatabase.getInstance(context).updateDao(), ownerId).record(
                 id = eventId,
                 type = updateType,
@@ -70,10 +75,12 @@ object LifeLinkNotifications {
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
+            if (!canPostNotification || app.authRepository.session.value?.userId != ownerId) {
+                return@launchAccountWrite
+            }
+            val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
+            postNotification(context, title, body, eventId, pendingIntent)
         }
-        if (!canPostNotification) return
-        val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-        postNotification(context, title, body, eventId, pendingIntent)
     }
 
     private fun buildNotificationIntent(
