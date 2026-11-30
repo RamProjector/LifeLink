@@ -149,6 +149,7 @@ async def _deliver_admin_push_forever() -> None:
         logger.warning("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS is invalid; using 15 seconds")
         interval = 15.0
     while True:
+        admin_push.touch_worker_heartbeat()
         try:
             async with AsyncSessionLocal() as session:
                 from .admin_api import _configured_admin_ids
