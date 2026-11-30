@@ -98,9 +98,7 @@ QUERIES = {
     "sequence_grants": text("""
         SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
                c.relname AS sequence_name,
-               CASE acl.privilege_type
-                 WHEN 'r' THEN 'SELECT' WHEN 'w' THEN 'UPDATE' WHEN 'U' THEN 'USAGE'
-               END AS privilege_type,
+               acl.privilege_type,
                acl.is_grantable
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -120,8 +118,7 @@ QUERIES = {
     "schema_grants": text("""
         SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
                n.nspname AS schema_name,
-               CASE acl.privilege_type WHEN 'U' THEN 'USAGE' WHEN 'C' THEN 'CREATE' END
-                 AS privilege_type,
+               acl.privilege_type,
                acl.is_grantable
         FROM pg_namespace n
         CROSS JOIN LATERAL aclexplode(
