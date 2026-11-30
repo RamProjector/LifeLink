@@ -170,3 +170,32 @@ The source implementation is automated-test complete for the currently covered c
 The current implementation branch head is `48681287cc598ccda6871899de25c86f6466e330`. All five GitHub Actions workflows for that exact head passed: backend/PostgreSQL **401 tests**, backend lint, Android quality gate, Docker validation, Android fake-backend UI APK, Android debug APK build, Python and Java/Kotlin CodeQL, and Gitleaks. The backend suite reported one warning and 63.95% coverage. Exact workflow runs: Validate cloud package [46245110749](https://github.com/RamProjector/LifeLink/actions/runs/46245110749), Android UI [46245110753](https://github.com/RamProjector/LifeLink/actions/runs/46245110753), CodeQL [46245110743](https://github.com/RamProjector/LifeLink/actions/runs/46245110743), Android APK [46245110792](https://github.com/RamProjector/LifeLink/actions/runs/46245110792), and Gitleaks [46245110813](https://github.com/RamProjector/LifeLink/actions/runs/46245110813).
 
 This supersedes earlier statements that the current Android/backend CI was still running or that 399 tests represented the latest head. It does not change the external release gates: production migration ledger/schema reconciliation, non-production migrations 021–026 rehearsal, approved admin role provisioning and RBAC enforcement rehearsal, actual Render runtime DB identity/least-privilege verification, Web Push secret configuration and browser receipt, MFA recovery rehearsal, deployed scanner observation, and manual requester/donor/admin browser and Android acceptance are still not verified. Keep `LIFELINK_RBAC_ENFORCEMENT_MODE=observe`; do not deploy or merge without independent review and explicit production authorization. PR #227 remains open and unmerged.
+
+
+## 15. Exact-head validation refresh and remaining operational work — 2026-11-30
+
+The implementation source validated in this continuation is commit `cc7ce431ee37cfcb418de83ac05e3365abecbc6a` on PR #227. All six GitHub Actions workflow groups associated with that exact source commit passed:
+
+- Backend/PostgreSQL suite: **444 passed, 1 skipped, 1 warning**, **64.64% coverage**.
+- Backend lint, Dockerfile validation, and cloud-package Android validation passed.
+- Android debug APK and isolated fake-backend UI APK builds passed.
+- Python and Java/Kotlin CodeQL passed.
+- Gitleaks passed.
+- Isolated PostgreSQL security migration/preflight rehearsal: **32 passed**.
+
+Exact workflow runs are recorded in [the November 30 release-gate refresh](IDS_IPS_RELEASE_GATE_2026-11-28.md#30-exact-head-validation-and-review-state-refresh--2026-11-30). The PR description was also updated to match the repository template and explicitly state migration rollback, versionCode, cleartext, and manual-acceptance limitations.
+
+These results establish automated source validation only. They do not prove that the current hosted Supabase schema is reconciled, that migrations 021–028 are safe to apply, or that production has a verified backup/restore path. The last documented production catalog snapshot remains the November 29 read-only inspection; it showed a mixed migration/schema state and zero user-role assignments. No fresh production mutation or schema change was made during this continuation.
+
+The following work remains incomplete and must be completed in the correct environment before release:
+
+1. Obtain a verified full production backup through an approved secure channel and restore it into a separate isolated database; validate schema, constraints, indexes, policies, grants, and representative data.
+2. Reconcile each migration 021–028 against the actual hosted catalog and migration ledger. Rehearse the exact, approved migration sequence against a sanitized production-shape non-production database; do not blindly replay the migrations.
+3. Identify the actual Render API database login role through a secret-safe runtime diagnostic and verify only the required application/Auth privileges. Do not infer it from the SQL inspection connection.
+4. Provision approved administrator identities and exact `admin` permission assignments in non-production; exercise the complete route matrix with RBAC enforcement enabled there. Keep production in `observe`.
+5. Configure Web Push VAPID and encryption secrets in non-production, verify worker authorization/claim/retry/revocation behavior, and record a real browser provider receipt. A queued or provider-accepted event is not proof of user-visible receipt.
+6. Complete two-operator MFA recovery rehearsal with authorized test identities and verify AAL2, verified factors, distinct operators, receipt consumption, replay rejection, and recovery/lockout handling.
+7. Observe scanner lifecycle on a deployed non-production runtime and complete authenticated AAL2 Admin browser acceptance, plus requester/donor Android emulator and physical-device acceptance.
+8. Obtain independent review approval and explicit production rollout authorization. Keep PR #227 open and unmerged until all required gates are satisfied.
+
+Do not create a billable Supabase branch without cost approval. No production migration, grant, role assignment, Auth setting change, deployment, or merge is authorized by passing CI.
