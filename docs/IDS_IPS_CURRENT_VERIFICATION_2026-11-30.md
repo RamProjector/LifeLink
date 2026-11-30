@@ -198,3 +198,9 @@ Source review found that the IDS rolling-window queries filter audit events by t
 - `ix_audit_events_denied_actor_action_time` on actor, action, and event time for per-identity denial detection.
 
 The read-only security migration preflight now classifies migration 031 and checks both index markers. This is a source-only migration addition. It has not been applied to the hosted database, and no tests, CI, production writes, or deployments were performed in this continuation.
+
+## Audit investigation filters — 2026-12-01
+
+The Admin Console audit activity view now supports exact filtering by observed application session ID and server-observed network peer IP, in addition to action, actor, correlation ID, and log ID. The PostgreSQL-backed audit endpoint applies the same filters to both the page query and filtered total, so pagination counts remain consistent with the displayed result set. Filter metadata records only that the query was filtered and its page bounds; it does not duplicate the supplied session or IP values into the audit metadata.
+
+The new filters are restricted to the existing `audit.read` administrator permission and do not create a new route or broaden access to ordinary requester/donor clients. The IP field represents the server-observed peer address, not a verified end-user address behind an unconfigured proxy chain. This is a source implementation update only; no tests, CI, production database changes, or deployment were performed.
