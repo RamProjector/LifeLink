@@ -22,6 +22,7 @@ SERVICE_WORKER_PATH = ROOT / "admin-web" / "service-worker.js"
 ADMIN_API_PATH = ROOT / "lifelink_fastapi" / "app" / "admin_api.py"
 ANDROID_MAIN_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "MainActivity.kt"
 ANDROID_API_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "data" / "remote" / "LifeLinkApi.kt"
+ANDROID_NOTIFICATIONS_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "core" / "notifications" / "LifeLinkNotifications.kt"
 
 
 class DocumentCheck(HTMLParser):
@@ -52,7 +53,7 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH)):
+    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH, ANDROID_NOTIFICATIONS_PATH)):
         fail("admin website entry point, SVG icon library, or MFA module/tests are missing")
 
     html = HTML_PATH.read_text(encoding="utf-8")
@@ -60,6 +61,7 @@ def main() -> None:
     admin_api = ADMIN_API_PATH.read_text(encoding="utf-8")
     android_main = ANDROID_MAIN_PATH.read_text(encoding="utf-8")
     android_api = ANDROID_API_PATH.read_text(encoding="utf-8")
+    android_notifications = ANDROID_NOTIFICATIONS_PATH.read_text(encoding="utf-8")
     parser = DocumentCheck()
     parser.feed(html)
     parser.close()
@@ -177,6 +179,16 @@ def main() -> None:
         or "adminMfaEvent" in android_api
     ):
         fail("Android app must not expose administrator screens, MFA gates, or administrator API contracts")
+
+    if (
+        "internal fun notificationAccountTag(ownerId: String)" not in android_notifications
+        or "manager.activeNotifications" not in android_notifications
+        or "filter { it.tag == accountTag }" not in android_notifications
+        or "notify(notificationAccountTag(ownerId)" not in android_notifications
+        or "notify(ownerId," in android_notifications
+        or "it.tag == ownerId" in android_notifications
+    ):
+        fail("Android notification cleanup must use opaque account-scoped tags, not raw Auth user IDs")
 
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
