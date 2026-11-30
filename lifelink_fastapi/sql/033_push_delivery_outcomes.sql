@@ -4,7 +4,9 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.lifelink_push_delivery_outcomes (
     delivery_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    event_type VARCHAR(48) NOT NULL,
+    event_type VARCHAR(48) NOT NULL CHECK (
+        event_type IN ('contact_request', 'donor_response', 'location_share', 'message', 'contact_share')
+    ),
     event_key VARCHAR(160) NOT NULL,
     recipient_user_id TEXT NOT NULL,
     state VARCHAR(24) NOT NULL CHECK (
