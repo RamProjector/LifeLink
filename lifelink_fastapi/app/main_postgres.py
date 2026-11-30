@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import os
 import logging
 import math
@@ -724,6 +725,9 @@ async def _send_and_record_fcm(
     data: dict[str, str],
 ) -> None:
     """Send one event and persist privacy-safe per-recipient delivery outcomes."""
+    event_key = str(event_key)
+    if len(event_key) > 160:
+        event_key = hashlib.sha256(event_key.encode("utf-8")).hexdigest()
     outcomes = await send_push_safely(recipients, title, body, data)
     outcomes = outcomes or []
     await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
