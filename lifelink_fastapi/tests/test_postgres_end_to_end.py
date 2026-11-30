@@ -66,7 +66,7 @@ def run_scenario(pg_url: str, scenario):
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS auth.mfa_factors (
                     id UUID PRIMARY KEY,
-                    user_id UUID NOT NULL,
+                    user_id VARCHAR(128) NOT NULL,
                     factor_type TEXT NOT NULL,
                     status TEXT NOT NULL
                 )
