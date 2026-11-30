@@ -1,7 +1,7 @@
 # Read-only security migration preflight
 
 The security migration preflight inspects the live PostgreSQL catalog for the
-expected objects from migrations 021–029 and checks the legacy RBAC assignment
+expected objects from migrations 021–031 and checks the legacy RBAC assignment
 count relevant to migration 024.
 
 Run it from `lifelink_fastapi/` using a trusted database connection:
@@ -41,7 +41,7 @@ enforcement.
 Migration 024 changes role and permission data. Even with zero legacy role
 assignments, its effect must be reviewed against the intended administrator
 permissions and a sanitized production-shaped clone. Do not run migrations
-021–029 as an unreviewed batch against the hosted project.
+021–031 as an unreviewed batch against the hosted project.
 
 The command must be executed only through an approved secure environment. Do
 not paste credentials, DSNs, raw catalog dumps, or personal data into chat or
@@ -151,3 +151,12 @@ result. Do not run a production restore over the live database as a test.
 
 
 Migration 029 adds the backend-only `lifelink_security_subject_blocks` ledger for temporary application-level account restrictions. The marker preflight checks the table, active-user unique index, expiry index, and RLS flag. The SQL migration explicitly grants the trusted `service_role` SELECT/INSERT/UPDATE while leaving client roles without direct access. Review the definition-level fingerprint's grant rows as part of the normal privilege review. The control blocks authenticated LifeLink API access only; it does not disable the Supabase Auth identity or revoke refresh tokens.
+
+## Migration 031 — IDS/IPS audit correlation indexes
+
+Migration 031 adds two partial indexes for the rolling-window denial queries:
+
+- `ix_audit_events_denied_peer_time` supports IDS-10/IDS-11 peer-based correlation and includes only denied events with a known trusted peer address.
+- `ix_audit_events_denied_actor_action_time` supports per-actor/action rolling-window queries used by the Admin denial and restricted-account detectors.
+
+The read-only preflight now classifies migration 031 independently and reports either index as missing until the exact catalog object is present. The migration does not alter audit data, permissions, RLS, or detection thresholds. It must still be reviewed and applied through the normal schema-reconciliation process; adding it to the preflight does not mean it has been applied to production.
