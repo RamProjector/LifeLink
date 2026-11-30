@@ -155,3 +155,54 @@ def test_mismatched_vapid_keypair_fails_closed_before_database_mutation(monkeypa
         assert session.calls == []
 
     asyncio.run(run())
+
+
+def test_worker_heartbeat_persists_only_fixed_error_codes_and_bounded_counts():
+    from app import admin_push
+
+    class Session:
+        def __init__(self):
+            self.statement = None
+            self.parameters = None
+            self.commits = 0
+
+        async def execute(self, statement, parameters=None):
+            self.statement = str(statement)
+            self.parameters = parameters or {}
+
+        async def commit(self):
+            self.commits += 1
+
+    async def run():
+        session = Session()
+        await admin_push.persist_worker_heartbeat(
+            session,
+            state="degraded",
+            delivered_count=999999,
+            error_code="secret provider response with endpoint",
+        )
+        assert "lifelink_admin_push_worker_heartbeats" in session.statement
+        assert session.parameters["state"] == "degraded"
+        assert session.parameters["error_code"] == "worker_sweep_failed"
+        assert session.parameters["delivered_count"] == 1000
+        assert session.commits == 1
+        assert len(session.parameters["worker_id"]) == 36
+
+    asyncio.run(run())
+
+
+def test_worker_heartbeat_rejects_unknown_states_before_database_write():
+    from app import admin_push
+
+    class UntouchedSession:
+        async def execute(self, *_args, **_kwargs):
+            raise AssertionError("invalid state must not reach the database")
+
+    async def run():
+        with pytest.raises(ValueError, match="invalid_worker_state"):
+            await admin_push.persist_worker_heartbeat(
+                UntouchedSession(),
+                state="stopped",
+            )
+
+    asyncio.run(run())
