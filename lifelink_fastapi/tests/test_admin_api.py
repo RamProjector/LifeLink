@@ -2234,6 +2234,45 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
     asyncio.run(check())
 
 
+def test_admin_web_push_delivery_rejects_mismatched_vapid_pair_before_database_mutation(monkeypatch, tmp_path):
+    import base64
+
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
+    from app.admin_push import deliver_pending
+
+    _configure_test_vapid(monkeypatch, tmp_path)
+    other_key = ec.generate_private_key(ec.SECP256R1())
+    other_public = other_key.public_key().public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY",
+        base64.urlsafe_b64encode(other_public).decode("ascii").rstrip("="),
+    )
+
+    class Session:
+        def __init__(self):
+            self.statements = []
+            self.commits = 0
+
+        async def execute(self, statement, params=None):
+            self.statements.append(str(statement))
+
+        async def commit(self):
+            self.commits += 1
+
+    async def check():
+        session = Session()
+        assert await deliver_pending(session, {"admin-1"}) == 0
+        assert session.statements == []
+        assert session.commits == 0
+
+    asyncio.run(check())
+
+
 def test_admin_web_push_public_key_requires_complete_delivery_configuration(monkeypatch, tmp_path):
     import base64
 
