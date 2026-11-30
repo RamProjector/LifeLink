@@ -648,7 +648,7 @@ The current PR source contains requester-only pending-request edit and cancelled
 A subsequent review identified and fixed two delivery-worker issues on the existing PR branch:
 
 - PostgreSQL claim SQL now places `LIMIT` before `FOR UPDATE ... SKIP LOCKED`.
-- Delivery is restricted to the current server-managed Admin allowlist. An empty allowlist fails closed; subscriptions for users removed from the allowlist are revoked and their outstanding deliveries receive the terminal `admin_access_revoked` outcome.
+- Delivery is restricted to users who remain on the server-managed Admin allowlist and hold an active, non-expired `admin` role assignment. An empty allowlist fails closed; subscriptions for users removed from the allowlist or whose admin role is removed/expired are revoked, and their outstanding deliveries are terminated before another provider send.
 
 Regression coverage was added to `lifelink_fastapi/tests/test_admin_api.py` for empty-allowlist fail-closed behavior, active-allowlist SQL filtering, stale-subscription revocation, and claim-query clause ordering.
 
