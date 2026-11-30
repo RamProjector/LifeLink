@@ -30,6 +30,9 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
         "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
         "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
+        "client_table_privileges": [
+            item for item in present if item.startswith("client_grant:")
+        ],
         "rbac": {
             "legacy_role_assignments": legacy_assignments,
             "target_roles_present": 3,
@@ -91,6 +94,18 @@ def test_031_detects_present_but_invalid_or_unready_indexes():
     assert report["migrations"]["031"]["missing"] == [
         "valid_index:ix_audit_events_denied_peer_time"
     ]
+
+
+def test_030_detects_direct_client_table_grants():
+    data = snapshot()
+    data["client_table_privileges"] = [
+        "authenticated.lifelink_security_alerts.SELECT"
+    ]
+
+    report = classify(data)
+
+    assert report["migrations"]["030"]["status"] == "PARTIAL"
+    assert report["migrations"]["030"]["missing"] == ["client_grants:zero"]
 
 
 def test_024_is_blocked_when_legacy_roles_have_assignments():
