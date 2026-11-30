@@ -81,3 +81,30 @@ This is a definition-level inventory, not an automatic proof that the catalog
 matches every migration. Review changed hashes and privilege rows against the
 migration SQL and the intended least-privilege model. It does not read row
 payloads, validate application behavior, or replace a backup/restore rehearsal.
+
+## RBAC registry and assignment preview
+
+The preflight also emits an `rbac_catalog` section so migration review can
+inspect the complete current role/permission mapping without exposing user
+identifiers:
+
+- `roles`: role keys, display names, and their sorted permission keys.
+- `permission_keys`: the complete sorted permission registry.
+- `assignment_counts`: aggregate assignment counts grouped by role key.
+- `user_identifiers_returned`: always `false`; no user IDs or profile data
+  are selected by these preview queries.
+
+These values are read in the same PostgreSQL `READ ONLY` transaction as the
+migration marker checks. They are a snapshot for reconciliation, not a
+provisioning mechanism or an authorization decision. Review the exact role
+and permission mapping against the intended three-role policy before any
+normalization. In particular, a zero legacy-assignment count does not itself
+authorize migration 024 or prove that the resulting administrator
+permissions are correct. Keep enforcement in observe mode until administrator
+identities and effective permissions have been independently provisioned and
+validated through the approved non-production process.
+
+The preview intentionally reports aggregate counts rather than account-level
+assignments. If an assignment requires investigation, use a separately
+approved, access-controlled administrative review; do not expand this
+preflight to print user identifiers or commit live catalog output.
