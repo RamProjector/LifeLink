@@ -130,21 +130,20 @@ object LifeLinkNotifications {
 }
 
 
-private const val PUBLIC_REQUEST_STATUS_TYPE = "request_status"
-
 internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
     val normalizedType = type?.lowercase()
-    if (normalizedType == PUBLIC_REQUEST_STATUS_TYPE) return title to body
     val safeTitle = when (normalizedType) {
         "message" -> "New LifeLink message"
         "contact_share" -> "Contact details shared"
         "location_share" -> "Location shared"
         "donor_response" -> "A donor responded"
         "contact_status" -> "Contact request updated"
+        "request_status" -> "Request status updated"
         else -> "LifeLink update"
     }
-    // Unknown event types fail closed: future payloads must opt into public copy
-    // rather than accidentally exposing participant or patient information.
+    // Even request-status copy is fixed locally: never trust server-provided
+    // notification titles or bodies to be safe for lock-screen disclosure.
+    // Unknown event types fail closed until explicitly reviewed here.
     return safeTitle to "Open LifeLink to view this update."
 }
 
