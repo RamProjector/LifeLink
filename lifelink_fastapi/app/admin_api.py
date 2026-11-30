@@ -2042,6 +2042,16 @@ async def admin_audit_logs(
         {"action": action, "actor_id": actor_id, "correlation_id": correlation_id, "log_id": log_id, "limit": limit, "offset": offset},
     )
     rows = result.mappings().all()
+    total = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM audit_events "
+            "WHERE (CAST(:action AS varchar) IS NULL OR action = CAST(:action AS varchar)) "
+            "AND (CAST(:actor_id AS varchar) IS NULL OR actor_id = CAST(:actor_id AS varchar)) "
+            "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
+            "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar))"
+        ),
+        {"action": action, "actor_id": actor_id, "correlation_id": correlation_id, "log_id": log_id},
+    ) or 0)
     await session.commit()
     return {
         "items": [
@@ -2050,6 +2060,8 @@ async def admin_audit_logs(
         ],
         "limit": limit,
         "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
     }
 
 
@@ -2073,6 +2085,14 @@ async def admin_errors(
         {"correlation_id": correlation_id, "limit": limit, "offset": offset},
     )
     rows = result.mappings().all()
+    total = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM audit_events "
+            "WHERE (action LIKE 'error.%' OR outcome IN ('error', 'denied')) "
+            "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar))"
+        ),
+        {"correlation_id": correlation_id},
+    ) or 0)
     await _write_audit(
         session, principal.subject, "admin.errors.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
@@ -2088,6 +2108,8 @@ async def admin_errors(
         ],
         "limit": limit,
         "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
     }
 
 
