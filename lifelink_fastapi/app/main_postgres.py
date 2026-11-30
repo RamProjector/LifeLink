@@ -279,15 +279,40 @@ async def _scan_rbac_discrepancies_forever() -> None:
             try:
                 if scan_started_at is not None:
                     async with AsyncSessionLocal() as health_session:
-                        await health_session.execute(text(
+                        failure_result = await health_session.execute(text(
                             "UPDATE lifelink_security_scanner_runs SET status = 'failed', "
                             "last_finished_at = clock_timestamp(), last_failed_at = clock_timestamp(), "
                             "last_error_code = 'scan_failed', "
                             "consecutive_failures = consecutive_failures + 1, "
                             "updated_at = clock_timestamp() "
                             "WHERE scanner_key = 'rbac' AND status = 'running' "
-                            "AND last_started_at = :scan_started_at"
+                            "AND last_started_at = :scan_started_at "
+                            "RETURNING consecutive_failures"
                         ), {"scan_started_at": scan_started_at})
+                        consecutive_failures = failure_result.scalar_one_or_none()
+                        if consecutive_failures is not None and int(consecutive_failures) >= 3:
+                            # Alert only after repeated failures; a single transient
+                            # database/provider interruption must not page operators.
+                            # The alert contains no exception text or connection data.
+                            await health_session.execute(text(
+                                "INSERT INTO lifelink_security_alerts "
+                                "(rule_id, severity, status, user_id, summary, evidence, occurrences) "
+                                "VALUES ('IDS-12', 'high', 'open', 'system:rbac-scanner', "
+                                "'RBAC discrepancy scanner has failed repeatedly', "
+                                "CAST(:evidence AS jsonb), 1) "
+                                "ON CONFLICT (rule_id, user_id) "
+                                "WHERE status IN ('open', 'acknowledged', 'investigating') "
+                                "DO UPDATE SET last_seen_at = now(), "
+                                "occurrences = lifelink_security_alerts.occurrences + 1, "
+                                "evidence = EXCLUDED.evidence"
+                            ), {
+                                "evidence": __import__("json").dumps({
+                                    "scanner": "rbac",
+                                    "consecutive_failures": int(consecutive_failures),
+                                    "threshold": 3,
+                                    "error_code": "scan_failed",
+                                })
+                            })
                         await health_session.commit()
             except asyncio.CancelledError:
                 raise
