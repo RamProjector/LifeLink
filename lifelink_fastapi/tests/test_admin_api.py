@@ -2651,11 +2651,34 @@ def test_admin_web_push_subscription_rejects_malformed_key_material(p256dh, auth
 def test_admin_web_push_subscription_accepts_browser_key_shapes():
     import base64
 
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+
     from app.admin_api import AdminWebPushKeys
 
-    p256dh = base64.urlsafe_b64encode(b"\\x04" + bytes(range(1, 65))).decode("ascii").rstrip("=")
+    public_key = ec.generate_private_key(ec.SECP256R1()).public_key()
+    encoded_key = public_key.public_bytes(
+        serialization.Encoding.X962,
+        serialization.PublicFormat.UncompressedPoint,
+    )
+    p256dh = base64.urlsafe_b64encode(encoded_key).decode("ascii").rstrip("=")
     auth = base64.urlsafe_b64encode(bytes(range(16))).decode("ascii").rstrip("=")
     keys = AdminWebPushKeys(p256dh=p256dh, auth=auth)
 
     assert keys.p256dh == p256dh
     assert keys.auth == auth
+
+
+def test_admin_web_push_subscription_rejects_invalid_curve_point():
+    import base64
+
+    from pydantic import ValidationError
+
+    from app.admin_api import AdminWebPushKeys
+
+    invalid_point = bytes([4]) + bytes(64)
+    p256dh = base64.urlsafe_b64encode(invalid_point).decode("ascii").rstrip("=")
+    auth = base64.urlsafe_b64encode(bytes(16)).decode("ascii").rstrip("=")
+
+    with pytest.raises(ValidationError, match="valid P-256 curve point"):
+        AdminWebPushKeys(p256dh=p256dh, auth=auth)
