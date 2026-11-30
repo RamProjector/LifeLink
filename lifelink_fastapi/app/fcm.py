@@ -89,7 +89,7 @@ def _classify_response(response: httpx.Response) -> tuple[DeliveryState, str | N
     if response.is_success:
         return "sent", None
     provider_code = _provider_error_code(response)
-    if provider_code in {"UNREGISTERED", "INVALID_ARGUMENT"}:
+    if provider_code == "UNREGISTERED":
         return "invalid_token", provider_code.lower()
     if response.status_code == 429 or response.status_code >= 500:
         return "transient_failure", "provider_unavailable"
