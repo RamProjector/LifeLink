@@ -127,13 +127,13 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     # outbox schema so deployments with the feature disabled remain bootable.
     subject = os.getenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "").strip()
     private_key = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
-    if not subject.startswith(("mailto:", "https://")) or not private_key:
-        return 0
     try:
-        # Validate that the configured PEM file is present/readable, then pass
-        # its path to pywebpush, which loads the PEM using its file interface.
-        _vapid_private_key_pem()
-        _encryption_key()
+        # Validate the complete public/private P-256 keypair and encryption
+        # configuration before any subscription or outbox rows are mutated.
+        # pywebpush still receives the PEM path and loads the private key itself.
+        public_vapid_key()
+        if not private_key:
+            return 0
         from pywebpush import WebPushException, webpush
     except (RuntimeError, ImportError):
         return 0
