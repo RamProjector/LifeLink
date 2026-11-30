@@ -199,3 +199,18 @@ The following work remains incomplete and must be completed in the correct envir
 8. Obtain independent review approval and explicit production rollout authorization. Keep PR #227 open and unmerged until all required gates are satisfied.
 
 Do not create a billable Supabase branch without cost approval. No production migration, grant, role assignment, Auth setting change, deployment, or merge is authorized by passing CI.
+
+
+## 16. IDS/IPS implementation continuation — temporary access containment
+
+The Admin Console now has a server-enforced temporary account restriction workflow:
+
+- Admins with the existing `users.suspend` permission can apply a 5-minute to 30-day application-level restriction with a required reason.
+- The restriction is checked at the shared authenticated FastAPI principal boundary, so it covers requester, donor, and Admin API routes across all application instances.
+- Blocked requests are denied before route handlers execute and append a privacy-minimized `security.account.blocked_access` audit event.
+- Authorized administrators can revoke an active restriction. Restrictions expire automatically and can be restored early; history is retained rather than hard-deleted.
+- The control does not mutate Supabase Auth credentials, ban fields, or refresh tokens. It is an application API containment control, not a claim that the user is signed out of Supabase.
+- The Admin user directory displays normal/restricted application access and the active restriction expiry, with restrict/restore controls.
+- Repeated Admin authorization denials also trigger a shared-database ten-minute cooldown on the protected Admin surface for IDS-03, IDS-06, IDS-07, and IDS-08. The cooldown does not suspend the underlying account or block ordinary requester/donor routes.
+
+Migration `029_security_subject_blocks.sql` creates the backend-only RLS-protected block ledger. It must be reconciled with the target catalog and applied through the approved migration process before this source version is deployed. It has not been applied to production. Do not merge/deploy the feature until the migration is approved and the existing schema/ledger reconciliation is complete.
