@@ -523,3 +523,14 @@ flowchart TD
     R --> S[Browser service worker notification]
     S --> O
 ```
+
+## Current continuation update — scanner and Web Push authorization
+
+The later source continuation closes the scale and recipient-authorization gaps noted in earlier historical sections:
+
+- Active account-role discrepancy scans now use deterministic keyset batches of 500 user/role pairs rather than loading the entire assignment registry at once.
+- The separate approved role-policy scan remains bounded to the expected three-role registry.
+- Web Push delivery requires both current server allowlist membership and a live, non-expired admin role assignment. The worker revokes subscriptions and terminates pending deliveries when either authorization condition is lost.
+- The delivery-health API returns a fixed generic provider-configuration error code rather than exception-derived information.
+
+Earlier paragraphs that say batching or active-role delivery checks were outstanding describe the historical state at the time they were written; this continuation records the current source state. Production migration, provider configuration, deployed worker execution, and real browser receipt remain operational release gates.
