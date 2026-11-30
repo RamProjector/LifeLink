@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from .audit_context import get_audit_request_context, reset_audit_request_context, set_audit_request_context
 from .db import AsyncSessionLocal, create_all_tables, get_db_session
+from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 from .db_models import (
     AuditEvent,
     Conversation,
@@ -290,7 +291,8 @@ async def _scan_rbac_discrepancies_forever() -> None:
                             "RETURNING consecutive_failures"
                         ), {"scan_started_at": scan_started_at})
                         consecutive_failures = failure_result.scalar_one_or_none()
-                        if consecutive_failures is not None and int(consecutive_failures) >= 3:
+                        ids12_threshold = ids_rule_threshold("IDS-12", 3)
+                        if consecutive_failures is not None and int(consecutive_failures) >= ids12_threshold:
                             # Alert only after repeated failures; a single transient
                             # database/provider interruption must not page operators.
                             # The alert contains no exception text or connection data.
@@ -309,7 +311,7 @@ async def _scan_rbac_discrepancies_forever() -> None:
                                 "evidence": __import__("json").dumps({
                                     "scanner": "rbac",
                                     "consecutive_failures": int(consecutive_failures),
-                                    "threshold": 3,
+                                    "threshold": ids12_threshold,
                                     "error_code": "scan_failed",
                                 })
                             })
@@ -417,16 +419,18 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
             peer_ip = request.client.host if request.client else None
             status_code = getattr(exc, "status_code", 500)
             if outcome == "denied" and status_code == 401 and peer_ip:
+                ids11_threshold = ids_rule_threshold("IDS-11", 20)
+                ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
                 peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
                 attempts = await session.scalar(
                     text(
                         "SELECT count(*) FROM audit_events WHERE ip_address = :ip_address "
                         "AND action = 'error.api' AND outcome = 'denied' "
-                        "AND timestamp >= now() - interval '10 minutes'"
+                        "AND timestamp >= now() - make_interval(mins => :window_minutes)"
                     ),
-                    {"ip_address": peer_ip},
+                    {"ip_address": peer_ip, "window_minutes": ids11_window_minutes},
                 ) or 0
-                if int(attempts) >= 20:
+                if int(attempts) >= ids11_threshold:
                     await session.execute(
                         text(
                             "INSERT INTO lifelink_security_alerts "
@@ -443,7 +447,8 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
                         {
                             "user_id": "network:" + peer_key,
                             "evidence": __import__("json").dumps({
-                                "denied_attempts_10m": int(attempts),
+                                "denied_attempts": int(attempts),
+                                "window_minutes": ids11_window_minutes,
                                 "endpoint": str(route_path)[:128],
                                 "method": request.method,
                                 "network_peer_fingerprint": peer_key,
