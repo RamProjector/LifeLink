@@ -107,3 +107,10 @@ These are repository changes only. No tests were run for this follow-up, no host
 ## RBAC scanner failure detection — IDS-12
 
 The managed RBAC discrepancy scanner now raises a deduplicated high-severity IDS-12 alert after three consecutive persisted scan failures. The alert records only the scanner key, consecutive-failure count, threshold, and sanitized error code; it does not persist exception text, database connection details, or secrets. A later successful scan resets the scanner health counter, while the existing alert remains in the queue for an administrator to investigate and resolve. This is source implementation only: the branch has not been deployed and no hosted schema or runtime configuration was changed.
+
+
+## IDS/IPS timeline and Web Push readiness continuation — 2026-11-30
+
+- The unified incident timeline now includes every `IDS-*` security alert, not only IDS-09, alongside temporary restriction creation/restoration/expiry and blocked-access audit events. The Admin Console labels and empty/loading/error states now identify the view as an IDS/IPS timeline.
+- The protected Web Push delivery-health endpoint now reports a boolean provider-configuration readiness state and a fixed sanitized configuration error code. The Admin Console shows this separately from active administrator subscriptions, queued/sending/sent/failed counts, and unknown provider outcomes. It never returns private keys, encryption keys, filesystem paths, or raw exception details.
+- These are source changes only. No new tests were run, no migrations or secret configuration were applied, and no provider receipt or deployment is claimed.
