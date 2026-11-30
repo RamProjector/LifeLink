@@ -175,3 +175,45 @@ def test_send_and_record_fcm_cleans_and_persists_outcomes(monkeypatch):
     assert calls[2][1]["event_type"] == "message"
     assert calls[2][1]["event_key"] == "message-123"
     assert "device-secret" not in repr(calls[2])
+
+def test_send_and_record_fcm_hashes_oversized_event_keys(monkeypatch):
+    import hashlib
+
+    from app import main_postgres
+
+    persisted = {}
+
+    async def send(*_args):
+        return [SimpleNamespace(
+            owner_id="recipient",
+            state="sent",
+            http_status=200,
+            error_code=None,
+        )]
+
+    async def clear(*_args):
+        return 0
+
+    async def persist(_session, **kwargs):
+        persisted.update(kwargs)
+
+    monkeypatch.setattr(main_postgres, "send_push_safely", send)
+    monkeypatch.setattr(main_postgres, "_clear_unregistered_fcm_tokens", clear)
+    monkeypatch.setattr(main_postgres, "_persist_fcm_delivery_outcomes", persist)
+
+    oversized_key = "event:" + ("x" * 300)
+    asyncio.run(
+        main_postgres._send_and_record_fcm(
+            FakeSession(),
+            event_type="message",
+            event_key=oversized_key,
+            recipients=[("recipient", "device-secret")],
+            title="New message",
+            body="Open LifeLink",
+            data={"type": "message"},
+        )
+    )
+
+    assert persisted["event_key"] == hashlib.sha256(oversized_key.encode("utf-8")).hexdigest()
+    assert len(persisted["event_key"]) == 64
+    assert oversized_key not in repr(persisted)
