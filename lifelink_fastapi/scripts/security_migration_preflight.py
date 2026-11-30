@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Read-only preflight for LifeLink security migrations 021-028.
+
+Usage (from lifelink_fastapi):
+    DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
+
+The command opens a read-only transaction, inspects catalog metadata and selected
+RBAC counts, and prints JSON. It never applies migrations or prints the DSN.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from typing import Any
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+CATALOG_SQL = text("""
+SELECT
+  COALESCE((SELECT array_agg(table_name ORDER BY table_name)
+    FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'), ARRAY[]::text[]) AS tables,
+  COALESCE((SELECT array_agg(table_name || '.' || column_name ORDER BY table_name, column_name)
+    FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS columns,
+  COALESCE((SELECT array_agg(indexname ORDER BY indexname)
+    FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
+  COALESCE((SELECT array_agg(c.relname ORDER BY c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
+  COALESCE((SELECT array_agg(t.tgname ORDER BY t.tgname)
+    FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')), ARRAY[]::text[]) AS triggers,
+  COALESCE((SELECT array_agg(p.proname ORDER BY p.proname)
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
+  COALESCE((SELECT array_agg(conname ORDER BY conname)
+    FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
+  COALESCE((SELECT array_agg(rolname ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles
+""")
+
+RBAC_SQL = text("""
+SELECT
+  (SELECT count(*) FROM public.lifelink_user_roles ur
+   JOIN public.lifelink_roles r ON r.id = ur.role_id
+   WHERE r.role_key NOT IN ('requester', 'donor', 'admin')) AS legacy_role_assignments,
+  (SELECT count(*) FROM public.lifelink_roles
+   WHERE role_key IN ('requester', 'donor', 'admin')) AS target_roles_present,
+  (SELECT count(*) FROM public.lifelink_permissions
+   WHERE permission_key = 'security.mfa.recovery.approve') AS recovery_permission_present,
+  (SELECT count(*) FROM public.lifelink_role_permissions rp
+   JOIN public.lifelink_roles r ON r.id = rp.role_id
+   JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+   WHERE r.role_key = 'admin'
+     AND p.permission_key = 'security.mfa.recovery.approve') AS recovery_permission_mapped
+""")
+
+REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    "021": ("table:lifelink_role_security_findings",
+            "index:ux_lifelink_role_security_findings_open_rule_role",
+            "index:ix_lifelink_role_security_findings_status_created",
+            "rls:lifelink_role_security_findings"),
+    "022": ("table:lifelink_security_scanner_runs",
+            "index:ix_lifelink_security_scanner_runs_status",
+            "rls:lifelink_security_scanner_runs"),
+    "023": ("index:ix_lifelink_user_roles_assigned_by",),
+    "024": ("role_registry:requester,donor,admin", "legacy_assignments:zero"),
+    "025": ("table:lifelink_admin_push_subscriptions",
+            "table:lifelink_admin_notification_deliveries",
+            "index:ix_lifelink_admin_push_subscriptions_user_active",
+            "index:ix_lifelink_admin_notification_delivery_due",
+            "trigger:trg_lifelink_alert_admin_push",
+            "trigger:trg_lifelink_role_finding_admin_push",
+            "function:lifelink_enqueue_admin_push_delivery",
+            "rls:lifelink_admin_push_subscriptions",
+            "rls:lifelink_admin_notification_deliveries"),
+    "026": ("column:audit_events.log_id", "column:audit_events.actions",
+            "column:audit_events.description", "column:audit_events.session_id",
+            "column:audit_events.ip_address", "column:audit_events.timestamp",
+            "column:audit_events.device_used", "column:audit_events.outcome",
+            "column:audit_events.target_type", "column:audit_events.target_id",
+            "column:audit_events.correlation_id", "index:ux_audit_events_log_id",
+            "index:ix_audit_events_actions_timestamp",
+            "index:ix_audit_events_session_id", "index:ix_audit_events_correlation_id",
+            "constraint:ck_audit_events_actions", "constraint:ck_audit_events_outcome",
+            "trigger:trg_lifelink_normalize_audit_event",
+            "function:lifelink_normalize_audit_event", "rls:audit_events"),
+    "027": ("table:lifelink_admin_mfa_recovery_approvals",
+            "index:ix_lifelink_recovery_active_approvals",
+            "constraint:ck_lifelink_recovery_operator_not_target",
+            "constraint:ck_lifelink_recovery_expiry",
+            "constraint:uq_lifelink_recovery_operator_ticket",
+            "rls:lifelink_admin_mfa_recovery_approvals"),
+    "028": ("permission:security.mfa.recovery.approve",),
+}
+
+
+def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
+    tables = set(snapshot["tables"])
+    columns = set(snapshot["columns"])
+    indexes = set(snapshot["indexes"])
+    triggers = set(snapshot["triggers"])
+    functions = set(snapshot["functions"])
+    constraints = set(snapshot["constraints"])
+    rls = set(snapshot["rls_tables"])
+    rbac = snapshot["rbac"]
+    found = {
+        **{f"table:{name}": name in tables for name in tables},
+        **{f"column:{name}": name in columns for name in columns},
+        **{f"index:{name}": name in indexes for name in indexes},
+        **{f"trigger:{name}": name in triggers for name in triggers},
+        **{f"function:{name}": name in functions for name in functions},
+        **{f"constraint:{name}": name in constraints for name in constraints},
+        **{f"rls:{name}": name in rls for name in rls},
+    }
+    found["role_registry:requester,donor,admin"] = rbac["target_roles_present"] == 3
+    found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
+    found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
+    found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
+
+    results: dict[str, Any] = {}
+    for migration, requirements in REQUIREMENTS.items():
+        missing = [item for item in requirements if not found.get(item, False)]
+        if migration == "024" and rbac["legacy_role_assignments"] > 0:
+            status = "BLOCKED_LEGACY_ASSIGNMENTS"
+        elif not missing:
+            status = "PRESENT"
+        elif len(missing) == len(requirements):
+            status = "MISSING"
+        else:
+            status = "PARTIAL"
+        results[migration] = {"status": status, "missing": missing}
+
+    results["028"]["missing"] = [
+        item for item in results["028"]["missing"]
+        if item != "permission:security.mfa.recovery.approve"
+    ]
+    if rbac["recovery_permission_present"] == 1 and rbac["recovery_permission_mapped"] != 1:
+        results["028"]["missing"].append("permission_mapped:security.mfa.recovery.approve")
+        results["028"]["status"] = "PARTIAL"
+    elif rbac["recovery_permission_present"] == 1 and rbac["recovery_permission_mapped"] == 1:
+        results["028"]["status"] = "PRESENT"
+
+    return {
+        "migrations": results,
+        "rbac": rbac,
+        "safety": {
+            "read_only": True,
+            "migrations_applied": False,
+            "migration_024_requires_explicit_data_mapping_review": True,
+            "ledger_not_used_as_proof_of_schema_state": True,
+        },
+    }
+
+
+async def inspect(database_url: str) -> dict[str, Any]:
+    if not database_url.startswith(("postgresql://", "postgresql+asyncpg://")):
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    try:
+        async with engine.connect() as connection:
+            async with connection.begin():
+                await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+                catalog_result = await connection.execute(CATALOG_SQL)
+                catalog = dict(catalog_result.mappings().one())
+                required_tables = {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
+                                   "lifelink_role_permissions"}
+                missing = sorted(required_tables - set(catalog["tables"]))
+                if missing:
+                    raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
+                rbac_result = await connection.execute(RBAC_SQL)
+                catalog["rbac"] = dict(rbac_result.mappings().one())
+                return classify(catalog)
+    finally:
+        await engine.dispose()
+
+
+async def main() -> int:
+    url = os.getenv("DATABASE_URL") or os.getenv("LIFELINK_DATABASE_URL")
+    if not url:
+        print("Set DATABASE_URL or LIFELINK_DATABASE_URL; the value is never printed.", file=sys.stderr)
+        return 2
+    try:
+        report = await inspect(url)
+    except Exception as exc:
+        print(f"Preflight failed safely: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
