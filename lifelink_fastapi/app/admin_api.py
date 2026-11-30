@@ -1316,7 +1316,7 @@ async def admin_role_integrity_findings(
     principal: Principal = Depends(require_admin_permission("audit.read")),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    finding_status: str | None = Query(default="open", alias="status", pattern="^(open|acknowledged|investigating|resolved|false_positive)$"),
+    finding_status: str | None = Query(default=None, alias="status", pattern="^(open|acknowledged|investigating|resolved|false_positive)$"),
 ):
     result = await session.execute(text(
         "SELECT id, rule_id, role_key, severity, status, summary, evidence, occurrences, "
