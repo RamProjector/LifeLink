@@ -2132,7 +2132,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  }
  function clearPendingPushRevocation(scopeHash,hash){
    const current=readPendingPushRevocation(scopeHash);
-   if(current?.hash!==hash)return;
+   if(current&&current.hash!==hash)return;
    const key=pendingPushRevocationStorageKey(scopeHash);
    try{if(key)localStorage.removeItem(key);}catch{}
    if(pendingPushRevocation?.scopeHash===scopeHash&&pendingPushRevocation?.hash===hash){
