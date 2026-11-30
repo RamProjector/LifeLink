@@ -829,6 +829,12 @@ async def admin_suspend_user(
     )
     if not exists:
         raise HTTPException(status_code=404, detail="User account not found")
+    # Serialize simultaneous restriction requests for one account so concurrent
+    # operators cannot silently overwrite each other's incident record.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(CAST(:user_id AS text), 728194621))"),
+        {"user_id": target_id},
+    )
     active = await session.scalar(
         text(
             "SELECT EXISTS (SELECT 1 FROM lifelink_security_subject_blocks "
