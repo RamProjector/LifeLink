@@ -27,16 +27,16 @@ The largest remaining gaps are rollout and evidence: live administrator-role ass
 | Criteria | Existing implementation | Status | Required completion |
 |---|---|---|---|
 | IDS/IPS linked to the same application database | FastAPI uses the LifeLink PostgreSQL/Supabase database; IDS/IPS tables are in that database | Foundation present | Verify Android actions reach the same backend/database and document the end-to-end path |
-| Identify all users | Admin user inventory now starts from `auth.users`, includes accounts without profiles, total-count pagination, legacy capabilities, active RBAC roles, and mapped administrative permission keys | Partial | Add explicit account-state visibility and verify with controlled multi-account test data |
+| Identify all users | Admin user inventory starts from `auth.users`, includes accounts without profiles, total-count pagination, account state, email verification, anonymous-account state, legacy capabilities, active RBAC roles, and mapped administrative permission keys | Implemented in branch | Controlled multi-account non-production verification remains a release gate |
 | Identify roles and permissions per user | Seven role definitions, 19 permissions, 19 role-permission mappings; role-read and user-role APIs exist | Partial | Reconcile legacy profile capabilities/admin allowlists with the new RBAC registry; provision assignments through a controlled process |
 | Record user sessions | `lifelink_user_sessions`, authenticated-session validation, session inventory/revocation | Partial | Clearly label this as observed application sessions; reconcile Auth session lifecycle and test all clients |
 | Record ADD/EDIT/DELETE operations | Audit schema and action normalization exist; numerous sensitive writes have atomic audit events | Partial | Finish remaining mutation coverage, confirm classification and actor attribution, and test all client-triggered mutations |
-| Provide IDS/IPS flowchart | Not verified in the reviewed implementation/docs | Missing evidence | Add a flowchart matching actual event collection, validation, detection, prevention, alerting, and resolution |
+| Provide IDS/IPS flowchart | Flowchart below matches the current source event path, including request-time IDS, periodic RBAC scanning, alert lifecycle, and optional Web Push | Implemented in documentation | Keep synchronized with source changes and verify in deployed non-production |
 | Seven required log fields | `session_id`, `log_id`, `actions`, `description`, `ip_address`, `timestamp`, `device_used` exist in the audit envelope | Implemented in schema | Validate populated/non-null behavior where applicable, safe device/IP attribution, and display/export |
 | Every applicable action logged | Authenticated API middleware plus explicit transaction-bound events for sensitive operations | Partial | Route-by-route and client-to-route verification; close legacy/uncovered operations |
 | Individual logs per user | `GET /v1/audit/me` filters by verified token subject | Implemented in API | Verify UI access and cross-account isolation with multiple real test users |
 | Detect inappropriate role/permission assignments | Write-time applicability validation, periodic RBAC-02 assignment checks, and RBAC-03 role-level policy checks for all seven registered roles; four administrative matrices plus explicit zero-admin-grant policies for requester, donor, and super_admin | Partial | Reconcile legacy role sources and live assignments; verify alert notification delivery |
-| Warn and notify administrator | Alert records and admin alert queue/lifecycle exist | Partial | Prove an actual administrator notification channel, delivery/retry state, unread indication, and end-to-end delivery |
+| Warn and notify administrator | Alert lifecycle, encrypted per-admin Web Push subscriptions, transactional outbox, bounded retry/backoff, invalid-endpoint revocation, removed-admin revocation, delivery telemetry, and configuration-readiness signal | Source implemented; provider acceptance unverified | Configure secrets in non-production and record an actual browser receipt; foreground polling remains supplementary |
 
 ## Existing repository implementation
 
@@ -100,7 +100,7 @@ The security-alert API is read-only; detection is performed by an independent pe
 
 The alert table supports open, acknowledged, investigating, resolved, and false-positive states. The API can update alert state and deduplicate active incidents.
 
-**Delivery boundary:** the web Admin Console now offers opt-in browser notifications while an authenticated console remains open. This is foreground, browser-permission-based polling; it does not work after sign-out, tab closure, or browser shutdown. Background push/email delivery, durable per-recipient delivery attempts, retries, and end-to-end provider delivery remain unimplemented and unverified. A row in `lifelink_security_alerts` is not proof that an administrator was notified.
+**Delivery boundary:** the web Admin Console offers two opt-in notification paths: foreground authenticated-console polling and background Web Push. Migration 025 defines encrypted per-device subscription storage, a transactional per-subscription outbox, generic privacy-safe payloads, bounded retries/backoff, stale-claim recovery, invalid-endpoint revocation, removed-admin subscription revocation, and delivery-health telemetry. The API exposes a sanitized VAPID/encryption configuration-readiness signal without exposing key material. These are source implementations only: migration 025 is absent from the inspected production schema, VAPID/encryption secrets are not verified in Render, and no real browser provider receipt has been observed. A queued row or provider acceptance is not proof that an administrator saw a notification.
 
 ### RBAC and authorization
 
@@ -163,7 +163,7 @@ Do not introduce a paid provider or new external service without approval.
 
 1. Reconcile all current FastAPI routes with the existing audit coverage document.
 2. Trace Android UI actions to API routes so that the criteria's "every action" requirement is interpreted as every applicable security-relevant action, not indiscriminate logging of every screen render.
-3. Close remaining high-impact gaps, including legacy donor mutation routes. Push-token registration is now explicitly audited without recording the token; a token-removal endpoint is not currently present and should be added only if the product supports explicit device unlinking.
+3. Close remaining high-impact gaps, including legacy donor mutation routes. Push-token registration is audited without recording the token; authenticated push-token revocation is now implemented and audited, and Android sign-out cancels queued registration work before attempting remote revocation.
 4. Decide whether donor response, location reads, and other sensitive read operations require explicit access events.
 5. Keep critical mutation and audit insertion in one database transaction.
 6. Do not log tokens, message content, contact values, blood type, precise GPS coordinates, or raw request payloads.
@@ -492,3 +492,34 @@ The new control is source-implemented only. Migration 029 must be reconciled and
 
 
 IDS-12 is an operational-availability detector for the managed RBAC scanner. A later successful scan resets the consecutive-failure health counter, but does not silently resolve an already-open alert; an administrator must review and close it with a reason.
+
+
+## IDS/IPS event-processing flowchart
+
+The following flowchart reflects the current source architecture. The dotted notification path is implemented in source but remains operationally unverified until migration 025, provider secrets, worker execution, and a real browser receipt are confirmed in non-production.
+
+```mermaid
+flowchart TD
+    A[Android requester/donor or Admin Web request] --> B[FastAPI authentication and Supabase session validation]
+    B --> C{Authenticated principal?}
+    C -- No --> D[401/403 denial audit]
+    C -- Yes --> E[Application restriction check]
+    E --> F{Active restriction?}
+    F -- Yes --> G[Denied access audit and IPS response]
+    F -- No --> H[Route authorization: role, ownership, Admin AAL2 and permission]
+    H --> I{Allowed?}
+    I -- No --> J[Authorization denial audit and request-time IDS]
+    I -- Yes --> K[Execute route and atomic audit for sensitive mutations]
+    D --> L[Detection and correlation]
+    G --> L
+    J --> L
+    K --> L
+    L --> M[RBAC discrepancy scanner and IDS threshold evaluation]
+    M --> N[Deduplicated security alert or role-policy finding]
+    N --> O[Admin Console: filter, investigate, acknowledge, resolve]
+    N -. optional background notification .-> P[Transactional Web Push outbox]
+    P --> Q[Allowlisted recipient and encrypted subscription]
+    Q --> R[Bounded provider delivery, retry, revocation and telemetry]
+    R --> S[Browser service worker notification]
+    S --> O
+```
