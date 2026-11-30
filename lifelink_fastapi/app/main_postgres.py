@@ -1219,6 +1219,9 @@ async def contact_selected_donors_postgres(
             "A requester selected you for contact. Open LifeLink to review the request.",
             {"type": "contact_request", "request_id": request_id},
         )
+        # Keep notification delivery best-effort even when an injected sender
+        # adapter has no outcome contract; production sender always returns a list.
+        outcomes = outcomes or []
         await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
         await _persist_fcm_delivery_outcomes(
             session, event_type="contact_request", event_key=request_id, outcomes=outcomes
