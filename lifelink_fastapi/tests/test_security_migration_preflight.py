@@ -71,3 +71,24 @@ def test_028_detects_permission_without_admin_mapping():
     assert report["migrations"]["028"]["missing"] == [
         "permission_mapped:security.mfa.recovery.approve"
     ]
+
+
+def test_024_flags_unassigned_extra_role_definitions_for_review():
+    data = snapshot()
+    data["rbac"]["total_roles"] = 4
+
+    report = classify(data)
+
+    assert report["migrations"]["024"]["status"] == "PARTIAL"
+    assert "role_registry:requester,donor,admin" in report["migrations"]["024"]["missing"]
+
+
+def test_preflight_rejects_non_postgresql_urls_without_connecting():
+    import asyncio
+
+    import pytest
+
+    from scripts.security_migration_preflight import inspect
+
+    with pytest.raises(ValueError, match="PostgreSQL URL"):
+        asyncio.run(inspect("sqlite:///not-a-real-database.db"))
