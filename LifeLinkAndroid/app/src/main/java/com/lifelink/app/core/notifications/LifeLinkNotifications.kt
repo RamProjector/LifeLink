@@ -19,16 +19,7 @@ import java.security.MessageDigest
 
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
-
-    /** Removes only the notifications belonging to the account being removed. */
-    fun cancelForAccount(context: Context, ownerId: String) {
-        if (ownerId.isBlank()) return
-        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
-        val accountTag = notificationAccountTag(ownerId)
-        manager.activeNotifications
-            .filter { it.tag == accountTag }
-            .forEach { manager.cancel(it.tag, it.id) }
-    }
+    private const val GENERIC_BODY = "Open LifeLink to view this update."
 
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -39,10 +30,23 @@ object LifeLinkNotifications {
                 "Emergency blood requests",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Time-sensitive requests relevant to the donor or coordinator"
+                description = "Time-sensitive updates from LifeLink"
                 enableVibration(true)
             },
         )
+    }
+
+    internal fun notificationAccountTag(ownerId: String): String {
+        require(ownerId.isNotBlank())
+        return "lifelink-account-${sha256(ownerId)}"
+    }
+
+    fun cancelForAccount(context: Context, ownerId: String) {
+        if (ownerId.isBlank()) return
+        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        manager.activeNotifications
+            .filter { it.tag == notificationAccountTag(ownerId) }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     fun showRemoteMessage(context: Context, message: RemoteMessage) {
@@ -50,13 +54,10 @@ object LifeLinkNotifications {
             ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
         createChannels(context)
         val data = message.data
-        val rawTitle = message.notification?.title ?: data["title"] ?: "LifeLink update"
-        val rawBody = message.notification?.body ?: data["body"] ?: "You have a new LifeLink notification."
-        val (title, body) = privacySafeNotificationContent(data["type"], rawTitle, rawBody)
         val requestId = data["request_id"]
         val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId?.takeIf { it.isNotBlank() }
-            ?: fallbackNotificationEventId(data, message.sentTime)
+            ?: sha256(listOf(data["type"], requestId, data["conversation_id"], message.sentTime).joinToString(":"))
         val updateType = when (data["type"]?.lowercase()) {
             "donor_response" -> UpdateType.DONOR_RESPONSE
             "contact_status" -> UpdateType.CONTACT_STATUS
@@ -67,30 +68,32 @@ object LifeLinkNotifications {
             "request_status" -> UpdateType.REQUEST_STATUS
             else -> UpdateType.SYSTEM
         }
+        val safeTitle = when (updateType) {
+            UpdateType.DONOR_RESPONSE -> "A donor responded"
+            UpdateType.CONTACT_STATUS -> "Contact request updated"
+            UpdateType.MESSAGE -> "New LifeLink message"
+            UpdateType.CONTACT_SHARE -> "Contact details shared"
+            UpdateType.LOCATION_SHARE -> "Location shared"
+            UpdateType.ACCOUNT -> "Account update"
+            UpdateType.REQUEST_STATUS -> "Request status updated"
+            UpdateType.SYSTEM -> "LifeLink update"
+        }
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
         val app = context.applicationContext as? LifeLinkApplication ?: return
-        val currentOwner = app.authRepository.session.value?.userId
-        if (ownerId != currentOwner) return
+        if (ownerId != app.authRepository.session.value?.userId) return
         app.launchAccountWrite(ownerId) {
-            // Keep both local persistence and system display inside the same
-            // account-scoped critical section. A session switch between the
-            // initial payload check and this coroutine must not surface a
-            // previous account's notification on the newly signed-in account.
-            if (app.authRepository.session.value?.userId != ownerId) return@launchAccountWrite
             UpdatesRepository(LifeLinkDatabase.getInstance(context).updateDao(), ownerId).record(
                 id = eventId,
                 type = updateType,
-                title = title,
-                body = body,
+                title = safeTitle,
+                body = GENERIC_BODY,
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
-            if (!canPostNotification || app.authRepository.session.value?.userId != ownerId) {
-                return@launchAccountWrite
-            }
-            val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-            postNotification(context, ownerId, title, body, eventId, pendingIntent)
         }
+        if (!canPostNotification) return
+        val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
+        postNotification(context, ownerId, safeTitle, GENERIC_BODY, eventId, pendingIntent)
     }
 
     private fun buildNotificationIntent(
@@ -109,7 +112,6 @@ object LifeLinkNotifications {
                 else -> putExtra("open_updates", true)
             }
         }
-        // Each event gets its own PendingIntent, even when titles match.
         return PendingIntent.getActivity(
             context,
             eventId.hashCode(),
@@ -138,43 +140,9 @@ object LifeLinkNotifications {
         ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?.notify(notificationAccountTag(ownerId), eventId.hashCode(), notification)
     }
-}
 
-
-internal fun notificationAccountTag(ownerId: String): String {
-    require(ownerId.isNotBlank())
-    val digest = MessageDigest.getInstance("SHA-256")
-        .digest(ownerId.toByteArray(Charsets.UTF_8))
-    return "lifelink-account-" + digest.joinToString("") { byte -> "%02x".format(byte) }
-}
-
-internal fun privacySafeNotificationContent(type: String?, title: String, body: String): Pair<String, String> {
-    val normalizedType = type?.lowercase()
-    val safeTitle = when (normalizedType) {
-        "message" -> "New LifeLink message"
-        "contact_share" -> "Contact details shared"
-        "location_share" -> "Location shared"
-        "donor_response" -> "A donor responded"
-        "contact_status" -> "Contact request updated"
-        "request_status" -> "Request status updated"
-        else -> "LifeLink update"
-    }
-    // Even request-status copy is fixed locally: never trust server-provided
-    // notification titles or bodies to be safe for lock-screen disclosure.
-    // Unknown event types fail closed until explicitly reviewed here.
-    return safeTitle to "Open LifeLink to view this update."
-}
-
-internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
-    val stableParts = listOf(
-        data["type"].orEmpty(),
-        data["request_id"].orEmpty(),
-        data["conversation_id"].orEmpty(),
-        data["message_id"].orEmpty(),
-        data["share_id"].orEmpty(),
-        sentTime.toString(),
-    )
-    val digest = MessageDigest.getInstance("SHA-256")
-        .digest(stableParts.joinToString(":").toByteArray(Charsets.UTF_8))
-    return digest.joinToString("") { byte -> "%02x".format(byte) }
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }
