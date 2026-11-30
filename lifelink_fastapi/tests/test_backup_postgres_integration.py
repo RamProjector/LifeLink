@@ -5,7 +5,6 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 import asyncpg
