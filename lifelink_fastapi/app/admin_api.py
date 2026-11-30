@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import math
 import os
@@ -10,7 +12,7 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -1029,6 +1031,32 @@ async def admin_security_scanner_health(
 class AdminWebPushKeys(BaseModel):
     p256dh: str = Field(min_length=16, max_length=256)
     auth: str = Field(min_length=8, max_length=256)
+
+    @staticmethod
+    def _decode_key(value: str) -> bytes:
+        try:
+            return base64.b64decode(
+                value + "=" * (-len(value) % 4),
+                altchars=b"-_",
+                validate=True,
+            )
+        except (binascii.Error, ValueError) as exc:
+            raise ValueError("Web Push key must be valid base64url") from exc
+
+    @field_validator("p256dh")
+    @classmethod
+    def validate_p256dh(cls, value: str) -> str:
+        decoded = cls._decode_key(value)
+        if len(decoded) != 65 or decoded[0] != 4:
+            raise ValueError("Web Push p256dh must be an uncompressed P-256 public key")
+        return value
+
+    @field_validator("auth")
+    @classmethod
+    def validate_auth(cls, value: str) -> str:
+        if len(cls._decode_key(value)) != 16:
+            raise ValueError("Web Push auth secret must decode to 16 bytes")
+        return value
 
 
 class AdminWebPushSubscriptionIn(BaseModel):
