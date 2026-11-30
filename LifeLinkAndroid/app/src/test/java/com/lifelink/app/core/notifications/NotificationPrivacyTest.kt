@@ -8,14 +8,21 @@ import org.junit.Test
 class NotificationPrivacyTest {
     @Test
     fun privateEventTypesNeverExposePayloadTextInPreviewOrLocalUpdate() {
-        val privateTypes = listOf("message", "contact_share", "location_share", "donor_response", "contact_status")
-        privateTypes.forEach { type ->
+        val expectedTitles = mapOf(
+            "message" to "New LifeLink message",
+            "contact_share" to "Contact details shared",
+            "location_share" to "Location shared",
+            "donor_response" to "A donor responded",
+            "contact_status" to "Contact request updated",
+        )
+        expectedTitles.forEach { (type, expectedTitle) ->
             val (title, body) = privacySafeNotificationContent(
                 type,
                 "Private participant name",
                 "Sensitive message or contact details",
             )
-            assertNotEquals("Private participant name", title)
+            assertEquals(expectedTitle, title)
+            assertNotEquals("Sensitive message or contact details", title)
             assertEquals("Open LifeLink to view this update.", body)
         }
     }
