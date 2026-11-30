@@ -69,7 +69,7 @@ class NotificationPrivacyTest {
         assertNotEquals(first, fallbackNotificationEventId(data, 123457L))
     }
 
-    
+
     @Test
     fun unknownEventTypesFailClosedInsteadOfShowingUnreviewedPayloadText() {
         val (title, body) = privacySafeNotificationContent(
