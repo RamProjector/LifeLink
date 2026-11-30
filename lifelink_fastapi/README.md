@@ -123,7 +123,7 @@ The Admin Console supports standards-based Web Push through a service worker; un
 
 To enable it in a hosted environment:
 
-1. Apply migrations `025_admin_web_push_delivery.sql` through `029_security_subject_blocks.sql` only after the existing migration ledger/schema has been reconciled and each migration has been rehearsed in non-production. Do not run them against production without explicit approval.
+1. Apply migrations `025_admin_web_push_delivery.sql` through `030_security_alerts_and_sessions_rls.sql` only after the existing migration ledger/schema has been reconciled and each migration has been rehearsed in non-production. Do not run them against production without explicit approval.
 2. Generate a VAPID key pair with a trusted Web Push implementation. Set `LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY` to the URL-safe base64 public key.
 3. Store the VAPID private key as a PEM secret file and set `LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY` to that file's path. Never commit the private key.
 4. Generate a random 32-byte key and encode it as unpadded URL-safe base64 for `LIFELINK_WEB_PUSH_ENCRYPTION_KEY`. Keep this key stable and backed up securely; losing it makes existing encrypted subscriptions unreadable.
