@@ -202,9 +202,48 @@ async def get_active_postgres_principal(
         )
 
     now = datetime.now(timezone.utc)
-    # IPS containment applies to every authenticated application route, not only
-    # the Admin Console. Blocks are temporary, server-managed, and separate from
-    # Supabase Auth suspension so they can be revoked without altering credentials.
+    result = await session.execute(
+        text(
+            "INSERT INTO lifelink_user_sessions "
+            "(session_id, user_id, device_used, ip_address, created_at, last_seen_at, expires_at, status) "
+            "SELECT CAST(:session_id AS varchar), CAST(:user_id AS varchar), :device_used, :ip_address, :now, :now, :expires_at, 'active' "
+            "WHERE EXISTS (SELECT 1 FROM auth.sessions AS supabase_session "
+            "WHERE supabase_session.id::varchar = CAST(:session_id AS varchar) "
+            "AND supabase_session.user_id::varchar = CAST(:user_id AS varchar) "
+            "AND (supabase_session.not_after IS NULL OR supabase_session.not_after > :now)) "
+            "ON CONFLICT (session_id) DO UPDATE SET "
+            "last_seen_at = EXCLUDED.last_seen_at, device_used = EXCLUDED.device_used, "
+            "ip_address = COALESCE(EXCLUDED.ip_address, lifelink_user_sessions.ip_address), "
+            "expires_at = EXCLUDED.expires_at, status = 'active' "
+            "WHERE lifelink_user_sessions.user_id = EXCLUDED.user_id "
+            "AND lifelink_user_sessions.revoked_at IS NULL "
+            "AND lifelink_user_sessions.status <> 'revoked' "
+            "AND (EXCLUDED.expires_at IS NULL OR EXCLUDED.expires_at > now()) "
+            "RETURNING session_id"
+        ),
+        {
+            "session_id": principal.session_id,
+            "user_id": principal.subject,
+            "device_used": device_used,
+            "ip_address": peer_ip,
+            "now": now,
+            "expires_at": principal.session_expires_at,
+        },
+    )
+    if result.scalar_one_or_none() is None:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="This session is no longer active. Sign in again.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    # Persist the registry record before the business handler runs. A later
+    # handler failure must not leave a successfully authenticated session
+    # invisible to the administrator's session inventory.
+    await session.commit()
+    # IPS containment applies after the Supabase session has been validated and
+    # registered. It covers every authenticated application route, not only Admin.
+    # The restriction is separate from Supabase Auth suspension.
     block_result = await session.execute(
         text(
             "SELECT id, blocked_until FROM lifelink_security_subject_blocks "
@@ -245,45 +284,6 @@ async def get_active_postgres_principal(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="This account's application access is temporarily restricted. Contact an administrator.",
         )
-    result = await session.execute(
-        text(
-            "INSERT INTO lifelink_user_sessions "
-            "(session_id, user_id, device_used, ip_address, created_at, last_seen_at, expires_at, status) "
-            "SELECT CAST(:session_id AS varchar), CAST(:user_id AS varchar), :device_used, :ip_address, :now, :now, :expires_at, 'active' "
-            "WHERE EXISTS (SELECT 1 FROM auth.sessions AS supabase_session "
-            "WHERE supabase_session.id::varchar = CAST(:session_id AS varchar) "
-            "AND supabase_session.user_id::varchar = CAST(:user_id AS varchar) "
-            "AND (supabase_session.not_after IS NULL OR supabase_session.not_after > :now)) "
-            "ON CONFLICT (session_id) DO UPDATE SET "
-            "last_seen_at = EXCLUDED.last_seen_at, device_used = EXCLUDED.device_used, "
-            "ip_address = COALESCE(EXCLUDED.ip_address, lifelink_user_sessions.ip_address), "
-            "expires_at = EXCLUDED.expires_at, status = 'active' "
-            "WHERE lifelink_user_sessions.user_id = EXCLUDED.user_id "
-            "AND lifelink_user_sessions.revoked_at IS NULL "
-            "AND lifelink_user_sessions.status <> 'revoked' "
-            "AND (EXCLUDED.expires_at IS NULL OR EXCLUDED.expires_at > now()) "
-            "RETURNING session_id"
-        ),
-        {
-            "session_id": principal.session_id,
-            "user_id": principal.subject,
-            "device_used": device_used,
-            "ip_address": peer_ip,
-            "now": now,
-            "expires_at": principal.session_expires_at,
-        },
-    )
-    if result.scalar_one_or_none() is None:
-        await session.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="This session is no longer active. Sign in again.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-    # Persist the registry record before the business handler runs. A later
-    # handler failure must not leave a successfully authenticated session
-    # invisible to the administrator's session inventory.
-    await session.commit()
     update_audit_request_context(session_id=principal.session_id)
     return principal
 
