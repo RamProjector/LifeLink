@@ -2670,9 +2670,9 @@ async function loadUsers() {
    const badge=$("security-alert-count"),tab=document.querySelector('.tab[data-page="alerts"]'),sessionToken=accessToken;
    if(!badge||!tab||!adminConsoleReady||!sessionToken)return;
    try {
-     const data=await api("/v1/admin/security/alerts?limit=1&offset=0&status=open");
+     const data=await api("/v1/admin/security/alerts/count");
      if(!adminConsoleReady||sessionToken!==accessToken)return;
-     const count=Number.isFinite(data?.total)?Math.max(0,Math.floor(data.total)):0;
+     const count=Number.isFinite(data?.open_count)?Math.max(0,Math.floor(data.open_count)):0;
      badge.textContent=count>99?"99+":String(count);
      badge.classList.toggle("hidden",count===0);
      tab.setAttribute("aria-label",count?"Security alerts, "+count+" open":"Security alerts");
