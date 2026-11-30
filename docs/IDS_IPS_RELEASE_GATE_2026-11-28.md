@@ -1026,3 +1026,14 @@ The cloud-package backend suite reports **444 passed, 1 skipped, 1 warning**, wi
 Migration 030 enables RLS on the existing session registry and IDS/IPS security-alert table, revokes direct table privileges from PUBLIC/anon/authenticated on those tables, and explicitly revokes client-role grants from the backend-only RBAC role/permission registry. The startup schema verifier now requires RLS on audit events, the role/permission registry, role findings, sessions, alerts, scanner health, Web Push subscription/outbox tables, MFA recovery approvals, and temporary security restrictions.
 
 This is a new source migration only. The connected production migration ledger/catalog mismatch remains unresolved; do not apply migration 030 or replay earlier migrations against production until a sanitized schema/grant reconciliation and non-production rehearsal are approved. The effective Render database identity and its least-privilege grants remain unverified.
+
+
+## 2026-12-01 source continuation — policy visibility and session-scope clarity
+
+PR #227 now includes a protected, audited IDS policy-read endpoint and Admin Security Center table for the effective IDS-03–IDS-12 threshold, window, severity, response, and cooldown configuration. The API returns bounded effective values only; it does not disclose raw environment settings or permit client-side policy edits. The Admin Console also has an open-alert navigation count with session-aware polling, including stop/restart behavior around MFA management, and the User sessions page explicitly distinguishes API-observed sessions from the complete Supabase Auth session inventory.
+
+The IDS-03/IDS-04 policy severity metadata was aligned with the detector definitions. IDS-10 and IDS-11 remain alert-only for shared-network safety.
+
+**Exact source continuation head at this note:** `7bf511e00a4af38192643a4fe0db1058f41fb3f3`. Subsequent source/documentation commits may advance the PR head; query GitHub before any release decision.
+
+No tests or CI were run during this continuation. These changes are source-only and do not establish deployment, schema, runtime, provider, backup, manual acceptance, or independent-review readiness. PR #227 remains open and unmerged; do not apply production migrations, change production configuration, deploy, or merge without the existing release approvals.
