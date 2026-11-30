@@ -97,7 +97,7 @@ def main() -> None:
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
     storage_calls = re.findall(
-        r"\b(?:localStorage|sessionStorage)\\.(?:getItem|setItem|removeItem)\\(([^)]*)\\)",
+        r"(?:localStorage|sessionStorage)[.](?:getItem|setItem|removeItem)[(]([^)]*)[)]",
         html,
     )
     # The only permitted persistent browser state is a per-account-scope hash of
@@ -108,7 +108,7 @@ def main() -> None:
         or storage_calls != ["key", "key,hash", "key"]
         or "pendingPushRevocationStorageKey" not in html
         or "pushEndpointHash" not in html
-        or re.search(r"\b(?:accessToken|refreshToken|recoveryAccessToken|access_token|refresh_token)\\b", ",".join(storage_calls))
+        or re.search(r"(?:accessToken|refreshToken|recoveryAccessToken|access_token|refresh_token)", ",".join(storage_calls))
     ):
         fail("only scoped hashed Web Push revocation metadata may use browser storage; administrator access and recovery tokens must remain in memory")
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
