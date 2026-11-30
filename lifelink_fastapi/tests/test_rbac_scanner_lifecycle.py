@@ -140,6 +140,7 @@ def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
         for statement, params in zip(
             failure_health_session.statements,
             failure_health_session.parameters,
+            strict=True,
         )
         if "last_error_code = 'scan_failed'" in statement
     )
