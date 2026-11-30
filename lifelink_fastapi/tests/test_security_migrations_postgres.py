@@ -828,3 +828,50 @@ def test_mixed_production_schema_reconciliation_rehearsal(pg_url):
             await conn.close()
 
     asyncio.run(scenario())
+
+def test_schema_fingerprint_captures_migrated_catalog_read_only(pg_url):
+    from scripts.security_schema_fingerprint import inspect
+
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            migrations = (
+                "021_role_policy_integrity_findings.sql",
+                "022_security_scanner_health.sql",
+                "023_rbac_assigned_by_index.sql",
+                "024_three_product_roles.sql",
+                "025_admin_web_push_delivery.sql",
+                "026_audit_event_contract.sql",
+                "027_admin_mfa_two_operator_recovery.sql",
+                "028_admin_mfa_recovery_permission.sql",
+            )
+            for filename in migrations:
+                await apply(conn, filename)
+        finally:
+            await conn.close()
+
+        report = await inspect(pg_url)
+        catalog = report["snapshot"]["catalog"]
+        assert report["safety"]["read_only"] is True
+        assert report["safety"]["writes_performed"] is False
+        assert len(report["fingerprint"]) == 64
+        assert any(
+            row["table_name"] == "lifelink_admin_mfa_recovery_approvals"
+            and row["rls_enabled"]
+            for row in catalog["tables"]
+        )
+        assert any(
+            row["trigger_name"] == "trg_lifelink_alert_admin_push"
+            for row in catalog["triggers"]
+        )
+        assert any(
+            row["function_name"] == "lifelink_enqueue_admin_push_delivery"
+            for row in catalog["functions"]
+        )
+        assert catalog["policies"]
+        assert catalog["schema_grants"]
+        assert all("definition_hash" in row for row in catalog["functions"])
+        assert all("definition" not in row for row in catalog["functions"])
+
+    asyncio.run(scenario())
