@@ -2885,7 +2885,7 @@ async function loadUsers() {
         {label:"Severity",render:r=>'<span class="tag severity-'+esc(String(r.severity||"unknown").toLowerCase())+'">'+esc(r.severity)+'</span>'},
         {label:"Threshold",render:r=>esc(r.threshold)+(r.rule_id==="IDS-10"?" distinct identities":r.rule_id==="IDS-12"?" consecutive failures":" events")},
         {label:"Window",render:r=>r.window_minutes==null?"Consecutive failures":esc(r.window_minutes)+" minutes"},
-        {label:"Response",render:r=>'<code>'+esc(r.response)+'</code>'},
+        {label:"Response",render:r=>'<span>'+esc(r.response_label||r.response)+'</span>'},
         {label:"Admin cooldown",render:r=>r.cooldown_seconds==null?"—":esc(r.cooldown_seconds)+" seconds"}
       ]);
       const note=document.createElement("p");
