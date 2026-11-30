@@ -95,6 +95,12 @@ class SupabaseAuthRepository(
                     ) ?: error("Supabase URL is not configured")
                 if (!response.isSuccessful) error("Email confirmation could not be completed. Please sign in.")
                 val user = response.body() ?: error("Supabase returned an empty account")
+                val existingSession = sessionStore.session.value
+                if (callback.kind == AuthCallbackKind.EMAIL_CHANGE && existingSession != null) {
+                    require(existingSession.userId == user.id) {
+                        "This email confirmation belongs to a different signed-in account. Sign in to the account that requested the change and retry."
+                    }
+                }
                 AuthSession(
                     accessToken = callback.accessToken,
                     refreshToken = callback.refreshToken.orEmpty(),
@@ -157,6 +163,9 @@ class SupabaseAuthRepository(
                 val currentSession = sessionStore.session.value
                     ?.takeIf { it.userId == userId }
                     ?: error("Your signed-in account changed. Please try again.")
+                require(email.trim().lowercase() != currentSession.email.trim().lowercase()) {
+                    "That email address is already on this account."
+                }
                 val authApi = api ?: error("Supabase URL is not configured")
                 var token = currentSession.accessToken.ifBlank { accessToken }
                 var response = authApi.updateEmail(
@@ -194,6 +203,9 @@ class SupabaseAuthRepository(
                 val currentSession = sessionStore.session.value
                     ?.takeIf { it.userId == userId }
                     ?: error("Your signed-in account changed. Please try again.")
+                require(currentSession.email.isNotBlank()) {
+                    "Your account email is unavailable. Sign in again before changing your password."
+                }
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
                 val authApi = api ?: error("Supabase URL is not configured")
                 val verification = authApi.signIn(
