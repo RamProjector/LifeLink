@@ -10,6 +10,7 @@ import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -18,6 +19,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("lifelink.admin_push")
+_worker_id = uuid4()
 _AAD = b"lifelink-admin-web-push:v1"
 _MAX_ATTEMPTS = 5
 _BATCH_SIZE = 10
@@ -91,6 +93,52 @@ def worker_health_snapshot() -> dict[str, Any]:
         "scope": "process_local",
     }
 
+
+
+async def persist_worker_heartbeat(
+    session: AsyncSession,
+    *,
+    state: str,
+    delivered_count: int = 0,
+    error_code: str | None = None,
+) -> None:
+    """Persist this process's sanitized heartbeat for cross-instance visibility."""
+    if state not in {"running", "healthy", "degraded"}:
+        raise ValueError("invalid_worker_state")
+    safe_error_code = "worker_sweep_failed" if error_code else None
+    await session.execute(
+        text(
+            "INSERT INTO lifelink_admin_push_worker_heartbeats "
+            "(worker_id, state, started_at, last_heartbeat_at, last_success_at, "
+            "consecutive_failures, last_error_code, last_delivered_count, updated_at) "
+            "VALUES (:worker_id, :state, now(), now(), "
+            "CASE WHEN :state = 'healthy' THEN now() ELSE NULL END, "
+            "CASE WHEN :state = 'degraded' THEN 1 ELSE 0 END, :error_code, "
+            ":delivered_count, now()) "
+            "ON CONFLICT (worker_id) DO UPDATE SET "
+            "state = EXCLUDED.state, last_heartbeat_at = now(), "
+            "last_success_at = CASE WHEN EXCLUDED.state = 'healthy' "
+            "THEN now() ELSE lifelink_admin_push_worker_heartbeats.last_success_at END, "
+            "consecutive_failures = CASE WHEN EXCLUDED.state = 'degraded' "
+            "THEN lifelink_admin_push_worker_heartbeats.consecutive_failures + 1 "
+            "WHEN EXCLUDED.state = 'healthy' THEN 0 "
+            "ELSE lifelink_admin_push_worker_heartbeats.consecutive_failures END, "
+            "last_error_code = CASE WHEN EXCLUDED.state = 'degraded' "
+            "THEN EXCLUDED.last_error_code WHEN EXCLUDED.state = 'healthy' THEN NULL "
+            "ELSE lifelink_admin_push_worker_heartbeats.last_error_code END, "
+            "last_delivered_count = CASE WHEN EXCLUDED.state = 'healthy' "
+            "THEN EXCLUDED.last_delivered_count "
+            "ELSE lifelink_admin_push_worker_heartbeats.last_delivered_count END, "
+            "updated_at = now()"
+        ),
+        {
+            "worker_id": str(_worker_id),
+            "state": state,
+            "error_code": safe_error_code,
+            "delivered_count": max(0, min(1000, int(delivered_count))),
+        },
+    )
+    await session.commit()
 
 def _encryption_key() -> bytes:
     configured = os.getenv("LIFELINK_WEB_PUSH_ENCRYPTION_KEY", "").strip()
