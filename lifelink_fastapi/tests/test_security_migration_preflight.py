@@ -1,0 +1,73 @@
+"""Unit tests for the read-only migration drift classifier."""
+from __future__ import annotations
+
+from scripts.security_migration_preflight import REQUIREMENTS, classify
+
+
+def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
+    missing = missing or set()
+    requirements = {
+        item
+        for items in REQUIREMENTS.values()
+        for item in items
+        if not item.startswith(("role_registry:", "legacy_assignments:", "permission:"))
+    }
+    requirements.update({
+        "permission:security.mfa.recovery.approve",
+        "permission_mapped:security.mfa.recovery.approve",
+    })
+    present = requirements - missing
+    return {
+        "tables": [item.split(":", 1)[1] for item in present if item.startswith("table:")],
+        "columns": [item.split(":", 1)[1] for item in present if item.startswith("column:")],
+        "indexes": [item.split(":", 1)[1] for item in present if item.startswith("index:")],
+        "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
+        "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
+        "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
+        "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
+        "rbac": {
+            "legacy_role_assignments": legacy_assignments,
+            "target_roles_present": 3,
+            "total_roles": 3,
+            "recovery_permission_present": int(
+                "permission:security.mfa.recovery.approve" in present
+            ),
+            "recovery_permission_mapped": int(
+                "permission_mapped:security.mfa.recovery.approve" in present
+            ),
+        },
+    }
+
+
+def test_complete_catalog_is_reported_present_without_claiming_migrations_applied():
+    report = classify(snapshot())
+
+    assert all(item["status"] == "PRESENT" for item in report["migrations"].values())
+    assert report["safety"]["read_only"] is True
+    assert report["safety"]["migrations_applied"] is False
+    assert report["safety"]["ledger_not_used_as_proof_of_schema_state"] is True
+
+
+def test_partial_migration_is_distinguished_from_missing_migration():
+    report = classify(snapshot(missing={"index:ix_lifelink_security_scanner_runs_status"}))
+
+    assert report["migrations"]["022"]["status"] == "PARTIAL"
+    assert report["migrations"]["022"]["missing"] == [
+        "index:ix_lifelink_security_scanner_runs_status"
+    ]
+
+
+def test_024_is_blocked_when_legacy_roles_have_assignments():
+    report = classify(snapshot(legacy_assignments=2))
+
+    assert report["migrations"]["024"]["status"] == "BLOCKED_LEGACY_ASSIGNMENTS"
+    assert "legacy_assignments:zero" in report["migrations"]["024"]["missing"]
+
+
+def test_028_detects_permission_without_admin_mapping():
+    report = classify(snapshot(missing={"permission_mapped:security.mfa.recovery.approve"}))
+
+    assert report["migrations"]["028"]["status"] == "PARTIAL"
+    assert report["migrations"]["028"]["missing"] == [
+        "permission_mapped:security.mfa.recovery.approve"
+    ]
