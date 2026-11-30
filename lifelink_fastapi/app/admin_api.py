@@ -2083,6 +2083,12 @@ async def admin_get_user_roles(
         normalized_user_id = str(UUID(user_id))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    user_exists = await session.scalar(
+        text("SELECT EXISTS (SELECT 1 FROM auth.users WHERE id = CAST(:user_id AS uuid))"),
+        {"user_id": normalized_user_id},
+    )
+    if not user_exists:
+        raise HTTPException(status_code=404, detail="User account not found")
     result = await session.execute(
         text(
             "SELECT r.role_key, r.display_name, ur.assigned_at, ur.expires_at "
