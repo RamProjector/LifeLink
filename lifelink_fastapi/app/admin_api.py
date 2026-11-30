@@ -285,6 +285,48 @@ async def _record_denied_admin_attempt(
                 "correlation_id": correlation_id,
             },
         )
+    # Detect a distributed Admin-surface access campaign from one observed
+    # network peer. This is alert-only: shared NAT/proxy addresses are not safe
+    # automatic blocking keys, so no source-IP ban is applied.
+    peer_ip = request.client.host if request and request.client else None
+    if peer_ip:
+        distinct_subjects = await session.scalar(
+            text(
+                "SELECT count(DISTINCT actor_id) FROM audit_events "
+                "WHERE ip_address = :ip_address AND outcome = 'denied' "
+                "AND timestamp >= now() - interval '10 minutes' "
+                "AND (action LIKE 'security.admin.%' OR action = 'security.revoked_session.reuse')"
+            ),
+            {"ip_address": peer_ip},
+        ) or 0
+        if int(distinct_subjects) >= 8:
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_security_alerts "
+                    "(rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
+                    "VALUES ('IDS-10', 'medium', 'open', :user_id, :session_id, "
+                    "'Multiple administrator identities were denied from one observed network peer', "
+                    "CAST(:evidence AS jsonb), :occurrences, :correlation_id) "
+                    "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
+                    "DO UPDATE SET last_seen_at = now(), "
+                    "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
+                    "evidence = EXCLUDED.evidence, "
+                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                ),
+                {
+                    "user_id": principal.subject,
+                    "session_id": principal.session_id,
+                    "evidence": __import__("json").dumps({
+                        "rule_id": "IDS-10",
+                        "window_minutes": 10,
+                        "distinct_denied_subjects": int(distinct_subjects),
+                        "source_ip": peer_ip,
+                        "response": "alert_only_no_ip_block",
+                    }),
+                    "occurrences": int(distinct_subjects),
+                    "correlation_id": correlation_id,
+                },
+            )
     await session.commit()
     # Active prevention: repeated denied access is throttled at the server-side
     # administrator boundary. The rolling audit window is shared across API
