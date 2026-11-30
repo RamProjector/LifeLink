@@ -96,6 +96,12 @@ class DatabaseMigrationTest {
             VALUES ('legacy-event', 'SYSTEM', 'Private title', 'Private body', 1, NULL, NULL, 0)
             """.trimIndent(),
         )
+        old.execSQL(
+            """
+            INSERT INTO updates
+            VALUES ('legacy-private-event', 'MESSAGE', 'Private sender', 'Sensitive chat content', 2, 'request-1', 'request', 1)
+            """.trimIndent(),
+        )
         val ownerColumn = if (version >= 7) "ownerId," else ""
         val ownerValue =
             when (version) {
@@ -148,6 +154,7 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration7To8,
                 LifeLinkDatabase.migration8To9,
                 LifeLinkDatabase.migration9To10,
+                LifeLinkDatabase.migration10To11,
             )
             .allowMainThreadQueries()
             .build()
@@ -179,6 +186,14 @@ class DatabaseMigrationTest {
             "Private body",
             migrated.updateDao().findById(legacyOwner, "legacy-event")?.body,
         )
+        val redactedPrivateUpdate = migrated.updateDao().findById(legacyOwner, "legacy-private-event")
+        assertNotNull(redactedPrivateUpdate)
+        assertEquals("New LifeLink message", redactedPrivateUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", redactedPrivateUpdate?.body)
+        assertEquals(2L, redactedPrivateUpdate?.createdAtEpochMillis)
+        assertEquals("request-1", redactedPrivateUpdate?.requestId)
+        assertEquals("request", redactedPrivateUpdate?.actionKey)
+        assertEquals(true, redactedPrivateUpdate?.isRead)
         assertNull(migrated.activeRequestDao().observeLatest("bob").first())
         assertTrue(migrated.donorDao().observeRequests("bob").first().isEmpty())
         val expectedOwner = if (version == 8) "alice" else ""
