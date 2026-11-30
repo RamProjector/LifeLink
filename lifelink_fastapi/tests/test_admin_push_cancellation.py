@@ -7,6 +7,29 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+
+def configure_vapid(monkeypatch, private_key_file, *, mismatched=False):
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = ec.generate_private_key(ec.SECP256R1()) if mismatched else private_key
+    private_key_file.write_bytes(private_key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.PKCS8,
+        encryption_algorithm=serialization.NoEncryption(),
+    ))
+    public_bytes = public_key.public_key().public_bytes(
+        encoding=serialization.Encoding.X962,
+        format=serialization.PublicFormat.UncompressedPoint,
+    )
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", base64.urlsafe_b64encode(public_bytes).decode("ascii").rstrip("="))
+    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
+    monkeypatch.setenv(
+        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
+    )
 
 
 def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_path):
@@ -60,13 +83,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         pass
 
     private_key_file = tmp_path / "vapid-private.pem"
-    private_key_file.write_text("test-key", encoding="utf-8")
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", str(private_key_file))
-    monkeypatch.setenv("LIFELINK_WEB_PUSH_VAPID_SUBJECT", "mailto:security@example.invalid")
-    monkeypatch.setenv(
-        "LIFELINK_WEB_PUSH_ENCRYPTION_KEY",
-        base64.urlsafe_b64encode(b"0123456789abcdef0123456789abcdef").decode("ascii").rstrip("="),
-    )
+    configure_vapid(monkeypatch, private_key_file)
     encrypted_subscription = admin_push.encrypt_subscription({
         "endpoint": "https://push.example.invalid/send/token",
         "keys": {"p256dh": "public", "auth": "secret"},
@@ -114,5 +131,27 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         }
         claim = next(sql for sql, _ in session.calls if "ORDER BY delivery.next_attempt_at" in sql)
         assert "delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown'" in claim
+
+    asyncio.run(run())
+
+
+
+def test_mismatched_vapid_keypair_fails_closed_before_database_mutation(monkeypatch, tmp_path):
+    from app import admin_push
+
+    class UntouchedSession:
+        def __init__(self):
+            self.calls = []
+
+        async def execute(self, statement, params=None):
+            self.calls.append((str(statement), params or {}))
+            raise AssertionError("database must not be touched with invalid VAPID configuration")
+
+    configure_vapid(monkeypatch, tmp_path / "vapid-private.pem", mismatched=True)
+
+    async def run():
+        session = UntouchedSession()
+        assert await admin_push.deliver_pending(session, {"admin-1"}) == 0
+        assert session.calls == []
 
     asyncio.run(run())
