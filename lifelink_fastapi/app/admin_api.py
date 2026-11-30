@@ -1727,6 +1727,26 @@ async def admin_web_push_delivery_health(
             "active_instances": len(active_workers),
             "stale_instances": len(worker_instances) - len(active_workers),
         }
+    fcm_state_result = await session.execute(
+        text(
+            "SELECT state, count(*) AS total, COALESCE(sum(attempt_count), 0) AS attempts, "
+            "max(last_attempt_at) AS last_attempt_at "
+            "FROM lifelink_push_delivery_outcomes GROUP BY state"
+        )
+    )
+    fcm_states = fcm_state_result.mappings().all()
+    fcm_counts = {row["state"]: int(row["total"]) for row in fcm_states}
+    fcm_attempts = sum(int(row["attempts"] or 0) for row in fcm_states)
+    fcm_last_attempt = max(
+        (row["last_attempt_at"] for row in fcm_states if row["last_attempt_at"]),
+        default=None,
+    )
+    fcm_last_24h = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM lifelink_push_delivery_outcomes "
+            "WHERE last_attempt_at >= clock_timestamp() - interval '24 hours'"
+        )
+    ) or 0)
     rows_result = await session.execute(
         text(
             "SELECT source_type, status, attempt_count, last_error_code, created_at, sent_at "
@@ -1750,6 +1770,12 @@ async def admin_web_push_delivery_health(
         "provider_configuration": provider_configuration,
         "worker": worker_snapshot,
         "worker_instances": worker_instances,
+        "mobile_fcm": {
+            "counts": fcm_counts,
+            "attempts": fcm_attempts,
+            "last_24h": fcm_last_24h,
+            "last_attempt_at": fcm_last_attempt.isoformat() if fcm_last_attempt else None,
+        },
         "items": [
             {
                 **dict(row),
