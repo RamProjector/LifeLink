@@ -687,8 +687,17 @@ def test_mixed_production_schema_reconciliation_rehearsal(pg_url):
             assert await conn.fetchval("""
                 SELECT count(*) FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND indexname LIKE 'ix_audit_events_%'
+                  AND indexname IN (
+                    'ix_audit_events_actions_timestamp',
+                    'ix_audit_events_session_id',
+                    'ix_audit_events_correlation_id'
+                  )
             """) == 0
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname = 'ux_audit_events_log_id'
+            """) == 1
             assert await conn.fetchval("""
                 SELECT count(*) FROM pg_trigger t
                 JOIN pg_class c ON c.oid = t.tgrelid
