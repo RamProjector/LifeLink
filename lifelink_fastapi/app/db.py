@@ -143,8 +143,12 @@ async def verify_production_schema() -> None:
         "lifelink_permissions",
         "lifelink_user_roles",
         "lifelink_admin_mfa_recovery_approvals",
+        "lifelink_security_subject_blocks",
     }
-    required_rls_tables = {"lifelink_admin_mfa_recovery_approvals"}
+    required_rls_tables = {
+        "lifelink_admin_mfa_recovery_approvals",
+        "lifelink_security_subject_blocks",
+    }
     async with engine.connect() as connection:
         missing_tables = await connection.execute(
             text(
@@ -492,4 +496,38 @@ async def create_all_tables() -> None:
         if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')")):
             await connection.execute(text(
                 "REVOKE ALL ON TABLE lifelink_security_scanner_runs FROM authenticated"
+            ))
+        # Temporary account containment is backend-only and applies across
+        # requester, donor, and Admin API routes after authenticated identity.
+        await connection.execute(text(
+            "CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks ("
+            "id UUID PRIMARY KEY DEFAULT gen_random_uuid(), "
+            "user_id UUID NOT NULL, blocked_until TIMESTAMPTZ NOT NULL, "
+            "reason VARCHAR(500) NOT NULL, created_by VARCHAR(128) NOT NULL, "
+            "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), revoked_at TIMESTAMPTZ, "
+            "revoked_by VARCHAR(128), CHECK (length(btrim(reason)) >= 5), "
+            "CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR "
+            "(revoked_at IS NOT NULL AND revoked_by IS NOT NULL)))"
+        ))
+        await connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user "
+            "ON lifelink_security_subject_blocks (user_id) WHERE revoked_at IS NULL"
+        ))
+        await connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry "
+            "ON lifelink_security_subject_blocks (blocked_until) WHERE revoked_at IS NULL"
+        ))
+        await connection.execute(text(
+            "ALTER TABLE lifelink_security_subject_blocks ENABLE ROW LEVEL SECURITY"
+        ))
+        await connection.execute(text(
+            "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM PUBLIC"
+        ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM anon"
+            ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM authenticated"
             ))
