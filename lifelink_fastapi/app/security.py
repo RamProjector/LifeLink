@@ -248,7 +248,7 @@ async def get_active_postgres_principal(
     block_result = await session.execute(
         text(
             "SELECT id, blocked_until FROM lifelink_security_subject_blocks "
-            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "WHERE user_id = CAST(:user_id AS varchar) AND revoked_at IS NULL "
             "AND blocked_until > :now ORDER BY created_at DESC LIMIT 1"
         ),
         {"user_id": principal.subject, "now": now},
