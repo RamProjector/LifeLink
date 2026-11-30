@@ -7,6 +7,18 @@ import org.junit.Test
 
 class NotificationPrivacyTest {
     @Test
+    fun notificationAccountTagsAreStableAndDoNotExposeAccountIdentifiers() {
+        val ownerId = "private-auth-user-id"
+        val tag = notificationAccountTag(ownerId)
+
+        assertEquals(tag, notificationAccountTag(ownerId))
+        assertNotEquals(ownerId, tag)
+        assertTrue(tag.startsWith("lifelink-account-"))
+        assertTrue(tag.removePrefix("lifelink-account-").matches(Regex("[0-9a-f]{64}")))
+        assertNotEquals(tag, notificationAccountTag("another-private-auth-user-id"))
+    }
+
+    @Test
     fun privateEventTypesNeverExposePayloadTextInPreviewOrLocalUpdate() {
         val expectedTitles = mapOf(
             "message" to "New LifeLink message",
