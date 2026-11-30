@@ -2034,6 +2034,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="role-integrity-section" id="mfa-recovery-approval-panel"><div class="overview-panel-heading"><div><h2>Administrator MFA recovery approval</h2><p class="muted small">Submit one operator approval for another administrator. A separate allowlisted administrator must submit the second approval. Approvals expire after 24 hours and are consumed once by the recovering account.</p></div><span class="snapshot-kind">Two-person control</span></div><label for="recovery-target-admin-id">Recovering administrator Auth user ID</label><input id="recovery-target-admin-id" type="text" maxlength="36" autocomplete="off" placeholder="UUID of the administrator being recovered"><label for="recovery-approval-ticket">Incident ticket reference</label><input id="recovery-approval-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><div class="actions" style="margin-top:12px"><button id="recovery-approval-submit" type="button">Submit my operator approval</button><span id="recovery-approval-message" class="muted small" role="status" aria-live="polite"></span></div></div>
   <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable background notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Detection policy</h2><p class="muted small">Effective IDS thresholds and response modes loaded from trusted server configuration. This view is read-only; changing detection policy requires a reviewed server deployment.</p></div><span class="snapshot-kind">Server policy · Read only</span></div><div id="security-rule-config" class="tablewrap" aria-live="polite"><div class="empty">Loading effective detection policy…</div></div></div>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Background push delivery</h2><p class="muted small">Durable queue state, provider retries, and delivery outcomes. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS incident timeline</h2><p class="muted small">IDS and RBAC alerts, role-policy findings, restriction creation/restoration/expiry, and blocked access attempts in one chronological view.</p></div><span class="snapshot-kind">Unified event history</span></div><div class="table-toolbar"><label class="small" for="ips-incident-user-filter">Account UUID</label><input id="ips-incident-user-filter" type="text" maxlength="36" placeholder="Filter by account UUID"><button id="ips-incident-filter-apply" class="secondary" type="button">Apply</button><button id="ips-incident-filter-clear" class="secondary" type="button">Clear</button></div><div id="ips-incident-timeline" class="tablewrap" aria-live="polite"><div class="empty">Loading IPS incident history…</div></div><div class="table-pagination"><button id="ips-incident-prev" class="secondary" type="button" disabled>Previous</button><span id="ips-incident-page" class="muted small">Latest events</span><button id="ips-incident-next" class="secondary" type="button" disabled>Next</button></div></div>
   <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alert-rule-filter">Detection rule</label><select id="alert-rule-filter" aria-label="Filter security alerts by detection rule"><option value="">All rules</option><option value="IDS-03">IDS-03</option><option value="IDS-04">IDS-04</option><option value="IDS-05">IDS-05</option><option value="IDS-06">IDS-06</option><option value="IDS-07">IDS-07</option><option value="IDS-08">IDS-08</option><option value="IDS-09">IDS-09</option><option value="IDS-10">IDS-10</option><option value="IDS-11">IDS-11</option><option value="IDS-12">IDS-12</option><option value="RBAC-01">RBAC-01</option><option value="RBAC-02">RBAC-02</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
@@ -2872,6 +2873,34 @@ async function loadUsers() {
       if(token===pageLoadToken)$("analytics-summary").removeAttribute("aria-busy");
     }
   }
+  async function loadSecurityRuleConfig() {
+    const token=pageLoadToken,el=$("security-rule-config");
+    setLoadingState("security-rule-config","Loading detection policy","Retrieving effective server-side IDS thresholds and responses…");
+    try {
+      const data=await api("/v1/admin/security/rules");
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      if(!data||!Array.isArray(data.items)||data.configuration_source!=="server_environment"||data.client_editable!==false)throw new Error("Unexpected detection policy response");
+      el.innerHTML=table(data.items,[
+        {label:"Rule",render:r=>'<div class="alert-incident"><strong>'+esc(r.rule_id)+'</strong><span>'+esc(r.name)+'</span></div>'},
+        {label:"Severity",render:r=>'<span class="tag severity-'+esc(String(r.severity||"unknown").toLowerCase())+'">'+esc(r.severity)+'</span>'},
+        {label:"Threshold",render:r=>esc(r.threshold)+(r.rule_id==="IDS-10"?" distinct identities":r.rule_id==="IDS-12"?" consecutive failures":" events")},
+        {label:"Window",render:r=>r.window_minutes==null?"Consecutive failures":esc(r.window_minutes)+" minutes"},
+        {label:"Response",render:r=>'<code>'+esc(r.response)+'</code>'},
+        {label:"Admin cooldown",render:r=>r.cooldown_seconds==null?"—":esc(r.cooldown_seconds)+" seconds"}
+      ]);
+      const note=document.createElement("p");
+      note.className="muted small";
+      note.textContent="Configuration source: trusted server environment. Values are not editable from the browser.";
+      el.appendChild(note);
+      wireTableTools(el);
+    } catch(error) {
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      setErrorState("security-rule-config","Detection policy unavailable",safeError(error,"The effective IDS policy could not be retrieved."),()=>loadPage("alerts"));
+    } finally {
+      if(token===pageLoadToken)el.removeAttribute("aria-busy");
+    }
+  }
+
   async function loadScannerHealth() {
     const token=pageLoadToken,el=$("scanner-health");
     setLoadingState("scanner-health","Checking scanner health","Retrieving the last persisted IDS/IPS scanner result…");
@@ -2989,7 +3018,7 @@ async function loadUsers() {
       if(page==="roles") await loadRoles();
       if(page==="audit") await loadEvents("audit");
       if(page==="sessions") await loadSessions();
-      if(page==="alerts"){ await Promise.all([loadAlerts(), loadIpsIncidentTimeline(), loadRoleIntegrity(), loadScannerHealth(), loadPushDeliveryHealth()]); }
+      if(page==="alerts"){ await Promise.all([loadAlerts(), loadIpsIncidentTimeline(), loadRoleIntegrity(), loadScannerHealth(), loadPushDeliveryHealth(), loadSecurityRuleConfig()]); }
       if(page==="errors") await loadEvents("errors");
     } catch(e) {
       if(token!==pageLoadToken||activePage!==page)return;
