@@ -117,7 +117,7 @@ def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str,
 
 
 async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) -> int:
-    """Deliver only to currently allowlisted admins; persist retries and revocations."""
+    """Deliver only to currently allowlisted admins with an active, non-expired admin role; persist retries and revocations."""
     allowed_ids = sorted({str(item).strip() for item in allowed_admin_ids if str(item).strip()})
     if not allowed_ids:
         # Fail closed without mutating subscriptions if the server allowlist is absent.
@@ -146,16 +146,30 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "UPDATE lifelink_admin_notification_deliveries SET status = 'failed', "
             "next_attempt_at = now(), updated_at = now(), last_error_code = 'admin_access_revoked' "
             "WHERE status IN ('queued', 'failed', 'sending') AND subscription_id IN ("
-            "SELECT id FROM lifelink_admin_push_subscriptions "
-            "WHERE revoked_at IS NULL AND user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))"
+            "SELECT subscription.id FROM lifelink_admin_push_subscriptions AS subscription "
+            "WHERE subscription.revoked_at IS NULL AND ("
+            "subscription.user_id <> ALL(CAST(:allowed_admin_ids AS varchar[])) OR NOT EXISTS ("
+            "SELECT 1 FROM lifelink_user_roles AS user_role "
+            "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
+            "WHERE user_role.user_id::text = subscription.user_id "
+            "AND assigned_role.role_key = 'admin' "
+            "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())"
+            "))"
             ")"
         ),
         {"allowed_admin_ids": allowed_ids},
     )
     await session.execute(
         text(
-            "UPDATE lifelink_admin_push_subscriptions SET revoked_at = now() "
-            "WHERE revoked_at IS NULL AND user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))"
+            "UPDATE lifelink_admin_push_subscriptions AS subscription SET revoked_at = now() "
+            "WHERE subscription.revoked_at IS NULL AND ("
+            "subscription.user_id <> ALL(CAST(:allowed_admin_ids AS varchar[])) OR NOT EXISTS ("
+            "SELECT 1 FROM lifelink_user_roles AS user_role "
+            "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
+            "WHERE user_role.user_id::text = subscription.user_id "
+            "AND assigned_role.role_key = 'admin' "
+            "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())"
+            "))"
         ),
         {"allowed_admin_ids": allowed_ids},
     )
@@ -186,6 +200,11 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "AND delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown' "
             "AND subscription.revoked_at IS NULL "
             "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
+            "AND EXISTS (SELECT 1 FROM lifelink_user_roles AS user_role "
+            "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
+            "WHERE user_role.user_id::text = subscription.user_id "
+            "AND assigned_role.role_key = 'admin' "
+            "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())) "
             "ORDER BY delivery.next_attempt_at, delivery.created_at "
             "LIMIT :batch_size FOR UPDATE OF delivery SKIP LOCKED"
         ),
@@ -227,6 +246,11 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 "AND delivery.attempt_count = :attempt "
                 "AND subscription.id = :subscription_id AND subscription.revoked_at IS NULL "
                 "AND subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[])) "
+                "AND EXISTS (SELECT 1 FROM lifelink_user_roles AS user_role "
+                "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
+                "WHERE user_role.user_id::text = subscription.user_id "
+                "AND assigned_role.role_key = 'admin' "
+                "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())) "
                 "FOR UPDATE OF subscription, delivery"
             ),
             {
