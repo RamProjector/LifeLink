@@ -107,6 +107,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (26, "audit_event_contract"),
                 (27, "admin_mfa_two_operator_recovery"),
                 (28, "admin_mfa_recovery_permission"),
+                (29, "security_subject_blocks"),
                 (30, "security_alerts_and_sessions_rls"),
                 (31, "ids_ips_audit_correlation_indexes"),
             )]
@@ -122,7 +123,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             for filename in migrations[6:]:
                 await apply(conn, filename)
 
-            # All eight migrations must be safe to replay on the same schema.
+            # All eleven migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
 
@@ -182,6 +183,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "lifelink_admin_notification_deliveries",
                 "audit_events",
                 "lifelink_admin_mfa_recovery_approvals",
+                "lifelink_security_subject_blocks",
                 "lifelink_user_sessions",
                 "lifelink_security_alerts",
                 "lifelink_roles",
