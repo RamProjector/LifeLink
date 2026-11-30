@@ -20,9 +20,13 @@ import java.security.MessageDigest
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
 
-    /** Removes lock-screen notifications when the owning account is signed out. */
-    fun cancelAll(context: Context) {
-        ContextCompat.getSystemService(context, NotificationManager::class.java)?.cancelAll()
+    /** Removes only the notifications belonging to the account being removed. */
+    fun cancelForAccount(context: Context, ownerId: String) {
+        if (ownerId.isBlank()) return
+        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        manager.activeNotifications
+            .filter { it.tag == ownerId }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     fun createChannels(context: Context) {
@@ -84,7 +88,7 @@ object LifeLinkNotifications {
                 return@launchAccountWrite
             }
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-            postNotification(context, title, body, eventId, pendingIntent)
+            postNotification(context, ownerId, title, body, eventId, pendingIntent)
         }
     }
 
@@ -115,6 +119,7 @@ object LifeLinkNotifications {
 
     private fun postNotification(
         context: Context,
+        ownerId: String,
         title: String,
         body: String,
         eventId: String,
@@ -130,7 +135,7 @@ object LifeLinkNotifications {
             .setContentIntent(pendingIntent)
             .build()
         ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify(eventId.hashCode(), notification)
+            ?.notify(ownerId, eventId.hashCode(), notification)
     }
 }
 
