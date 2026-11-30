@@ -86,6 +86,31 @@ def run_scenario(pg_url: str, scenario):
                         CHECK (status IN ('active', 'revoked', 'expired'))
                 )
             """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL,
+                    blocked_until TIMESTAMPTZ NOT NULL,
+                    reason VARCHAR(500) NOT NULL,
+                    created_by VARCHAR(128) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    revoked_at TIMESTAMPTZ,
+                    revoked_by VARCHAR(128),
+                    CHECK (length(btrim(reason)) >= 5),
+                    CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR
+                           (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
+                )
+            """))
+            await conn.execute(text("""
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user
+                    ON lifelink_security_subject_blocks (user_id)
+                    WHERE revoked_at IS NULL
+            """))
+            await conn.execute(text("""
+                CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry
+                    ON lifelink_security_subject_blocks (blocked_until)
+                    WHERE revoked_at IS NULL
+            """))
         import asyncpg
         host = parse_qs(urlsplit(pg_url).query)["host"][0]
         migration_connection = await asyncpg.connect(
