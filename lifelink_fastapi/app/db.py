@@ -185,6 +185,30 @@ async def verify_production_schema() -> None:
             {"table_names": sorted(required_rls_tables)},
         )
         missing.extend(f"rls:{row[0]}" for row in rls_result.fetchall())
+        client_grants = await connection.execute(
+            text(
+                "SELECT required.table_name, client_role.rolname "
+                "FROM unnest(CAST(:table_names AS text[])) AS required(table_name) "
+                "JOIN pg_class relation ON relation.relname = required.table_name "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "AND namespace.nspname = 'public' "
+                "CROSS JOIN pg_roles client_role "
+                "WHERE client_role.rolname IN ('anon', 'authenticated') "
+                "AND ("
+                "has_table_privilege(client_role.oid, relation.oid, 'SELECT') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'INSERT') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'UPDATE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'DELETE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'TRUNCATE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'REFERENCES') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'TRIGGER')"
+                ") ORDER BY required.table_name, client_role.rolname"
+            ),
+            {"table_names": sorted(required_rls_tables)},
+        )
+        missing.extend(
+            f"grant:{row[0]}.{row[1]}" for row in client_grants.fetchall()
+        )
         missing_triggers = await connection.execute(
             text(
                 "SELECT required.table_name, required.trigger_name "
