@@ -4,7 +4,12 @@ import asyncio
 
 import pytest
 
-from scripts.security_schema_fingerprint import QUERIES, inspect, stable_fingerprint
+from scripts.security_schema_fingerprint import (
+    QUERIES,
+    _json_safe,
+    inspect,
+    stable_fingerprint,
+)
 
 
 def test_fingerprint_is_stable_for_equivalent_mapping_order():
@@ -17,6 +22,13 @@ def test_fingerprint_is_stable_for_equivalent_mapping_order():
         "identity": {"role": "postgres", "database": "lifelink"},
     }
     assert stable_fingerprint(first) == stable_fingerprint(second)
+
+
+def test_json_safe_decodes_nested_postgresql_name_values():
+    value = {"policy_roles": [b"authenticated", b"service_role"]}
+    assert _json_safe(value) == {
+        "policy_roles": ["authenticated", "service_role"]
+    }
 
 
 def test_fingerprint_changes_when_catalog_metadata_changes():
