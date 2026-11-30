@@ -1629,6 +1629,7 @@ async def admin_security_alerts(
     offset: int = Query(default=0, ge=0),
     alert_status: str | None = Query(default=None, alias="status", pattern="^(open|acknowledged|investigating|resolved|false_positive)$"),
     correlation_id: str | None = Query(default=None, max_length=80),
+    rule_id: str | None = Query(default=None, pattern=r"^IDS-[0-9]{2}$"),
     x_correlation_id: str | None = Header(default=None),
 ):
     # Detection runs in the independent lifespan scanner. Keep this GET read-only:
@@ -1640,17 +1641,18 @@ async def admin_security_alerts(
             "FROM lifelink_security_alerts "
             "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
+            "AND (CAST(:rule_id AS varchar) IS NULL OR rule_id = CAST(:rule_id AS varchar)) "
             "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, "
             "last_seen_at DESC LIMIT :limit OFFSET :offset"
         ),
-        {"status": alert_status, "correlation_id": correlation_id, "limit": limit, "offset": offset},
+        {"status": alert_status, "correlation_id": correlation_id, "rule_id": rule_id, "limit": limit, "offset": offset},
     )
     rows = result.mappings().all()
     await _write_audit(
         session, principal.subject, "admin.security.alerts.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
         target_type="security_alerts", correlation_id=_correlation_id(x_correlation_id),
-        metadata={"limit": limit, "offset": offset, "status": alert_status, "correlation_filtered": correlation_id is not None},
+        metadata={"limit": limit, "offset": offset, "status": alert_status, "rule_id": rule_id, "correlation_filtered": correlation_id is not None},
     )
     await session.commit()
     return {
