@@ -11,6 +11,7 @@ from typing import Literal
 from urllib.parse import urlsplit
 from uuid import UUID, uuid4
 
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select, text
@@ -1049,6 +1050,10 @@ class AdminWebPushKeys(BaseModel):
         decoded = cls._decode_key(value)
         if len(decoded) != 65 or decoded[0] != 4:
             raise ValueError("Web Push p256dh must be an uncompressed P-256 public key")
+        try:
+            ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), decoded)
+        except ValueError as exc:
+            raise ValueError("Web Push p256dh must be a valid P-256 curve point") from exc
         return value
 
     @field_validator("auth")
