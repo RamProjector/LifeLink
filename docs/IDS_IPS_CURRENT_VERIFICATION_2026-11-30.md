@@ -130,3 +130,14 @@ The RBAC scanner now reconciles every configured server-side administrator allow
 - Configuration values are compared as text; malformed or stale allowlist entries are not cast to UUID and cannot abort the scan.
 
 This is source implementation on PR #227 only. It does not provision accounts or role assignments, change the production allowlist, enable enforcement, or establish production readiness. No tests or production writes were performed for this change.
+
+## RBAC finding lifecycle reconciliation — source implementation
+
+The periodic scanner now closes stale account-level findings instead of leaving corrected conditions open indefinitely:
+
+- RBAC-01 resolves the matching user/role finding when applicability is restored, and resolves non-allowlist findings when the corresponding active assignment expires or is removed. The two allowlist provisioning findings remain open until the account/assignment is corrected or the configured identity is otherwise reconciled.
+- RBAC-02 resolves the matching permission finding when the approved mapping is restored, and resolves findings whose corresponding active assignment no longer exists.
+- RBAC-03 resolves a role finding when its approved permission mapping is restored, and resolves an unapproved-role finding only after that extra role definition is removed.
+- Resolution is limited by rule, affected user/role, finding evidence, and active status; unrelated findings are not bulk-closed.
+
+These are source changes on PR #227. No database migration, production assignment, deployment, or test execution was performed for this work.
