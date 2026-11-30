@@ -25,7 +25,7 @@ The migration rehearsal initially failed only because the repository-wide pytest
 
 ## Migration rehearsal scope
 
-The disposable PostgreSQL fixture applies the existing prerequisite schema (005 and 017–020), then migrations 021–028. It checks idempotent replay, role/permission outcomes, audit backfill, RLS and client-role denial, trusted service-role grants, notification enqueue triggers, and two-operator MFA recovery constraints/consumption.
+The disposable PostgreSQL fixture applies the existing prerequisite schema (005 and 017–020), then migrations 021–031, including the IDS/IPS correlation indexes and their validity/readiness guards. It checks idempotent replay, role/permission outcomes, audit backfill, RLS and client-role denial, trusted service-role grants, notification enqueue triggers, and two-operator MFA recovery constraints/consumption.
 
 This is a focused security-migration rehearsal, **not** a complete replay of every historical SQL file and **not** a production-shaped schema-drift rehearsal. The repository currently contains SQL files 001–014 (including two distinct 013 files) and 017–028; files 015 and 016 are absent. The historical chain and migration ledger therefore require an explicit reviewed baseline/reconciliation plan rather than assuming a contiguous numbered sequence.
 
