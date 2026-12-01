@@ -13,11 +13,13 @@ class FakeSession:
     def __init__(self, rowcount: int):
         self.rowcount = rowcount
         self.statements = []
+        self.statement_objects = []
         self.parameters = []
         self.commits = 0
 
     async def execute(self, statement):
         self.statements.append(str(statement))
+        self.statement_objects.append(statement)
         self.parameters.append(statement.compile().params)
         return FakeResult(self.rowcount)
 
@@ -46,7 +48,9 @@ def test_only_provider_confirmed_unregistered_token_is_cleared():
     bound_values = set(session.parameters[0].values())
     assert "alice" in bound_values
     assert "old-token" in bound_values
+    assert "healthy-token" not in bound_values
     assert None in bound_values
+    assert len(session.statement_objects) == 1
     assert session.commits == 1
 
 
@@ -109,3 +113,30 @@ def test_token_cleanup_database_failure_is_nonfatal_and_rolled_back():
     assert result == 0
     assert session.commits == 0
     assert session.rollbacks == 1
+
+
+def test_two_invalid_owners_clear_only_the_exact_rejected_tokens():
+    from app.main_postgres import _clear_unregistered_fcm_tokens
+
+    session = FakeSession(rowcount=1)
+    recipients = [
+        ("alice", "alice-old-token"),
+        ("bob", "bob-old-token"),
+        ("carol", "carol-healthy-token"),
+    ]
+    outcomes = [
+        SimpleNamespace(owner_id="alice", state="invalid_token"),
+        SimpleNamespace(owner_id="bob", state="invalid_token"),
+        SimpleNamespace(owner_id="carol", state="transient_failure"),
+    ]
+
+    invalidated = asyncio.run(_clear_unregistered_fcm_tokens(session, recipients, outcomes))
+
+    assert invalidated == 2
+    assert len(session.statement_objects) == 2
+    bound_values = [set(params.values()) for params in session.parameters]
+    assert any("alice" in values and "alice-old-token" in values for values in bound_values)
+    assert any("bob" in values and "bob-old-token" in values for values in bound_values)
+    assert all("carol" not in values and "carol-healthy-token" not in values for values in bound_values)
+    assert all(None in values for values in bound_values)
+    assert session.commits == 1
