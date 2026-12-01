@@ -217,13 +217,15 @@ def public_vapid_key() -> str:
     return value
 
 
-def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str, subject: str) -> None:
+def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str, subject: str):
+    """Return only after the push service provides an explicit successful HTTP response."""
     import requests
+    from types import SimpleNamespace
 
     with requests.Session() as push_session:
         # Do not follow a push-service redirect to an arbitrary host.
         push_session.max_redirects = 0
-        webpush(
+        response = webpush(
             subscription_info=subscription,
             data=json.dumps(payload, separators=(",", ":")),
             vapid_private_key=private_key,
@@ -232,6 +234,14 @@ def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str,
             timeout=15,
             requests_session=push_session,
         )
+    status_code = getattr(response, "status_code", None)
+    if not isinstance(status_code, int) or not 200 <= status_code < 300:
+        # Retain only the numeric status for bounded retry classification.
+        # Never propagate provider response bodies or headers into logs/audit rows.
+        error = RuntimeError("web_push_provider_non_success_response")
+        error.response = SimpleNamespace(status_code=status_code)
+        raise error
+    return status_code
 
 
 async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) -> int:
