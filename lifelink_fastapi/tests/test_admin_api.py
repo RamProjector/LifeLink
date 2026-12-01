@@ -685,7 +685,9 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert():
             summary="Repeated unauthorized admin access",
         )
 
-    asyncio.run(check())
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(check())
+    assert error.value.status_code == 429
     statements = "\n".join(session.statements)
     assert "INSERT INTO audit_events" in statements
     assert "INSERT INTO lifelink_security_alerts" in statements
@@ -1030,7 +1032,7 @@ def test_security_alert_status_change_audit_uses_request_correlation(monkeypatch
     async def check():
         response = await admin_api.admin_update_security_alert(
             alert_id="alert-1",
-            payload=admin_api.AdminAlertUpdate(status="resolved"),
+            payload=admin_api.AdminAlertUpdate(status="resolved", reason="Reviewed and resolved after incident containment."),
             request=_request_context(),
             session=session,
             principal=Principal(subject="admin-1", email_verified=True, session_id="session-1"),
@@ -1056,6 +1058,9 @@ def test_security_alert_reads_do_not_trigger_rbac_scans(monkeypatch):
     class Session:
         async def execute(self, statement, params=None):
             return EmptyRows()
+
+        async def scalar(self, statement, params=None):
+            return 0
 
         async def commit(self):
             return None
@@ -1086,6 +1091,8 @@ def test_security_alert_reads_do_not_trigger_rbac_scans(monkeypatch):
             offset=0,
             alert_status=None,
             correlation_id="previous-alert-correlation",
+            rule_id=None,
+            severity=None,
             x_correlation_id="filter-request-correlation",
         )
         assert filtered["items"] == []
@@ -1101,6 +1108,8 @@ def test_security_alert_reads_do_not_trigger_rbac_scans(monkeypatch):
             offset=0,
             alert_status=None,
             correlation_id="",
+            rule_id=None,
+            severity=None,
             x_correlation_id="empty-filter-request-correlation",
         )
         assert empty_filtered["items"] == []
@@ -1115,6 +1124,8 @@ def test_security_alert_reads_do_not_trigger_rbac_scans(monkeypatch):
             offset=0,
             alert_status=None,
             correlation_id=None,
+            rule_id=None,
+            severity=None,
             x_correlation_id="unfiltered-request-correlation",
         )
         assert scan_calls == 0
@@ -1181,7 +1192,7 @@ def test_background_rbac_finding_uses_system_actor_without_request_context():
             self.executed.append((str(statement), params or {}))
             return await super().execute(statement, params)
 
-    session = CaptureSession()
+    session = CaptureSession(scalar_values=[None])
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
 
     asyncio.run(
@@ -1257,7 +1268,7 @@ def test_rbac_scanner_runs_without_http_request_context():
     findings = asyncio.run(_scan_rbac_discrepancies(session, principal, None))
 
     assert findings == 0
-    assert "FROM lifelink_user_roles ur" in session.statements[0]
+    assert any("FROM lifelink_user_roles ur" in statement for statement in session.statements)
 
 def test_rbac_permission_policy_has_exactly_three_product_roles():
     from app.admin_api import RBAC_APPROVED_PERMISSION_MATRIX, _rbac_permission_mismatch
@@ -1948,9 +1959,12 @@ def test_rbac_discrepancy_scan_uses_statement_time_for_active_assignments(monkey
     count = asyncio.run(admin_api._scan_rbac_discrepancies(session, principal, None))
 
     assert count == 0
-    assert len(session.statements) == 1
-    assert "ur.expires_at > statement_timestamp()" in session.statements[0]
-    assert "ur.expires_at > now()" not in session.statements[0]
+    assignment_query = next(
+        statement for statement in session.statements
+        if "FROM lifelink_user_roles ur" in statement
+    )
+    assert "ur.expires_at > statement_timestamp()" in assignment_query
+    assert "ur.expires_at > now()" not in assignment_query
 
 
 
@@ -2479,6 +2493,8 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
                 return Result([("messages",)])
             if "pg_trigger" in sql:
                 return Result([("lifelink_security_alerts", "trg_lifelink_alert_admin_push")])
+            if "has_table_privilege" in sql:
+                return Result([])
             return Result([("log_id",)])
 
     class ConnectionContext:
