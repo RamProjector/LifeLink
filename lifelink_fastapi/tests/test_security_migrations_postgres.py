@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-031.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-033.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -65,7 +65,7 @@ async def reset_database(conn, *, seed_legacy_audit: bool = False) -> None:
         )
     """)
 
-    # Recreate the actual application prerequisites used by migrations 017-027.
+    # Recreate the actual application prerequisites used by migrations 017-033.
     await conn.execute((ROOT / "sql" / "005_audit_events.sql").read_text(encoding="utf-8"))
     if seed_legacy_audit:
         await conn.execute("""
@@ -110,6 +110,8 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (29, "security_subject_blocks"),
                 (30, "security_alerts_and_sessions_rls"),
                 (31, "ids_ips_audit_correlation_indexes"),
+                (32, "admin_push_worker_heartbeats"),
+                (33, "push_delivery_outcomes"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -123,7 +125,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             for filename in migrations[6:]:
                 await apply(conn, filename)
 
-            # All eleven migrations must be safe to replay on the same schema.
+            # All thirteen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
 
@@ -190,6 +192,8 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "lifelink_permissions",
                 "lifelink_user_roles",
                 "lifelink_role_permissions",
+                "lifelink_admin_push_worker_heartbeats",
+                "lifelink_push_delivery_outcomes",
             )
             for table in protected_tables:
                 enabled = await conn.fetchval("""
@@ -218,8 +222,28 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "lifelink_permissions",
                 "lifelink_user_roles",
                 "lifelink_role_permissions",
+                "lifelink_admin_push_worker_heartbeats",
+                "lifelink_push_delivery_outcomes",
             ])
             assert client_privileges == 0, "client roles retain direct privileges on sensitive IDS/IPS state"
+
+            client_sequence_privileges = await conn.fetchval("""
+                SELECT count(*)
+                FROM pg_class c
+                JOIN pg_namespace n ON n.oid = c.relnamespace
+                CROSS JOIN LATERAL aclexplode(
+                    COALESCE(c.relacl, acldefault('S', c.relowner))
+                ) AS acl
+                LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+                WHERE n.nspname = 'public'
+                  AND c.relkind = 'S'
+                  AND c.relname = 'lifelink_push_delivery_outcomes_delivery_id_seq'
+                  AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+                  AND acl.privilege_type IN ('USAGE', 'SELECT', 'UPDATE')
+            """)
+            assert client_sequence_privileges == 0, (
+                "client roles retain direct privileges on the FCM delivery identity sequence"
+            )
 
             assert await conn.fetchval("""
                 SELECT
