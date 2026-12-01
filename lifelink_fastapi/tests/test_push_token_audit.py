@@ -105,6 +105,7 @@ def test_push_token_unregistration_is_audited_without_recording_token(monkeypatc
     response = asyncio.run(
         main_postgres.unregister_push_token(
             request=request,
+            payload=main_postgres.PushTokenIn(token="registered-secret-token"),
             session=session,
             principal=principal,
         )
@@ -178,6 +179,7 @@ def test_push_token_unregistration_is_idempotent_when_no_token_exists(monkeypatc
     response = asyncio.run(
         main_postgres.unregister_push_token(
             request=request,
+            payload=main_postgres.PushTokenIn(token="already-removed-token"),
             session=session,
             principal=principal,
         )
