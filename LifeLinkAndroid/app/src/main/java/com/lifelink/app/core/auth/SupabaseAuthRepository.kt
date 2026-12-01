@@ -316,12 +316,26 @@ class SupabaseAuthRepository(
     @Suppress("TooGenericExceptionCaught")
     suspend fun signOut(): Result<Unit> {
         val activeSession = sessionStore.session.value
-        // Clear local credentials immediately; captured credentials are used only for revocation.
-        sessionStore.clear()
-        if (activeSession == null) return Result.success(Unit)
+        if (activeSession == null) {
+            sessionStore.clear()
+            return Result.success(Unit)
+        }
         return withContext(Dispatchers.IO) {
+            var pushRevocationFailure: Throwable? = null
             try {
-                val pushRevocationFailure = runCatching { revokePushRegistration(activeSession) }.exceptionOrNull()
+                try {
+                    revokePushRegistration(activeSession)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    pushRevocationFailure = error
+                }
+            } finally {
+                // Keep the session available during revocation so an expired access
+                // token can be refreshed; local credentials are still cleared on failure.
+                sessionStore.clear()
+            }
+            try {
                 val response = api?.signOut(
                     publishableKey,
                     "Bearer ${activeSession.accessToken}",
