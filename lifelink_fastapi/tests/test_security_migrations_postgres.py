@@ -757,6 +757,74 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                     WHERE ticket_reference = :ticket AND consumed_at IS NULL
                 """), {"ticket": partial_ticket})
                 assert partial_state.scalar_one() == 2
+
+            # Race an approval expiry after the handler's eligibility count but
+            # before its guarded consumption UPDATE. The handler must roll back
+            # rather than consume only the approval that remained active.
+            race_ticket = "INC-PERSISTED-EXPIRY-RACE"
+            async with factory() as session:
+                await session.execute(text("""
+                    INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                        (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
+                    VALUES (:ticket, CAST(:target AS uuid), CAST(:operator_a AS uuid),
+                            statement_timestamp(), statement_timestamp() + interval '1 day'),
+                           (:ticket, CAST(:target AS uuid), CAST(:operator_b AS uuid),
+                            statement_timestamp(), statement_timestamp() + interval '1 day')
+                """), {
+                    "ticket": race_ticket,
+                    "target": str(target),
+                    "operator_a": str(operator_a),
+                    "operator_b": str(operator_b),
+                })
+                await session.commit()
+
+            async with factory() as session:
+                original_scalar = session.scalar
+
+                async def expire_one_after_eligibility(statement, params=None):
+                    result = await original_scalar(statement, params)
+                    if "SELECT count(DISTINCT operator_user_id)" in str(statement):
+                        async with engine.begin() as concurrent_connection:
+                            await concurrent_connection.execute(text("""
+                                UPDATE public.lifelink_admin_mfa_recovery_approvals
+                                SET expires_at = statement_timestamp() - interval '1 second'
+                                WHERE ticket_reference = :ticket
+                                  AND target_user_id = CAST(:target AS uuid)
+                                  AND operator_user_id = CAST(:operator AS uuid)
+                                  AND consumed_at IS NULL
+                            """), {
+                                "ticket": race_ticket,
+                                "target": str(target),
+                                "operator": str(operator_b),
+                            })
+                    return result
+
+                session.scalar = expire_one_after_eligibility
+                race_payload = admin_api.AdminMfaAuditEvent(
+                    event_type="recovery_reenrollment_verified",
+                    verified_factor_count=2,
+                    ticket_reference=race_ticket,
+                )
+                with pytest.raises(HTTPException) as race:
+                    await admin_api.admin_mfa_event(
+                        payload=race_payload,
+                        request=SimpleNamespace(url=SimpleNamespace(path="/v1/admin/mfa/events")),
+                        session=session,
+                        principal=principal,
+                        x_correlation_id="persisted-recovery-expiry-race",
+                    )
+                assert race.value.status_code == 409
+
+            async with factory() as session:
+                race_state = await session.execute(text("""
+                    SELECT count(*) FILTER (WHERE consumed_at IS NULL) AS unconsumed,
+                           count(*) FILTER (WHERE expires_at <= statement_timestamp()) AS expired
+                    FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = :ticket
+                """), {"ticket": race_ticket})
+                state = race_state.mappings().one()
+                assert state["unconsumed"] == 2
+                assert state["expired"] == 1
         finally:
             await engine.dispose()
 
