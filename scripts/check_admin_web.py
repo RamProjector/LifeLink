@@ -183,7 +183,7 @@ def main() -> None:
     if (
         "internal fun notificationAccountTag(ownerId: String)" not in android_notifications
         or "manager.activeNotifications" not in android_notifications
-        or "filter { it.tag == accountTag }" not in android_notifications
+        or "filter { it.tag == accountTag || it.tag == null }" not in android_notifications
         or "notify(notificationAccountTag(ownerId)" not in android_notifications
         or "notify(ownerId," in android_notifications
         or "it.tag == ownerId" in android_notifications
