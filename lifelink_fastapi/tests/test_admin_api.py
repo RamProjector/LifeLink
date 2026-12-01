@@ -2769,3 +2769,51 @@ def test_admin_surface_cooldown_blocks_requests_after_repeated_denials(monkeypat
         assert session.parameters["actor_id"] == "user-1"
 
     asyncio.run(scenario())
+
+
+def test_incident_timeline_hides_role_policy_evidence_without_audit_read():
+    from app.admin_api import admin_security_incidents
+
+    class IncidentSession(FakeSession):
+        def __init__(self):
+            super().__init__(scalar_values=[0])
+            self.incident_params = None
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            result = await super().execute(statement, params)
+            if "WITH incident_events AS" in sql:
+                self.incident_params = params
+                return SimpleNamespace(
+                    mappings=lambda: SimpleNamespace(all=lambda: [])
+                )
+            return result
+
+    async def check():
+        session = IncidentSession()
+        result = await admin_security_incidents(
+            request=_request_context(),
+            session=session,
+            principal=Principal(
+                subject="admin-1",
+                email_verified=True,
+                session_id="admin-session",
+                assurance_level="aal2",
+            ),
+            limit=25,
+            offset=0,
+            user_id=None,
+            correlation_id=None,
+            session_id=None,
+            x_correlation_id=None,
+        )
+        assert result["items"] == []
+        assert session.incident_params["role_findings_allowed"] is False
+        timeline_sql = next(
+            statement for statement in session.statements if "WITH incident_events AS" in statement
+        )
+        assert "FROM lifelink_security_alerts alert" in timeline_sql
+        assert "FROM lifelink_role_security_findings finding WHERE :role_findings_allowed" in timeline_sql
+        assert session.commit_calls == 1
+
+    asyncio.run(check())
