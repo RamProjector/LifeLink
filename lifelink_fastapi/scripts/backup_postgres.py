@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -19,6 +20,21 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import parse_qsl, unquote, urlsplit
+
+
+class BackupError(RuntimeError):
+    """Safe, bounded backup failure that may be reported to the CLI user."""
+
+
+def _is_local_database_host(host: str) -> bool:
+    if host.startswith("/"):
+        return True
+    if host.lower() == "localhost" or host.lower().endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
@@ -56,7 +72,7 @@ def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
         env.pop("PGPASSWORD", None)
 
     sslmode = query.get("sslmode") or query.get("ssl")
-    if not sslmode:
+    if not sslmode and not _is_local_database_host(host):
         sslmode = "require"
     if sslmode:
         allowed_ssl_modes = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
@@ -84,7 +100,7 @@ def _run(command: list[str], env: dict[str, str]) -> subprocess.CompletedProcess
         )
     except subprocess.CalledProcessError as exc:
         executable = Path(command[0]).name
-        raise RuntimeError(f"{executable} failed with exit code {exc.returncode}") from exc
+        raise BackupError(f"{executable} failed with exit code {exc.returncode}") from exc
 
 
 def _sha256(path: Path) -> str:
@@ -107,7 +123,7 @@ def create_backup(
     pg_dump = pg_dump_executable or shutil.which("pg_dump")
     pg_restore = pg_restore_executable or shutil.which("pg_restore")
     if not pg_dump or not pg_restore:
-        raise RuntimeError("PostgreSQL client tools pg_dump and pg_restore are required")
+        raise BackupError("PostgreSQL client tools pg_dump and pg_restore are required")
 
     output_dir_existed = output_dir.exists()
     output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -148,7 +164,7 @@ def create_backup(
             env,
         )
         if not archive_temp.is_file() or archive_temp.stat().st_size == 0:
-            raise RuntimeError("pg_dump produced an empty backup")
+            raise BackupError("pg_dump produced an empty backup")
 
         # Listing the archive catches truncated or invalid custom-format output.
         _run([pg_restore, "--list", str(archive_temp)], env)
@@ -214,16 +230,11 @@ def main() -> int:
     except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
-        safe_reason = None
-        if isinstance(exc, RuntimeError):
-            candidate = str(exc)
-            if re.fullmatch(
-                r"(?:pg_dump|pg_restore) failed with exit code [0-9]+|"
-                r"PostgreSQL client tools pg_dump and pg_restore are required|"
-                r"pg_dump produced an empty backup|A backup with this timestamp already exists",
-                candidate,
-            ):
-                safe_reason = candidate
+        safe_reason = (
+            str(exc)
+            if isinstance(exc, (BackupError, ValueError, FileExistsError))
+            else None
+        )
         print(
             json.dumps(
                 {
