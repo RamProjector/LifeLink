@@ -937,7 +937,7 @@ private fun LocationStep(
     val appSettingsLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
             refreshLocationPermissionState()
-            if (hasLocationPermission) {
+            if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
                 locationMessage = "Location access is still off. You can choose a point on the map or enter coordinates manually."
@@ -950,7 +950,7 @@ private fun LocationStep(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
         ) { _ ->
             refreshLocationPermissionState()
-            if (hasLocationPermission) {
+            if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
                 locationMessage = "Location permission was not granted. You can still choose a point on the map or enter coordinates manually."
@@ -958,12 +958,17 @@ private fun LocationStep(
         }
     LaunchedEffect(Unit) {
         refreshLocationPermissionState()
-        if (draft.requesterLatitude == null && hasLocationPermission) locationCaptureRequest++
+        if (
+            draft.requesterLatitude == null &&
+            (hasPreciseLocationPermission || hasApproximateLocationPermission)
+        ) {
+            locationCaptureRequest++
+        }
     }
     LaunchedEffect(locationCaptureRequest) {
         if (locationCaptureRequest == 0) return@LaunchedEffect
         refreshLocationPermissionState()
-        if (!hasLocationPermission) {
+        if (!hasPreciseLocationPermission && !hasApproximateLocationPermission) {
             locationMessage = "Location permission is not available. Choose a point on the map or enter coordinates manually."
             return@LaunchedEffect
         }
