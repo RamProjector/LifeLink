@@ -187,6 +187,16 @@ def _vapid_private_key_pem() -> bytes:
         raise RuntimeError("web_push_vapid_private_key_unavailable") from exc
 
 
+def _load_vapid_private_key(private_key_path: str):
+    """Load a PEM key using py-vapid's supported key object, not PEM text as DER."""
+    try:
+        from py_vapid import Vapid
+
+        return Vapid.from_file(private_key_file=private_key_path)
+    except Exception as exc:
+        raise RuntimeError("web_push_vapid_private_key_invalid") from exc
+
+
 def public_vapid_key() -> str:
     value = os.getenv("LIFELINK_WEB_PUSH_VAPID_PUBLIC_KEY", "").strip()
     private_key_path = os.getenv("LIFELINK_WEB_PUSH_VAPID_PRIVATE_KEY", "").strip()
@@ -217,7 +227,7 @@ def public_vapid_key() -> str:
     return value
 
 
-def _send_web_push(webpush, subscription: dict, payload: dict, private_key: str, subject: str):
+def _send_web_push(webpush, subscription: dict, payload: dict, private_key: Any, subject: str):
     """Return only after the push service provides an explicit successful HTTP response."""
     import requests
     from types import SimpleNamespace
@@ -258,10 +268,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
     try:
         # Validate the complete public/private P-256 keypair and encryption
         # configuration before any subscription or outbox rows are mutated.
-        # pywebpush still receives the PEM path and loads the private key itself.
         public_vapid_key()
         if not private_key:
             return 0
+        vapid_key = _load_vapid_private_key(private_key)
         from pywebpush import WebPushException, webpush
     except (RuntimeError, ImportError):
         return 0
@@ -410,7 +420,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 webpush,
                 subscription,
                 payload,
-                private_key,
+                vapid_key,
                 subject,
             )
             await session.execute(
