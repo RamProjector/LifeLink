@@ -18,13 +18,14 @@ self.addEventListener("push", event => {
     && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.sourceId)
     ? payload.sourceId
     : null;
-  const tag = sourceType && sourceId
+  const hasStableSource = Boolean(sourceType && sourceId);
+  const tag = hasStableSource
     ? `lifelink-security-event:${sourceType}:${sourceId}`
-    : "lifelink-security-event";
+    : `lifelink-security-event:fallback:${Date.now()}:${Math.random().toString(36).slice(2)}`;
   event.waitUntil(self.registration.showNotification(title, {
     body,
     tag,
-    renotify: false,
+    renotify: !hasStableSource,
     icon: "/favicon.svg",
     badge: "/favicon.svg",
     data: { url: "/", sourceType, sourceId },
