@@ -1,0 +1,90 @@
+package com.lifelink.app.core.auth
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class SupabaseAuthRepositorySignOutTest {
+    private class TestCipher : SessionCipher {
+        override fun encrypt(plaintext: ByteArray) =
+            EncryptedSessionPayload(byteArrayOf(1, 2, 3), plaintext.copyOf())
+
+        override fun decrypt(iv: ByteArray, ciphertext: ByteArray): ByteArray = ciphertext.copyOf()
+
+        override fun deleteKey() = Unit
+    }
+
+    private fun newSessionStore(): AuthSessionStore {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("lifelink_auth_secure", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("lifelink_auth", Context.MODE_PRIVATE).edit().clear().commit()
+        return AuthSessionStore(context, TestCipher())
+    }
+
+    @Test
+    fun pushRevocationRunsBeforeLocalSessionIsCleared() = runBlocking {
+        val store = newSessionStore()
+        val activeSession = AuthSession(
+            accessToken = "access-token",
+            refreshToken = "refresh-token",
+            userId = "user-1",
+            email = "user@example.invalid",
+        )
+        store.save(activeSession)
+        var sessionSeenDuringRevocation: AuthSession? = null
+        val repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = "",
+            publishableKey = "",
+            revokePushRegistration = {
+                sessionSeenDuringRevocation = store.session.value
+            },
+        )
+
+        val result = repository.signOut()
+
+        assertEquals(activeSession, sessionSeenDuringRevocation)
+        assertFalse(result.isSuccess)
+        assertNull(store.session.value)
+    }
+
+    @Test
+    fun cancellationDuringPushRevocationPropagatesAndStillClearsLocalSession() = runBlocking {
+        val store = newSessionStore()
+        val activeSession = AuthSession(
+            accessToken = "access-token",
+            refreshToken = "refresh-token",
+            userId = "user-2",
+            email = "user@example.invalid",
+        )
+        store.save(activeSession)
+        val repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = "",
+            publishableKey = "",
+            revokePushRegistration = {
+                assertEquals(activeSession, store.session.value)
+                throw CancellationException("cancel sign-out")
+            },
+        )
+
+        var cancellationPropagated = false
+        try {
+            repository.signOut()
+        } catch (_: CancellationException) {
+            cancellationPropagated = true
+        }
+
+        assertTrue(cancellationPropagated)
+        assertNull(store.session.value)
+    }
+}
