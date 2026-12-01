@@ -37,6 +37,35 @@ def _configured_admin_ids() -> set[str]:
     }
 
 
+async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Principal) -> None:
+    cooldown_seconds = ids_admin_cooldown_seconds()
+    if cooldown_seconds <= 0:
+        return
+    denial_counts = await session.execute(text(
+        "SELECT action, count(*) AS attempts FROM audit_events "
+        "WHERE actor_id = :actor_id AND outcome = 'denied' "
+        "AND action IN ('security.admin_access.denied', "
+        "'security.admin_mfa.assurance_denied', "
+        "'security.admin_mfa.factor_count_denied', "
+        "'security.admin_permission.denied') "
+        "AND timestamp >= statement_timestamp() - make_interval(secs => :cooldown_seconds) "
+        "GROUP BY action"
+    ), {"actor_id": principal.subject, "cooldown_seconds": cooldown_seconds})
+    thresholds = {
+        "security.admin_access.denied": ids_rule_threshold("IDS-03", 5),
+        "security.admin_mfa.assurance_denied": ids_rule_threshold("IDS-06", 3),
+        "security.admin_mfa.factor_count_denied": ids_rule_threshold("IDS-07", 3),
+        "security.admin_permission.denied": ids_rule_threshold("IDS-08", 3),
+    }
+    if any(int(row["attempts"]) >= thresholds.get(row["action"], 10**9)
+           for row in denial_counts.mappings().all()):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after the indicated cooldown.",
+            headers={"Retry-After": str(cooldown_seconds)},
+        )
+
+
 async def require_admin_identity(
     request: Request,
     principal: Principal = Depends(get_active_postgres_principal),
@@ -45,6 +74,7 @@ async def require_admin_identity(
     if principal.subject == "development-user":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in with an authenticated account")
     require_verified_email(principal)
+    await _enforce_admin_surface_cooldown(session, principal)
     if principal.subject not in _configured_admin_ids():
         await _record_denied_admin_attempt(
             session, principal, request, rule_id="IDS-03", action="security.admin_access.denied",
@@ -82,31 +112,7 @@ async def require_admin_identity(
                 detail="This session has been revoked. Sign in again.",
                 headers={"WWW-Authenticate": "Bearer"},
             )
-    cooldown_seconds = ids_admin_cooldown_seconds()
-    if cooldown_seconds > 0:
-        denial_counts = await session.execute(text(
-            "SELECT action, count(*) AS attempts FROM audit_events "
-            "WHERE actor_id = :actor_id AND outcome = 'denied' "
-            "AND action IN ('security.admin_access.denied', "
-            "'security.admin_mfa.assurance_denied', "
-            "'security.admin_mfa.factor_count_denied', "
-            "'security.admin_permission.denied') "
-            "AND timestamp >= statement_timestamp() - make_interval(secs => :cooldown_seconds) "
-            "GROUP BY action"
-        ), {"actor_id": principal.subject, "cooldown_seconds": cooldown_seconds})
-        thresholds = {
-            "security.admin_access.denied": ids_rule_threshold("IDS-03", 5),
-            "security.admin_mfa.assurance_denied": ids_rule_threshold("IDS-06", 3),
-            "security.admin_mfa.factor_count_denied": ids_rule_threshold("IDS-07", 3),
-            "security.admin_permission.denied": ids_rule_threshold("IDS-08", 3),
-        }
-        if any(int(row["attempts"]) >= thresholds.get(row["action"], 10**9)
-               for row in denial_counts.mappings().all()):
-            raise HTTPException(
-                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after the indicated cooldown.",
-                headers={"Retry-After": str(cooldown_seconds)},
-            )
+    await _enforce_admin_surface_cooldown(session, principal)
     return principal
 
 
