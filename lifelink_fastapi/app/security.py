@@ -306,7 +306,8 @@ async def get_active_postgres_principal(
                     "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
                     "DO UPDATE SET last_seen_at = now(), "
                     "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
-                    "evidence = EXCLUDED.evidence, "
+                    "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
                     "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
                 ),
                 {
