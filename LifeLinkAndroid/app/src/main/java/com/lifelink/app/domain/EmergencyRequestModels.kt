@@ -30,7 +30,8 @@ enum class RequestLocationSource(val wireValue: String) {
     PASSIVE("passive"),
     MANUAL_PIN("manual_pin"),
     MANUAL_COORDINATES("manual_coordinates"),
-    FACILITY("facility");
+    FACILITY("facility"),
+    ;
 
     companion object {
         fun fromWire(value: String?): RequestLocationSource {
