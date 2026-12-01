@@ -130,7 +130,9 @@ class SupabasePasswordRecoveryTest {
         )
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
+                """
+                    {"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
             ),
         )
         server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"alice","email":"alice@example.test"}"""))
