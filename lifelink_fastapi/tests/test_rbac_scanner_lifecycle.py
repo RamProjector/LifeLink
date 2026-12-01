@@ -157,6 +157,7 @@ def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
 
 def test_rbac_mismatch_evidence_aggregates_multiple_roles_and_preserves_history():
     from types import SimpleNamespace
+
     from app import admin_api
 
     class Session:
