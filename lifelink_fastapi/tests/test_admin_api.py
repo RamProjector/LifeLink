@@ -2233,10 +2233,11 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
 
     def fake_webpush(**kwargs):
         assert kwargs["ttl"] == 300
-        assert kwargs["vapid_private_key"] == str(private_key_file)
+        assert getattr(kwargs["vapid_private_key"], "private_key", None) is not None
         assert kwargs["vapid_claims"]["sub"] == "mailto:security@example.invalid"
         if provider_status is not None:
             raise FakeWebPushException(SimpleNamespace(status_code=provider_status))
+        return SimpleNamespace(status_code=201)
 
     class FakeRequestsSession:
         max_redirects = 30
