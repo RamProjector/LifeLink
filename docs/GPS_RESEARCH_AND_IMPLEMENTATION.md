@@ -27,9 +27,24 @@ The requester flow now checks the device's location settings before each automat
 
 The update deliberately keeps the manual fallback. Approximate location is sufficient for LifeLink's donor matching purpose, and Android may intentionally obfuscate a coarse location. Exact coordinates remain visible only to the user and are not exposed in donor-facing data.
 
-## Recommended next iteration
+## Typed location-capture outcomes — implementation update (2026-12-01)
 
-The next GPS improvement should apply the same `SettingsClient` resolution flow to the donor profile capture action. The UI should also distinguish permission denied, location services disabled, timeout, and no-fix outcomes so that users know whether to enable settings, wait briefly, or choose the map/manual fallback.
+The shared Android `LocationProvider` now returns a typed `LocationCaptureResult` rather than collapsing every unsuccessful request into `null`:
+
+- `Success` carries a validated `DeviceLocation`.
+- `TimedOut` means no fix was returned within the bounded request window.
+- `InvalidFix` means the platform result had invalid coordinates or no valid measured horizontal accuracy.
+- `Unavailable` represents a failed location-service request without exposing raw platform exception details.
+
+The requester, donor onboarding, donor profile update, and opportunistic donor-presence refresh paths now consume the typed result. Interactive screens present distinct recovery guidance; the background presence refresh safely skips an unsuccessful capture. Cancellation continues to propagate through the cancellable coroutine and cancels the underlying Google Play services request.
+
+Validation now rejects non-finite/out-of-range latitude or longitude, missing accuracy, and non-finite/non-positive accuracy. Valid measured accuracy is rounded and bounded to the existing API range. Platform provider strings remain normalized to the bounded attribution vocabulary. No fabricated accuracy or fallback coordinates are introduced.
+
+Unit tests cover valid fixes, geographic bounds, non-finite values, missing/invalid accuracy, safe precision bounds, and provider normalization. These are source changes pending exact-head Android CI; they do not replace physical-device checks for approximate permission, denied permission, disabled settings, cold GPS, or stale cached fixes.
+
+## Remaining GPS verification
+
+The settings-resolution callback remains a separate preflight step, so the UI can offer the system resolution dialog when the device reports a resolvable settings problem. Permission-denied and settings-disabled behavior still requires manual device acceptance because runtime permission and settings state are established outside the pure location-result classifier.
 
 ## Donor map privacy boundary
 
