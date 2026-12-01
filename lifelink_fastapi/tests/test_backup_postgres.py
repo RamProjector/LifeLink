@@ -224,3 +224,21 @@ def test_backup_cli_withholds_connection_and_path_details_on_failure(monkeypatch
     assert "private-password" not in captured.err
     assert "db.internal" not in captured.err
     assert str(tmp_path) not in captured.err
+
+
+def test_backup_cli_reports_only_explicit_safe_backup_error(monkeypatch, tmp_path, capsys):
+    import sys
+
+    monkeypatch.setattr(sys, "argv", ["backup_postgres.py", "--output-dir", str(tmp_path / "private")])
+    monkeypatch.setenv("LIFELINK_DATABASE_URL", "postgresql://backup-user:secret@db.internal/lifelink")
+
+    def fail_backup(_database_url, _output_dir, **_kwargs):
+        raise backup_postgres.BackupError("pg_dump failed with exit code 2")
+
+    monkeypatch.setattr(backup_postgres, "create_backup", fail_backup)
+
+    assert backup_postgres.main() == 1
+    report = json.loads(capsys.readouterr().err)
+    assert report["reason"] == "pg_dump failed with exit code 2"
+    assert "secret" not in json.dumps(report)
+    assert "db.internal" not in json.dumps(report)
