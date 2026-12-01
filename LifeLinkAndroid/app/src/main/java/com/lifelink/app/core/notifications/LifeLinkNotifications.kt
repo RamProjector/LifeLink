@@ -72,8 +72,9 @@ object LifeLinkNotifications {
     fun cancelForAccount(context: Context, ownerId: String) {
         if (ownerId.isBlank()) return
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag == notificationAccountTag(ownerId) }
+            .filter { it.tag == accountTag }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
