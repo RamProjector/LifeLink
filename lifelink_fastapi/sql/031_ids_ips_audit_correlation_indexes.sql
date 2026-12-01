@@ -53,7 +53,7 @@ BEGIN
         WHERE n.nspname = 'public' AND idx.relname = expected.index_name;
 
         IF FOUND AND (
-            actual.table_oid <> 'public.audit_events'::regclass
+            actual.table_oid <> 'public.audit_events'::regclass::oid
             OR NOT actual.indisvalid OR NOT actual.indisready
             OR actual.key_columns IS DISTINCT FROM expected.key_columns
             OR actual.include_columns IS DISTINCT FROM expected.include_columns
