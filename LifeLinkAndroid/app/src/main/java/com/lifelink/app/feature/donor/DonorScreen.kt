@@ -204,6 +204,11 @@ fun DonorScreen(
                             locationMessage = "The device returned an invalid location or accuracy reading. Try again."
                             locationMessageLevel = LifeLinkFeedbackLevel.Error
                         }
+                        LocationCaptureResult.PermissionDenied -> {
+                            locationMessage = "Precise location permission was denied or revoked. Open app settings to restore it."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Error
+                            showAppSettings = true
+                        }
                         LocationCaptureResult.Unavailable -> {
                             locationMessage = "The location service could not complete the request. " +
                                 "Check device location settings and try again."
