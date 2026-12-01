@@ -20,12 +20,13 @@ from app.security import Principal
 
 
 class FakeSession:
-    def __init__(self, scalar_values=None, execute_rows=None):
+    def __init__(self, scalar_values=None, execute_rows=None, denial_rows=None):
         self.scalar_values = list(scalar_values or [0])
         self.execute_rows = list(execute_rows if execute_rows is not None else [
             ("00000000-0000-0000-0000-000000000011",),
             ("00000000-0000-0000-0000-000000000012",),
         ])
+        self.denial_rows = list(denial_rows or [])
         self.statements = []
         self.executed = []
         self.scalar_statements = []
@@ -40,7 +41,7 @@ class FakeSession:
         if "RETURNING operator_user_id" in sql:
             return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
         if "SELECT action, count(*) AS attempts FROM audit_events" in sql:
-            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: []))
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: self.denial_rows))
         if "SELECT consumed_at, expires_at > statement_timestamp() AS is_active" in sql:
             return SimpleNamespace(
                 mappings=lambda: SimpleNamespace(first=lambda: {
@@ -129,6 +130,42 @@ def test_admin_allowlist_grants_only_configured_subject(monkeypatch):
             request=_request_context(),
         )
         assert principal.subject == "admin-1"
+
+    asyncio.run(check())
+
+
+def test_admin_surface_cooldown_blocks_an_allowlisted_identity(monkeypatch):
+    from app import admin_api
+
+    monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS", "admin-1")
+    monkeypatch.setattr(admin_api, "ids_admin_cooldown_seconds", lambda: 600)
+    monkeypatch.setattr(
+        admin_api,
+        "ids_rule_threshold",
+        lambda rule_id, default: 5 if rule_id == "IDS-03" else default,
+    )
+
+    async def check():
+        session = FakeSession(
+            denial_rows=[{
+                "action": "security.admin_access.denied",
+                "attempts": 5,
+            }]
+        )
+        with pytest.raises(HTTPException) as error:
+            await require_admin_identity(
+                request=_request_context(),
+                principal=Principal(
+                    subject="admin-1",
+                    email_verified=True,
+                    session_id="session-1",
+                ),
+                session=session,
+            )
+        assert error.value.status_code == 429
+        assert error.value.headers["Retry-After"] == "600"
+        assert "temporarily rate-limited" in error.value.detail
+        assert len(session.statements) == 1
 
     asyncio.run(check())
 
