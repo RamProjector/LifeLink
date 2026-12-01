@@ -251,6 +251,7 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "service_role_table:lifelink_push_delivery_outcomes.INSERT",
             "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
             "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE"),
+    "034": ("column_type:lifelink_security_subject_blocks.user_id.uuid",),
 }
 
 
@@ -440,4 +441,3 @@ async def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(asyncio.run(main()))
-    "034": ("column_type:lifelink_security_subject_blocks.user_id.uuid",),
