@@ -12,8 +12,10 @@ LIFELINK_DATABASE_URL='postgresql+asyncpg://…' python scripts/security_migrati
 
 `LIFELINK_DATABASE_URL` takes precedence over `DATABASE_URL`. A plain
 `postgresql://` URL is also accepted and normalized to the asyncpg driver,
-including password percent-encoding and `sslmode=require` conversion. The command never prints the connection URL. Use a read-only database
-role where possible; the command additionally starts a PostgreSQL
+including password percent-encoding and `sslmode=require` conversion. The command never prints the connection URL. On connection failures, its JSON
+error report retains only the exception class and a sanitized SQLSTATE or OS error
+number when available; raw driver messages, DSNs, hostnames, and query details are
+withheld. Use a read-only database role where possible; the command additionally starts a PostgreSQL
 `READ ONLY` transaction. It performs catalog and count queries only. It does
 not write rows, create objects, update the migration ledger, or apply SQL.
 
