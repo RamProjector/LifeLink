@@ -306,31 +306,36 @@ async def _scan_rbac_discrepancies_forever() -> None:
                             "RETURNING consecutive_failures"
                         ), {"scan_started_at": scan_started_at})
                         consecutive_failures = failure_result.scalar_one_or_none()
+                        # Commit the durable failure state before attempting the
+                        # optional IDS-12 alert write. Alert persistence must never
+                        # roll back the scanner health transition.
+                        await health_session.commit()
                         ids12_threshold = ids_rule_threshold("IDS-12", 3)
                         if consecutive_failures is not None and int(consecutive_failures) >= ids12_threshold:
-                            # Alert only after repeated failures; a single transient
-                            # database/provider interruption must not page operators.
-                            # The alert contains no exception text or connection data.
-                            await health_session.execute(text(
-                                "INSERT INTO lifelink_security_alerts "
-                                "(rule_id, severity, status, user_id, summary, evidence, occurrences) "
-                                "VALUES ('IDS-12', 'high', 'open', 'system:rbac-scanner', "
-                                "'RBAC discrepancy scanner has failed repeatedly', "
-                                "CAST(:evidence AS jsonb), 1) "
-                                "ON CONFLICT (rule_id, user_id) "
-                                "WHERE status IN ('open', 'acknowledged', 'investigating') "
-                                "DO UPDATE SET last_seen_at = now(), "
-                                "occurrences = lifelink_security_alerts.occurrences + 1, "
-                                "evidence = EXCLUDED.evidence"
-                            ), {
-                                "evidence": __import__("json").dumps({
-                                    "scanner": "rbac",
-                                    "consecutive_failures": int(consecutive_failures),
-                                    "threshold": ids12_threshold,
-                                    "error_code": "scan_failed",
+                            try:
+                                await health_session.execute(text(
+                                    "INSERT INTO lifelink_security_alerts "
+                                    "(rule_id, severity, status, user_id, summary, evidence, occurrences) "
+                                    "VALUES ('IDS-12', 'high', 'open', 'system:rbac-scanner', "
+                                    "'RBAC discrepancy scanner has failed repeatedly', "
+                                    "CAST(:evidence AS jsonb), 1) "
+                                    "ON CONFLICT (rule_id, user_id) "
+                                    "WHERE status IN ('open', 'acknowledged', 'investigating') "
+                                    "DO UPDATE SET last_seen_at = now(), "
+                                    "occurrences = lifelink_security_alerts.occurrences + 1, "
+                                    "evidence = EXCLUDED.evidence"
+                                ), {
+                                    "evidence": __import__("json").dumps({
+                                        "scanner": "rbac",
+                                        "consecutive_failures": int(consecutive_failures),
+                                        "threshold": ids12_threshold,
+                                        "error_code": "scan_failed",
+                                    })
                                 })
-                            })
-                        await health_session.commit()
+                                await health_session.commit()
+                            except Exception:
+                                await health_session.rollback()
+                                logger.exception("Unable to persist IDS-12 scanner failure alert")
             except asyncio.CancelledError:
                 raise
             except Exception:
