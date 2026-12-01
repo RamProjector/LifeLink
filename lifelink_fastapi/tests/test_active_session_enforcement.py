@@ -184,11 +184,16 @@ def test_blocked_access_refresh_preserves_operator_response_history():
         session_expires_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
     )
 
+    request = _request()
+    request.headers["x-correlation-id"] = "blocked-request-correlation"
+
     with pytest.raises(HTTPException) as error:
-        asyncio.run(get_active_postgres_principal(_request(), principal, session))
+        asyncio.run(get_active_postgres_principal(request, principal, session))
 
     assert error.value.status_code == 403
     alert_sql = session.statements[-1]
     assert "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}'" in alert_sql
     assert "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb)" in alert_sql
+    assert session.params_history[2]["correlation_id"] == "blocked-request-correlation"
+    assert session.params_history[3]["correlation_id"] == "blocked-request-correlation"
     assert session.committed is True
