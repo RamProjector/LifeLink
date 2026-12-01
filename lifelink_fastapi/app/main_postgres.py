@@ -568,7 +568,7 @@ async def audit_admin_denials(request: Request, call_next):
 
         peer_ip = request.client.host if request.client else None
         attempts, _peer_key = _record_unauthenticated_denial(peer_ip)
-        threshold = ids_rule_threshold("IDS-11", 20)
+        threshold = _ids11_threshold()
         # Sample one audit row at the first denial and then every tenth attempt.
         # Always persist the threshold crossing so IDS-11 remains actionable.
         should_write_event = (
