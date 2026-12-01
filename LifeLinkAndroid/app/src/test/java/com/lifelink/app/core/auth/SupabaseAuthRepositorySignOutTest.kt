@@ -8,6 +8,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -87,4 +89,43 @@ class SupabaseAuthRepositorySignOutTest {
         assertTrue(cancellationPropagated)
         assertNull(store.session.value)
     }
+
+    @Test
+    fun remoteSignOutUsesTheAccessTokenRefreshedDuringPushRevocation() = runBlocking {
+        val store = newSessionStore()
+        val activeSession = AuthSession(
+            accessToken = "expired-access-token",
+            refreshToken = "refresh-token",
+            userId = "user-3",
+            email = "user@example.invalid",
+        )
+        val refreshedSession = activeSession.copy(
+            accessToken = "refreshed-access-token",
+            refreshToken = "rotated-refresh-token",
+        )
+        store.save(activeSession)
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.start()
+        try {
+            val repository = SupabaseAuthRepository(
+                sessionStore = store,
+                baseUrl = server.url("/").toString(),
+                publishableKey = "publishable-key",
+                revokePushRegistration = {
+                    store.save(refreshedSession)
+                },
+            )
+
+            val result = repository.signOut()
+            val request = server.takeRequest()
+
+            assertTrue(result.isSuccess)
+            assertEquals("Bearer refreshed-access-token", request.getHeader("Authorization"))
+            assertNull(store.session.value)
+        } finally {
+            server.shutdown()
+        }
+    }
+
 }
