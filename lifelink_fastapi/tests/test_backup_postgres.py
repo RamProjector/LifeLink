@@ -193,7 +193,7 @@ def test_backup_cli_withholds_connection_and_path_details_on_failure(monkeypatch
     )
     monkeypatch.delenv("DATABASE_URL", raising=False)
 
-    def fail_backup(_database_url, _output_dir):
+    def fail_backup(_database_url, _output_dir, **_kwargs):
         raise RuntimeError(
             "could not connect to postgresql://backup-user:private-password@db.internal:5432/lifelink"
             f" while writing to {tmp_path / 'private'}"
