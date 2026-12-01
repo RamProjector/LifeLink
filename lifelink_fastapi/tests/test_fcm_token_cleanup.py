@@ -13,10 +13,12 @@ class FakeSession:
     def __init__(self, rowcount: int):
         self.rowcount = rowcount
         self.statements = []
+        self.parameters = []
         self.commits = 0
 
     async def execute(self, statement):
         self.statements.append(str(statement))
+        self.parameters.append(statement.compile().params)
         return FakeResult(self.rowcount)
 
     async def commit(self):
@@ -41,6 +43,10 @@ def test_only_provider_confirmed_unregistered_token_is_cleared():
     assert invalidated == 1
     assert len(session.statements) == 1
     assert "fcm_token" in session.statements[0]
+    bound_values = set(session.parameters[0].values())
+    assert "alice" in bound_values
+    assert "old-token" in bound_values
+    assert None in bound_values
     assert session.commits == 1
 
 
@@ -57,6 +63,10 @@ def test_token_rotation_race_does_not_commit_or_clear_new_token():
 
     assert invalidated == 0
     assert len(session.statements) == 1
+    bound_values = set(session.parameters[0].values())
+    assert "alice" in bound_values
+    assert "old-token" in bound_values
+    assert None in bound_values
     assert session.commits == 0
 
 
