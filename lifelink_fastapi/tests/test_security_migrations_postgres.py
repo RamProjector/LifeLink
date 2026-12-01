@@ -707,11 +707,12 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
             async with factory() as session:
                 await session.execute(text("""
                     INSERT INTO public.lifelink_admin_mfa_recovery_approvals
-                        (ticket_reference, target_user_id, operator_user_id, expires_at)
+                        (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at)
                     VALUES (:ticket, CAST(:target AS uuid), CAST(:operator_a AS uuid),
-                            statement_timestamp() + interval '1 day'),
+                            statement_timestamp(), statement_timestamp() + interval '1 day'),
                            (:ticket, CAST(:target AS uuid), CAST(:operator_b AS uuid),
-                            statement_timestamp() - interval '1 second')
+                            statement_timestamp() - interval '2 days',
+                            statement_timestamp() - interval '1 day')
                 """), {
                     "ticket": partial_ticket,
                     "target": str(expired_target),
