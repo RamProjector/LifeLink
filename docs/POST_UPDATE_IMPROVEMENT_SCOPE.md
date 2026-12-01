@@ -100,6 +100,7 @@ Add rate limiting, abuse prevention, report/block functionality, audit logs for 
 - Account deletion, if required by the release/privacy requirements.
 - Real-device accessibility and performance validation.
 - Live donor tracking remains intentionally out of scope.
+
 ## Acceptance criteria for the next release
 
 A requester must be able to submit a request, see it in active history, contact a selected donor, observe pending and accepted or declined states, and later mark the request fulfilled or cancelled. Historical requests must remain discoverable with their donor responses.
