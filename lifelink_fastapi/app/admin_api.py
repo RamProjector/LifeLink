@@ -49,10 +49,10 @@ async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Prin
     }
     denial_counts = await session.execute(text(
         "WITH thresholds(action, threshold) AS (VALUES "
-        "('security.admin_access.denied', :threshold_admin_access), "
-        "('security.admin_mfa.assurance_denied', :threshold_mfa_assurance), "
-        "('security.admin_mfa.factor_count_denied', :threshold_mfa_factor_count), "
-        "('security.admin_permission.denied', :threshold_permission)) "
+        "('security.admin_access.denied', CAST(:threshold_admin_access AS bigint)), "
+        "('security.admin_mfa.assurance_denied', CAST(:threshold_mfa_assurance AS bigint)), "
+        "('security.admin_mfa.factor_count_denied', CAST(:threshold_mfa_factor_count AS bigint)), "
+        "('security.admin_permission.denied', CAST(:threshold_permission AS bigint))) "
         "SELECT audit.action, count(*) AS attempts, "
         "GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("
         "(array_agg(audit.timestamp ORDER BY audit.timestamp))["
