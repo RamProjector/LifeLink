@@ -787,7 +787,8 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                         async with engine.begin() as concurrent_connection:
                             await concurrent_connection.execute(text("""
                                 UPDATE public.lifelink_admin_mfa_recovery_approvals
-                                SET expires_at = statement_timestamp() - interval '1 second'
+                                SET approved_at = statement_timestamp() - interval '1 day',
+                                    expires_at = statement_timestamp() - interval '1 second'
                                 WHERE ticket_reference = :ticket
                                   AND target_user_id = CAST(:target AS uuid)
                                   AND operator_user_id = CAST(:operator AS uuid)
