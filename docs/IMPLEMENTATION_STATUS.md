@@ -24,7 +24,7 @@ No production migration or production-data change was performed as part of the c
 
 The live database is documented as supporting the initial schema, GPS-based requester locations, requester/donor roles, profiles, controlled contact-request records, contact lifecycle states, append-only audit events, donor operational profiles, and donor map/chat/contact sharing through migration 007. Conversation blocks and later security/push schema must remain marked unverified until the live database is checked.
 
-The Render API endpoint was last verified is documented as `https://lifelink-api-uzje.onrender.com/`. A live check previously returned HTTP 200 from `/health` and successfully served `/openapi.json`. Render free-tier cold starts can make the first request slow. This endpoint was not rechecked during the current PR work.
+The Render API endpoint is documented as `https://lifelink-api-uzje.onrender.com/`. Its last recorded live check returned HTTP 200 from `/health` and successfully served `/openapi.json`. Render free-tier cold starts can make the first request slow. This endpoint was not rechecked during the current PR work.
 
 ## Live donor database verification — 2026-09-24
 
