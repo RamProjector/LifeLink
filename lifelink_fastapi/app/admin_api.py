@@ -1736,8 +1736,12 @@ async def admin_web_push_delivery_health(
     for worker_row in worker_rows:
         item = dict(worker_row)
         age = int(item["heartbeat_age_seconds"] or 0)
+        has_unresolved_failure = (
+            int(item.get("consecutive_failures") or 0) > 0
+            or bool(item.get("last_error_code"))
+        )
         item["state"] = "stale" if age > stale_after else (
-            "degraded" if item["state"] == "degraded" else "healthy"
+            "degraded" if item["state"] == "degraded" or has_unresolved_failure else "healthy"
         )
         for field in ("started_at", "last_heartbeat_at", "last_success_at"):
             item[field] = item[field].isoformat() if item[field] else None
