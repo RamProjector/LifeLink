@@ -124,15 +124,6 @@ def test_device_class_reduces_user_agent_to_coarse_platform(user_agent, expected
     assert "Pixel" not in label
     assert "18_1" not in label
 
-@pytest.mark.parametrize(
-    ("assurance_claim", "expected"),
-    [
-        ("aal1", "aal1"),
-        ("aal2", "aal2"),
-        ("aal3", "unknown"),
-        (None, "unknown"),
-    ],
-)
 @pytest.mark.parametrize(("raw_value", "expected"), [
     ("1", True), ("true", True), ("yes", True), ("on", True),
     ("0", False), ("false", False), ("no", False), ("off", False),
@@ -153,6 +144,15 @@ def test_auth_required_defaults_to_required_when_unset(monkeypatch):
     assert auth_required(default=False) is False
 
 
+@pytest.mark.parametrize(
+    ("assurance_claim", "expected"),
+    [
+        ("aal1", "aal1"),
+        ("aal2", "aal2"),
+        ("aal3", "unknown"),
+        (None, "unknown"),
+    ],
+)
 def test_supabase_jwt_assurance_claim_is_preserved_or_fails_closed(monkeypatch, assurance_claim, expected):
     from app import security
 
