@@ -171,7 +171,7 @@ def test_create_backup_refuses_to_overwrite_existing_timestamped_archive(tmp_pat
     archive = output_dir / "lifelink-20261130T000000Z.dump"
     archive.write_bytes(b"existing")
 
-    with pytest.raises(FileExistsError):
+    with pytest.raises(backup_postgres.BackupError, match="already exists"):
         backup_postgres.create_backup(
             "postgresql://backup-user:secret@localhost/lifelink",
             output_dir,
