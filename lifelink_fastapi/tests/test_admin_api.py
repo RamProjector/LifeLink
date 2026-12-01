@@ -2714,6 +2714,7 @@ def test_admin_web_push_subscription_rejects_invalid_curve_point():
 
 def test_admin_surface_cooldown_blocks_requests_after_repeated_denials(monkeypatch):
     from types import SimpleNamespace
+
     from app import admin_api
 
     class Result:
