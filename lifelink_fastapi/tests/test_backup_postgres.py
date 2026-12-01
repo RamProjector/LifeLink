@@ -287,7 +287,7 @@ def test_concurrent_backups_use_independent_temporary_metadata_files(tmp_path, m
     failures = [result for result in results if isinstance(result, Exception)]
     assert len(successes) == 1
     assert len(failures) == 1
-    assert isinstance(failures[0], (BackupError, FileExistsError))
+    assert isinstance(failures[0], (backup_postgres.BackupError, FileExistsError))
     assert len(list(output_dir.glob("*.dump"))) == 1
     assert len(list(output_dir.glob("*.sha256"))) == 1
     assert len(list(output_dir.glob("*.json"))) == 1
