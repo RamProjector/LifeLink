@@ -41,6 +41,13 @@ class FakeSession:
             return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
         if "SELECT action, count(*) AS attempts FROM audit_events" in sql:
             return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: []))
+        if "SELECT consumed_at, expires_at > statement_timestamp() AS is_active" in sql:
+            return SimpleNamespace(
+                mappings=lambda: SimpleNamespace(first=lambda: {
+                    "consumed_at": None,
+                    "is_active": True,
+                })
+            )
         return None
 
     async def scalar(self, statement, params=None):
