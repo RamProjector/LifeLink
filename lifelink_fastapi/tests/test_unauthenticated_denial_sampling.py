@@ -38,8 +38,11 @@ def test_unauthenticated_denial_counter_is_bounded_and_expires(monkeypatch):
     assert len(next(iter(main_postgres._UNAUTH_DENIAL_WINDOWS.values()))) == 4
 
     peer_key = next(iter(main_postgres._UNAUTH_DENIAL_WINDOWS))
-    main_postgres._UNAUTH_DENIAL_WINDOWS[peer_key][0] = time.monotonic() - 120
-    assert main_postgres._record_unauthenticated_denial("203.0.113.10")[0] == 4
+    expired_at = time.monotonic() - 120
+    main_postgres._UNAUTH_DENIAL_WINDOWS[peer_key] = type(main_postgres._UNAUTH_DENIAL_WINDOWS[peer_key])(
+        [expired_at] * 4
+    )
+    assert main_postgres._record_unauthenticated_denial("203.0.113.10")[0] == 1
 
 
 def test_unauthenticated_denial_audit_is_deferred_to_response_background(monkeypatch):
