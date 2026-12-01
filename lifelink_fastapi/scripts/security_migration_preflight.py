@@ -47,17 +47,23 @@ SELECT
   COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
   COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles,
-  COALESCE((SELECT array_agg(grantee || '.' || table_name || '.' || privilege_type
-      ORDER BY grantee, table_name, privilege_type)
-    FROM information_schema.table_privileges
-    WHERE table_schema = 'public'
-      AND grantee IN ('PUBLIC', 'anon', 'authenticated')
-      AND table_name IN (
+  COALESCE((SELECT array_agg(
+      (CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END)
+      || '.' || c.relname || '.' || acl.privilege_type
+      ORDER BY COALESCE(grantee.rolname, 'PUBLIC'), c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+      AND c.relname IN (
         'lifelink_user_sessions', 'lifelink_security_alerts',
         'lifelink_roles', 'lifelink_permissions',
-        'lifelink_user_roles', 'lifelink_role_permissions',
-        'lifelink_admin_push_worker_heartbeats', 'lifelink_push_delivery_outcomes'
-      )), ARRAY[]::text[]) AS client_table_privileges,
+        'lifelink_user_roles', 'lifelink_role_permissions'
+      )
+      AND acl.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+    ), ARRAY[]::text[]) AS client_table_privileges,
   COALESCE((SELECT array_agg(
       (CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END)
       || '.' || c.relname || '.' || acl.privilege_type
@@ -73,14 +79,19 @@ SELECT
       AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
       AND acl.privilege_type IN ('USAGE', 'SELECT', 'UPDATE')
     ), ARRAY[]::text[]) AS client_sequence_privileges,
-  COALESCE((SELECT array_agg(table_name || '.' || privilege_type
-      ORDER BY table_name, privilege_type)
-    FROM information_schema.table_privileges
-    WHERE table_schema = 'public' AND grantee = 'service_role'
-      AND table_name IN (
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND grantee.rolname = 'service_role'
+      AND c.relname IN (
         'lifelink_admin_push_worker_heartbeats',
         'lifelink_push_delivery_outcomes'
-      )), ARRAY[]::text[]) AS service_role_push_table_privileges,
+      )
+    ), ARRAY[]::text[]) AS service_role_push_table_privileges,
   COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
       ORDER BY c.relname, acl.privilege_type)
     FROM pg_class c
@@ -110,7 +121,17 @@ SELECT
    JOIN public.lifelink_roles r ON r.id = rp.role_id
    JOIN public.lifelink_permissions p ON p.id = rp.permission_id
    WHERE r.role_key = 'admin'
-     AND p.permission_key = 'security.mfa.recovery.approve') AS recovery_permission_mapped
+     AND p.permission_key = 'security.mfa.recovery.approve') AS recovery_permission_mapped,
+  current_user AS inspected_role,
+  (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS role_bypasses_rls,
+  row_security_active('public.lifelink_user_roles'::regclass) AS rls_filters_user_roles,
+  row_security_active('public.lifelink_roles'::regclass) AS rls_filters_roles,
+  row_security_active('public.lifelink_permissions'::regclass) AS rls_filters_permissions,
+  row_security_active('public.lifelink_role_permissions'::regclass) AS rls_filters_role_permissions,
+  has_table_privilege(current_user, 'public.lifelink_user_roles', 'SELECT') AS can_read_user_roles,
+  has_table_privilege(current_user, 'public.lifelink_roles', 'SELECT') AS can_read_roles,
+  has_table_privilege(current_user, 'public.lifelink_permissions', 'SELECT') AS can_read_permissions,
+  has_table_privilege(current_user, 'public.lifelink_role_permissions', 'SELECT') AS can_read_role_permissions
 """)
 
 ROLE_CATALOG_SQL = text("""
