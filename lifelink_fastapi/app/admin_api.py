@@ -1926,8 +1926,7 @@ async def admin_security_incidents(
             "FROM incident_events "
             "WHERE (CAST(:user_id AS varchar) IS NULL OR user_id = CAST(:user_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
-            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
-        "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
+            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
             "ORDER BY occurred_at DESC, event_id DESC LIMIT :fetch_limit OFFSET :offset"
         ),
         {"user_id": user_id, "correlation_id": correlation_id, "session_id": session_id, "fetch_limit": limit + 1, "offset": offset},
@@ -2121,7 +2120,7 @@ async def admin_update_security_alert(
             "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
-            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
             "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
@@ -2133,7 +2132,7 @@ async def admin_update_security_alert(
             "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
-            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
             "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
@@ -2355,7 +2354,8 @@ async def admin_audit_logs(
         "AND (CAST(:actor_id AS varchar) IS NULL OR actor_id = CAST(:actor_id AS varchar)) "
         "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
         "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
-        "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
+        "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
+        "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
         "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar)) "
         "ORDER BY created_at DESC LIMIT :limit OFFSET :offset"
     )
@@ -2371,7 +2371,8 @@ async def admin_audit_logs(
             "AND (CAST(:actor_id AS varchar) IS NULL OR actor_id = CAST(:actor_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
             "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
-            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
+            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
+            "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
             "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar))"
         ),
         {"action": action, "actor_id": actor_id, "correlation_id": correlation_id, "log_id": log_id, "session_id": session_id, "ip_address": ip_address},
