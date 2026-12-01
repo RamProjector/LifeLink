@@ -7,6 +7,7 @@ import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestHistoryItem
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestViewModel
@@ -118,7 +119,7 @@ class EmergencyRequestViewModelTest {
             EmergencyRequestDraft(
                 requesterLatitude = 14.6466,
                 requesterLongitude = 121.0437,
-                locationSource = "manual_pin",
+                locationSource = RequestLocationSource.MANUAL_PIN,
             ),
             requesterId = "user-1",
         )
@@ -134,12 +135,12 @@ class EmergencyRequestViewModelTest {
                 14.6466,
                 121.0437,
                 35,
-                source = "fused",
+                source = RequestLocationSource.FUSED,
             ),
         )
         advanceUntilIdle()
 
-        assertEquals("fused", viewModel.uiState.value.draft.locationSource)
+        assertEquals(RequestLocationSource.FUSED, viewModel.uiState.value.draft.locationSource)
     }
 
     @Test
@@ -512,7 +513,7 @@ class EmergencyRequestViewModelTest {
         assertEquals("near", viewModel.uiState.value.draft.facility?.id)
         assertEquals(14.61, viewModel.uiState.value.draft.requesterLatitude!!, 0.000001)
         assertEquals(121.04, viewModel.uiState.value.draft.requesterLongitude!!, 0.000001)
-        assertEquals("facility", viewModel.uiState.value.draft.locationSource)
+        assertEquals(RequestLocationSource.FACILITY, viewModel.uiState.value.draft.locationSource)
         assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
     }
 
@@ -652,7 +653,7 @@ class EmergencyRequestViewModelTest {
                 requesterLatitude = 14.6466,
                 requesterLongitude = 121.0437,
                 locationPrecisionMeters = 35,
-                locationSource = "gps",
+                locationSource = RequestLocationSource.GPS,
                 genuineRequestConfirmed = true,
                 sharingConsentConfirmed = true,
             ),
