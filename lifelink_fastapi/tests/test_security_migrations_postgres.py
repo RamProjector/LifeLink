@@ -123,6 +123,24 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM service_role"
             )
             for filename in migrations[6:]:
+                if filename == "030_security_alerts_and_sessions_rls.sql":
+                    await conn.execute(
+                        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "
+                        "public.lifelink_user_sessions, public.lifelink_security_alerts, "
+                        "public.lifelink_roles, public.lifelink_permissions, "
+                        "public.lifelink_user_roles, public.lifelink_role_permissions "
+                        "TO anon, authenticated"
+                    )
+                elif filename == "032_admin_push_worker_heartbeats.sql":
+                    await conn.execute(
+                        "GRANT SELECT, INSERT, UPDATE ON TABLE "
+                        "public.lifelink_admin_push_worker_heartbeats TO anon, authenticated"
+                    )
+                elif filename == "033_push_delivery_outcomes.sql":
+                    await conn.execute(
+                        "GRANT SELECT, INSERT, UPDATE ON TABLE "
+                        "public.lifelink_push_delivery_outcomes TO anon, authenticated"
+                    )
                 await apply(conn, filename)
 
             # All thirteen migrations must be safe to replay on the same schema.
@@ -232,7 +250,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 FROM pg_class c
                 JOIN pg_namespace n ON n.oid = c.relnamespace
                 CROSS JOIN LATERAL aclexplode(
-                    COALESCE(c.relacl, acldefault('S', c.relowner))
+                    COALESCE(c.relacl, acldefault('s', c.relowner))
                 ) AS acl
                 LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
                 WHERE n.nspname = 'public'
@@ -435,7 +453,12 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             await conn.execute("""
                 INSERT INTO public.lifelink_admin_mfa_recovery_approvals
                     (ticket_reference, target_user_id, operator_user_id, expires_at, consumed_at)
-                VALUES ($1, $2, $3, now() + interval '1 day', now())
+                VALUES ($1, $2, $3, now() - interval '1 day', now())
+            """, consumed_ticket, target, operator_b)
+            consumed_before = await conn.fetchrow("""
+                SELECT approved_at, expires_at, consumed_at
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2 AND operator_user_id = $3
             """, consumed_ticket, target, operator_b)
             await conn.execute("""
                 INSERT INTO public.lifelink_admin_mfa_recovery_approvals
@@ -453,6 +476,12 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 WHERE ticket_reference = $1 AND target_user_id = $2 AND operator_user_id = $3
             """, consumed_ticket, target, operator_b)
             assert still_consumed is True
+            consumed_after = await conn.fetchrow("""
+                SELECT approved_at, expires_at, consumed_at
+                FROM public.lifelink_admin_mfa_recovery_approvals
+                WHERE ticket_reference = $1 AND target_user_id = $2 AND operator_user_id = $3
+            """, consumed_ticket, target, operator_b)
+            assert dict(consumed_after) == dict(consumed_before)
 
             with pytest.raises(asyncpg.CheckViolationError):
                 await conn.execute("""
