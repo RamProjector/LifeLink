@@ -569,6 +569,13 @@ private fun launchGpsCapture(
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
+                LocationCaptureResult.PermissionDenied -> setState(
+                    readState().copy(
+                        message = "Precise location permission was denied or revoked. Grant it in app settings and try again.",
+                        messageLevel = LifeLinkFeedbackLevel.Error,
+                        settingsAction = GpsSettingsAction.APP_PERMISSION,
+                    ),
+                )
                 LocationCaptureResult.Unavailable -> setState(
                     readState().copy(
                         message = "The location service could not complete the request. " +
