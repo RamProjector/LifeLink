@@ -206,3 +206,56 @@ def test_worker_heartbeat_rejects_unknown_states_before_database_write():
             )
 
     asyncio.run(run())
+
+@pytest.mark.parametrize("status_code", [200, 201, 202, 204])
+def test_web_push_requires_and_returns_successful_provider_status(monkeypatch, status_code):
+    from app import admin_push
+    import requests
+
+    class Session:
+        max_redirects = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(requests, "Session", Session)
+    response = SimpleNamespace(status_code=status_code)
+    result = admin_push._send_web_push(
+        lambda **_kwargs: response,
+        {"endpoint": "https://push.example.invalid/send"},
+        {"title": "Security alert"},
+        "/private/vapid.pem",
+        "mailto:security@example.invalid",
+    )
+    assert result == status_code
+
+
+@pytest.mark.parametrize("status_code", [None, 0, 199, 300, 302, 429, 500])
+def test_web_push_rejects_missing_or_non_success_provider_status(monkeypatch, status_code):
+    from app import admin_push
+    import requests
+
+    class Session:
+        max_redirects = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    monkeypatch.setattr(requests, "Session", Session)
+    response = SimpleNamespace(status_code=status_code)
+    with pytest.raises(RuntimeError, match="web_push_provider_non_success_response") as caught:
+        admin_push._send_web_push(
+            lambda **_kwargs: response,
+            {"endpoint": "https://push.example.invalid/send"},
+            {"title": "Security alert"},
+            "/private/vapid.pem",
+            "mailto:security@example.invalid",
+        )
+    assert caught.value.response.status_code == status_code
+
