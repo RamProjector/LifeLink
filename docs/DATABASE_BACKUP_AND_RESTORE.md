@@ -65,10 +65,16 @@ Never use a production connection string as the restore target.
 3. Restore into that empty database:
 
    ~~~bash
-   pg_restore --exit-on-error --no-owner --no-acl \
+   pg_restore --exit-on-error --no-owner \
      --dbname="$LIFELINK_RESTORE_DATABASE_URL" \
      /secure/lifelink-backups/lifelink-<UTC timestamp>.dump
    ~~~
+
+   Preserve ACLs during the rehearsal. Before restoring, create any required
+   provider roles in the disposable database with the intended least-privilege
+   attributes (for example, non-login `anon`, `authenticated`, and `service_role`
+   roles). Never grant `BYPASSRLS` to a role in a shared or production database
+   merely to make a restore succeed.
 
 4. Run the read-only schema preflight and schema fingerprint against the restored
    database itself, using its connection URL only in the local environment:
