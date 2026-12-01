@@ -479,8 +479,9 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             consumed_ticket = "INC-LOCAL-CONSUMED"
             await conn.execute("""
                 INSERT INTO public.lifelink_admin_mfa_recovery_approvals
-                    (ticket_reference, target_user_id, operator_user_id, expires_at, consumed_at)
-                VALUES ($1, $2, $3, now() - interval '1 day', now())
+                    (ticket_reference, target_user_id, operator_user_id, approved_at, expires_at, consumed_at)
+                VALUES ($1, $2, $3, now() - interval '2 days',
+                        now() - interval '1 day', now())
             """, consumed_ticket, target, operator_b)
             consumed_before = await conn.fetchrow("""
                 SELECT approved_at, expires_at, consumed_at
