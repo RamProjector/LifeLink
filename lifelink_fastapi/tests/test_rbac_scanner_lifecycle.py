@@ -201,3 +201,54 @@ def test_rbac_mismatch_evidence_aggregates_multiple_roles_and_preserves_history(
         assert "? :role_key" in resolution_sql
 
     asyncio.run(scenario())
+
+
+
+def test_rbac_scan_prunes_each_role_and_keeps_only_current_allowlist_provisioning_findings(monkeypatch):
+    from types import SimpleNamespace
+
+    from app import admin_api
+
+    class Rows:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return []
+
+    class Session:
+        def __init__(self):
+            self.statements = []
+
+        async def execute(self, statement, params=None):
+            self.statements.append((str(statement), params or {}))
+            return Rows()
+
+    async def no_role_policy_findings(_session, _principal, _request):
+        return 0
+
+    async def scenario():
+        session = Session()
+        monkeypatch.setattr(admin_api, "_configured_admin_ids", lambda: {"admin-1"})
+        monkeypatch.setattr(admin_api, "_scan_rbac_role_policy_integrity", no_role_policy_findings)
+        await admin_api._scan_rbac_discrepancies(
+            session, SimpleNamespace(subject="scanner"), None
+        )
+        cleanup = [
+            (statement, params)
+            for statement, params in session.statements
+            if "WITH reconciled AS" in statement
+        ]
+        assert len(cleanup) == 2
+        rbac01, rbac02 = cleanup
+        assert rbac01[1]["admin_ids"] == ["admin-1"]
+        assert "auth.users account" in rbac01[0]
+        assert "admin_allowlist_account_missing" in rbac01[0]
+        assert "admin_role_assignment_missing" in rbac01[0]
+        assert "jsonb_object_agg" in rbac01[0]
+        assert "response_history" not in rbac01[0]  # jsonb_set preserves all other evidence keys
+        assert "jsonb_each(" in rbac02[0]
+        assert "jsonb_object_agg" in rbac02[0]
+        assert all("jsonb_object_length" not in statement for statement, _ in cleanup)
+
+    asyncio.run(scenario())
