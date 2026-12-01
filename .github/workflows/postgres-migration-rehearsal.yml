@@ -63,6 +63,7 @@ jobs:
       - name: Require isolated PostgreSQL runtime
         run: |
           python -c "import pgserver; print('Disposable PostgreSQL runtime available')"
+          echo "CI=1" >> "$GITHUB_ENV"
 
       - name: Rehearse selected security migrations 021–033 and recovery invariants
         run: |
