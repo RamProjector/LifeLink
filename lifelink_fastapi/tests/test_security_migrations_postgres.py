@@ -665,6 +665,10 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                     x_correlation_id="persisted-recovery-test",
                 )
                 assert result == {"recorded": True}
+
+            # Verify the handler committed consumption, not merely that its
+            # request-scoped transaction can read its own uncommitted writes.
+            async with factory() as session:
                 consumed = await session.execute(text("""
                     SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
                     WHERE ticket_reference = 'INC-PERSISTED-001'
