@@ -209,6 +209,7 @@ def test_backup_cli_withholds_connection_and_path_details_on_failure(monkeypatch
         "error": "backup_failed",
         "error_type": "RuntimeError",
         "message": "backup could not be completed; exception details withheld",
+        "reason": None,
     }
     assert captured.out == ""
     assert "private-password" not in captured.err
