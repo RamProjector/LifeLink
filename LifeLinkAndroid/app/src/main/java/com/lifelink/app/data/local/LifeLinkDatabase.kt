@@ -178,15 +178,22 @@ abstract class LifeLinkDatabase : RoomDatabase() {
 
         internal val migration11To12 = object : Migration(11, 12) {
             override fun migrate(database: SupportSQLiteDatabase) {
-                // Request-status previews can contain facility, patient, or location details.
-                // Redact historical rows while preserving identity, ownership, read state,
-                // timestamps, and request navigation metadata.
+                // Older Updates rows may contain private system, account, request, or donor data.
+                // Replace every historical preview with a local allowlisted title and generic body.
+                // Ownership, event identity, read state, timestamps, and navigation metadata remain unchanged.
                 database.execSQL(
                     """
                     UPDATE updates
-                    SET title = 'Request status updated',
-                        body = 'Open LifeLink to view this update.'
-                    WHERE UPPER(type) = 'REQUEST_STATUS'
+                    SET title = CASE UPPER(type)
+                        WHEN 'MESSAGE' THEN 'New LifeLink message'
+                        WHEN 'CONTACT_SHARE' THEN 'Contact details shared'
+                        WHEN 'LOCATION_SHARE' THEN 'Location shared'
+                        WHEN 'DONOR_RESPONSE' THEN 'A donor responded'
+                        WHEN 'CONTACT_STATUS' THEN 'Contact request updated'
+                        WHEN 'REQUEST_STATUS' THEN 'Request status updated'
+                        ELSE 'LifeLink update'
+                    END,
+                    body = 'Open LifeLink to view this update.'
                     """.trimIndent(),
                 )
             }
