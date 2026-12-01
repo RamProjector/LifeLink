@@ -40,7 +40,7 @@ class FakeSession:
         self.executed.append((sql, params or {}))
         if "RETURNING operator_user_id" in sql:
             return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
-        if "SELECT action, count(*) AS attempts FROM audit_events" in sql:
+        if "AS retry_after_seconds FROM audit_events" in sql:
             return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: self.denial_rows))
         if "SELECT consumed_at, expires_at > statement_timestamp() AS is_active" in sql:
             return SimpleNamespace(
@@ -150,6 +150,7 @@ def test_admin_surface_cooldown_blocks_an_allowlisted_identity(monkeypatch):
             denial_rows=[{
                 "action": "security.admin_access.denied",
                 "attempts": 5,
+                "retry_after_seconds": 347,
             }]
         )
         with pytest.raises(HTTPException) as error:
@@ -163,7 +164,7 @@ def test_admin_surface_cooldown_blocks_an_allowlisted_identity(monkeypatch):
                 session=session,
             )
         assert error.value.status_code == 429
-        assert error.value.headers["Retry-After"] == "600"
+        assert error.value.headers["Retry-After"] == "347"
         assert "temporarily rate-limited" in error.value.detail
         assert len(session.statements) == 1
 
@@ -2780,7 +2781,7 @@ def test_admin_surface_cooldown_blocks_requests_after_repeated_denials(monkeypat
             return self
 
         def all(self):
-            return [{"action": "security.admin_access.denied", "attempts": 5}]
+            return [{"action": "security.admin_access.denied", "attempts": 5, "retry_after_seconds": 512}]
 
     class Session:
         def __init__(self):
@@ -2801,7 +2802,7 @@ def test_admin_surface_cooldown_blocks_requests_after_repeated_denials(monkeypat
                 session, SimpleNamespace(subject="user-1")
             )
         assert denied.value.status_code == 429
-        assert denied.value.headers["Retry-After"] == "600"
+        assert denied.value.headers["Retry-After"] == "512"
         assert "outcome = 'denied'" in session.statement
         assert "security.admin_permission.denied" in session.statement
         assert session.parameters["actor_id"] == "user-1"
