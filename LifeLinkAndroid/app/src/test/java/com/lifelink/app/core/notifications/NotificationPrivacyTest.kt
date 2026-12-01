@@ -1,5 +1,6 @@
 package com.lifelink.app.core.notifications
 
+import com.lifelink.app.domain.UpdateType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -21,18 +22,14 @@ class NotificationPrivacyTest {
     @Test
     fun privateEventTypesNeverExposePayloadTextInPreviewOrLocalUpdate() {
         val expectedTitles = mapOf(
-            "message" to "New LifeLink message",
-            "contact_share" to "Contact details shared",
-            "location_share" to "Location shared",
-            "donor_response" to "A donor responded",
-            "contact_status" to "Contact request updated",
+            UpdateType.MESSAGE to "New LifeLink message",
+            UpdateType.CONTACT_SHARE to "Contact details shared",
+            UpdateType.LOCATION_SHARE to "Location shared",
+            UpdateType.DONOR_RESPONSE to "A donor responded",
+            UpdateType.CONTACT_STATUS to "Contact request updated",
         )
         expectedTitles.forEach { (type, expectedTitle) ->
-            val (title, body) = privacySafeNotificationContent(
-                type,
-                "Private participant name",
-                "Sensitive message or contact details",
-            )
+            val (title, body) = privacySafeNotificationContent(type)
             assertEquals(expectedTitle, title)
             assertNotEquals("Sensitive message or contact details", title)
             assertEquals("Open LifeLink to view this update.", body)
@@ -43,11 +40,7 @@ class NotificationPrivacyTest {
     fun requestStatusDoesNotTrustServerSuppliedPreviewText() {
         assertEquals(
             "Request status updated" to "Open LifeLink to view this update.",
-            privacySafeNotificationContent(
-                "request_status",
-                "Private facility and patient details",
-                "Sensitive request description and location",
-            ),
+            privacySafeNotificationContent(UpdateType.REQUEST_STATUS),
         )
     }
 
@@ -71,11 +64,7 @@ class NotificationPrivacyTest {
 
     @Test
     fun unknownEventTypesFailClosedInsteadOfShowingUnreviewedPayloadText() {
-        val (title, body) = privacySafeNotificationContent(
-            "future_private_event",
-            "Unreviewed participant detail",
-            "Unreviewed sensitive payload",
-        )
+        val (title, body) = privacySafeNotificationContent(UpdateType.SYSTEM)
 
         assertEquals("LifeLink update", title)
         assertEquals("Open LifeLink to view this update.", body)
