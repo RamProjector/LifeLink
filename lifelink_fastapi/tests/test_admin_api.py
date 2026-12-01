@@ -29,6 +29,8 @@ class FakeSession:
         self.statements = []
         self.scalar_statements = []
         self.scalar_parameters = []
+        self.commit_calls = 0
+        self.rollback_calls = 0
 
     async def execute(self, statement, params=None):
         sql = str(statement)
@@ -43,10 +45,10 @@ class FakeSession:
         return self.scalar_values.pop(0) if self.scalar_values else 0
 
     async def commit(self):
-        return None
+        self.commit_calls += 1
 
     async def rollback(self):
-        return None
+        self.rollback_calls += 1
 
 
 def _request_context():
@@ -444,6 +446,8 @@ def test_mfa_recovery_receipt_rolls_back_if_fewer_than_two_approvals_are_consume
         assert error.value.status_code == 409
         assert "Two distinct" in error.value.detail
         assert any("RETURNING operator_user_id" in statement for statement in session.statements)
+        assert session.rollback_calls == 1
+        assert session.commit_calls == 0
 
     asyncio.run(check())
 
@@ -667,7 +671,8 @@ def test_audit_action_kind_normalizes_crud_actions(action, expected):
 
 
 
-def test_repeated_denied_admin_access_creates_deduplicated_alert():
+def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
+    monkeypatch.setenv("LIFELINK_IDS_03_THRESHOLD", "5")
     from app.admin_api import _record_denied_admin_attempt
 
     session = FakeSession([5])
