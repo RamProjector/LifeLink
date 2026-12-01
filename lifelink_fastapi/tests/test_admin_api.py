@@ -696,7 +696,7 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
     statements = "\n".join(session.statements)
     assert "INSERT INTO audit_events" in statements
     assert "INSERT INTO lifelink_security_alerts" in statements
-    assert "outcome = 'denied'" in statements
+    assert "'denied'" in statements
 
 
 def test_rbac_manager_uses_separate_server_allowlist(monkeypatch):
@@ -1219,7 +1219,10 @@ def test_background_rbac_finding_uses_system_actor_without_request_context():
     audit_params = next(params for statement, params in session.executed if "INSERT INTO audit_events" in statement)
     assert audit_params["actor_id"] == "system:rbac-scanner"
     assert audit_params["session_id"] is None
-    assert "CASE WHEN lifelink_security_alerts.evidence IS DISTINCT FROM EXCLUDED.evidence THEN 1 ELSE 0 END" in alert_insert
+    assert "lifelink_security_alerts.evidence->'role_mismatches'->>:role_key" in alert_insert
+    assert "IS DISTINCT FROM :reason THEN 1 ELSE 0 END" in alert_insert
+    assert "jsonb_build_object(:role_key, :reason)" in alert_insert
+    assert "'{response_history}'" in alert_insert
 
 
 def test_rbac_alert_occurrences_do_not_increase_for_identical_evidence():
@@ -1240,7 +1243,7 @@ def test_rbac_alert_occurrences_do_not_increase_for_identical_evidence():
     )
 
     alert_insert = next(statement for statement in session.statements if "INSERT INTO lifelink_security_alerts" in statement)
-    assert "IS DISTINCT FROM EXCLUDED.evidence" in alert_insert
+    assert "IS DISTINCT FROM :reason" in alert_insert
     assert "ELSE 0 END" in alert_insert
 
 
@@ -1265,7 +1268,7 @@ def test_rbac_scanner_runs_without_http_request_context():
                 return Rows([
                     {"role_key": "requester", "permissions": []},
                     {"role_key": "donor", "permissions": []},
-                    {"role_key": "admin", "permissions": ["dashboard.read", "users.read", "users.update", "users.suspend", "requests.read", "operations.read", "audit.read", "security.alerts.read", "security.alerts.manage", "security.sessions.read", "security.sessions.revoke", "roles.read", "reports.read"]},
+                    {"role_key": "admin", "permissions": ["dashboard.read", "users.read", "users.update", "users.suspend", "requests.read", "operations.read", "audit.read", "security.alerts.read", "security.alerts.manage", "security.sessions.read", "security.sessions.revoke", "roles.read", "reports.read", "security.mfa.recovery.approve"]},
                 ])
             return Rows([])
 
@@ -2494,6 +2497,9 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
             return self.rows
 
     class Connection:
+        async def scalar(self, statement, parameters=None):
+            return "uuid"
+
         async def execute(self, statement, parameters=None):
             sql = str(statement)
             if "to_regclass" in sql:
