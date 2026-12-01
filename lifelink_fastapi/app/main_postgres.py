@@ -479,6 +479,7 @@ async def _record_api_error(
             status_code = getattr(exc, "status_code", 500)
             if outcome == "denied" and status_code == 401 and peer_ip:
                 ids11_threshold = ids_rule_threshold("IDS-11", 20)
+                ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
                 attempts = unauthenticated_attempts
                 if attempts is None:
                     attempts = 0
