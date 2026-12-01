@@ -633,6 +633,7 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                 """), {"target": str(target)})
                 assert consumed.scalar_one() == 2
 
+            async with factory() as session:
                 with pytest.raises(HTTPException) as replay:
                     await admin_api.admin_mfa_event(
                         payload=payload,
@@ -642,7 +643,6 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                         x_correlation_id="persisted-recovery-replay",
                     )
                 assert replay.value.status_code == 409
-                await session.rollback()
 
             async with factory() as session:
                 expired_principal = Principal(
@@ -672,6 +672,46 @@ def test_admin_mfa_recovery_receipt_consumes_persisted_approvals_once(pg_url, mo
                       AND consumed_at IS NULL
                 """), {"target": str(expired_target)})
                 assert unchanged.scalar_one() == 2
+
+            partial_ticket = "INC-PERSISTED-PARTIAL"
+            async with factory() as session:
+                await session.execute(text("""
+                    INSERT INTO public.lifelink_admin_mfa_recovery_approvals
+                        (ticket_reference, target_user_id, operator_user_id, expires_at)
+                    VALUES (:ticket, CAST(:target AS uuid), CAST(:operator_a AS uuid),
+                            statement_timestamp() + interval '1 day'),
+                           (:ticket, CAST(:target AS uuid), CAST(:operator_b AS uuid),
+                            statement_timestamp() - interval '1 second')
+                """), {
+                    "ticket": partial_ticket,
+                    "target": str(expired_target),
+                    "operator_a": str(operator_a),
+                    "operator_b": str(operator_b),
+                })
+                await session.commit()
+
+            async with factory() as session:
+                partial_payload = admin_api.AdminMfaAuditEvent(
+                    event_type="recovery_reenrollment_verified",
+                    verified_factor_count=2,
+                    ticket_reference=partial_ticket,
+                )
+                with pytest.raises(HTTPException) as partial:
+                    await admin_api.admin_mfa_event(
+                        payload=partial_payload,
+                        request=SimpleNamespace(url=SimpleNamespace(path="/v1/admin/mfa/events")),
+                        session=session,
+                        principal=expired_principal,
+                        x_correlation_id="persisted-recovery-partial",
+                    )
+                assert partial.value.status_code == 409
+
+            async with factory() as session:
+                partial_state = await session.execute(text("""
+                    SELECT count(*) FROM public.lifelink_admin_mfa_recovery_approvals
+                    WHERE ticket_reference = :ticket AND consumed_at IS NULL
+                """), {"ticket": partial_ticket})
+                assert partial_state.scalar_one() == 2
         finally:
             await engine.dispose()
 
