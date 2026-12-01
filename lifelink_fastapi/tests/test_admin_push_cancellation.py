@@ -236,8 +236,9 @@ def test_web_push_requires_and_returns_successful_provider_status(monkeypatch, s
 
 @pytest.mark.parametrize("status_code", [None, 0, 199, 300, 302, 429, 500])
 def test_web_push_rejects_missing_or_non_success_provider_status(monkeypatch, status_code):
-    from app import admin_push
     import requests
+
+    from app import admin_push
 
     class Session:
         max_redirects = None
