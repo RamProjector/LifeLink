@@ -963,8 +963,10 @@ private fun LocationStep(
                                     source = RequestLocationSource.fromWire(location.provider),
                                 ),
                             )
-                            locationMessage =
-                                "Map centered on ${locationSourceLabel(RequestLocationSource.fromWire(location.provider))} (accuracy ±${location.precisionMeters} m)."
+                            val sourceLabel = locationSourceLabel(
+                                RequestLocationSource.fromWire(location.provider),
+                            )
+                            locationMessage = "Map centered on $sourceLabel (accuracy ±${location.precisionMeters} m)."
                         }
                         LocationCaptureResult.TimedOut ->
                             locationMessage = "No recent GPS fix was available before the request timed out. " +
