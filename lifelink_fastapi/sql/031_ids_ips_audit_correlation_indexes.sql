@@ -14,11 +14,11 @@ BEGIN
             ('ix_audit_events_denied_peer_time',
              ARRAY['ip_address', 'timestamp']::text[],
              ARRAY['actor_id', 'action']::text[],
-             'outcome=''denied''::textandip_addressisnotnull'),
+             'outcome=''denied''andip_addressisnotnull'),
             ('ix_audit_events_denied_actor_action_time',
              ARRAY['actor_id', 'action', 'timestamp']::text[],
              ARRAY[]::text[],
-             'outcome=''denied''::textandactor_idisnotnull')
+             'outcome=''denied''andactor_idisnotnull')
         ) AS definitions(index_name, key_columns, include_columns, predicate)
     LOOP
         SELECT
@@ -42,7 +42,10 @@ BEGIN
                 ORDER BY key_column.ordinal
             ) AS include_columns,
             regexp_replace(
-                lower(pg_get_expr(i.indpred, i.indrelid)),
+                regexp_replace(
+                    lower(pg_get_expr(i.indpred, i.indrelid)),
+                    '::text', '', 'g'
+                ),
                 '[()[:space:]]', '', 'g'
             ) AS predicate
         INTO actual
