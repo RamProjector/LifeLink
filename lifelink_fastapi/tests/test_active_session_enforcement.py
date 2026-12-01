@@ -33,6 +33,7 @@ class _Session:
         self.params_history = []
         self.execute_count = 0
         self.committed = False
+        self.commit_calls = 0
         self.rolled_back = False
 
     async def execute(self, statement, params):
@@ -44,6 +45,7 @@ class _Session:
         return _Result(self.result_value if self.execute_count == 1 else None)
 
     async def commit(self):
+        self.commit_calls += 1
         self.committed = True
 
     async def rollback(self):
@@ -202,3 +204,4 @@ def test_blocked_access_refresh_preserves_operator_response_history():
     assert session.params_history[2]["correlation_id"] == "blocked-request-correlation"
     assert session.params_history[3]["correlation_id"] == "blocked-request-correlation"
     assert session.committed is True
+    assert session.commit_calls == 2
