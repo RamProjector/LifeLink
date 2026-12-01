@@ -51,7 +51,7 @@ class LocationProvider(context: Context) {
                     val result = when {
                         location == null -> LocationCaptureResult.TimedOut
                         else -> location.toDeviceLocation()
-                            ?.let(LocationCaptureResult::Success)
+                            ?.let { LocationCaptureResult.Success(it) }
                             ?: LocationCaptureResult.InvalidFix
                     }
                     continuation.resume(result)
@@ -61,19 +61,39 @@ class LocationProvider(context: Context) {
                 }
         }
 
-    private fun android.location.Location.toDeviceLocation(): DeviceLocation? {
-        if (!latitude.isFinite() || latitude !in -90.0..90.0) return null
-        if (!longitude.isFinite() || longitude !in -180.0..180.0) return null
-        if (!hasAccuracy()) return null
-        val accuracy = accuracy.takeIf { it.isFinite() && it > 0f }?.roundToInt() ?: return null
-        val reportedProvider = normalizeLocationProvider(provider)
-        return DeviceLocation(latitude, longitude, accuracy.coerceIn(1, 10_000), reportedProvider)
-    }
+    private fun android.location.Location.toDeviceLocation(): DeviceLocation? =
+        createDeviceLocation(
+            latitude = latitude,
+            longitude = longitude,
+            accuracyMeters = accuracy,
+            hasAccuracy = hasAccuracy(),
+            provider = provider,
+        )
 
     private companion object {
         const val LOCATION_TIMEOUT_MILLIS = 15_000L
         const val MAX_CACHED_LOCATION_AGE_MILLIS = 30_000L
     }
+}
+
+/** Validates platform coordinates and measured accuracy before they can influence matching. */
+internal fun createDeviceLocation(
+    latitude: Double,
+    longitude: Double,
+    accuracyMeters: Float,
+    hasAccuracy: Boolean,
+    provider: String?,
+): DeviceLocation? {
+    if (!latitude.isFinite() || latitude !in -90.0..90.0) return null
+    if (!longitude.isFinite() || longitude !in -180.0..180.0) return null
+    if (!hasAccuracy) return null
+    val accuracy = accuracyMeters.takeIf { it.isFinite() && it > 0f }?.roundToInt() ?: return null
+    return DeviceLocation(
+        latitude = latitude,
+        longitude = longitude,
+        precisionMeters = accuracy.coerceIn(1, 10_000),
+        provider = normalizeLocationProvider(provider),
+    )
 }
 
 /** Maps platform-specific provider text into the API's bounded attribution vocabulary. */
