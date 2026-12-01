@@ -229,8 +229,9 @@ def public_vapid_key() -> str:
 
 def _send_web_push(webpush, subscription: dict, payload: dict, private_key: Any, subject: str):
     """Return only after the push service provides an explicit successful HTTP response."""
-    import requests
     from types import SimpleNamespace
+
+    import requests
 
     with requests.Session() as push_session:
         # Do not follow a push-service redirect to an arbitrary host.
