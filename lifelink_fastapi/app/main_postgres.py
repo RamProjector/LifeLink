@@ -324,7 +324,8 @@ async def _scan_rbac_discrepancies_forever() -> None:
                                     "WHERE status IN ('open', 'acknowledged', 'investigating') "
                                     "DO UPDATE SET last_seen_at = now(), "
                                     "occurrences = lifelink_security_alerts.occurrences + 1, "
-                                    "evidence = EXCLUDED.evidence"
+                                    "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true)"
                                 ), {
                                     "evidence": __import__("json").dumps({
                                         "scanner": "rbac",
@@ -493,7 +494,9 @@ async def _record_api_error(
                             "WHERE status IN ('open', 'acknowledged', 'investigating') "
                             "DO UPDATE SET last_seen_at = now(), "
                             "occurrences = lifelink_security_alerts.occurrences + 1, "
-                            "evidence = EXCLUDED.evidence, correlation_id = EXCLUDED.correlation_id"
+                            "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                            "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
+                            "correlation_id = EXCLUDED.correlation_id"
                         ),
                         {
                             "user_id": "network:" + peer_key,
