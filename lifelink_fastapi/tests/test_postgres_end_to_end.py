@@ -89,7 +89,7 @@ def run_scenario(pg_url: str, scenario):
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                    user_id UUID NOT NULL,
+                    user_id VARCHAR(128) NOT NULL,
                     blocked_until TIMESTAMPTZ NOT NULL,
                     reason VARCHAR(500) NOT NULL,
                     created_by VARCHAR(128) NOT NULL,
