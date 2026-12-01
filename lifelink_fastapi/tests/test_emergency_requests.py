@@ -33,6 +33,30 @@ def make_payload(**overrides):
     return payload
 
 
+def test_critical_repost_deadline_is_clamped_to_two_hours():
+    from app.main_postgres import _repost_deadline_for_urgency
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    assert _repost_deadline_for_urgency(
+        "critical",
+        now + timedelta(hours=5),
+        now,
+    ) == now + timedelta(hours=2)
+    assert _repost_deadline_for_urgency(
+        "critical",
+        now - timedelta(minutes=5),
+        now,
+    ) == now + timedelta(hours=2)
+
+
+def test_non_critical_repost_keeps_the_requested_deadline():
+    from app.main_postgres import _repost_deadline_for_urgency
+
+    now = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+    requested = now + timedelta(hours=12)
+    assert _repost_deadline_for_urgency("urgent", requested, now) == requested
+
+
 def test_health():
     response = client.get("/health")
     assert response.status_code == 200
