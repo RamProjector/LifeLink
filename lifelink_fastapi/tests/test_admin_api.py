@@ -751,11 +751,8 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
         params.get("outcome") == "denied"
         for _statement, params in session.executed
     )
-    denial_window = next(
-        params for statement, params in session.executed
-        if "SELECT count(*) FROM audit_events" in str(statement)
-    )
-    assert denial_window["window_seconds"] == 600
+    assert "SELECT count(*) FROM audit_events" in session.scalar_statements[-1]
+    assert session.scalar_parameters[-1]["window_seconds"] == 600
 
 
 def test_rbac_manager_uses_separate_server_allowlist(monkeypatch):
