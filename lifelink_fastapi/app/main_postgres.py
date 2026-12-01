@@ -416,6 +416,13 @@ async def audit_request_context_middleware(request: Request, call_next):
 
 _UNAUTH_DENIAL_WINDOWS: OrderedDict[str, deque[float]] = OrderedDict()
 _UNAUTH_DENIAL_MAX_PEERS = 2048
+_UNAUTH_DENIAL_MAX_ATTEMPTS = 1000
+
+
+def _ids11_threshold() -> int:
+    return min(max(ids_rule_threshold("IDS-11", 20), 1), _UNAUTH_DENIAL_MAX_ATTEMPTS)
+
+
 def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None]:
     """Count a peer's 401 burst without retaining raw addresses or unbounded keys."""
     peer_key = (
@@ -432,7 +439,7 @@ def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None
     window_seconds = ids_rule_window_minutes("IDS-11", 10) * 60
     while attempts and now - attempts[0] > window_seconds:
         attempts.popleft()
-    threshold = ids_rule_threshold("IDS-11", 20)
+    threshold = _ids11_threshold()
     if len(attempts) < threshold + 1:
         attempts.append(now)
     while len(_UNAUTH_DENIAL_WINDOWS) > _UNAUTH_DENIAL_MAX_PEERS:
@@ -478,7 +485,7 @@ async def _record_api_error(
             peer_ip = request.client.host if request.client else None
             status_code = getattr(exc, "status_code", 500)
             if outcome == "denied" and status_code in {401, 403} and peer_ip:
-                ids11_threshold = ids_rule_threshold("IDS-11", 20)
+                ids11_threshold = _ids11_threshold()
                 ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
                 attempts = unauthenticated_attempts
                 if attempts is None:
