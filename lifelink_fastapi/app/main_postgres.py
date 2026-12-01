@@ -9,7 +9,7 @@ import math
 import time
 from decimal import Decimal
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import uuid4
 
@@ -1713,7 +1713,10 @@ async def repost_inactive_emergency_request(
         )
         if not existing_request_id:
             return None
-        return await store.get_by_id_async(existing_request_id)
+        existing_record = await store.get_by_id_async(existing_request_id)
+        if existing_record is None or existing_record.status.value not in ACTIVE_REQUEST_STATUSES:
+            return None
+        return existing_record
 
     async def repost_response(existing_record):
         if existing_record.payload.blood_type.value == "UNKNOWN":
@@ -1783,7 +1786,13 @@ async def repost_inactive_emergency_request(
         raise HTTPException(status_code=409, detail="active_request_exists: Close your active request before reposting")
 
     copied = previous.payload.model_dump(mode="json")
-    copied["response_deadline"] = payload.response_deadline.isoformat()
+    requested_deadline = payload.response_deadline
+    if previous.payload.urgency.value == "CRITICAL":
+        critical_deadline = now + timedelta(hours=2)
+        requested_deadline = min(requested_deadline, critical_deadline)
+        if requested_deadline <= now:
+            requested_deadline = critical_deadline
+    copied["response_deadline"] = requested_deadline.isoformat()
     copied["idempotency_key"] = uuid4().hex
     try:
         reposted = EmergencyRequestIn.model_validate(copied)
@@ -2271,7 +2280,11 @@ async def donor_response_postgres(
             event_key=f"{request_id}:{donor_id}",
             recipients=await _push_recipient_for_user(session, request.requester_id),
             title="LifeLink donor response",
-            body=f"A donor has {payload.response}ed your request. Open LifeLink to view the update.",
+            body={
+                "accepted": "A donor accepted your request. Open LifeLink to view the update.",
+                "declined": "A donor declined your request. Open LifeLink to view the update.",
+                "arrived": "A donor has arrived for your request. Open LifeLink to view the update.",
+            }[payload.response.value if hasattr(payload.response, "value") else payload.response],
             data={"type": "donor_response", "request_id": request_id},
         )
     return DonorResponseOut(
