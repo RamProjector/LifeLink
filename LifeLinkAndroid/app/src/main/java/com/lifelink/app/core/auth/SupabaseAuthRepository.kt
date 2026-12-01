@@ -323,6 +323,7 @@ class SupabaseAuthRepository(
         return try {
             withContext(Dispatchers.IO) {
                 var pushRevocationFailure: Throwable? = null
+                var sessionForSignOut = activeSession
                 try {
                     try {
                         revokePushRegistration(activeSession)
@@ -333,13 +334,16 @@ class SupabaseAuthRepository(
                     }
                 } finally {
                     // Keep the session available during revocation so an expired access
-                    // token can be refreshed; local credentials are still cleared on failure.
+                    // token can be refreshed. Use its refreshed token for Supabase logout.
+                    sessionForSignOut = sessionStore.session.value
+                        ?.takeIf { it.userId == activeSession.userId }
+                        ?: activeSession
                     sessionStore.clear()
                 }
                 try {
                     val response = api?.signOut(
                         publishableKey,
-                        "Bearer ${activeSession.accessToken}",
+                        "Bearer ${sessionForSignOut.accessToken}",
                         "local",
                     ) ?: error("Supabase URL is not configured")
                     if (!response.isSuccessful) {
