@@ -152,3 +152,50 @@ def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
     assert "AND last_started_at = :scan_started_at" in statement
     assert parameters["scan_started_at"] == SCANNER_STARTED_AT
     assert failure_health_session.committed is True
+
+
+
+def test_rbac_mismatch_evidence_aggregates_multiple_roles_and_preserves_history():
+    from types import SimpleNamespace
+    from app import admin_api
+
+    class Session:
+        def __init__(self):
+            self.statements = []
+            self.parameters = []
+
+        async def scalar(self, statement, params=None):
+            self.statements.append(str(statement))
+            self.parameters.append(params or {})
+            return True
+
+        async def execute(self, statement, params=None):
+            self.statements.append(str(statement))
+            self.parameters.append(params or {})
+
+    async def scenario():
+        session = Session()
+        principal = SimpleNamespace(subject="admin-1", session_id="session-1")
+        await admin_api._record_rbac_mismatch(
+            session, principal, None, "user-1", "requester",
+            "role_not_applicable", "correlation-1",
+        )
+        await admin_api._record_rbac_mismatch(
+            session, principal, None, "user-1", "donor",
+            "role_not_applicable", "correlation-2",
+        )
+
+        upserts = [statement for statement in session.statements if "ON CONFLICT (rule_id, user_id)" in statement]
+        assert len(upserts) == 2
+        assert all("jsonb_build_object(:role_key, :reason)" in statement for statement in upserts)
+        assert all("'{response_history}'" in statement for statement in upserts)
+        assert [params["role_key"] for params in session.parameters if "role_key" in params] == [
+            "requester", "donor"
+        ]
+
+        await admin_api._resolve_rbac_mismatch_role(session, "user-1", "requester")
+        resolution_sql = session.statements[-1]
+        assert "jsonb_object_length" in resolution_sql
+        assert "? :role_key" in resolution_sql
+
+    asyncio.run(scenario())
