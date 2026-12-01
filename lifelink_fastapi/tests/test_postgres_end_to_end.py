@@ -1585,6 +1585,8 @@ def test_admin_security_alert_correlation_filter_matches_persisted_alert(pg_url,
                 offset=0,
                 alert_status=None,
                 correlation_id="alert-correlation-pg-test",
+                rule_id=None,
+                severity=None,
                 x_correlation_id="list-alerts-correlation-pg-test",
             )
 
@@ -1610,6 +1612,8 @@ def test_admin_security_alert_correlation_filter_matches_persisted_alert(pg_url,
                 offset=0,
                 alert_status=None,
                 correlation_id=None,
+                rule_id=None,
+                severity=None,
                 x_correlation_id="list-alerts-unfiltered-pg-test",
             )
 
