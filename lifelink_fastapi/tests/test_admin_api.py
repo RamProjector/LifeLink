@@ -2709,3 +2709,42 @@ def test_admin_web_push_subscription_rejects_invalid_curve_point():
 
     with pytest.raises(ValidationError, match="valid P-256 curve point"):
         AdminWebPushKeys(p256dh=p256dh, auth=auth)
+
+
+
+def test_admin_surface_cooldown_blocks_requests_after_repeated_denials(monkeypatch):
+    from types import SimpleNamespace
+    from app import admin_api
+
+    class Result:
+        def mappings(self):
+            return self
+
+        def all(self):
+            return [{"action": "security.admin_access.denied", "attempts": 5}]
+
+    class Session:
+        def __init__(self):
+            self.statement = None
+            self.parameters = None
+
+        async def execute(self, statement, parameters):
+            self.statement = str(statement)
+            self.parameters = parameters
+            return Result()
+
+    async def scenario():
+        session = Session()
+        monkeypatch.setattr(admin_api, "ids_admin_cooldown_seconds", lambda: 600)
+        monkeypatch.setattr(admin_api, "ids_rule_threshold", lambda _rule, default: default)
+        with pytest.raises(HTTPException) as denied:
+            await admin_api._enforce_admin_surface_cooldown(
+                session, SimpleNamespace(subject="user-1")
+            )
+        assert denied.value.status_code == 429
+        assert denied.value.headers["Retry-After"] == "600"
+        assert "outcome = 'denied'" in session.statement
+        assert "security.admin_permission.denied" in session.statement
+        assert session.parameters["actor_id"] == "user-1"
+
+    asyncio.run(scenario())
