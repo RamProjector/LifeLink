@@ -540,16 +540,16 @@ def donor_setup_complete(row: DonorRow) -> bool:
 
 @app.middleware("http")
 async def audit_admin_denials(request: Request, call_next):
-    """Persist admin failures and unauthenticated application denials without request secrets."""
+    """Defer and sample unauthenticated API denials; retain authenticated admin audit events."""
     response = await call_next(request)
     path = request.url.path
     is_admin_route = path.startswith("/v1/admin/")
     is_application_denial = path.startswith("/v1/") and response.status_code in {401, 403}
-    if not is_admin_route and is_application_denial:
-        # Valid authenticated application denials are captured with the real actor by
-        # audit_authenticated_application_activity. This fallback covers missing,
-        # malformed, expired, or otherwise unverifiable credentials without logging
-        # the Authorization header or trusting caller-supplied identity fields.
+
+    if is_application_denial:
+        # Authenticated denials are recorded with the real actor by route-level
+        # admin checks or audit_authenticated_application_activity. This fallback
+        # is only for missing, malformed, expired, or unverifiable credentials.
         try:
             authorization = request.headers.get("authorization")
             if authorization:
@@ -558,13 +558,7 @@ async def audit_admin_denials(request: Request, call_next):
                     return response
         except Exception:
             pass
-    if is_admin_route and response.status_code >= 400:
-        await _record_api_error(
-            request,
-            HTTPException(status_code=response.status_code),
-            outcome="denied" if response.status_code in {401, 403} else "error",
-        )
-    elif is_application_denial:
+
         peer_ip = request.client.host if request.client else None
         attempts, _peer_key = _record_unauthenticated_denial(peer_ip)
         threshold = ids_rule_threshold("IDS-11", 20)
@@ -586,10 +580,16 @@ async def audit_admin_denials(request: Request, call_next):
                     HTTPException(status_code=response.status_code),
                     outcome="denied",
                     unauthenticated_attempts=attempts,
-                    write_event=should_write_event,
+                    write_event=True,
                 )
 
             response.background = BackgroundTask(persist_denial)
+    elif is_admin_route and response.status_code >= 400:
+        await _record_api_error(
+            request,
+            HTTPException(status_code=response.status_code),
+            outcome="error",
+        )
     return response
 
 
