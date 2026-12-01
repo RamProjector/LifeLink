@@ -350,6 +350,17 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def safe_error_code(exc: Exception) -> str | None:
+    """Retain a driver/OS diagnostic code without exposing DSNs or raw messages."""
+    sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)
+    if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isalnum():
+        return sqlstate.upper()
+    error_number = getattr(exc, "errno", None)
+    if isinstance(error_number, int) and 0 < error_number <= 65535:
+        return f"OS:{error_number}"
+    return None
+
+
 def normalize_database_url(database_url: str) -> str:
     parts = urlsplit(database_url)
     if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
@@ -428,6 +439,7 @@ async def main() -> int:
                 {
                     "error": "preflight_failed",
                     "error_type": type(exc).__name__,
+                    "error_code": safe_error_code(exc),
                     "message": "catalog preflight failed; exception details withheld",
                 },
                 sort_keys=True,
