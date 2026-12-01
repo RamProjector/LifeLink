@@ -39,6 +39,9 @@ class _Session:
         self.params.append(params or {})
         return _Rows()
 
+    async def scalar(self, statement, params=None):
+        return 1
+
     async def commit(self):
         return None
 
