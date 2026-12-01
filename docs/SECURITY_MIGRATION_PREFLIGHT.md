@@ -1,7 +1,7 @@
 # Read-only security migration preflight
 
 The security migration preflight inspects the live PostgreSQL catalog for the
-expected objects from migrations 021–031 and checks the legacy RBAC assignment
+expected objects from migrations 021–033 and checks the legacy RBAC assignment
 count relevant to migration 024.
 
 Run it from `lifelink_fastapi/` using a trusted database connection:
@@ -41,7 +41,7 @@ enforcement.
 Migration 024 changes role and permission data. Even with zero legacy role
 assignments, its effect must be reviewed against the intended administrator
 permissions and a sanitized production-shaped clone. Do not run migrations
-021–031 as an unreviewed batch against the hosted project.
+021–033 as an unreviewed batch against the hosted project.
 
 The command must be executed only through an approved secure environment. Do
 not paste credentials, DSNs, raw catalog dumps, or personal data into chat or
