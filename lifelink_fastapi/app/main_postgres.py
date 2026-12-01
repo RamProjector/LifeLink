@@ -1758,6 +1758,27 @@ async def edit_pending_emergency_request(
 
 
 @app.post("/v1/emergency-requests/{request_id}/repost", response_model=EmergencyRequestOut | ManualFallbackOut, status_code=201)
+def _repost_deadline_for_urgency(
+    urgency_value: str,
+    requested_deadline: datetime,
+    now: datetime,
+) -> datetime:
+    """Keep critical reposts within the two-hour business-rule window."""
+    normalized_deadline = (
+        requested_deadline
+        if requested_deadline.tzinfo is not None
+        else requested_deadline.replace(tzinfo=timezone.utc)
+    )
+    if urgency_value.lower() != "critical":
+        return normalized_deadline
+    critical_deadline = now + timedelta(hours=2)
+    return (
+        min(normalized_deadline, critical_deadline)
+        if normalized_deadline > now
+        else critical_deadline
+    )
+
+
 async def repost_inactive_emergency_request(
     request_id: str,
     payload: EmergencyRequestRepostIn,
@@ -1860,12 +1881,11 @@ async def repost_inactive_emergency_request(
         raise HTTPException(status_code=409, detail="active_request_exists: Close your active request before reposting")
 
     copied = previous.payload.model_dump(mode="json")
-    requested_deadline = payload.response_deadline
-    if previous.payload.urgency.value == "CRITICAL":
-        critical_deadline = now + timedelta(hours=2)
-        requested_deadline = min(requested_deadline, critical_deadline)
-        if requested_deadline <= now:
-            requested_deadline = critical_deadline
+    requested_deadline = _repost_deadline_for_urgency(
+        previous.payload.urgency.value,
+        payload.response_deadline,
+        now,
+    )
     copied["response_deadline"] = requested_deadline.isoformat()
     copied["idempotency_key"] = uuid4().hex
     try:
