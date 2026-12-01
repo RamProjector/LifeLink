@@ -93,6 +93,17 @@ CREATE_POLICY_RE = re.compile(
     re.IGNORECASE,
 )
 
+# This checker intentionally supports one application schema. Qualified DDL
+# must target public; rejecting any other schema prevents same-named tables in
+# separate schemas from being silently merged into one name-only inventory.
+QUALIFIED_TABLE_SCHEMA_RE = re.compile(
+    r"(?:CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|"
+    r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?|"
+    r"CREATE\s+POLICY\s+[a-zA-Z0-9_]+\s+ON\s+)"
+    r"([a-zA-Z_][a-zA-Z0-9_]*)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)",
+    re.IGNORECASE,
+)
+
 
 def _read_sql() -> str:
     """Read every migration, with SQL comments stripped.
@@ -112,6 +123,18 @@ def main() -> int:
     Returns 0 when every table has an explicit decision, 1 otherwise.
     """
     sql = _read_sql()
+
+    non_public_qualified = sorted({
+        schema.lower()
+        for schema, _table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
+        if schema.lower() != "public"
+    })
+    if non_public_qualified:
+        print(
+            "FAIL: this checker supports the public application schema only; "
+            "found qualified DDL in: " + ", ".join(non_public_qualified)
+        )
+        return 1
 
     tables = {name.lower() for name in CREATE_TABLE_RE.findall(sql)}
     rls_enabled = {name.lower() for name in ENABLE_RLS_RE.findall(sql)}
