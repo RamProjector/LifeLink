@@ -18,7 +18,10 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
     })
     present = requirements - missing
     return {
-        "tables": [item.split(":", 1)[1] for item in present if item.startswith("table:")],
+        "tables": sorted(
+            {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions", "lifelink_role_permissions"}
+            | {item.split(":", 1)[1] for item in present if item.startswith("table:")}
+        ),
         "columns": [item.split(":", 1)[1] for item in present if item.startswith("column:")],
         "indexes": [item.split(":", 1)[1] for item in present if item.startswith("index:")],
         "valid_ready_indexes": [
