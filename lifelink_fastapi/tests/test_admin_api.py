@@ -1014,7 +1014,7 @@ def test_security_alert_status_change_audit_uses_request_correlation(monkeypatch
             return self
 
         def first(self):
-            return {"id": "alert-1", "rule_id": "IDS-03", "status": "resolved"}
+            return {"id": "00000000-0000-0000-0000-000000000001", "rule_id": "IDS-03", "status": "resolved"}
 
     class AlertUpdateSession(FakeSession):
         async def execute(self, statement, params=None):
@@ -1031,18 +1031,18 @@ def test_security_alert_status_change_audit_uses_request_correlation(monkeypatch
 
     async def check():
         response = await admin_api.admin_update_security_alert(
-            alert_id="alert-1",
+            alert_id="00000000-0000-0000-0000-000000000001",
             payload=admin_api.AdminAlertUpdate(status="resolved", reason="Reviewed and resolved after incident containment."),
             request=_request_context(),
             session=session,
             principal=Principal(subject="admin-1", email_verified=True, session_id="session-1"),
             x_correlation_id="web:alert-close",
         )
-        assert response == {"id": "alert-1", "rule_id": "IDS-03", "status": "resolved"}
+        assert response == {"id": "00000000-0000-0000-0000-000000000001", "rule_id": "IDS-03", "status": "resolved"}
 
     asyncio.run(check())
     assert recorded["correlation_id"] == "web:alert-close"
-    assert recorded["target_id"] == "alert-1"
+    assert recorded["target_id"] == "00000000-0000-0000-0000-000000000001"
 
 def test_security_alert_reads_do_not_trigger_rbac_scans(monkeypatch):
     """Alert retrieval is read-only; the independent lifespan task owns detection."""
@@ -1192,7 +1192,8 @@ def test_background_rbac_finding_uses_system_actor_without_request_context():
             self.executed.append((str(statement), params or {}))
             return await super().execute(statement, params)
 
-    session = CaptureSession(scalar_values=[None])
+    session = CaptureSession()
+    session.scalar_values = [None]
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
 
     asyncio.run(
