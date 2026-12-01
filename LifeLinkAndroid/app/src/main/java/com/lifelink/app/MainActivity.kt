@@ -292,8 +292,6 @@ class MainActivity : ComponentActivity() {
                         account.updatesRepository.record(
                             id = "request:${active.requestId}:${active.status.name}",
                             type = UpdateType.REQUEST_STATUS,
-                            title = "Request ${active.status.label.lowercase()}",
-                            body = active.reason ?: "Your request status has changed.",
                             requestId = active.requestId,
                             actionKey = "request",
                         )
