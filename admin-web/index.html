@@ -2711,7 +2711,7 @@ async function loadUsers() {
      target.innerHTML='<div class="empty"><strong>IDS/IPS incident history unavailable</strong><span class="muted small">'+esc(safeError(error,"The incident timeline could not be retrieved."))+'</span><button id="ips-timeline-retry" class="secondary" type="button">Retry</button></div>';
      $("ips-timeline-retry")?.addEventListener("click",loadIpsIncidentTimeline);
    } finally {
-     target.removeAttribute("aria-busy");
+     if(loadToken===incidentTimelineLoadToken)target.removeAttribute("aria-busy");
    }
  }
  async function refreshSecurityAlertBadge() {
