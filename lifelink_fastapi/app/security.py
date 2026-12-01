@@ -13,6 +13,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .audit_context import get_audit_request_context, update_audit_request_context
+from .settings import env_bool
 from .db import get_db_session
 from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 
@@ -51,8 +52,8 @@ def device_class(user_agent: str | None) -> str:
     return "Unknown device"
 
 
-def auth_required(default: bool = False) -> bool:
-    return os.getenv("LIFELINK_AUTH_REQUIRED", str(default).lower()).lower() == "true"
+def auth_required(default: bool = True) -> bool:
+    return env_bool("LIFELINK_AUTH_REQUIRED", default)
 
 
 def _supabase_url() -> str:
