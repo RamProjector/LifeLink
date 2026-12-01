@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 import re
 import shutil
 import subprocess
@@ -50,6 +51,8 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                 pg_dump = _matching_postgres_client("pg_dump", server_major)
                 pg_restore = _matching_postgres_client("pg_restore", server_major)
             except RuntimeError as exc:
+                if os.getenv("CI", "").strip().lower() in {"1", "true", "yes"}:
+                    raise
                 pytest.skip(str(exc))
             await admin.execute(f'CREATE DATABASE "{source_name}"')
             await admin.execute(f'CREATE DATABASE "{target_name}"')
