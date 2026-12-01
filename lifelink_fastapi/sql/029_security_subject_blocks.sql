@@ -4,7 +4,7 @@ BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.lifelink_security_subject_blocks (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id VARCHAR(128) NOT NULL,
+    user_id UUID NOT NULL,
     blocked_until TIMESTAMPTZ NOT NULL,
     reason VARCHAR(500) NOT NULL,
     created_by VARCHAR(128) NOT NULL,
