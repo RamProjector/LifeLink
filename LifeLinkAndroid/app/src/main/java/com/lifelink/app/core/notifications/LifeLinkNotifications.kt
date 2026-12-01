@@ -20,9 +20,7 @@ import java.security.MessageDigest
 
 internal fun privacySafeNotificationContent(
     type: UpdateType,
-): Pair<String, String> {
-    return type.safeTitle() to "Open LifeLink to view this update."
-}
+): Pair<String, String> = type.safeTitle() to "Open LifeLink to view this update."
 
 internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
     val stableParts = listOf(
