@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict, deque
 import contextlib
 import hashlib
 import os
@@ -411,7 +412,41 @@ async def audit_request_context_middleware(request: Request, call_next):
         reset_audit_request_context(token)
 
 
-async def _record_api_error(request: Request, exc: Exception, outcome: str = "error") -> None:
+_UNAUTH_DENIAL_WINDOWS: OrderedDict[str, deque[float]] = OrderedDict()
+_UNAUTH_DENIAL_MAX_PEERS = 2048
+_UNAUTH_DENIAL_WINDOW_SECONDS = 600
+
+
+def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None]:
+    """Count a peer's 401 burst without retaining raw addresses or unbounded keys."""
+    if not peer_ip:
+        return 1, None
+    peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+    now = time.monotonic()
+    attempts = _UNAUTH_DENIAL_WINDOWS.get(peer_key)
+    if attempts is None:
+        attempts = deque()
+        _UNAUTH_DENIAL_WINDOWS[peer_key] = attempts
+    else:
+        _UNAUTH_DENIAL_WINDOWS.move_to_end(peer_key)
+    while attempts and now - attempts[0] > _UNAUTH_DENIAL_WINDOW_SECONDS:
+        attempts.popleft()
+    threshold = ids_rule_threshold("IDS-11", 20)
+    if len(attempts) < threshold:
+        attempts.append(now)
+    while len(_UNAUTH_DENIAL_WINDOWS) > _UNAUTH_DENIAL_MAX_PEERS:
+        _UNAUTH_DENIAL_WINDOWS.popitem(last=False)
+    return min(len(attempts), threshold), peer_key
+
+
+async def _record_api_error(
+    request: Request,
+    exc: Exception,
+    outcome: str = "error",
+    *,
+    unauthenticated_attempts: int | None = None,
+    write_event: bool = True,
+) -> None:
     """Best-effort operational audit record; never expose exception details to clients."""
     try:
         from .db import AsyncSessionLocal
@@ -419,38 +454,34 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
         route = request.scope.get("route")
         route_path = getattr(route, "path", "unmatched")
         async with AsyncSessionLocal() as session:
-            await _write_audit(
-                session,
-                "system",
-                "error.api",
-                request=request,
-                outcome=outcome,
-                target_type="api_route",
-                target_id=str(route_path)[:128],
-                correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
-                metadata={
-                    "error_type": type(exc).__name__[:120],
-                    "status_code": getattr(exc, "status_code", 500),
-                    "method": request.method,
-                },
-            )
-            await session.commit()
-            # Alert on sustained unauthenticated API probing, but never block by IP:
-            # mobile carriers, campuses, and public Wi-Fi commonly share NAT addresses.
+            if write_event:
+                await _write_audit(
+                    session,
+                    "system",
+                    "error.api",
+                    request=request,
+                    outcome=outcome,
+                    target_type="api_route",
+                    target_id=str(route_path)[:128],
+                    correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
+                    metadata={
+                        "error_type": type(exc).__name__[:120],
+                        "status_code": getattr(exc, "status_code", 500),
+                        "method": request.method,
+                    },
+                )
+                await session.commit()
+            # IDS-11 uses a bounded process-local rolling counter so unauthenticated
+            # floods do not require one database round trip per request. Audit rows
+            # are sampled separately; the threshold event is persisted asynchronously.
             peer_ip = request.client.host if request.client else None
             status_code = getattr(exc, "status_code", 500)
             if outcome == "denied" and status_code == 401 and peer_ip:
                 ids11_threshold = ids_rule_threshold("IDS-11", 20)
-                ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
+                attempts = unauthenticated_attempts
+                if attempts is None:
+                    attempts = 0
                 peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
-                attempts = await session.scalar(
-                    text(
-                        "SELECT count(*) FROM audit_events WHERE ip_address = :ip_address "
-                        "AND action = 'error.api' AND outcome = 'denied' "
-                        "AND timestamp >= now() - make_interval(mins => :window_minutes)"
-                    ),
-                    {"ip_address": peer_ip, "window_minutes": ids11_window_minutes},
-                ) or 0
                 if int(attempts) >= ids11_threshold:
                     await session.execute(
                         text(
@@ -523,12 +554,34 @@ async def audit_admin_denials(request: Request, call_next):
                     return response
         except Exception:
             pass
-    if (is_admin_route and response.status_code >= 400) or is_application_denial:
+    if is_admin_route and response.status_code >= 400:
         await _record_api_error(
             request,
             HTTPException(status_code=response.status_code),
             outcome="denied" if response.status_code in {401, 403} else "error",
         )
+    elif is_application_denial:
+        peer_ip = request.client.host if request.client else None
+        attempts, _peer_key = _record_unauthenticated_denial(peer_ip)
+        threshold = ids_rule_threshold("IDS-11", 20)
+        # Sample one audit row at the first denial and then every tenth attempt.
+        # Always persist the threshold crossing so IDS-11 remains actionable.
+        should_write_event = attempts == 1 or attempts % 10 == 0 or attempts == threshold
+        if should_write_event:
+            existing_background = response.background
+
+            async def persist_denial():
+                if existing_background is not None:
+                    await existing_background()
+                await _record_api_error(
+                    request,
+                    HTTPException(status_code=response.status_code),
+                    outcome="denied",
+                    unauthenticated_attempts=attempts,
+                    write_event=should_write_event,
+                )
+
+            response.background = BackgroundTask(persist_denial)
     return response
 
 
