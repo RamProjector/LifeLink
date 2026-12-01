@@ -2756,7 +2756,7 @@ async def send_conversation_message(
     await _send_and_record_fcm(
         session,
         event_type="message",
-        event_key=message.message_id,
+        event_key=message.id,
         recipients=await _conversation_recipient(session, conversation, principal.subject),
         title="New message",
         body="You have a new message in your LifeLink conversation.",
