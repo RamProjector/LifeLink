@@ -477,7 +477,7 @@ async def _record_api_error(
             # are sampled separately; the threshold event is persisted asynchronously.
             peer_ip = request.client.host if request.client else None
             status_code = getattr(exc, "status_code", 500)
-            if outcome == "denied" and status_code == 401 and peer_ip:
+            if outcome == "denied" and status_code in {401, 403} and peer_ip:
                 ids11_threshold = ids_rule_threshold("IDS-11", 20)
                 ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
                 attempts = unauthenticated_attempts
@@ -508,7 +508,7 @@ async def _record_api_error(
                                 "endpoint": str(route_path)[:128],
                                 "method": request.method,
                                 "network_peer_fingerprint": peer_key,
-                                "response_status": 401,
+                                "response_status": status_code,
                                 "prevention": "alert_only_shared_network_safe",
                             }),
                             "occurrences": int(attempts),
