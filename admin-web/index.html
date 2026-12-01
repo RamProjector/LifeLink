@@ -2682,13 +2682,15 @@ async function loadUsers() {
  }
  async function loadIpsIncidentTimeline() {
    const loadToken=++incidentTimelineLoadToken;
+   const pageToken=pageLoadToken;
+   const page=activePage;
    const target=$("ips-incident-timeline");
    target.setAttribute("aria-busy","true");
    target.innerHTML='<div class="empty">Loading IDS/IPS security incident history…</div>';
    try {
      const query="/v1/admin/security/incidents?limit=25&offset="+incidentOffset+(incidentUserFilter?"&user_id="+encodeURIComponent(incidentUserFilter):"")+(alertCorrelation?"&correlation_id="+encodeURIComponent(alertCorrelation):"")+(incidentSessionFilter?"&session_id="+encodeURIComponent(incidentSessionFilter):"");
      const data=await api(query);
-     if(loadToken!==incidentTimelineLoadToken)return;
+     if(loadToken!==incidentTimelineLoadToken||pageToken!==pageLoadToken||page!=="alerts"||activePage!==page)return;
      if(!data||!Array.isArray(data.items))throw new Error("Unexpected IPS incident timeline response");
      $("ips-incident-prev").disabled=incidentOffset===0;
      $("ips-incident-next").disabled=!data.has_more;
@@ -2707,11 +2709,11 @@ async function loadUsers() {
      ]);
      wireTableTools(target);
    } catch(error) {
-     if(loadToken!==incidentTimelineLoadToken)return;
+     if(loadToken!==incidentTimelineLoadToken||pageToken!==pageLoadToken||page!=="alerts"||activePage!==page)return;
      target.innerHTML='<div class="empty"><strong>IDS/IPS incident history unavailable</strong><span class="muted small">'+esc(safeError(error,"The incident timeline could not be retrieved."))+'</span><button id="ips-timeline-retry" class="secondary" type="button">Retry</button></div>';
      $("ips-timeline-retry")?.addEventListener("click",loadIpsIncidentTimeline);
    } finally {
-     if(loadToken===incidentTimelineLoadToken)target.removeAttribute("aria-busy");
+     if(loadToken===incidentTimelineLoadToken&&pageToken===pageLoadToken&&page==="alerts"&&activePage===page)target.removeAttribute("aria-busy");
    }
  }
  async function refreshSecurityAlertBadge() {
