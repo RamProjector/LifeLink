@@ -221,6 +221,9 @@ def public_vapid_key() -> str:
         )
         if configured_public_key.public_numbers() != private_key.public_key().public_numbers():
             raise ValueError("vapid_keypair_mismatch")
+        # Readiness must validate the same key representation the worker passes
+        # to pywebpush, not only that cryptography can parse the PEM.
+        _load_vapid_private_key(private_key_path)
     except Exception as exc:
         raise RuntimeError("web_push_vapid_keypair_invalid") from exc
     _encryption_key()
