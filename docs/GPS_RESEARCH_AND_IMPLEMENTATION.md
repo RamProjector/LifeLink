@@ -40,7 +40,7 @@ The requester, donor onboarding, donor profile update, and opportunistic donor-p
 
 Validation now rejects non-finite/out-of-range latitude or longitude, missing accuracy, and non-finite/non-positive accuracy. Valid measured accuracy is rounded and bounded to the existing API range. Platform provider strings remain normalized to the bounded attribution vocabulary. No fabricated accuracy or fallback coordinates are introduced.
 
-Unit tests cover valid fixes, geographic bounds, non-finite values, missing/invalid accuracy, safe precision bounds, and provider normalization. These are source changes pending exact-head Android CI; they do not replace physical-device checks for approximate permission, denied permission, disabled settings, cold GPS, or stale cached fixes.
+Unit tests cover valid fixes, geographic bounds, non-finite values, missing/invalid accuracy, safe precision bounds, and provider normalization. Exact-head validation passed on `9d68bc6fd363937093eea6a6e0ef2447d4ec1bc7`: Android quality (lint, Detekt, Spotless, unit tests, debug build), Android APK build, fake-backend UI APK, backend tests/lint, PostgreSQL migration rehearsal, security scan, and Python plus Java/Kotlin CodeQL all passed. This does not replace physical-device checks for approximate permission, denied permission, disabled settings, cold GPS, or stale cached fixes.
 
 ## Remaining GPS verification
 
