@@ -79,7 +79,7 @@ def run_scenario(pg_url: str, scenario):
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks (
                     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-                    user_id VARCHAR(128) NOT NULL,
+                    user_id UUID NOT NULL,
                     blocked_until TIMESTAMPTZ NOT NULL,
                     reason VARCHAR(500) NOT NULL,
                     created_by VARCHAR(128) NOT NULL,
@@ -145,7 +145,7 @@ def run_scenario(pg_url: str, scenario):
 
 
 def new_user(label: str) -> str:
-    return f"{label}-{uuid.uuid4().hex[:8]}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"lifelink-test:{label}:{uuid.uuid4().hex}"))
 
 
 def request_payload(requester_id: str, *, blood_type: str = "O+", hours: float = 1.0) -> dict:
