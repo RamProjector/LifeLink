@@ -14,6 +14,7 @@ import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.repository.UpdatesRepository
+import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
 import java.security.MessageDigest
 
