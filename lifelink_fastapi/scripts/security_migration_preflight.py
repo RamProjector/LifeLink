@@ -71,7 +71,28 @@ SELECT
       AND c.relname = 'lifelink_push_delivery_outcomes_delivery_id_seq'
       AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
       AND acl.privilege_type IN ('USAGE', 'SELECT', 'UPDATE')
-    ), ARRAY[]::text[]) AS client_sequence_privileges
+    ), ARRAY[]::text[]) AS client_sequence_privileges,
+  COALESCE((SELECT array_agg(table_name || '.' || privilege_type
+      ORDER BY table_name, privilege_type)
+    FROM information_schema.table_privileges
+    WHERE table_schema = 'public' AND grantee = 'service_role'
+      AND table_name IN (
+        'lifelink_admin_push_worker_heartbeats',
+        'lifelink_push_delivery_outcomes'
+      )), ARRAY[]::text[]) AS service_role_push_table_privileges,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(c.relacl, acldefault('S', c.relowner))
+    ) AS acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind = 'S'
+      AND c.relname = 'lifelink_push_delivery_outcomes_delivery_id_seq'
+      AND grantee.rolname = 'service_role'
+      AND acl.privilege_type = 'USAGE'
+    ), ARRAY[]::text[]) AS service_role_push_sequence_privileges
 """)
 
 RBAC_SQL = text("""
@@ -169,12 +190,19 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "valid_index:ix_audit_events_denied_actor_action_time"),
     "032": ("table:lifelink_admin_push_worker_heartbeats",
             "index:ix_lifelink_admin_push_worker_heartbeat",
-            "rls:lifelink_admin_push_worker_heartbeats"),
+            "rls:lifelink_admin_push_worker_heartbeats",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.SELECT",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.INSERT",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"),
     "033": ("table:lifelink_push_delivery_outcomes",
             "index:ix_lifelink_push_delivery_outcomes_recent",
             "index:ix_lifelink_push_delivery_outcomes_retry",
             "rls:lifelink_push_delivery_outcomes",
-            "client_sequence_grants:zero"),
+            "client_sequence_grants:zero",
+            "service_role_table:lifelink_push_delivery_outcomes.SELECT",
+            "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+            "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
+            "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE"),
 }
 
 
@@ -189,6 +217,8 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     rls = set(snapshot["rls_tables"])
     client_table_privileges = set(snapshot.get("client_table_privileges", []))
     client_sequence_privileges = set(snapshot.get("client_sequence_privileges", []))
+    service_role_push_table_privileges = set(snapshot.get("service_role_push_table_privileges", []))
+    service_role_push_sequence_privileges = set(snapshot.get("service_role_push_sequence_privileges", []))
     rbac = snapshot["rbac"]
     found = {
         **{f"table:{name}": name in tables for name in tables},
@@ -206,6 +236,14 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
     found["client_grants:zero"] = not client_table_privileges
     found["client_sequence_grants:zero"] = not client_sequence_privileges
+    found.update({
+        f"service_role_table:{item}": item in service_role_push_table_privileges
+        for item in service_role_push_table_privileges
+    })
+    found.update({
+        f"service_role_sequence:{item}": item in service_role_push_sequence_privileges
+        for item in service_role_push_sequence_privileges
+    })
     found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
     found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
 
