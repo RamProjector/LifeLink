@@ -138,3 +138,57 @@ def test_development_principal_bypasses_registry_only_for_local_mode():
     assert result is principal
     assert session.statement == ""
     assert session.committed is False
+
+
+class _BlockedResult:
+    def __init__(self, row):
+        self.row = row
+
+    def mappings(self):
+        return self
+
+    def first(self):
+        return self.row
+
+
+class _BlockedSession(_Session):
+    def __init__(self):
+        super().__init__()
+        self.scalar_calls = 0
+
+    async def execute(self, statement, params):
+        self.statement = str(statement)
+        self.statements.append(self.statement)
+        self.params = params
+        self.params_history.append(params)
+        self.execute_count += 1
+        if self.execute_count == 1:
+            return _Result("session-1")
+        if self.execute_count == 2:
+            return _BlockedResult({
+                "id": "block-1",
+                "blocked_until": datetime(2026, 12, 2, tzinfo=timezone.utc),
+            })
+        return _Result(None)
+
+    async def scalar(self, statement, params=None):
+        self.scalar_calls += 1
+        return 5
+
+
+def test_blocked_access_refresh_preserves_operator_response_history():
+    session = _BlockedSession()
+    principal = Principal(
+        subject="user-1",
+        session_id="session-1",
+        session_expires_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(get_active_postgres_principal(_request(), principal, session))
+
+    assert error.value.status_code == 403
+    alert_sql = session.statements[-1]
+    assert "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}'" in alert_sql
+    assert "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb)" in alert_sql
+    assert session.committed is True
