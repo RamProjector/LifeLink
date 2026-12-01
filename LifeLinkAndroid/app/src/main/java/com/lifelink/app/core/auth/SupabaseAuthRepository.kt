@@ -371,6 +371,7 @@ class SupabaseAuthRepository(
             }
         }
 
+    @Suppress("TooGenericExceptionCaught") // Normalize API and secure-store failures while allowing coroutine cancellation to propagate.
     private suspend fun <T> cancellableResult(block: suspend () -> T): Result<T> =
         try {
             Result.success(block())
