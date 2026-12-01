@@ -265,3 +265,36 @@ def test_preflight_failure_output_withholds_raw_exception_details(monkeypatch, c
     assert "db.internal" not in captured.err
     assert "secret_value" not in captured.err
     assert captured.out == ""
+
+
+def test_preflight_normalizes_reserved_password_characters_and_sslmode():
+    from scripts.security_migration_preflight import normalize_database_url
+
+    normalized = normalize_database_url(
+        "postgresql://backup-user:p%40ss%23word@db.example.test:5432/lifelink?sslmode=require"
+    )
+
+    assert normalized.startswith("postgresql+asyncpg://backup-user:p%40ss%23word@")
+    assert "ssl=require" in normalized
+    assert "sslmode=" not in normalized
+
+
+def test_preflight_prefers_lifelink_database_url(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    observed = []
+
+    async def inspect(database_url):
+        observed.append(database_url)
+        return {"safety": {"read_only": True}}
+
+    monkeypatch.setenv("LIFELINK_DATABASE_URL", "postgresql://preferred.invalid/lifelink")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fallback.invalid/lifelink")
+    monkeypatch.setattr(preflight, "inspect", inspect)
+
+    assert asyncio.run(preflight.main()) == 0
+    assert observed == ["postgresql://preferred.invalid/lifelink"]
+    assert json.loads(capsys.readouterr().out)["safety"]["read_only"] is True
