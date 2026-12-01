@@ -61,7 +61,15 @@ does not let this secret reach the repository.
 > (**Environment → Add Environment Variable**) and redeploy. Until it is set,
 > `app/fcm.py` reports FCM as disabled and push sending returns without sending.
 
-`LIFELINK_REQUIRE_VERIFIED_DONORS` is optional and defaults to `false`: self-registered donors are matched to requests, and verified donors rank higher. Set it to `true` to match **only** donors whose `verified` flag was set by an administrator (the app has no verification workflow yet, so with `true` a new donor receives nothing until you set `donors.verified = true` in Supabase).
+`LIFELINK_REQUIRE_VERIFIED_DONORS` is optional and defaults to `false`. When
+enabled, matching is restricted to donors whose verification state is true; verified
+donors otherwise rank higher. **Keep this setting false until the protected Admin
+verification and revocation workflow is implemented, tested, and deployed.** The
+current branch does not provide that workflow. Do not manually update
+`donors.verified` or `donor_profiles.verified` in Supabase: direct edits bypass
+the intended administrator authorization and audit history, and can leave the
+matching mirror inconsistent. A donor verification flag is an administrative
+review state, not evidence of medical eligibility.
 
 8. Deploy the service.
 9. Test the generated URL:
