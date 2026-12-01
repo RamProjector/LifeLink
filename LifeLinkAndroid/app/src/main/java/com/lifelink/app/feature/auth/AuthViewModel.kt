@@ -4,10 +4,10 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.lifelink.app.core.auth.PushRegistrationRevocationException
 import com.lifelink.app.core.auth.AuthCallbackKind
 import com.lifelink.app.core.auth.AuthResult
 import com.lifelink.app.core.auth.AuthSession
+import com.lifelink.app.core.auth.PushRegistrationRevocationException
 import com.lifelink.app.core.auth.SupabaseAuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
