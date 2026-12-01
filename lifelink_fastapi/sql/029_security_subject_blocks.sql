@@ -16,10 +16,10 @@ CREATE TABLE IF NOT EXISTS public.lifelink_security_subject_blocks (
            (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS ux_public.lifelink_security_subject_blocks_unrevoked_user
+CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user
     ON public.lifelink_security_subject_blocks (user_id)
     WHERE revoked_at IS NULL;
-CREATE INDEX IF NOT EXISTS ix_public.lifelink_security_subject_blocks_expiry
+CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry
     ON public.lifelink_security_subject_blocks (blocked_until)
     WHERE revoked_at IS NULL;
 
