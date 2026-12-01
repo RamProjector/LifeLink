@@ -101,7 +101,6 @@ def create_backup(
     *,
     pg_dump_executable: str | None = None,
     pg_restore_executable: str | None = None,
-    include_acls: bool = True,
 ) -> tuple[Path, Path, Path]:
     """Create a custom-format backup, verify its TOC, and write integrity metadata."""
     env, database_name = libpq_environment(database_url)
@@ -142,7 +141,6 @@ def create_backup(
                 pg_dump,
                 "--format=custom",
                 "--no-owner",
-                *(["--no-acl"] if not include_acls else []),
                 "--no-password",
                 "--file",
                 str(archive_temp),
@@ -164,7 +162,7 @@ def create_backup(
             "sha256": checksum,
             "archive_list_validated": True,
             "restore_rehearsal_completed": False,
-            "acl_state_included": include_acls,
+            "acl_state_included": True,
         }
 
         checksum_temp = output_dir / f".{checksum_file.name}.tmp"
@@ -207,13 +205,12 @@ def main() -> int:
         default=Path("backups"),
         help="private directory for the dump and integrity metadata (default: ./backups)",
     )
-    parser.add_argument("--no-acl", action="store_true", help="omit PostgreSQL grants and revokes (not recommended for recovery backups)")
     args = parser.parse_args()
     database_url = os.getenv("LIFELINK_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not database_url:
         parser.error("set LIFELINK_DATABASE_URL (preferred) or DATABASE_URL")
     try:
-        archive, checksum, manifest = create_backup(database_url, args.output_dir, include_acls=not args.no_acl)
+        archive, checksum, manifest = create_backup(database_url, args.output_dir)
     except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
