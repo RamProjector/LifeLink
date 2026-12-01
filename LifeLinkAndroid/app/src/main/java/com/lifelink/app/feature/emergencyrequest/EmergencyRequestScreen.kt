@@ -966,11 +966,14 @@ private fun LocationStep(
                                 "Map centered on ${locationSourceLabel(location.provider)} (accuracy ±${location.precisionMeters} m)."
                         }
                         LocationCaptureResult.TimedOut ->
-                            locationMessage = "No recent GPS fix was available before the request timed out. Try again or choose a location manually."
+                            locationMessage = "No recent GPS fix was available before the request timed out. " +
+                                "Try again or choose a location manually."
                         LocationCaptureResult.InvalidFix ->
-                            locationMessage = "The device returned an invalid location or accuracy reading. Choose a point on the map or enter coordinates manually."
+                            locationMessage = "The device returned an invalid location or accuracy reading. " +
+                                "Choose a point on the map or enter coordinates manually."
                         LocationCaptureResult.Unavailable ->
-                            locationMessage = "The location service could not complete the request. Check device settings or choose a location manually."
+                            locationMessage = "The location service could not complete the request. " +
+                                "Check device settings or choose a location manually."
                     }
                 }
             },

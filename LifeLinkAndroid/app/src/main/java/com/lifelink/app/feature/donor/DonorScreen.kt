@@ -77,7 +77,6 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -174,11 +173,7 @@ fun DonorScreen(
                 scope.launch {
                     locationMessage = "Finding your current location\u2026"
                     locationMessageLevel = LifeLinkFeedbackLevel.Info
-                    val result = try {
-                        provider.currentLocationResult()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    }
+                    val result = provider.currentLocationResult()
                     when (result) {
                         is LocationCaptureResult.Success -> {
                             val fix = result.location
@@ -201,7 +196,8 @@ fun DonorScreen(
                             locationMessageLevel = LifeLinkFeedbackLevel.Success
                         }
                         LocationCaptureResult.TimedOut -> {
-                            locationMessage = "No recent device location was available before the request timed out. Try again in an open area."
+                            locationMessage = "No recent device location was available before the request timed out. " +
+                                "Try again in an open area."
                             locationMessageLevel = LifeLinkFeedbackLevel.Warning
                         }
                         LocationCaptureResult.InvalidFix -> {
@@ -209,7 +205,8 @@ fun DonorScreen(
                             locationMessageLevel = LifeLinkFeedbackLevel.Error
                         }
                         LocationCaptureResult.Unavailable -> {
-                            locationMessage = "The location service could not complete the request. Check device location settings and try again."
+                            locationMessage = "The location service could not complete the request. " +
+                                "Check device location settings and try again."
                             locationMessageLevel = LifeLinkFeedbackLevel.Error
                         }
                     }

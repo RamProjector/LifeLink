@@ -83,6 +83,13 @@ class LocationProvider(context: Context) {
     }
 }
 
+private const val MIN_LATITUDE = -90.0
+private const val MAX_LATITUDE = 90.0
+private const val MIN_LONGITUDE = -180.0
+private const val MAX_LONGITUDE = 180.0
+private const val MIN_ACCURACY_METERS = 1
+private const val MAX_ACCURACY_METERS = 10_000
+
 /** Validates platform coordinates and measured accuracy before they can influence matching. */
 internal fun createDeviceLocation(
     latitude: Double,
@@ -91,14 +98,17 @@ internal fun createDeviceLocation(
     hasAccuracy: Boolean,
     provider: String?,
 ): DeviceLocation? {
-    if (!latitude.isFinite() || latitude !in -90.0..90.0) return null
-    if (!longitude.isFinite() || longitude !in -180.0..180.0) return null
-    if (!hasAccuracy) return null
-    val accuracy = accuracyMeters.takeIf { it.isFinite() && it > 0f }?.roundToInt() ?: return null
+    if (
+        !latitude.isFinite() || latitude !in MIN_LATITUDE..MAX_LATITUDE ||
+        !longitude.isFinite() || longitude !in MIN_LONGITUDE..MAX_LONGITUDE ||
+        !hasAccuracy || !accuracyMeters.isFinite() || accuracyMeters <= 0f
+    ) {
+        return null
+    }
     return DeviceLocation(
         latitude = latitude,
         longitude = longitude,
-        precisionMeters = accuracy.coerceIn(1, 10_000),
+        precisionMeters = accuracyMeters.roundToInt().coerceIn(MIN_ACCURACY_METERS, MAX_ACCURACY_METERS),
         provider = normalizeLocationProvider(provider),
     )
 }

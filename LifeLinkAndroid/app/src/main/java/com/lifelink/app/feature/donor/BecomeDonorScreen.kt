@@ -67,7 +67,6 @@ import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfileMe
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -543,11 +542,7 @@ private fun launchGpsCapture(
         )
         onCaptureStateChanged(false)
         try {
-            val result = try {
-                provider.currentLocationResult()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            }
+            val result = provider.currentLocationResult()
             when (result) {
                 is LocationCaptureResult.Success -> {
                     val location = result.location
@@ -562,19 +557,22 @@ private fun launchGpsCapture(
                 }
                 LocationCaptureResult.TimedOut -> setState(
                     readState().copy(
-                        message = "No recent GPS fix was available before the request timed out. Move to an open area and try again.",
+                        message = "No recent GPS fix was available before the request timed out. " +
+                            "Move to an open area and try again.",
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
                 LocationCaptureResult.InvalidFix -> setState(
                     readState().copy(
-                        message = "The device returned an invalid location or accuracy reading. Try again or choose a point on the map.",
+                        message = "The device returned an invalid location or accuracy reading. " +
+                            "Try again or choose a point on the map.",
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
                 LocationCaptureResult.Unavailable -> setState(
                     readState().copy(
-                        message = "The location service could not complete the request. Check device location settings and try again.",
+                        message = "The location service could not complete the request. " +
+                            "Check device location settings and try again.",
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
