@@ -1021,7 +1021,7 @@ def test_critical_request_can_be_reposted_with_a_compliant_deadline(pg_url):
         created = await submit_request(client, current, requester)
         old_id = created["request_id"]
         await run_sql(
-            "UPDATE emergency_requests SET urgency = 'CRITICAL' "
+            "UPDATE emergency_requests SET urgency = 'critical' "
             f"WHERE id = '{old_id}'"
         )
         cancelled = await client.post(f"/v1/emergency-requests/{old_id}/cancel")
