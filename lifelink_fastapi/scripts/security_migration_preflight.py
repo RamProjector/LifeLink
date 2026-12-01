@@ -2,7 +2,7 @@
 """Read-only preflight for LifeLink security migrations 021-033.
 
 Usage (from lifelink_fastapi):
-    DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
+    LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
 
 The command opens a read-only transaction, inspects catalog metadata and selected
 RBAC counts, and prints JSON. It never applies migrations or prints the DSN.
@@ -118,7 +118,7 @@ SELECT
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN LATERAL aclexplode(
-      COALESCE(c.relacl, acldefault('S', c.relowner))
+      COALESCE(c.relacl, acldefault('s', c.relowner))
     ) AS acl
     LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
     WHERE n.nspname = 'public' AND c.relkind = 'S'
