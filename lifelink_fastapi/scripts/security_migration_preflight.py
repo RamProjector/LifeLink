@@ -46,7 +46,7 @@ SELECT
     CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
     LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-      AND grantee.rolname IN ('anon', 'authenticated')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
       AND c.relname = 'lifelink_admin_push_worker_heartbeats'),
     ARRAY[]::text[]) AS client_worker_table_privileges,
   COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
@@ -55,7 +55,7 @@ SELECT
     CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
     LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
     WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
-      AND grantee.rolname IN ('anon', 'authenticated')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
       AND c.relname = 'lifelink_push_delivery_outcomes'),
     ARRAY[]::text[]) AS client_delivery_table_privileges,
   COALESCE((SELECT array_agg(t.tgname::text ORDER BY t.tgname)
