@@ -189,9 +189,9 @@ def test_rbac_mismatch_evidence_aggregates_multiple_roles_and_preserves_history(
         assert len(upserts) == 2
         assert all("jsonb_build_object(:role_key, :reason)" in statement for statement in upserts)
         assert all("'{response_history}'" in statement for statement in upserts)
-        assert [params["role_key"] for params in session.parameters if "role_key" in params] == [
-            "requester", "donor"
-        ]
+        assert [
+            params["role_key"] for params in session.parameters if "evidence" in params
+        ] == ["requester", "donor"]
 
         await admin_api._resolve_rbac_mismatch_role(session, "user-1", "requester")
         resolution_sql = session.statements[-1]
