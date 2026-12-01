@@ -213,6 +213,22 @@ async def verify_production_schema() -> None:
         missing.extend(
             f"grant:{row[0]}.{row[1]}" for row in client_grants.fetchall()
         )
+        restriction_index = await connection.scalar(text(
+            "SELECT EXISTS ("
+            "SELECT 1 FROM pg_index i "
+            "JOIN pg_class idx ON idx.oid = i.indexrelid "
+            "JOIN pg_class tbl ON tbl.oid = i.indrelid "
+            "JOIN pg_namespace ns ON ns.oid = tbl.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = tbl.oid AND a.attnum = i.indkey[0] "
+            "WHERE ns.nspname = 'public' AND tbl.relname = 'lifelink_security_subject_blocks' "
+            "AND idx.relkind = 'i' AND i.indisunique AND i.indisvalid AND i.indisready "
+            "AND i.indnkeyatts = 1 AND a.attname = 'user_id' "
+            "AND regexp_replace(pg_get_expr(i.indpred, i.indrelid), '[()\\s]', '', 'g') "
+            "IN ('revoked_atISNULL', 'revoked_atISNULL::boolean')"
+            ")"
+        ))
+        if not restriction_index:
+            missing.append("index:lifelink_security_subject_blocks(user_id) WHERE revoked_at IS NULL")
         backend_rls_access = await connection.execute(
             text(
                 "SELECT required.table_name "
@@ -221,9 +237,13 @@ async def verify_production_schema() -> None:
                 "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
                 "AND namespace.nspname = 'public' "
                 "CROSS JOIN pg_roles backend_role "
-                "WHERE backend_role.rolname = current_user "
-                "AND NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
-                "(pg_has_role(backend_role.oid, relation.relowner, 'USAGE') AND NOT relation.relforcerowsecurity)) "
+                "WHERE backend_role.rolname = current_user AND ("
+                "(NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
+                "(pg_has_role(backend_role.oid, relation.relowner, 'USAGE') AND NOT relation.relforcerowsecurity))) "
+                "OR (required.table_name = 'lifelink_security_subject_blocks' AND NOT ("
+                "has_table_privilege(backend_role.oid, relation.oid, 'SELECT') AND "
+                "has_table_privilege(backend_role.oid, relation.oid, 'INSERT') AND "
+                "has_table_privilege(backend_role.oid, relation.oid, 'UPDATE')))) "
                 "ORDER BY required.table_name"
             ),
             {"table_names": sorted(required_rls_tables)},
@@ -282,7 +302,7 @@ async def create_all_tables() -> None:
     # schema bootstrap only through an explicit emergency/development override.
     # The default production path validates the reviewed schema and performs no DDL.
     auth_required = (
-        os.getenv("LIFELINK_AUTH_REQUIRED", "false").strip().lower()
+        os.getenv("LIFELINK_AUTH_REQUIRED", "true").strip().lower()
         in {"1", "true", "yes", "on"}
     )
     bootstrap_allowed = (
