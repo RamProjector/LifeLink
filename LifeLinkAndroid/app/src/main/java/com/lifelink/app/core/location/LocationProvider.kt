@@ -90,6 +90,15 @@ private const val MAX_LONGITUDE = 180.0
 private const val MIN_ACCURACY_METERS = 1
 private const val MAX_ACCURACY_METERS = 10_000
 
+private fun hasValidCoordinates(latitude: Double, longitude: Double): Boolean =
+    latitude.isFinite() &&
+        latitude in MIN_LATITUDE..MAX_LATITUDE &&
+        longitude.isFinite() &&
+        longitude in MIN_LONGITUDE..MAX_LONGITUDE
+
+private fun hasValidAccuracy(accuracyMeters: Float): Boolean =
+    accuracyMeters.isFinite() && accuracyMeters > 0f
+
 /** Validates platform coordinates and measured accuracy before they can influence matching. */
 internal fun createDeviceLocation(
     latitude: Double,
@@ -98,13 +107,8 @@ internal fun createDeviceLocation(
     hasAccuracy: Boolean,
     provider: String?,
 ): DeviceLocation? {
-    if (
-        !latitude.isFinite() || latitude !in MIN_LATITUDE..MAX_LATITUDE ||
-        !longitude.isFinite() || longitude !in MIN_LONGITUDE..MAX_LONGITUDE ||
-        !hasAccuracy || !accuracyMeters.isFinite() || accuracyMeters <= 0f
-    ) {
-        return null
-    }
+    if (!hasValidCoordinates(latitude, longitude)) return null
+    if (!hasAccuracy || !hasValidAccuracy(accuracyMeters)) return null
     return DeviceLocation(
         latitude = latitude,
         longitude = longitude,
