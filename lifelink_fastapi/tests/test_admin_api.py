@@ -2254,7 +2254,7 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         SimpleNamespace(WebPushException=FakeWebPushException, webpush=fake_webpush),
     )
     monkeypatch.setitem(sys.modules, "requests", SimpleNamespace(Session=FakeRequestsSession))
-    private_key_file = _configure_test_vapid(monkeypatch, tmp_path)
+    _configure_test_vapid(monkeypatch, tmp_path)
     encrypted = encrypt_subscription({
         "endpoint": "https://fcm.googleapis.com/fcm/send/example",
         "keys": {"p256dh": "public-key-material", "auth": "auth-secret"},
