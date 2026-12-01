@@ -1335,6 +1335,7 @@ def test_034_rejects_non_uuid_subject_block_ids_without_rewriting_rows(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
+            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
             await conn.execute("""
                 CREATE TABLE public.lifelink_security_subject_blocks (
                     id uuid PRIMARY KEY,
