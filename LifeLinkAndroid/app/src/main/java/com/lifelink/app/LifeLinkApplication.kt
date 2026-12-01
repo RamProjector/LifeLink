@@ -1,6 +1,7 @@
 package com.lifelink.app
 
 import android.Manifest
+import com.google.firebase.messaging.FirebaseMessaging
 import android.app.Activity
 import android.app.Application
 import android.content.pm.PackageManager
@@ -24,6 +25,7 @@ import com.lifelink.app.core.notifications.LifeLinkNotifications
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
+import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
@@ -40,6 +42,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.TimeUnit
@@ -214,10 +217,11 @@ class LifeLinkApplication : Application() {
                 WorkManager.getInstance(this).cancelAllWorkByTag(
                     "lifelink-account-${activeSession.userId}",
                 ).await()
+                val deviceToken = FirebaseMessaging.getInstance().token.await()
                 val response = RetrofitProvider.create(
                     tokenProvider = { activeSession.accessToken },
                     onUnauthorized = { authRepository.refreshAccessToken() },
-                ).unregisterPushToken()
+                ).unregisterPushToken(PushTokenRequest(deviceToken))
                 if (!response.isSuccessful) {
                     throw IOException("Push registration revocation returned HTTP ${response.code()}.")
                 }
