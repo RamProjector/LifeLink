@@ -114,6 +114,7 @@ async def verify_production_schema() -> None:
         },
         # Request create/update paths require this migration-owned column.
         "emergency_requests": {"requester_location_source"},
+        "lifelink_security_subject_blocks": {"user_id"},
     }
     required_triggers = {
         ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
@@ -289,6 +290,13 @@ async def verify_production_schema() -> None:
                 {"table_name": table_name, "column_names": sorted(columns)},
             )
             missing.extend(f"column:{table_name}.{row[0]}" for row in result.fetchall())
+    restriction_identity_type = await connection.scalar(text(
+        "SELECT data_type FROM information_schema.columns "
+        "WHERE table_schema = 'public' "
+        "AND table_name = 'lifelink_security_subject_blocks' AND column_name = 'user_id'"
+    ))
+    if restriction_identity_type != "uuid":
+        missing.append("column_type:lifelink_security_subject_blocks.user_id=uuid")
     if missing:
         details = ", ".join(missing)
         raise RuntimeError(
