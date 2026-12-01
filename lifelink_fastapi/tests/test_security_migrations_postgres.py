@@ -245,6 +245,27 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 "client roles retain direct privileges on the FCM delivery identity sequence"
             )
 
+            for table in (
+                "lifelink_admin_push_worker_heartbeats",
+                "lifelink_push_delivery_outcomes",
+            ):
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('service_role', $1, 'SELECT')",
+                    f"public.{table}",
+                ) is True, f"service_role cannot SELECT {table}"
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('service_role', $1, 'INSERT')",
+                    f"public.{table}",
+                ) is True, f"service_role cannot INSERT {table}"
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('service_role', $1, 'UPDATE')",
+                    f"public.{table}",
+                ) is True, f"service_role cannot UPDATE {table}"
+            assert await conn.fetchval(
+                "SELECT has_sequence_privilege('service_role', $1, 'USAGE')",
+                "public.lifelink_push_delivery_outcomes_delivery_id_seq",
+            ) is True
+
             assert await conn.fetchval("""
                 SELECT
                     has_table_privilege('service_role', 'public.lifelink_admin_mfa_recovery_approvals', 'SELECT')
@@ -952,6 +973,12 @@ def test_schema_fingerprint_captures_migrated_catalog_read_only(pg_url):
         assert not any(
             row["sequence_name"] == "lifelink_push_delivery_outcomes_delivery_id_seq"
             and row["grantee"] in {"PUBLIC", "anon", "authenticated"}
+            for row in catalog["sequence_grants"]
+        )
+        assert any(
+            row["sequence_name"] == "lifelink_push_delivery_outcomes_delivery_id_seq"
+            and row["grantee"] == "service_role"
+            and row["privilege_type"] == "USAGE"
             for row in catalog["sequence_grants"]
         )
         assert any(
