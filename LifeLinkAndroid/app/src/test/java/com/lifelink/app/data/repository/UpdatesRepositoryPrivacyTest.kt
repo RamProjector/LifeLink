@@ -35,8 +35,6 @@ class UpdatesRepositoryPrivacyTest {
         repository.record(
             id = "event-1",
             type = UpdateType.REQUEST_STATUS,
-            title = "Facility name and patient details",
-            body = "Private location and medical information",
             requestId = "request-1",
             actionKey = "request",
             createdAtEpochMillis = 20,
