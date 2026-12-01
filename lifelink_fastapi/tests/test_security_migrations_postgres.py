@@ -1292,3 +1292,76 @@ def test_mfa_recovery_receipt_consumes_two_persisted_approvals_once_and_preserve
             await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_034_upgrades_existing_varchar_subject_block_ids_to_uuid(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("""
+                CREATE TABLE public.lifelink_security_subject_blocks (
+                    id uuid PRIMARY KEY,
+                    user_id varchar(128) NOT NULL
+                )
+            """)
+            expected_user_id = uuid.uuid4()
+            await conn.execute(
+                "INSERT INTO public.lifelink_security_subject_blocks (id, user_id) VALUES ($1, $2)",
+                uuid.uuid4(),
+                str(expected_user_id),
+            )
+
+            await apply(conn, "034_security_subject_block_uuid_identity.sql")
+
+            actual_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_security_subject_blocks'
+                  AND column_name = 'user_id'
+            """)
+            actual_user_id = await conn.fetchval(
+                "SELECT user_id FROM public.lifelink_security_subject_blocks"
+            )
+            assert actual_type == "uuid"
+            assert actual_user_id == expected_user_id
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_034_rejects_non_uuid_subject_block_ids_without_rewriting_rows(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("""
+                CREATE TABLE public.lifelink_security_subject_blocks (
+                    id uuid PRIMARY KEY,
+                    user_id varchar(128) NOT NULL
+                )
+            """)
+            await conn.execute(
+                "INSERT INTO public.lifelink_security_subject_blocks (id, user_id) VALUES ($1, $2)",
+                uuid.uuid4(),
+                "legacy-non-uuid-user",
+            )
+
+            with pytest.raises(asyncpg.PostgresError, match="non-UUID user identifiers"):
+                await apply(conn, "034_security_subject_block_uuid_identity.sql")
+
+            actual_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_security_subject_blocks'
+                  AND column_name = 'user_id'
+            """)
+            preserved_user_id = await conn.fetchval(
+                "SELECT user_id FROM public.lifelink_security_subject_blocks"
+            )
+            assert actual_type == "character varying"
+            assert preserved_user_id == "legacy-non-uuid-user"
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
