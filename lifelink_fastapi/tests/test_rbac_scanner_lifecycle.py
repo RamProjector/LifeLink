@@ -12,6 +12,9 @@ class ScannerResult:
     def scalar_one(self):
         return SCANNER_STARTED_AT
 
+    def scalar_one_or_none(self):
+        return 1
+
 
 class ScannerSession:
     def __init__(self, lock_acquired: bool):
@@ -29,7 +32,7 @@ class ScannerSession:
         statement_text = str(statement)
         self.statements.append(statement_text)
         self.parameters.append(params or {})
-        if "RETURNING last_started_at" in statement_text:
+        if "RETURNING last_started_at" in statement_text or "RETURNING consecutive_failures" in statement_text:
             return ScannerResult()
 
     async def commit(self):
