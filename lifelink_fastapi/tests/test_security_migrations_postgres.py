@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-033.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-034.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -1298,6 +1298,7 @@ def test_034_upgrades_existing_varchar_subject_block_ids_to_uuid(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
+            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
             await conn.execute("""
                 CREATE TABLE public.lifelink_security_subject_blocks (
                     id uuid PRIMARY KEY,
