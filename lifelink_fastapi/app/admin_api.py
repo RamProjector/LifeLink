@@ -308,6 +308,7 @@ async def _record_denied_admin_attempt(
                 "AND timestamp >= now() - make_interval(mins => :window_minutes) "
                 "AND (action LIKE 'security.admin.%' OR action LIKE 'security.admin_access.%' "
                 "OR action LIKE 'security.admin_session.%' OR action LIKE 'security.admin_mfa.%' "
+                "OR action = 'security.admin_permission.denied' "
                 "OR action = 'security.revoked_session.reuse')"
             ),
             {"ip_address": peer_ip, "window_minutes": ids10_window_minutes},
@@ -589,6 +590,18 @@ async def admin_mfa_recovery_approval(
         ),
         {"ticket": payload.ticket_reference, "target": target_id, "operator": principal.subject},
     )
+    approval_state = (await session.execute(
+        text(
+            "SELECT consumed_at, expires_at > statement_timestamp() AS is_active "
+            "FROM lifelink_admin_mfa_recovery_approvals "
+            "WHERE ticket_reference = :ticket AND target_user_id = CAST(:target AS uuid) "
+            "AND operator_user_id = CAST(:operator AS uuid)"
+        ),
+        {"ticket": payload.ticket_reference, "target": target_id, "operator": principal.subject},
+    )).mappings().first()
+    if approval_state is None or approval_state["consumed_at"] is not None or not approval_state["is_active"]:
+        await session.rollback()
+        return {"recorded": False, "distinct_approvals": 0, "required_approvals": 2}
     approvals = int(await session.scalar(
         text(
             "SELECT count(DISTINCT operator_user_id) FROM lifelink_admin_mfa_recovery_approvals "
@@ -917,22 +930,23 @@ async def admin_suspend_user(
     # Preserve an expired restriction as incident history before creating a new
     # active restriction. The partial unique index also covers expired unrevoked
     # rows, so close those rows explicitly instead of overwriting their history.
+    boundary = await session.scalar(text("SELECT statement_timestamp()"))
     await session.execute(
         text(
             "UPDATE lifelink_security_subject_blocks "
             "SET revoked_at = blocked_until, revoked_by = 'system:expiry' "
             "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
-            "AND blocked_until <= statement_timestamp()"
+            "AND blocked_until <= CAST(:boundary AS timestamptz)"
         ),
-        {"user_id": target_id},
+        {"user_id": target_id, "boundary": boundary},
     )
     active = await session.scalar(
         text(
             "SELECT EXISTS (SELECT 1 FROM lifelink_security_subject_blocks "
             "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
-            "AND blocked_until > statement_timestamp())"
+            "AND blocked_until > CAST(:boundary AS timestamptz))"
         ),
-        {"user_id": target_id},
+        {"user_id": target_id, "boundary": boundary},
     )
     if active:
         raise HTTPException(status_code=409, detail="This account already has an active application access restriction")
@@ -1019,7 +1033,7 @@ RBAC_APPROVED_PERMISSION_MATRIX = {
         "requests.read", "operations.read",
         "audit.read", "security.alerts.read", "security.alerts.manage",
         "security.sessions.read", "security.sessions.revoke", "roles.read",
-        "reports.read",
+        "reports.read", "security.mfa.recovery.approve",
     }),
 }
 
@@ -1388,7 +1402,7 @@ async def admin_update_role_integrity_finding(
             "evidence = jsonb_set(COALESCE(evidence, '{}'::jsonb), '{response_history}', "
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
-            "'from_status', status, 'to_status', :status, 'reason', :reason, "
+            "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
             "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:finding_id AS uuid) "
             "AND status IN ('open', 'acknowledged', 'investigating') "
@@ -1708,8 +1722,10 @@ async def admin_web_push_delivery_health(
         worker_snapshot = admin_push.worker_health_snapshot()
     else:
         latest_worker = worker_instances[0]
+        degraded_worker = next((item for item in active_workers if item["state"] == "degraded"), None)
+        diagnostic_worker = degraded_worker or latest_worker
         summary_state = (
-            "degraded" if any(item["state"] == "degraded" for item in active_workers)
+            "degraded" if degraded_worker
             else "healthy" if active_workers
             else "stale"
         )
@@ -1720,9 +1736,9 @@ async def admin_web_push_delivery_health(
             "last_success_at": latest_worker["last_success_at"],
             "heartbeat_age_seconds": latest_worker["heartbeat_age_seconds"],
             "stale_after_seconds": stale_after,
-            "consecutive_failures": latest_worker["consecutive_failures"],
-            "last_error_code": latest_worker["last_error_code"],
-            "last_delivered_count": latest_worker["last_delivered_count"],
+            "consecutive_failures": diagnostic_worker["consecutive_failures"],
+            "last_error_code": diagnostic_worker["last_error_code"],
+            "last_delivered_count": diagnostic_worker["last_delivered_count"],
             "scope": "database_shared",
             "active_instances": len(active_workers),
             "stale_instances": len(worker_instances) - len(active_workers),
@@ -1910,7 +1926,8 @@ async def admin_security_incidents(
             "FROM incident_events "
             "WHERE (CAST(:user_id AS varchar) IS NULL OR user_id = CAST(:user_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
-            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
+            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
+        "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
             "ORDER BY occurred_at DESC, event_id DESC LIMIT :fetch_limit OFFSET :offset"
         ),
         {"user_id": user_id, "correlation_id": correlation_id, "session_id": session_id, "fetch_limit": limit + 1, "offset": offset},
@@ -2172,7 +2189,7 @@ async def admin_escalate_security_alert(
             "    'event', 'severity_escalated', "
             "    'from_severity', severity, "
             "    'to_severity', :severity, "
-            "    'reason', :reason, "
+            "    'reason', CAST(:reason AS text), "
             "    'actor_id', :actor_id, "
             "    'occurred_at', statement_timestamp()"
             "  )), "
