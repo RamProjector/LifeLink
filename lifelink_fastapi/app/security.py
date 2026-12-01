@@ -167,7 +167,7 @@ def _get_principal(
 
 
 def get_principal(authorization: str | None = Header(default=None)) -> Principal:
-    """In-memory/demo dependency; anonymous access is allowed unless explicitly enabled."""
+    """Authentication is required by default; anonymous access is allowed only when LIFELINK_AUTH_REQUIRED is explicitly false."""
     return _get_principal(authorization, auth_required())
 
 
