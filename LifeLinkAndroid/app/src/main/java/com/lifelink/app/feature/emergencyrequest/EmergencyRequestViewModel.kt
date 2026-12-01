@@ -12,6 +12,7 @@ import com.lifelink.app.domain.EmergencyRequestRepository
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestHistoryItem
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.SubmitResult
@@ -146,7 +147,7 @@ sealed interface EmergencyRequestAction {
 
     data class BlockContact(val donorId: String) : EmergencyRequestAction
 
-    data class SetGpsLocation(val latitude: Double, val longitude: Double, val precisionMeters: Int, val source: String = "unknown") :
+    data class SetGpsLocation(val latitude: Double, val longitude: Double, val precisionMeters: Int, val source: RequestLocationSource = RequestLocationSource.UNKNOWN) :
         EmergencyRequestAction
 
     data class LoadNearbyFacilities(val latitude: Double, val longitude: Double) : EmergencyRequestAction
@@ -314,7 +315,7 @@ class EmergencyRequestViewModel(
                         requesterLatitude = action.facility.latitude,
                         requesterLongitude = action.facility.longitude,
                         locationPrecisionMeters = 500,
-                        locationSource = "facility",
+                        locationSource = RequestLocationSource.FACILITY,
                     )
                 }
         }
