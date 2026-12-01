@@ -287,7 +287,7 @@ async def get_active_postgres_principal(
             text(
                 "SELECT count(*) FROM audit_events "
                 "WHERE actor_id = :actor_id AND action = 'security.account.blocked_access' "
-                "AND timestamp >= :window_start"
+                "AND outcome = 'denied' AND timestamp >= :window_start"
             ),
             {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=ids09_window_minutes)},
         ) or 0
