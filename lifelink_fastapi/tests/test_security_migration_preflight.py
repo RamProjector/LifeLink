@@ -99,7 +99,12 @@ def test_role_catalog_preview_exposes_permissions_and_aggregate_assignments_only
 def test_complete_catalog_is_reported_present_without_claiming_migrations_applied():
     report = classify(snapshot())
 
-    assert all(item["status"] == "PRESENT" for item in report["migrations"].values()), report["migrations"]
+    missing = {
+        migration: item["missing"]
+        for migration, item in report["migrations"].items()
+        if item["status"] != "PRESENT"
+    }
+    assert not missing, f"Unexpected migration fixture gaps: {missing!r}"
     assert report["safety"]["read_only"] is True
     assert report["safety"]["migrations_applied"] is False
     assert report["safety"]["ledger_not_used_as_proof_of_schema_state"] is True
