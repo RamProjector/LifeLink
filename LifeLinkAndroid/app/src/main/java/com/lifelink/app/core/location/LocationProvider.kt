@@ -22,9 +22,11 @@ class LocationProvider(context: Context) {
         onReady: () -> Unit,
         onNeedsResolution: (ResolvableApiException) -> Unit,
         onFailure: () -> Unit,
+        precise: Boolean = true,
     ) {
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, LOCATION_TIMEOUT_MILLIS)
+        val request = LocationRequest.Builder(locationPriority(precise), LOCATION_TIMEOUT_MILLIS)
             .setDurationMillis(LOCATION_TIMEOUT_MILLIS)
+            .setWaitForAccurateLocation(precise)
             .build()
         val settings = LocationSettingsRequest.Builder()
             .addLocationRequest(request)
@@ -37,11 +39,11 @@ class LocationProvider(context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun currentLocationResult(): LocationCaptureResult =
+    suspend fun currentLocationResult(precise: Boolean = true): LocationCaptureResult =
         suspendCancellableCoroutine { continuation ->
             val cancellation = CancellationTokenSource()
             val request = CurrentLocationRequest.Builder()
-                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                .setPriority(locationPriority(precise))
                 .setMaxUpdateAgeMillis(MAX_CACHED_LOCATION_AGE_MILLIS)
                 .setDurationMillis(LOCATION_TIMEOUT_MILLIS)
                 .build()
@@ -58,11 +60,20 @@ class LocationProvider(context: Context) {
                         }
                         continuation.resume(result)
                     }
-                    .addOnFailureListener {
-                        if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
+                    .addOnFailureListener { error ->
+                        if (continuation.isActive) {
+                            val result = if (error is SecurityException) {
+                                LocationCaptureResult.PermissionDenied
+                            } else {
+                                LocationCaptureResult.Unavailable
+                            }
+                            continuation.resume(result)
+                        }
                     }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: SecurityException) {
+                if (continuation.isActive) continuation.resume(LocationCaptureResult.PermissionDenied)
             } catch (_: Exception) {
                 if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
             }
@@ -82,6 +93,9 @@ class LocationProvider(context: Context) {
         const val MAX_CACHED_LOCATION_AGE_MILLIS = 30_000L
     }
 }
+
+internal fun locationPriority(precise: Boolean): Int =
+    if (precise) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY
 
 private const val MIN_LATITUDE = -90.0
 private const val MAX_LATITUDE = 90.0
@@ -131,6 +145,7 @@ sealed interface LocationCaptureResult {
     data class Success(val location: DeviceLocation) : LocationCaptureResult
     data object TimedOut : LocationCaptureResult
     data object InvalidFix : LocationCaptureResult
+    data object PermissionDenied : LocationCaptureResult
     data object Unavailable : LocationCaptureResult
 }
 
