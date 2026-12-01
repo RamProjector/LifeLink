@@ -2263,7 +2263,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    $("browser-notifications-toggle").addEventListener("click",async()=>{
      const button=$("browser-notifications-toggle"),status=$("browser-notifications-status");
      const generation=pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
-     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&!!accessToken;
+     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration;
      if(button.dataset.enabled==="true"){await disableBrowserNotifications();return;}
      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
        status.textContent="This browser does not support background push notifications";return;
