@@ -84,6 +84,12 @@ class DatabaseMigrationTest {
 
     private fun insertLegacyRows(old: SQLiteDatabase, version: Int, ownedLegacyRows: Boolean) {
         insertLegacyRequestDraft(old)
+        insertLegacySubmissionAndUpdates(old)
+        insertLegacyRequestRows(old, version)
+        if (ownedLegacyRows) assignLegacyOwnership(old)
+    }
+
+    private fun insertLegacySubmissionAndUpdates(old: SQLiteDatabase) {
         old.execSQL(
             """
             INSERT INTO pending_submissions
@@ -119,6 +125,9 @@ class DatabaseMigrationTest {
                 arrayOf("legacy-private-$index", type, "Private title", "Sensitive payload", index + 3),
             )
         }
+    }
+
+    private fun insertLegacyRequestRows(old: SQLiteDatabase, version: Int) {
         val ownerColumn = if (version >= 7) "ownerId," else ""
         val ownerValue =
             when (version) {
@@ -132,7 +141,7 @@ class DatabaseMigrationTest {
                 requestId, ${ownerColumn}status, notificationsCreated, matchesResponded,
                 reason, lastUpdatedEpochMillis
             ) VALUES (
-                'request', $ownerValue'MATCHING', 0, 0, NULL, 1
+                'request', ${ownerValue}'MATCHING', 0, 0, NULL, 1
             )
             """.trimIndent(),
         )
@@ -144,24 +153,25 @@ class DatabaseMigrationTest {
                 ${donorColumn}requestId, bloodType, units, urgency, facilityName,
                 area, distanceKm, response
             ) VALUES (
-                $donorValue'donor-request', 'O-', 1, 'urgent', 'Hospital', 'Area', 1.0, NULL
+                ${donorValue}'donor-request', 'O-', 1, 'urgent', 'Hospital', 'Area', 1.0, NULL
             )
             """.trimIndent(),
         )
-        if (ownedLegacyRows) {
-            val ownedTables = listOf("emergency_request_drafts", "pending_submissions", "updates")
-            for (table in ownedTables) {
-                old.execSQL("ALTER TABLE `$table` ADD COLUMN ownerId TEXT")
-                old.execSQL("UPDATE `$table` SET ownerId = 'alice'")
-            }
-            old.execSQL(
-                """
-                INSERT INTO pending_submissions (
-                    id, payloadJson, attempts, createdAtEpochMillis
-                ) VALUES ('legacy-null-owner', '{}', 0, 1)
-                """.trimIndent(),
-            )
+    }
+
+    private fun assignLegacyOwnership(old: SQLiteDatabase) {
+        val ownedTables = listOf("emergency_request_drafts", "pending_submissions", "updates")
+        for (table in ownedTables) {
+            old.execSQL("ALTER TABLE `$table` ADD COLUMN ownerId TEXT")
+            old.execSQL("UPDATE `$table` SET ownerId = 'alice'")
         }
+        old.execSQL(
+            """
+            INSERT INTO pending_submissions (
+                id, payloadJson, attempts, createdAtEpochMillis
+            ) VALUES ('legacy-null-owner', '{}', 0, 1)
+            """.trimIndent(),
+        )
     }
 
     private fun openMigratedDatabase(context: Context, name: String): LifeLinkDatabase =
