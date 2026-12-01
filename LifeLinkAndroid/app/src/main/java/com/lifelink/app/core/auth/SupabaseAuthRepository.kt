@@ -320,40 +320,45 @@ class SupabaseAuthRepository(
             sessionStore.clear()
             return Result.success(Unit)
         }
-        return withContext(Dispatchers.IO) {
-            var pushRevocationFailure: Throwable? = null
-            try {
+        return try {
+            withContext(Dispatchers.IO) {
+                var pushRevocationFailure: Throwable? = null
                 try {
-                    revokePushRegistration(activeSession)
+                    try {
+                        revokePushRegistration(activeSession)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        pushRevocationFailure = error
+                    }
+                } finally {
+                    // Keep the session available during revocation so an expired access
+                    // token can be refreshed; local credentials are still cleared on failure.
+                    sessionStore.clear()
+                }
+                try {
+                    val response = api?.signOut(
+                        publishableKey,
+                        "Bearer ${activeSession.accessToken}",
+                        "local",
+                    ) ?: error("Supabase URL is not configured")
+                    if (!response.isSuccessful) {
+                        error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                    }
+                    if (pushRevocationFailure != null) {
+                        Result.failure(PushRegistrationRevocationException(pushRevocationFailure))
+                    } else {
+                        Result.success(Unit)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    pushRevocationFailure = error
+                    Result.failure(error)
                 }
-            } finally {
-                // Keep the session available during revocation so an expired access
-                // token can be refreshed; local credentials are still cleared on failure.
-                sessionStore.clear()
             }
-            try {
-                val response = api?.signOut(
-                    publishableKey,
-                    "Bearer ${activeSession.accessToken}",
-                    "local",
-                ) ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) {
-                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
-                }
-                if (pushRevocationFailure != null) {
-                    Result.failure(PushRegistrationRevocationException(pushRevocationFailure))
-                } else {
-                    Result.success(Unit)
-                }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Result.failure(error)
-            }
+        } finally {
+            // Also clear if cancellation prevents the IO block from starting.
+            sessionStore.clear()
         }
     }
 
