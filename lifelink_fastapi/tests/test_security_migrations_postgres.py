@@ -65,7 +65,7 @@ async def reset_database(conn, *, seed_legacy_audit: bool = False) -> None:
         )
     """)
 
-    # Recreate the actual application prerequisites used by migrations 017-033.
+    # Recreate the actual application prerequisites used by migrations 017-034.
     await conn.execute((ROOT / "sql" / "005_audit_events.sql").read_text(encoding="utf-8"))
     if seed_legacy_audit:
         await conn.execute("""
