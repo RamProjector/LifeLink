@@ -23,6 +23,9 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Query
 
+class PushRegistrationRevocationException(cause: Throwable) :
+    IllegalStateException("You are signed out, but this device notification registration could not be revoked.", cause)
+
 class SupabaseAuthRepository(
     private val sessionStore: AuthSessionStore,
     baseUrl: String = BuildConfig.SUPABASE_URL,
@@ -328,12 +331,7 @@ class SupabaseAuthRepository(
                     error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
                 }
                 if (pushRevocationFailure != null) {
-                    Result.failure(
-                        IllegalStateException(
-                            "You are signed out, but this device notification registration could not be revoked.",
-                            pushRevocationFailure,
-                        ),
-                    )
+                    Result.failure(PushRegistrationRevocationException(pushRevocationFailure))
                 } else {
                     Result.success(Unit)
                 }
@@ -377,7 +375,7 @@ class SupabaseAuthRepository(
             Result.success(block())
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (error: RuntimeException) {
+        } catch (error: Exception) {
             Result.failure(error)
         }
 
