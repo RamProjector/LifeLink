@@ -103,6 +103,7 @@ import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.Urgency
 import com.lifelink.app.feature.privacy.MatchedDonorProfileScreen
@@ -959,11 +960,11 @@ private fun LocationStep(
                                     location.latitude,
                                     location.longitude,
                                     location.precisionMeters,
-                                    source = location.provider,
+                                    source = RequestLocationSource.fromWire(location.provider),
                                 ),
                             )
                             locationMessage =
-                                "Map centered on ${locationSourceLabel(location.provider)} (accuracy ±${location.precisionMeters} m)."
+                                "Map centered on ${locationSourceLabel(RequestLocationSource.fromWire(location.provider))} (accuracy ±${location.precisionMeters} m)."
                         }
                         LocationCaptureResult.TimedOut ->
                             locationMessage = "No recent GPS fix was available before the request timed out. " +
@@ -1025,7 +1026,7 @@ private fun LocationStep(
                         latitude,
                         longitude,
                         500,
-                        source = "manual_pin",
+                        source = RequestLocationSource.MANUAL_PIN,
                     ),
                 )
             },
@@ -1100,7 +1101,7 @@ private fun LocationStep(
                                 latitude,
                                 longitude,
                                 500,
-                                source = "manual_coordinates",
+                                source = RequestLocationSource.MANUAL_COORDINATES,
                             ),
                         )
                         locationMessage = "Approximate location set from your coordinates."
@@ -1154,7 +1155,7 @@ private fun LocationStep(
                                 latitude,
                                 longitude,
                                 500,
-                                source = "manual_pin",
+                                source = RequestLocationSource.MANUAL_PIN,
                             ),
                         )
                     },
@@ -1617,15 +1618,15 @@ private fun CriticalSheet(draft: EmergencyRequestDraft, onAction: (EmergencyRequ
 }
 
 /** Reports whether both request coordinates are present without exposing their values. */
-private fun locationSourceLabel(source: String): String = when (source) {
-    "fused" -> "Fused location provider"
-    "gps" -> "GNSS provider"
-    "network" -> "Network-assisted provider"
-    "passive" -> "Passive location provider"
-    "manual_pin" -> "Manually selected map point"
-    "manual_coordinates" -> "Manually entered coordinates"
-    "facility" -> "Selected nearby facility"
-    else -> "Location source not reported"
+private fun locationSourceLabel(source: RequestLocationSource): String = when (source) {
+    RequestLocationSource.FUSED -> "Fused location provider"
+    RequestLocationSource.GPS -> "GNSS provider"
+    RequestLocationSource.NETWORK -> "Network-assisted provider"
+    RequestLocationSource.PASSIVE -> "Passive location provider"
+    RequestLocationSource.MANUAL_PIN -> "Manually selected map point"
+    RequestLocationSource.MANUAL_COORDINATES -> "Manually entered coordinates"
+    RequestLocationSource.FACILITY -> "Selected nearby facility"
+    RequestLocationSource.UNKNOWN -> "Location source not reported"
 }
 
 private fun locationSummary(draft: EmergencyRequestDraft): String =
