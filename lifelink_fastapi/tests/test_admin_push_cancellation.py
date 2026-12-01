@@ -259,3 +259,17 @@ def test_web_push_rejects_missing_or_non_success_provider_status(monkeypatch, st
         )
     assert caught.value.response.status_code == status_code
 
+
+
+
+def test_vapid_pem_is_loaded_as_py_vapid_key_object(monkeypatch, tmp_path):
+    from app import admin_push
+    from py_vapid import Vapid01
+
+    private_key_file = tmp_path / "vapid-private.pem"
+    configure_vapid(monkeypatch, private_key_file)
+
+    key = admin_push._load_vapid_private_key(str(private_key_file))
+
+    assert isinstance(key, Vapid01)
+    assert key.private_key.curve.name == "secp256r1"
