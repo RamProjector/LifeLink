@@ -19,13 +19,9 @@ import com.lifelink.app.domain.UpdateType
 import java.security.MessageDigest
 
 internal fun privacySafeNotificationContent(
-    type: String?,
-    @Suppress("UNUSED_PARAMETER") serverTitle: String?,
-    @Suppress("UNUSED_PARAMETER") serverBody: String?,
+    type: UpdateType,
 ): Pair<String, String> {
-    val updateType = runCatching { UpdateType.valueOf(type?.uppercase().orEmpty()) }
-        .getOrDefault(UpdateType.SYSTEM)
-    return updateType.safeTitle() to "Open LifeLink to view this update."
+    return type.safeTitle() to "Open LifeLink to view this update."
 }
 
 internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
@@ -94,7 +90,7 @@ object LifeLinkNotifications {
             "request_status" -> UpdateType.REQUEST_STATUS
             else -> UpdateType.SYSTEM
         }
-        val (safeTitle, safeBody) = privacySafeNotificationContent(data["type"], data["title"], data["body"])
+        val (safeTitle, safeBody) = privacySafeNotificationContent(updateType)
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
         val app = context.applicationContext as? LifeLinkApplication ?: return
         if (ownerId != app.authRepository.session.value?.userId) return
