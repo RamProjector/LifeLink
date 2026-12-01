@@ -150,34 +150,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
             }
         }
 
-        // Version 11 reserves a safe upgrade boundary for installs already on v10.
-        internal val migration10To11 = object : Migration(10, 11) {
-            override fun migrate(database: SupportSQLiteDatabase) = Unit
-        }
-
-        // Historical notification previews may contain patient, facility, contact, or location data.
-        // Preserve ownership, event identity, timestamps, read state, and navigation metadata.
-        internal val migration11To12 = object : Migration(11, 12) {
-            override fun migrate(database: SupportSQLiteDatabase) {
-                database.execSQL(
-                    """
-                    UPDATE updates
-                    SET title = CASE type
-                        WHEN 'MESSAGE' THEN 'New LifeLink message'
-                        WHEN 'CONTACT_SHARE' THEN 'Contact details shared'
-                        WHEN 'LOCATION_SHARE' THEN 'Location shared'
-                        WHEN 'DONOR_RESPONSE' THEN 'A donor responded'
-                        WHEN 'CONTACT_STATUS' THEN 'Contact request updated'
-                        WHEN 'REQUEST_STATUS' THEN 'Request status updated'
-                        ELSE 'LifeLink update'
-                    END,
-                    body = 'Open LifeLink to view this update.'
-                    """.trimIndent(),
-                )
-            }
-        }
-
-        internal val migration10To11 = object : Migration(10, 11) {
+                internal val migration10To11 = object : Migration(10, 11) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Existing notification previews may contain private payload text.
                 // Redact historical local Updates rows without changing ownership,
