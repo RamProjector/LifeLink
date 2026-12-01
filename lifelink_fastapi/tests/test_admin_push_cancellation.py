@@ -209,8 +209,9 @@ def test_worker_heartbeat_rejects_unknown_states_before_database_write():
 
 @pytest.mark.parametrize("status_code", [200, 201, 202, 204])
 def test_web_push_requires_and_returns_successful_provider_status(monkeypatch, status_code):
-    from app import admin_push
     import requests
+
+    from app import admin_push
 
     class Session:
         max_redirects = None
@@ -263,8 +264,9 @@ def test_web_push_rejects_missing_or_non_success_provider_status(monkeypatch, st
 
 
 def test_vapid_pem_is_loaded_as_py_vapid_key_object(monkeypatch, tmp_path):
-    from app import admin_push
     from py_vapid import Vapid01
+
+    from app import admin_push
 
     private_key_file = tmp_path / "vapid-private.pem"
     configure_vapid(monkeypatch, private_key_file)
