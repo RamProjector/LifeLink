@@ -985,6 +985,13 @@ def test_cancelled_request_can_be_reposted_with_fresh_identity_and_idempotency(p
 
         cancelled_repost = await client.post(f"/v1/emergency-requests/{new_id}/cancel")
         assert cancelled_repost.status_code == 200, cancelled_repost.text
+        repost_after_terminal = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert repost_after_terminal.status_code == 201, repost_after_terminal.text
+        assert repost_after_terminal.json()["request_id"] != new_id
+        await client.post(f"/v1/emergency-requests/{repost_after_terminal.json()['request_id']}/cancel")
         second_source = await submit_request(client, current, requester)
         second_source_id = second_source["request_id"]
         second_source_cancel = await client.post(f"/v1/emergency-requests/{second_source_id}/cancel")
@@ -1004,6 +1011,35 @@ def test_cancelled_request_can_be_reposted_with_fresh_identity_and_idempotency(p
             json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
         )
         assert denied.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
+def test_critical_request_can_be_reposted_with_a_compliant_deadline(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("critical-reposter")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        await run_sql(
+            "UPDATE emergency_requests SET urgency = 'CRITICAL' "
+            f"WHERE id = '{old_id}'"
+        )
+        cancelled = await client.post(f"/v1/emergency-requests/{old_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=24)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        deadline = await run_sql(
+            "SELECT response_deadline > now(), "
+            "response_deadline <= now() + interval '2 hours' "
+            f"FROM emergency_requests WHERE id = '{new_id}'"
+        )
+        assert deadline == [(True, True)]
 
     run_scenario(pg_url, scenario)
 
