@@ -43,7 +43,7 @@ interface LifeLinkApi {
     ): Response<Unit>
 
     @DELETE("v1/push-token")
-    suspend fun unregisterPushToken(): Response<Unit>
+    suspend fun unregisterPushToken(@Body token: PushTokenRequest): Response<Unit>
 
     @POST("v1/emergency-requests")
     suspend fun submitEmergencyRequest(
