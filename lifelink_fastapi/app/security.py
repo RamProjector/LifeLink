@@ -254,7 +254,7 @@ async def get_active_postgres_principal(
         ),
         {"user_id": principal.subject},
     )
-    active_block = block_result.mappings().first()
+    active_block = block_result.mappings().first() if block_result is not None else None
     if active_block is not None:
         await session.execute(
             text(
