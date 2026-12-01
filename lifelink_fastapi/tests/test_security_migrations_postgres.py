@@ -918,6 +918,11 @@ def test_schema_fingerprint_captures_migrated_catalog_read_only(pg_url):
                 "026_audit_event_contract.sql",
                 "027_admin_mfa_two_operator_recovery.sql",
                 "028_admin_mfa_recovery_permission.sql",
+                "029_security_subject_blocks.sql",
+                "030_security_alerts_and_sessions_rls.sql",
+                "031_ids_ips_audit_correlation_indexes.sql",
+                "032_admin_push_worker_heartbeats.sql",
+                "033_push_delivery_outcomes.sql",
             )
             for filename in migrations:
                 await apply(conn, filename)
@@ -933,6 +938,21 @@ def test_schema_fingerprint_captures_migrated_catalog_read_only(pg_url):
             row["table_name"] == "lifelink_admin_mfa_recovery_approvals"
             and row["rls_enabled"]
             for row in catalog["tables"]
+        )
+        assert any(
+            row["table_name"] == "lifelink_admin_push_worker_heartbeats"
+            and row["rls_enabled"]
+            for row in catalog["tables"]
+        )
+        assert any(
+            row["table_name"] == "lifelink_push_delivery_outcomes"
+            and row["rls_enabled"]
+            for row in catalog["tables"]
+        )
+        assert not any(
+            row["sequence_name"] == "lifelink_push_delivery_outcomes_delivery_id_seq"
+            and row["grantee"] in {"PUBLIC", "anon", "authenticated"}
+            for row in catalog["sequence_grants"]
         )
         assert any(
             row["trigger_name"] == "trg_lifelink_alert_admin_push"
