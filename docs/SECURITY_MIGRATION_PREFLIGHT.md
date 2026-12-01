@@ -32,10 +32,11 @@ prove that every expected object still exists.
 
 This is a **catalog-marker preflight**, not a migration executor, schema
 equivalence proof, backup, or restore test. It checks selected tables, columns,
-indexes, triggers, functions, constraints, RLS flags, role counts, and
-permission mapping. It does not compare complete SQL definitions, trigger
-bodies, policies, every grant, row-level data semantics, or all application
-tables. A `PRESENT` result is not permission to apply migrations or enable RBAC
+indexes, triggers, functions, constraints, RLS flags, selected client table and
+sequence grants, the backend `service_role` grants required by the push telemetry
+tables, role counts, and permission mapping. It does not compare complete SQL
+definitions, trigger bodies, policies, every grant, row-level data semantics,
+or all application tables. A `PRESENT` result is not permission to apply migrations or enable RBAC
 enforcement.
 
 Migration 024 changes role and permission data. Even with zero legacy role
