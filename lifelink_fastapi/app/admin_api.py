@@ -1916,17 +1916,17 @@ async def admin_security_incidents(
             user_id = str(UUID(user_id))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
-    role_findings_allowed = True
-    if os.getenv("LIFELINK_RBAC_ENFORCEMENT_MODE", "observe").strip().lower() == "enforce":
-        role_findings_allowed = bool(await session.scalar(text(
-            "SELECT EXISTS (SELECT 1 FROM lifelink_user_roles ur "
-            "JOIN lifelink_roles r ON r.id = ur.role_id "
-            "JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
-            "JOIN lifelink_permissions p ON p.id = rp.permission_id "
-            "WHERE ur.user_id = CAST(:user_id AS uuid) AND r.role_key = 'admin' "
-            "AND p.permission_key = 'audit.read' "
-            "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
-        ), {"user_id": principal.subject}))
+    # Security alert readers may view ordinary IDS/RBAC alerts, but role-policy
+    # evidence is restricted to administrators who separately hold audit.read.
+    role_findings_allowed = bool(await session.scalar(text(
+        "SELECT EXISTS (SELECT 1 FROM lifelink_user_roles ur "
+        "JOIN lifelink_roles r ON r.id = ur.role_id "
+        "JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
+        "JOIN lifelink_permissions p ON p.id = rp.permission_id "
+        "WHERE ur.user_id = CAST(:user_id AS uuid) AND r.role_key = 'admin' "
+        "AND p.permission_key = 'audit.read' "
+        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
+    ), {"user_id": principal.subject}))
     result = await session.execute(
         text(
             "WITH incident_events AS ("
