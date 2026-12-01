@@ -90,19 +90,24 @@ class AccountPersistenceTest {
         db.close()
     }
 
-    @Test fun sameEventIdHasIndependentContentAndReadStatePerAccount() = runBlocking {
+    @Test fun sameEventIdHasIndependentReadStatePerAccountAndPrivatePreview() = runBlocking {
         val alice = UpdatesRepository(db.updateDao(), "alice")
         val bob = UpdatesRepository(db.updateDao(), "bob")
         alice.record("event", UpdateType.ACCOUNT, "Alice", "Private update")
         bob.record("event", UpdateType.ACCOUNT, "Bob", "Another update")
         alice.markAllRead()
         alice.record("event", UpdateType.ACCOUNT, "Alice refreshed", "Still private")
-        assertTrue(alice.observe().first().single().isRead)
-        assertFalse(bob.observe().first().single().isRead)
-        assertEquals("Bob", bob.observe().first().single().title)
+
+        val aliceUpdate = alice.observe().first().single()
+        val bobUpdate = bob.observe().first().single()
+        assertTrue(aliceUpdate.isRead)
+        assertFalse(bobUpdate.isRead)
+        assertEquals("Account update", bobUpdate.title)
+        assertEquals("Open LifeLink to view this update.", bobUpdate.body)
+        assertEquals(1, alice.observe().first().size)
         db.clearLocalAccountData("alice")
         assertTrue(alice.observe().first().isEmpty())
-        assertEquals(1, bob.observe().first().size)
+        assertEquals(bobUpdate, bob.observe().first().single())
     }
 
     @Test fun draftsAndRetryPayloadsAreReadAndDeletedOnlyByTheirOwner() = runBlocking {
