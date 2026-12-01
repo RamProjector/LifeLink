@@ -30,6 +30,7 @@ class _Session:
         self.statement = ""
         self.statements = []
         self.params = {}
+        self.params_history = []
         self.execute_count = 0
         self.committed = False
         self.rolled_back = False
@@ -38,6 +39,7 @@ class _Session:
         self.statement = str(statement)
         self.statements.append(self.statement)
         self.params = params
+        self.params_history.append(params)
         self.execute_count += 1
         return _Result(self.result_value if self.execute_count == 1 else None)
 
@@ -77,8 +79,8 @@ def test_active_principal_registers_session_before_request():
     assert "ON CONFLICT (session_id) DO UPDATE" in registry_sql
     assert "lifelink_user_sessions.revoked_at IS NULL" in registry_sql
     assert "lifelink_user_sessions.status <> 'revoked'" in registry_sql
-    assert session.params["user_id"] == "user-1"
-    assert session.params["session_id"] == "session-1"
+    assert session.params_history[0]["user_id"] == "user-1"
+    assert session.params_history[0]["session_id"] == "session-1"
     assert session.committed is True
     assert session.rolled_back is False
 
