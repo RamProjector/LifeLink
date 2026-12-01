@@ -8,6 +8,7 @@ import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.HTTP
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -42,7 +43,7 @@ interface LifeLinkApi {
         @Body token: PushTokenRequest,
     ): Response<Unit>
 
-    @DELETE("v1/push-token")
+    @HTTP(method = "DELETE", path = "v1/push-token", hasBody = true)
     suspend fun unregisterPushToken(@Body token: PushTokenRequest): Response<Unit>
 
     @POST("v1/emergency-requests")
