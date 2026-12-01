@@ -191,6 +191,7 @@ def test_fastapi_lifespan_starts_and_cancels_every_background_worker(monkeypatch
             "donor-presence",
             "request-expiry",
             "rbac-scanner",
+            "admin-push",
         )
 
         async def fake_create_all_tables():
@@ -224,6 +225,10 @@ def test_fastapi_lifespan_starts_and_cancels_every_background_worker(monkeypatch
             main_postgres, "_scan_rbac_discrepancies_forever",
             lambda: worker("rbac-scanner"),
         )
+        monkeypatch.setattr(
+            main_postgres, "_deliver_admin_push_forever",
+            lambda: worker("admin-push"),
+        )
 
         async with main_postgres.lifespan(None):
             await asyncio.wait_for(all_started.wait(), timeout=1)
@@ -250,6 +255,7 @@ def test_fastapi_lifespan_does_not_start_workers_when_schema_setup_fails(monkeyp
         monkeypatch.setattr(main_postgres, "_expire_stale_donor_presence_forever", worker)
         monkeypatch.setattr(main_postgres, "_expire_timed_out_requests_forever", worker)
         monkeypatch.setattr(main_postgres, "_scan_rbac_discrepancies_forever", worker)
+        monkeypatch.setattr(main_postgres, "_deliver_admin_push_forever", worker)
 
         with pytest.raises(RuntimeError, match="schema setup failed"):
             async with main_postgres.lifespan(None):
