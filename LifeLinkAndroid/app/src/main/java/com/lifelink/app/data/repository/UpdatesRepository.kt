@@ -9,7 +9,7 @@ import kotlinx.coroutines.flow.map
 
 private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
 
-private fun UpdateType.safeTitle(): String = when (this) {
+internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.REQUEST_STATUS -> "Request status updated"
     UpdateType.DONOR_RESPONSE -> "A donor responded"
     UpdateType.CONTACT_STATUS -> "Contact request updated"
@@ -28,12 +28,9 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String)
     fun observe(): Flow<List<UpdateItem>> =
         dao.observeAll(ownerId).map { updates -> updates.map(UpdateEntity::toDomain) }
 
-    @Suppress("UNUSED_PARAMETER")
     suspend fun record(
         id: String,
         type: UpdateType,
-        title: String,
-        body: String,
         requestId: String? = null,
         actionKey: String? = null,
         createdAtEpochMillis: Long = System.currentTimeMillis(),
