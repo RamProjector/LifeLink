@@ -1348,6 +1348,7 @@ def test_034_rejects_non_uuid_subject_block_ids_without_rewriting_rows(pg_url):
 
             with pytest.raises(asyncpg.PostgresError, match="non-UUID user identifiers"):
                 await apply(conn, "034_security_subject_block_uuid_identity.sql")
+            await conn.execute("ROLLBACK")
 
             actual_type = await conn.fetchval("""
                 SELECT data_type FROM information_schema.columns
