@@ -7,11 +7,12 @@ count relevant to migration 024.
 Run it from `lifelink_fastapi/` using a trusted database connection:
 
 ```sh
-DATABASE_URL='postgresql+asyncpg://…' python scripts/security_migration_preflight.py
+LIFELINK_DATABASE_URL='postgresql+asyncpg://…' python scripts/security_migration_preflight.py
 ```
 
-A plain `postgresql://` URL is also accepted and normalized to the asyncpg
-driver. The command never prints the connection URL. Use a read-only database
+`LIFELINK_DATABASE_URL` takes precedence over `DATABASE_URL`. A plain
+`postgresql://` URL is also accepted and normalized to the asyncpg driver,
+including password percent-encoding and `sslmode=require` conversion. The command never prints the connection URL. Use a read-only database
 role where possible; the command additionally starts a PostgreSQL
 `READ ONLY` transaction. It performs catalog and count queries only. It does
 not write rows, create objects, update the migration ledger, or apply SQL.
@@ -34,7 +35,10 @@ This is a **catalog-marker preflight**, not a migration executor, schema
 equivalence proof, backup, or restore test. It checks selected tables, columns,
 indexes, triggers, functions, constraints, RLS flags, selected client table and
 sequence grants, the backend `service_role` grants required by the push telemetry
-tables, role counts, and permission mapping. It does not compare complete SQL
+tables, migration-scoped client-grant revocation for 030/032/033, role counts,
+and permission mapping. The RBAC preview also verifies that the inspecting
+database role can read each RBAC table and is not filtered by its RLS policies;
+otherwise the preflight fails rather than reporting misleading zero counts. It does not compare complete SQL
 definitions, trigger bodies, policies, every grant, row-level data semantics,
 or all application tables. A `PRESENT` result is not permission to apply migrations or enable RBAC
 enforcement.
@@ -122,7 +126,10 @@ LIFELINK_DATABASE_URL='postgresql://…' \
   python scripts/backup_postgres.py --output-dir /secure/encrypted-volume/lifelink
 ```
 
-The utility uses `pg_dump` without owner/ACL metadata, validates the archive
+The utility uses `pg_dump` without owner metadata and preserves ACLs by default
+so grants and revocations survive restore. An explicit `--no-acl` option is
+available only when the operator has a separate, verified grant-reconstruction
+plan. It validates the archive
 table of contents with `pg_restore --list`, and writes a SHA-256 checksum and
 JSON manifest. It creates a private output directory (mode 0700) and private
 archive/metadata files (mode 0600), refuses timestamp collisions, and removes
