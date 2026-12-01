@@ -230,7 +230,7 @@ def public_vapid_key() -> str:
     return value
 
 
-def _send_web_push(webpush, subscription: dict, payload: dict, private_key: Any, subject: str):
+def _send_web_push(webpush, web_push_exception, subscription: dict, payload: dict, private_key: Any, subject: str):
     """Return only after the push service provides an explicit successful HTTP response."""
     from types import SimpleNamespace
 
@@ -239,15 +239,22 @@ def _send_web_push(webpush, subscription: dict, payload: dict, private_key: Any,
     with requests.Session() as push_session:
         # Do not follow a push-service redirect to an arbitrary host.
         push_session.max_redirects = 0
-        response = webpush(
-            subscription_info=subscription,
-            data=json.dumps(payload, separators=(",", ":")),
-            vapid_private_key=private_key,
-            vapid_claims={"sub": subject},
-            ttl=300,
-            timeout=15,
-            requests_session=push_session,
-        )
+        try:
+            response = webpush(
+                subscription_info=subscription,
+                data=json.dumps(payload, separators=(",", ":")),
+                vapid_private_key=private_key,
+                vapid_claims={"sub": subject},
+                ttl=300,
+                timeout=15,
+                requests_session=push_session,
+            )
+        except Exception as exc:
+            if web_push_exception is not None and isinstance(exc, web_push_exception):
+                exception_status = getattr(getattr(exc, "response", None), "status_code", None)
+                if isinstance(exception_status, int) and 200 <= exception_status < 300:
+                    return exception_status
+            raise
     status_code = getattr(response, "status_code", None)
     if not isinstance(status_code, int) or not 200 <= status_code < 300:
         # Retain only the numeric status for bounded retry classification.
@@ -422,6 +429,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             await asyncio.to_thread(
                 _send_web_push,
                 webpush,
+                WebPushException,
                 subscription,
                 payload,
                 vapid_key,
