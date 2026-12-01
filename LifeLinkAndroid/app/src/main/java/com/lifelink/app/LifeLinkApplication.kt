@@ -1,7 +1,6 @@
 package com.lifelink.app
 
 import android.Manifest
-import com.google.firebase.messaging.FirebaseMessaging
 import android.app.Activity
 import android.app.Application
 import android.content.pm.PackageManager
@@ -16,6 +15,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
+import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.SupabaseAuthRepository
