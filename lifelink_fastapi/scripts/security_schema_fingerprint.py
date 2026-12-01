@@ -180,8 +180,9 @@ def normalize_database_url(database_url: str) -> str:
         host = f"[{host}]"
     netloc = auth + host + (f":{parts.port}" if parts.port else "")
     query = dict(parse_qsl(parts.query, keep_blank_values=True))
-    if query.pop("sslmode", None) == "require":
-        query["ssl"] = "require"
+    sslmode = query.pop("sslmode", None)
+    if sslmode is not None:
+        query["ssl"] = sslmode
     return urlunsplit(("postgresql+asyncpg", netloc, parts.path, urlencode(query), parts.fragment))
 
 
