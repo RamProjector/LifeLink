@@ -41,25 +41,36 @@ async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Prin
     cooldown_seconds = ids_admin_cooldown_seconds()
     if cooldown_seconds <= 0:
         return
-    denial_counts = await session.execute(text(
-        "SELECT action, count(*) AS attempts, "
-        "GREATEST(1, CEIL(EXTRACT(EPOCH FROM (MIN(timestamp) + "
-        "make_interval(secs => :cooldown_seconds) - statement_timestamp())))::integer) "
-        "AS retry_after_seconds FROM audit_events "
-        "WHERE actor_id = :actor_id AND outcome = 'denied' "
-        "AND action IN ('security.admin_access.denied', "
-        "'security.admin_mfa.assurance_denied', "
-        "'security.admin_mfa.factor_count_denied', "
-        "'security.admin_permission.denied') "
-        "AND timestamp >= statement_timestamp() - make_interval(secs => :cooldown_seconds) "
-        "GROUP BY action"
-    ), {"actor_id": principal.subject, "cooldown_seconds": cooldown_seconds})
     thresholds = {
         "security.admin_access.denied": ids_rule_threshold("IDS-03", 5),
         "security.admin_mfa.assurance_denied": ids_rule_threshold("IDS-06", 3),
         "security.admin_mfa.factor_count_denied": ids_rule_threshold("IDS-07", 3),
         "security.admin_permission.denied": ids_rule_threshold("IDS-08", 3),
     }
+    denial_counts = await session.execute(text(
+        "WITH thresholds(action, threshold) AS (VALUES "
+        "('security.admin_access.denied', :threshold_admin_access), "
+        "('security.admin_mfa.assurance_denied', :threshold_mfa_assurance), "
+        "('security.admin_mfa.factor_count_denied', :threshold_mfa_factor_count), "
+        "('security.admin_permission.denied', :threshold_permission)) "
+        "SELECT audit.action, count(*) AS attempts, "
+        "GREATEST(1, CEIL(EXTRACT(EPOCH FROM ("
+        "(array_agg(audit.timestamp ORDER BY audit.timestamp))["
+        "GREATEST(count(*) - thresholds.threshold + 1, 1)::integer] + "
+        "make_interval(secs => :cooldown_seconds) - statement_timestamp())))::integer) "
+        "AS retry_after_seconds FROM audit_events audit "
+        "JOIN thresholds ON thresholds.action = audit.action "
+        "WHERE audit.actor_id = :actor_id AND audit.outcome = 'denied' "
+        "AND audit.timestamp >= statement_timestamp() - make_interval(secs => :cooldown_seconds) "
+        "GROUP BY audit.action, thresholds.threshold"
+    ), {
+        "actor_id": principal.subject,
+        "cooldown_seconds": cooldown_seconds,
+        "threshold_admin_access": thresholds["security.admin_access.denied"],
+        "threshold_mfa_assurance": thresholds["security.admin_mfa.assurance_denied"],
+        "threshold_mfa_factor_count": thresholds["security.admin_mfa.factor_count_denied"],
+        "threshold_permission": thresholds["security.admin_permission.denied"],
+    })
     qualifying_denials = [
         row for row in denial_counts.mappings().all()
         if int(row["attempts"]) >= thresholds.get(row["action"], 10**9)
