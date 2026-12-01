@@ -118,7 +118,10 @@ def create_backup(
     pg_restore_executable: str | None = None,
 ) -> tuple[Path, Path, Path]:
     """Create a custom-format backup, verify its TOC, and write integrity metadata."""
-    env, database_name = libpq_environment(database_url)
+    try:
+        env, database_name = libpq_environment(database_url)
+    except ValueError as exc:
+        raise BackupError("PostgreSQL connection settings are invalid") from exc
     pg_dump = pg_dump_executable or shutil.which("pg_dump")
     pg_restore = pg_restore_executable or shutil.which("pg_restore")
     if not pg_dump or not pg_restore:
@@ -128,7 +131,7 @@ def create_backup(
     output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     if output_dir_existed:
         if output_dir.stat().st_mode & 0o077:
-            raise PermissionError("Existing backup directory must not grant group or other access")
+            raise BackupError("Existing backup directory must not grant group or other access")
     else:
         output_dir.chmod(0o700)
     created_at = datetime.now(timezone.utc)
@@ -137,7 +140,7 @@ def create_backup(
     checksum_file = archive.with_suffix(".dump.sha256")
     manifest_file = archive.with_suffix(".dump.json")
     if any(path.exists() for path in (archive, checksum_file, manifest_file)):
-        raise FileExistsError("A backup with this timestamp already exists")
+        raise BackupError("A backup with this timestamp already exists")
 
     temporary_paths: list[Path] = []
     try:
@@ -180,8 +183,20 @@ def create_backup(
             "acl_state_included": True,
         }
 
-        checksum_temp = output_dir / f".{checksum_file.name}.tmp"
-        manifest_temp = output_dir / f".{manifest_file.name}.tmp"
+        with tempfile.NamedTemporaryFile(
+            prefix=f".{checksum_file.name}.",
+            suffix=".tmp",
+            dir=output_dir,
+            delete=False,
+        ) as checksum_temporary:
+            checksum_temp = Path(checksum_temporary.name)
+        with tempfile.NamedTemporaryFile(
+            prefix=f".{manifest_file.name}.",
+            suffix=".tmp",
+            dir=output_dir,
+            delete=False,
+        ) as manifest_temporary:
+            manifest_temp = Path(manifest_temporary.name)
         temporary_paths.extend((checksum_temp, manifest_temp))
         checksum_temp.write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
         manifest_temp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -229,11 +244,7 @@ def main() -> int:
     except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
-        safe_reason = (
-            str(exc)
-            if isinstance(exc, (BackupError, ValueError, FileExistsError))
-            else None
-        )
+        safe_reason = str(exc) if isinstance(exc, BackupError) else None
         print(
             json.dumps(
                 {
