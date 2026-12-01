@@ -279,7 +279,7 @@ async def _record_denied_admin_attempt(
     count = await session.scalar(
         text(
             "SELECT count(*) FROM audit_events "
-            "WHERE actor_id = :actor_id AND action = :action "
+            "WHERE actor_id = :actor_id AND action = :action AND outcome = 'denied' "
             "AND timestamp >= now() - make_interval(mins => :window_minutes)"
         ),
         {"actor_id": principal.subject, "action": action, "window_minutes": window_minutes},
