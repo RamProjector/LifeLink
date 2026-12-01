@@ -2108,7 +2108,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  function currentMfaConfig(){return {baseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,accessToken};}
  function showMfaView(){ stopSecurityAlertBadgePolling();adminConsoleReady=false; $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
  function clearMfaPending(){pendingMfaFactor=null;$("mfa-qr").removeAttribute("src");$("mfa-secret").textContent="";$("mfa-enroll-code").value="";$("mfa-enroll-code").disabled=true;$("mfa-enroll-verify").disabled=true;$("mfa-qr-wrap").classList.add("hidden");$("mfa-enroll-start").disabled=false;}
- async function cancelMfaAndReturn(){void disableBrowserNotifications();stopSecurityAlertBadgePolling();mfaFlowGeneration++;adminConsoleReady=false;pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");const config=currentMfaConfig();let remoteSignedOut=true;try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");message("login-message",remoteSignedOut?"Sign-in cancelled. No administrator console access was opened.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);}
+ async function cancelMfaAndReturn(){
+    const pushRevoked=await disableBrowserNotifications();
+    stopSecurityAlertBadgePolling();mfaFlowGeneration++;adminConsoleReady=false;
+    pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");
+    const config=currentMfaConfig();let remoteSignedOut=true;
+    try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}
+    accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;
+    clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");
+    const notice=remoteSignedOut
+      ?(pushRevoked?"Sign-in cancelled. No administrator console access was opened.":"Sign-in cancelled. Browser push revocation is pending and will be retried after sign-in.")
+      :"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.";
+    message("login-message",notice,!remoteSignedOut||!pushRevoked);
+  }
  function stopBrowserNotifications(statusText="Off") {
    const button=$("browser-notifications-toggle");if(button){button.textContent="Enable background notifications";button.dataset.enabled="false";}
    const status=$("browser-notifications-status");if(status)status.textContent=statusText;
@@ -2209,7 +2221,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
    const generation=++pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
    if(getPendingPushRevocation(await currentPushScopeHash()))await retryPendingPushRevocation(sessionToken);
-   const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
+   const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&!!accessToken;
    try {
      const [keyResult,registration]=await Promise.all([
        api("/v1/admin/security/push/public-key"),
@@ -2250,7 +2262,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    $("browser-notifications-toggle").addEventListener("click",async()=>{
      const button=$("browser-notifications-toggle"),status=$("browser-notifications-status");
      const generation=pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
-     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&accessToken===sessionToken&&!!sessionToken;
+     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&!!accessToken;
      if(button.dataset.enabled==="true"){await disableBrowserNotifications();return;}
      if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
        status.textContent="This browser does not support background push notifications";return;
@@ -3124,7 +3136,7 @@ async function loadUsers() {
  $("alert-rule-filter").addEventListener("change",e=>{alertRuleId=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("alert-severity-filter").addEventListener("change",e=>{alertSeverity=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("sessions-correlation-filter").addEventListener("change",e=>{sessionCorrelation=e.target.value.trim();offsets.sessions=0;loadPage("sessions");});
- $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;loadPage("alerts");});
+ $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;incidentOffset=0;loadPage("alerts");loadIpsIncidentTimeline();});
  $("ips-incident-filter-apply").addEventListener("click",()=>{incidentUserFilter=$("ips-incident-user-filter").value.trim();incidentSessionFilter=$("ips-incident-session-filter").value.trim().slice(0,128);incidentOffset=0;loadIpsIncidentTimeline();});
  $("ips-incident-filter-clear").addEventListener("click",()=>{$("ips-incident-user-filter").value="";$("ips-incident-session-filter").value="";incidentUserFilter="";incidentSessionFilter="";incidentOffset=0;loadIpsIncidentTimeline();});
  $("ips-incident-session-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("ips-incident-filter-apply").click();});
@@ -3150,7 +3162,19 @@ async function loadUsers() {
    $(kind+"-prev").addEventListener("click",()=>{offsets[kind]=Math.max(0,offsets[kind]-pageSize);loadPage(kind==="users"?"users":kind);});
    $(kind+"-next").addEventListener("click",()=>{offsets[kind]+=pageSize;loadPage(kind==="users"?"users":kind);});
  });
- $("signout").addEventListener("click",async()=>{void disableBrowserNotifications();stopSecurityAlertBadgePolling();pageLoadToken++;mfaFlowGeneration++;adminConsoleReady=false;let remoteSignedOut=true;try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";message("login-message",remoteSignedOut?"Signed out.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);});
+ $("signout").addEventListener("click",async()=>{
+    const pushRevoked=await disableBrowserNotifications();
+    stopSecurityAlertBadgePolling();pageLoadToken++;mfaFlowGeneration++;adminConsoleReady=false;
+    let remoteSignedOut=true;
+    try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}
+    accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;
+    clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");
+    $("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";
+    const notice=remoteSignedOut
+      ?(pushRevoked?"Signed out.":"Signed out. Browser push revocation is pending and will be retried after sign-in.")
+      :"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.";
+    message("login-message",notice,!remoteSignedOut||!pushRevoked);
+  });
 })();
 </script>
 </body></html>
