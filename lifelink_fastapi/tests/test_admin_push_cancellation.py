@@ -276,3 +276,19 @@ def test_vapid_pem_is_loaded_as_py_vapid_key_object(monkeypatch, tmp_path):
 
     assert isinstance(key, Vapid01)
     assert key.private_key.curve.name == "secp256r1"
+    assert admin_push.public_vapid_key()
+
+
+def test_vapid_readiness_rejects_keys_pywebpush_cannot_load(monkeypatch, tmp_path):
+    from app import admin_push
+
+    private_key_file = tmp_path / "vapid-private.pem"
+    configure_vapid(monkeypatch, private_key_file)
+
+    def reject_key(_path):
+        raise RuntimeError("py-vapid parser rejected key")
+
+    monkeypatch.setattr(admin_push, "_load_vapid_private_key", reject_key)
+
+    with pytest.raises(RuntimeError, match="web_push_vapid_keypair_invalid"):
+        admin_push.public_vapid_key()
