@@ -93,6 +93,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.common.api.ResolvableApiException
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.core.ui.LifeLinkEmptyState
@@ -950,18 +951,27 @@ private fun LocationStep(
             onReady = {
                 scope.launch {
                     locationMessage = "Finding your current location…"
-                    provider.currentLocation()?.let { location ->
-                        onAction(
-                            EmergencyRequestAction.SetGpsLocation(
-                                location.latitude,
-                                location.longitude,
-                                location.precisionMeters,
-                                source = location.provider,
-                            ),
-                        )
-                        locationMessage =
-                            "Map centered on ${locationSourceLabel(location.provider)} (accuracy ±${location.precisionMeters} m)."
-                    } ?: run { locationMessage = "Could not get a current fix. Try again or choose a location manually." }
+                    when (val result = provider.currentLocationResult()) {
+                        is LocationCaptureResult.Success -> {
+                            val location = result.location
+                            onAction(
+                                EmergencyRequestAction.SetGpsLocation(
+                                    location.latitude,
+                                    location.longitude,
+                                    location.precisionMeters,
+                                    source = location.provider,
+                                ),
+                            )
+                            locationMessage =
+                                "Map centered on ${locationSourceLabel(location.provider)} (accuracy ±${location.precisionMeters} m)."
+                        }
+                        LocationCaptureResult.TimedOut ->
+                            locationMessage = "No recent GPS fix was available before the request timed out. Try again or choose a location manually."
+                        LocationCaptureResult.InvalidFix ->
+                            locationMessage = "The device returned an invalid location or accuracy reading. Choose a point on the map or enter coordinates manually."
+                        LocationCaptureResult.Unavailable ->
+                            locationMessage = "The location service could not complete the request. Check device settings or choose a location manually."
+                    }
                 }
             },
             onNeedsResolution = { error: ResolvableApiException ->
