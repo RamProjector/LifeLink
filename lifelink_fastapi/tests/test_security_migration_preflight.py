@@ -33,6 +33,7 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         "client_table_privileges": [
             item for item in present if item.startswith("client_grant:")
         ],
+        "client_sequence_privileges": [],
         "rbac": {
             "legacy_role_assignments": legacy_assignments,
             "target_roles_present": 3,
@@ -107,6 +108,17 @@ def test_030_detects_direct_client_table_grants():
 
     assert report["migrations"]["030"]["status"] == "PARTIAL"
     assert report["migrations"]["030"]["missing"] == ["client_grants:zero"]
+
+def test_033_detects_direct_client_sequence_grants():
+    data = snapshot()
+    data["client_sequence_privileges"] = [
+        "anon.lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    ]
+
+    report = classify(data)
+
+    assert report["migrations"]["033"]["status"] == "PARTIAL"
+    assert report["migrations"]["033"]["missing"] == ["client_sequence_grants:zero"]
 
 
 def test_024_is_blocked_when_legacy_roles_have_assignments():
