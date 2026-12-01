@@ -28,6 +28,15 @@ def test_libpq_environment_decodes_credentials_without_putting_them_in_args(monk
     assert env["PGAPPNAME"] == "LifeLink backup"
 
 
+def test_libpq_environment_ignores_inherited_libpq_settings_and_defaults_to_tls(monkeypatch):
+    monkeypatch.setenv("PGHOSTADDR", "192.0.2.1")
+    monkeypatch.setenv("PGSERVICE", "unrelated-service")
+    env, _ = backup_postgres.libpq_environment("postgresql://backup-user@localhost/lifelink")
+    assert "PGHOSTADDR" not in env
+    assert "PGSERVICE" not in env
+    assert env["PGSSLMODE"] == "require"
+
+
 def test_libpq_environment_removes_inherited_password_when_url_has_none(monkeypatch):
     monkeypatch.setenv("PGPASSWORD", "unrelated-secret")
     env, database = backup_postgres.libpq_environment(
@@ -68,6 +77,7 @@ def test_create_backup_validates_archive_and_writes_private_integrity_files(tmp_
     assert manifest["sha256"] == expected_hash
     assert manifest["archive_list_validated"] is True
     assert manifest["restore_rehearsal_completed"] is False
+    assert manifest["acl_state_included"] is True
     assert archive.stat().st_mode & 0o777 == 0o600
     assert checksum_file.stat().st_mode & 0o777 == 0o600
     assert manifest_file.stat().st_mode & 0o777 == 0o600
@@ -76,7 +86,7 @@ def test_create_backup_validates_archive_and_writes_private_integrity_files(tmp_
     assert Path(commands[0][0]).name == "pg_dump"
     assert "--format=custom" in commands[0]
     assert "--no-owner" in commands[0]
-    assert "--no-acl" in commands[0]
+    assert "--no-acl" not in commands[0]
     assert Path(commands[1][0]).name == "pg_restore"
     assert "--list" in commands[1]
     assert all("secret" not in " ".join(command) for command in commands)
@@ -141,7 +151,8 @@ def test_create_backup_rejects_empty_dump_and_cleans_temporary_file(tmp_path, mo
 
 def test_create_backup_refuses_to_overwrite_existing_timestamped_archive(tmp_path, monkeypatch):
     output_dir = tmp_path / "private-backups"
-    output_dir.mkdir()
+    output_dir.mkdir(mode=0o700)
+    output_dir.chmod(0o700)
     monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(backup_postgres, "datetime", type(
         "FixedDateTime",
