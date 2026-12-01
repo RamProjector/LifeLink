@@ -60,7 +60,7 @@ SELECT
   COALESCE((SELECT array_agg(
       (CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END)
       || '.' || c.relname || '.' || acl.privilege_type
-      ORDER BY grantee, c.relname, acl.privilege_type)
+      ORDER BY grantee.rolname, c.relname, acl.privilege_type)
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN LATERAL aclexplode(
