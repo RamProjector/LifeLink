@@ -29,8 +29,11 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
-      - name: Install PostgreSQL integration-test server
-        run: pip install pgserver
+      - name: Install PostgreSQL integration-test server and matching client
+        run: |
+          pip install pgserver
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
       - name: Require PostgreSQL integration-test server
         run: python -c "import pgserver; print('pgserver is available; PostgreSQL end-to-end tests must run')"
       - run: python -m compileall -q app tests scripts
