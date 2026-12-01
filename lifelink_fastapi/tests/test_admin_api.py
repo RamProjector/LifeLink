@@ -722,6 +722,8 @@ def test_audit_action_kind_normalizes_crud_actions(action, expected):
 
 def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
     monkeypatch.setenv("LIFELINK_IDS_03_THRESHOLD", "5")
+    monkeypatch.setenv("LIFELINK_IDS_03_WINDOW_MINUTES", "1")
+    monkeypatch.setattr(__import__("app.admin_api", fromlist=["ids_admin_cooldown_seconds"]), "ids_admin_cooldown_seconds", lambda: 600)
     from app.admin_api import _record_denied_admin_attempt
 
     session = FakeSession([5])
@@ -749,6 +751,11 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
         params.get("outcome") == "denied"
         for _statement, params in session.executed
     )
+    denial_window = next(
+        params for statement, params in session.executed
+        if "SELECT count(*) FROM audit_events" in statement
+    )
+    assert denial_window["window_seconds"] == 600
 
 
 def test_rbac_manager_uses_separate_server_allowlist(monkeypatch):
@@ -2250,6 +2257,7 @@ def test_admin_web_push_delivery_is_scoped_to_current_admin_allowlist(monkeypatc
     ("provider_status", "expected_delivered", "expected_error", "expected_delay"),
     [
         (None, 1, None, None),
+        (204, 1, None, None),
         (503, 0, "provider_rejected", "30 seconds"),
         (404, 0, "subscription_gone", None),
         (410, 0, "subscription_gone", None),
