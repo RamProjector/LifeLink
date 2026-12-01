@@ -1,7 +1,7 @@
 # Read-only security migration preflight
 
 The security migration preflight inspects the live PostgreSQL catalog for the
-expected objects from migrations 021–033 and checks the legacy RBAC assignment
+expected objects from migrations 021–034 and checks the legacy RBAC assignment
 count relevant to migration 024.
 
 Run it from `lifelink_fastapi/` using a trusted database connection:
@@ -35,7 +35,7 @@ This is a **catalog-marker preflight**, not a migration executor, schema
 equivalence proof, backup, or restore test. It checks selected tables, columns,
 indexes, triggers, functions, constraints, RLS flags, selected client table and
 sequence grants, the backend `service_role` grants required by the push telemetry
-tables, migration-scoped client-grant revocation for 030/032/033, role counts,
+tables, migration-scoped client-grant revocation for 030/032/033, UUID type normalization for 034, role counts,
 and permission mapping. The RBAC preview also verifies that the inspecting
 database role can read each RBAC table and is not filtered by its RLS policies;
 otherwise the preflight fails rather than reporting misleading zero counts. It does not compare complete SQL
@@ -46,7 +46,7 @@ enforcement.
 Migration 024 changes role and permission data. Even with zero legacy role
 assignments, its effect must be reviewed against the intended administrator
 permissions and a sanitized production-shaped clone. Do not run migrations
-021–033 as an unreviewed batch against the hosted project.
+021–034 as an unreviewed batch against the hosted project.
 
 The command must be executed only through an approved secure environment. Do
 not paste credentials, DSNs, raw catalog dumps, or personal data into chat or
@@ -178,3 +178,39 @@ The 031 preflight does not treat an index name alone as proof of readiness. It s
 Migration 030 is now included explicitly in the preflight. It requires RLS on `lifelink_user_sessions` and `lifelink_security_alerts`, and verifies that neither `anon` nor `authenticated` has any direct table privilege on the six server-managed RBAC/session/alert tables covered by the migration. A surviving client grant makes migration 030 report `PARTIAL`, even when the RLS flags are enabled.
 
 The isolated PostgreSQL rehearsal source now applies migration 030 and includes all six tables in its RLS and client-role privilege assertions. This corrects a gap where the preflight and focused migration fixture previously skipped migration 030 despite the migration file being present.
+
+
+## Migration 032 — Admin Web Push worker liveness
+
+Migration 032 creates the backend-only `lifelink_admin_push_worker_heartbeats`
+table. The preflight checks the table, heartbeat index, RLS flag, absence of
+direct `PUBLIC`/`anon`/`authenticated` table privileges, and the expected
+`service_role` SELECT/INSERT/UPDATE grants. The table stores per-process
+liveness metadata and sanitized error codes; it is not a cross-instance
+consensus signal. Stale worker rows remain useful for diagnosis but must not be
+interpreted as healthy.
+
+## Migration 033 — privacy-safe push delivery outcomes
+
+Migration 033 creates `lifelink_push_delivery_outcomes` for durable,
+per-recipient FCM delivery state. The preflight checks its table, recent and
+retry indexes, RLS, removal of direct client table and identity-sequence
+privileges, and the expected backend `service_role` table and sequence grants.
+The table is intentionally limited to event identifiers, recipient user IDs,
+delivery state, bounded provider status/error codes, and attempt timestamps.
+Registration tokens, notification bodies, and raw provider response bodies
+must not be stored there.
+
+## Migration 034 — restriction subject UUID normalization
+
+Migration 034 changes
+`lifelink_security_subject_blocks.user_id` from varchar to PostgreSQL UUID,
+matching the Auth identity type used by the API. The migration rejects
+unexpected legacy identifiers before changing the column and preserves valid
+UUID values through the type conversion. The preflight checks the resulting
+catalog column type; it does not inspect or disclose restriction rows.
+
+Do not apply migration 034 until migration 029's table has been reconciled and
+all existing `user_id` values have been confirmed to be valid UUIDs. A
+preflight marker is not a substitute for reviewing the migration's data
+precondition or rehearsing it against a sanitized production-shaped clone.
