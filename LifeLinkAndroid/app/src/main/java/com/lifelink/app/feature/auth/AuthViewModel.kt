@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.lifelink.app.core.auth.PushRegistrationRevocationException
 import com.lifelink.app.core.auth.AuthCallbackKind
 import com.lifelink.app.core.auth.AuthResult
 import com.lifelink.app.core.auth.AuthSession
@@ -58,12 +59,14 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
     fun signUp(email: String, password: String) = authenticate { repository.signUp(email, password) }
     fun signOut() {
         viewModelScope.launch {
-            repository.signOut().onFailure {
-                _state.value = AuthState.Message(
+            repository.signOut().onFailure { error ->
+                val message = if (error is PushRegistrationRevocationException) {
+                    "You are signed out, but this device notification registration could not be revoked."
+                } else {
                     "You are signed out on this device, but LifeLink could not confirm " +
-                        "server-side session revocation. Reconnect and sign in again.",
-                    isError = true,
-                )
+                        "server-side session revocation. Reconnect and sign in again."
+                }
+                _state.value = AuthState.Message(message, isError = true)
             }
         }
     }
