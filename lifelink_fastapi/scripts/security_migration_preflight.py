@@ -14,6 +14,7 @@ import json
 import os
 import sys
 from typing import Any
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -64,7 +65,7 @@ SELECT
     FROM pg_class c
     JOIN pg_namespace n ON n.oid = c.relnamespace
     CROSS JOIN LATERAL aclexplode(
-      COALESCE(c.relacl, acldefault('S', c.relowner))
+      COALESCE(c.relacl, acldefault('s', c.relowner))
     ) AS acl
     LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
     WHERE n.nspname = 'public' AND c.relkind = 'S'
@@ -234,7 +235,11 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3
     )
     found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
-    found["client_grants:zero"] = not client_table_privileges
+    found["client_grants:zero"] = (
+        {"lifelink_user_sessions", "lifelink_security_alerts", "lifelink_roles",
+         "lifelink_permissions", "lifelink_user_roles", "lifelink_role_permissions"}.issubset(tables)
+        and not client_table_privileges
+    )
     found["client_sequence_grants:zero"] = not client_sequence_privileges
     found.update({
         f"service_role_table:{item}": item in service_role_push_table_privileges
@@ -284,11 +289,26 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def inspect(database_url: str) -> dict[str, Any]:
-    if not database_url.startswith(("postgresql://", "postgresql+asyncpg://")):
+def normalize_database_url(database_url: str) -> str:
+    parts = urlsplit(database_url)
+    if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
         raise ValueError("DATABASE_URL must be a PostgreSQL URL")
-    if database_url.startswith("postgresql://"):
-        database_url = database_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+    scheme = "postgresql+asyncpg"
+    username = quote(unquote(parts.username or ""), safe="")
+    password = quote(unquote(parts.password or ""), safe="") if parts.password is not None else None
+    auth = username + (":" + password if password is not None else "") + "@" if parts.username else ""
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = auth + host + (f":{parts.port}" if parts.port else "")
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    if query.pop("sslmode", None) == "require":
+        query["ssl"] = "require"
+    return urlunsplit((scheme, netloc, parts.path, urlencode(query), parts.fragment))
+
+
+async def inspect(database_url: str) -> dict[str, Any]:
+    database_url = normalize_database_url(database_url)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     try:
         async with engine.connect() as connection, connection.begin():
@@ -302,6 +322,17 @@ async def inspect(database_url: str) -> dict[str, Any]:
                 raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
             rbac_result = await connection.execute(RBAC_SQL)
             catalog["rbac"] = dict(rbac_result.mappings().one())
+            rbac = catalog["rbac"]
+            if not all(rbac[key] for key in (
+                "can_read_user_roles", "can_read_roles", "can_read_permissions", "can_read_role_permissions"
+            )) or any(rbac[key] for key in (
+                "rls_filters_user_roles", "rls_filters_roles",
+                "rls_filters_permissions", "rls_filters_role_permissions"
+            )):
+                raise RuntimeError(
+                    "The current database role cannot inspect the complete RBAC registry; "
+                    "grant read access and use a role that is not filtered by RBAC RLS."
+                )
             roles_result = await connection.execute(ROLE_CATALOG_SQL)
             catalog["role_catalog"] = [
                 dict(row) for row in roles_result.mappings().all()
@@ -321,7 +352,7 @@ async def inspect(database_url: str) -> dict[str, Any]:
 
 
 async def main() -> int:
-    url = os.getenv("DATABASE_URL") or os.getenv("LIFELINK_DATABASE_URL")
+    url = os.getenv("LIFELINK_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not url:
         print("Set DATABASE_URL or LIFELINK_DATABASE_URL; the value is never printed.", file=sys.stderr)
         return 2
