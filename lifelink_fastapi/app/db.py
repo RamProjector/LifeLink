@@ -7,8 +7,8 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from .settings import env_bool
 from .db_models import Base
+from .settings import env_bool
 
 
 def async_database_url() -> str:
