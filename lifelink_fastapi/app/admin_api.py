@@ -42,7 +42,10 @@ async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Prin
     if cooldown_seconds <= 0:
         return
     denial_counts = await session.execute(text(
-        "SELECT action, count(*) AS attempts FROM audit_events "
+        "SELECT action, count(*) AS attempts, "
+        "GREATEST(1, CEIL(EXTRACT(EPOCH FROM (MIN(timestamp) + "
+        "make_interval(secs => :cooldown_seconds) - statement_timestamp())))::integer) "
+        "AS retry_after_seconds FROM audit_events "
         "WHERE actor_id = :actor_id AND outcome = 'denied' "
         "AND action IN ('security.admin_access.denied', "
         "'security.admin_mfa.assurance_denied', "
@@ -57,12 +60,16 @@ async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Prin
         "security.admin_mfa.factor_count_denied": ids_rule_threshold("IDS-07", 3),
         "security.admin_permission.denied": ids_rule_threshold("IDS-08", 3),
     }
-    if any(int(row["attempts"]) >= thresholds.get(row["action"], 10**9)
-           for row in denial_counts.mappings().all()):
+    qualifying_denials = [
+        row for row in denial_counts.mappings().all()
+        if int(row["attempts"]) >= thresholds.get(row["action"], 10**9)
+    ]
+    if qualifying_denials:
+        retry_after = max(int(row["retry_after_seconds"]) for row in qualifying_denials)
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Administrator access is temporarily rate-limited after repeated security denials. Try again after the indicated cooldown.",
-            headers={"Retry-After": str(cooldown_seconds)},
+            headers={"Retry-After": str(retry_after)},
         )
 
 
@@ -266,8 +273,9 @@ async def _record_denied_admin_attempt(
 ) -> None:
     """Persist denied admin access and raise a deduplicated alert after a threshold."""
     threshold = ids_rule_threshold(rule_id, threshold)
-    window_minutes = ids_rule_window_minutes(rule_id, 10)
     cooldown_seconds = ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else 0
+    window_seconds = cooldown_seconds or ids_rule_window_minutes(rule_id, 10) * 60
+    window_minutes = (window_seconds + 59) // 60
     correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
     await _write_audit(
         session,
@@ -286,9 +294,9 @@ async def _record_denied_admin_attempt(
         text(
             "SELECT count(*) FROM audit_events "
             "WHERE actor_id = :actor_id AND action = :action AND outcome = 'denied' "
-            "AND timestamp >= now() - make_interval(mins => :window_minutes)"
+            "AND timestamp >= statement_timestamp() - make_interval(secs => :window_seconds)"
         ),
-        {"actor_id": principal.subject, "action": action, "window_minutes": window_minutes},
+        {"actor_id": principal.subject, "action": action, "window_seconds": window_seconds},
     ) or 0
     if count >= threshold:
         await session.execute(
@@ -314,6 +322,7 @@ async def _record_denied_admin_attempt(
                 "evidence": __import__("json").dumps({
                     "attempt_count": int(count),
                     "window_minutes": window_minutes,
+                    "window_seconds": window_seconds,
                     "endpoint": request.url.path[:128],
                     "method": request.method,
                     "prevention": "admin_surface_cooldown" if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else "authorization_denied",
@@ -1223,38 +1232,54 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
 
         after_user_id, after_role_key = rows[-1]["user_id"], rows[-1]["role_key"]
 
-    # A removed or expired assignment can no longer reproduce its old mismatch.
-    # Resolve only findings tied to that now-absent user/role pair.
+    # Prune each role that no longer has an active discrepancy. Keep allowlist
+    # provisioning failures, valid sibling roles, and response_history intact.
     await session.execute(text(
-        "UPDATE lifelink_security_alerts finding "
-        "SET status = 'resolved', resolved_at = now() "
-        "WHERE finding.rule_id = 'RBAC-01' "
-        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
-        "AND NOT EXISTS ("
-        "SELECT 1 FROM jsonb_each_text(COALESCE(finding.evidence->'role_mismatches', "
-        "jsonb_build_object(finding.evidence->>'role_key', finding.evidence->>'mismatch_reason'))) "
-        "AS mismatch(role_key, mismatch_reason) "
-        "WHERE mismatch.mismatch_reason IN ('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
+        "WITH reconciled AS ("
+        "SELECT finding.id, COALESCE(jsonb_object_agg(mismatch.role_key, mismatch.mismatch_reason) "
+        "FILTER (WHERE mismatch.role_key IS NOT NULL AND ("
+        "mismatch.mismatch_reason IN ('admin_allowlist_account_missing', 'admin_role_assignment_missing') "
         "OR EXISTS (SELECT 1 FROM lifelink_user_roles ur "
         "JOIN lifelink_roles assigned_role ON assigned_role.id = ur.role_id "
         "WHERE ur.user_id::text = finding.user_id "
         "AND assigned_role.role_key = mismatch.role_key "
-        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp())))"
+        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp())))), '{}'::jsonb) AS remaining "
+        "FROM lifelink_security_alerts finding "
+        "LEFT JOIN LATERAL jsonb_each_text(COALESCE(finding.evidence->'role_mismatches', "
+        "jsonb_build_object(finding.evidence->>'role_key', finding.evidence->>'mismatch_reason'))) "
+        "AS mismatch(role_key, mismatch_reason) ON TRUE "
+        "WHERE finding.rule_id = 'RBAC-01' "
+        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
+        "GROUP BY finding.id"
+        ") UPDATE lifelink_security_alerts finding "
+        "SET evidence = jsonb_set(COALESCE(finding.evidence, '{}'::jsonb), '{role_mismatches}', reconciled.remaining, true), "
+        "status = CASE WHEN reconciled.remaining = '{}'::jsonb THEN 'resolved' ELSE finding.status END, "
+        "resolved_at = CASE WHEN reconciled.remaining = '{}'::jsonb THEN statement_timestamp() ELSE finding.resolved_at END "
+        "FROM reconciled WHERE finding.id = reconciled.id"
     ))
     await session.execute(text(
-        "UPDATE lifelink_security_alerts finding "
-        "SET status = 'resolved', resolved_at = now() "
-        "WHERE finding.rule_id = 'RBAC-02' "
-        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
-        "AND NOT EXISTS ("
-        "SELECT 1 FROM jsonb_object_keys(COALESCE(finding.evidence->'permission_mismatches', "
+        "WITH reconciled AS ("
+        "SELECT finding.id, COALESCE(jsonb_object_agg(mismatch.role_key, mismatch.mismatch_value) "
+        "FILTER (WHERE mismatch.role_key IS NOT NULL AND EXISTS ("
+        "SELECT 1 FROM lifelink_user_roles ur "
+        "JOIN lifelink_roles assigned_role ON assigned_role.id = ur.role_id "
+        "WHERE ur.user_id::text = finding.user_id "
+        "AND assigned_role.role_key = mismatch.role_key "
+        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))), '{}'::jsonb) AS remaining "
+        "FROM lifelink_security_alerts finding "
+        "LEFT JOIN LATERAL jsonb_each(COALESCE(finding.evidence->'permission_mismatches', "
         "jsonb_build_object(finding.evidence->>'role_key', jsonb_build_object("
         "'missing_permission_keys', finding.evidence->'missing_permission_keys', "
         "'unexpected_permission_keys', finding.evidence->'unexpected_permission_keys')))) "
-        "AS mismatch(role_key) JOIN lifelink_user_roles ur ON ur.user_id::text = finding.user_id "
-        "JOIN lifelink_roles assigned_role ON assigned_role.id = ur.role_id "
-        "WHERE assigned_role.role_key = mismatch.role_key "
-        "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
+        "AS mismatch(role_key, mismatch_value) ON TRUE "
+        "WHERE finding.rule_id = 'RBAC-02' "
+        "AND finding.status IN ('open', 'acknowledged', 'investigating') "
+        "GROUP BY finding.id"
+        ") UPDATE lifelink_security_alerts finding "
+        "SET evidence = jsonb_set(COALESCE(finding.evidence, '{}'::jsonb), '{permission_mismatches}', reconciled.remaining, true), "
+        "status = CASE WHEN reconciled.remaining = '{}'::jsonb THEN 'resolved' ELSE finding.status END, "
+        "resolved_at = CASE WHEN reconciled.remaining = '{}'::jsonb THEN statement_timestamp() ELSE finding.resolved_at END "
+        "FROM reconciled WHERE finding.id = reconciled.id"
     ))
     count += await _scan_rbac_role_policy_integrity(session, principal, request)
     return count
@@ -1439,7 +1464,7 @@ async def admin_update_role_integrity_finding(
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
             "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
-            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "'actor_id', CAST(:actor_id AS text), 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:finding_id AS uuid) "
             "AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, role_key, status"
@@ -2186,7 +2211,7 @@ async def admin_update_security_alert(
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
             "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
-            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "'actor_id', CAST(:actor_id AS text), 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
         )
@@ -2198,7 +2223,7 @@ async def admin_update_security_alert(
             "COALESCE(evidence->'response_history', '[]'::jsonb) || "
             "jsonb_build_array(jsonb_build_object('event', 'status_changed', "
             "'from_status', status, 'to_status', :status, 'reason', CAST(:reason AS text), "
-            "'actor_id', :actor_id, 'occurred_at', statement_timestamp())), true) "
+            "'actor_id', CAST(:actor_id AS text), 'occurred_at', statement_timestamp())), true) "
             "WHERE id = CAST(:alert_id AS uuid) AND status IN ('open', 'acknowledged', 'investigating') "
             "RETURNING id, rule_id, status"
         )
@@ -2254,7 +2279,7 @@ async def admin_escalate_security_alert(
             "    'from_severity', severity, "
             "    'to_severity', :severity, "
             "    'reason', CAST(:reason AS text), "
-            "    'actor_id', :actor_id, "
+            "    'actor_id', CAST(:actor_id AS text), "
             "    'occurred_at', statement_timestamp()"
             "  )), "
             "  true"
@@ -2420,9 +2445,8 @@ async def admin_audit_logs(
         "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
         "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
         "AND (CAST(:session_id AS varchar) IS NULL OR "
-        "((target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)) "
-        "OR (COALESCE(target_type, '') <> 'user_session' "
-        "AND session_id = CAST(:session_id AS varchar)))) "
+        "(session_id = CAST(:session_id AS varchar) "
+        "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)))) "
         "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar)) "
         "ORDER BY created_at DESC LIMIT :limit OFFSET :offset"
     )
@@ -2439,9 +2463,8 @@ async def admin_audit_logs(
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
             "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
             "AND (CAST(:session_id AS varchar) IS NULL OR "
-            "((target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)) "
-            "OR (COALESCE(target_type, '') <> 'user_session' "
-            "AND session_id = CAST(:session_id AS varchar)))) "
+            "(session_id = CAST(:session_id AS varchar) "
+            "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)))) "
             "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar))"
         ),
         {"action": action, "actor_id": actor_id, "correlation_id": correlation_id, "log_id": log_id, "session_id": session_id, "ip_address": ip_address},
@@ -2593,13 +2616,13 @@ async def _resolve_rbac_mismatch_role(session, user_id: str, role_key: str) -> N
         "COALESCE(evidence, '{}'::jsonb), '{role_mismatches}', "
         "COALESCE(evidence->'role_mismatches', "
         "jsonb_build_object(evidence->>'role_key', evidence->>'mismatch_reason')) - :role_key, true), "
-        "status = CASE WHEN jsonb_object_length("
+        "status = CASE WHEN ("
         "COALESCE(evidence->'role_mismatches', "
-        "jsonb_build_object(evidence->>'role_key', evidence->>'mismatch_reason')) - :role_key) = 0 "
+        "jsonb_build_object(evidence->>'role_key', evidence->>'mismatch_reason')) - :role_key) = '{}'::jsonb "
         "THEN 'resolved' ELSE status END, "
-        "resolved_at = CASE WHEN jsonb_object_length("
+        "resolved_at = CASE WHEN ("
         "COALESCE(evidence->'role_mismatches', "
-        "jsonb_build_object(evidence->>'role_key', evidence->>'mismatch_reason')) - :role_key) = 0 "
+        "jsonb_build_object(evidence->>'role_key', evidence->>'mismatch_reason')) - :role_key) = '{}'::jsonb "
         "THEN now() ELSE resolved_at END "
         "WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
         "AND status IN ('open', 'acknowledged', 'investigating') "
@@ -2617,17 +2640,17 @@ async def _resolve_rbac_permission_mismatch_role(session, user_id: str, role_key
         "jsonb_build_object(evidence->>'role_key', jsonb_build_object("
         "'missing_permission_keys', evidence->'missing_permission_keys', "
         "'unexpected_permission_keys', evidence->'unexpected_permission_keys'))) - :role_key, true), "
-        "status = CASE WHEN jsonb_object_length("
+        "status = CASE WHEN ("
         "COALESCE(evidence->'permission_mismatches', "
         "jsonb_build_object(evidence->>'role_key', jsonb_build_object("
         "'missing_permission_keys', evidence->'missing_permission_keys', "
-        "'unexpected_permission_keys', evidence->'unexpected_permission_keys'))) - :role_key) = 0 "
+        "'unexpected_permission_keys', evidence->'unexpected_permission_keys'))) - :role_key) = '{}'::jsonb "
         "THEN 'resolved' ELSE status END, "
-        "resolved_at = CASE WHEN jsonb_object_length("
+        "resolved_at = CASE WHEN ("
         "COALESCE(evidence->'permission_mismatches', "
         "jsonb_build_object(evidence->>'role_key', jsonb_build_object("
         "'missing_permission_keys', evidence->'missing_permission_keys', "
-        "'unexpected_permission_keys', evidence->'unexpected_permission_keys'))) - :role_key) = 0 "
+        "'unexpected_permission_keys', evidence->'unexpected_permission_keys'))) - :role_key) = '{}'::jsonb "
         "THEN now() ELSE resolved_at END "
         "WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
         "AND status IN ('open', 'acknowledged', 'investigating') "
