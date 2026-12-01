@@ -36,25 +36,35 @@ class LocationProvider(context: Context) {
     }
 
     @SuppressLint("MissingPermission")
-    suspend fun currentLocation(): DeviceLocation? = suspendCancellableCoroutine { continuation ->
-        val cancellation = CancellationTokenSource()
-        val request = CurrentLocationRequest.Builder()
-            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-            .setMaxUpdateAgeMillis(MAX_CACHED_LOCATION_AGE_MILLIS)
-            .setDurationMillis(LOCATION_TIMEOUT_MILLIS)
-            .build()
-        continuation.invokeOnCancellation { cancellation.cancel() }
-        client.getCurrentLocation(request, cancellation.token)
-            .addOnSuccessListener { location ->
-                if (!continuation.isActive) return@addOnSuccessListener
-                continuation.resume(location?.toDeviceLocation())
-            }
-            .addOnFailureListener {
-                if (continuation.isActive) continuation.resume(null)
-            }
-    }
+    suspend fun currentLocationResult(): LocationCaptureResult =
+        suspendCancellableCoroutine { continuation ->
+            val cancellation = CancellationTokenSource()
+            val request = CurrentLocationRequest.Builder()
+                .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+                .setMaxUpdateAgeMillis(MAX_CACHED_LOCATION_AGE_MILLIS)
+                .setDurationMillis(LOCATION_TIMEOUT_MILLIS)
+                .build()
+            continuation.invokeOnCancellation { cancellation.cancel() }
+            client.getCurrentLocation(request, cancellation.token)
+                .addOnSuccessListener { location ->
+                    if (!continuation.isActive) return@addOnSuccessListener
+                    val result = when {
+                        location == null -> LocationCaptureResult.TimedOut
+                        else -> location.toDeviceLocation()
+                            ?.let(LocationCaptureResult::Success)
+                            ?: LocationCaptureResult.InvalidFix
+                    }
+                    continuation.resume(result)
+                }
+                .addOnFailureListener {
+                    if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
+                }
+        }
 
     private fun android.location.Location.toDeviceLocation(): DeviceLocation? {
+        if (!latitude.isFinite() || latitude !in -90.0..90.0) return null
+        if (!longitude.isFinite() || longitude !in -180.0..180.0) return null
+        if (!hasAccuracy()) return null
         val accuracy = accuracy.takeIf { it.isFinite() && it > 0f }?.roundToInt() ?: return null
         val reportedProvider = normalizeLocationProvider(provider)
         return DeviceLocation(latitude, longitude, accuracy.coerceIn(1, 10_000), reportedProvider)
@@ -75,5 +85,12 @@ internal fun normalizeLocationProvider(provider: String?): String =
         "passive" -> "passive"
         else -> "unknown"
     }
+
+sealed interface LocationCaptureResult {
+    data class Success(val location: DeviceLocation) : LocationCaptureResult
+    data object TimedOut : LocationCaptureResult
+    data object InvalidFix : LocationCaptureResult
+    data object Unavailable : LocationCaptureResult
+}
 
 data class DeviceLocation(val latitude: Double, val longitude: Double, val precisionMeters: Int, val provider: String)
