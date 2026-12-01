@@ -150,7 +150,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
             }
         }
 
-                internal val migration10To11 = object : Migration(10, 11) {
+        internal val migration10To11 = object : Migration(10, 11) {
             override fun migrate(database: SupportSQLiteDatabase) {
                 // Existing notification previews may contain private payload text.
                 // Redact historical local Updates rows without changing ownership,
