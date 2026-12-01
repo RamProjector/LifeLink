@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime as DateTime
 from pathlib import Path
 
@@ -242,3 +244,51 @@ def test_backup_cli_reports_only_explicit_safe_backup_error(monkeypatch, tmp_pat
     assert report["reason"] == "pg_dump failed with exit code 2"
     assert "secret" not in json.dumps(report)
     assert "db.internal" not in json.dumps(report)
+
+
+
+def test_concurrent_backups_use_independent_temporary_metadata_files(tmp_path, monkeypatch):
+    output_dir = tmp_path / "private-backups"
+    output_dir.mkdir(mode=0o700)
+    output_dir.chmod(0o700)
+    monkeypatch.setattr(backup_postgres.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(
+        backup_postgres,
+        "datetime",
+        type(
+            "FixedDateTime",
+            (),
+            {"now": staticmethod(lambda tz: DateTime.fromisoformat("2026-12-01T00:00:00+00:00"))},
+        ),
+    )
+    dump_barrier = threading.Barrier(2)
+
+    def fake_run(command, *, env, check, capture_output, text):
+        if Path(command[0]).name == "pg_dump":
+            Path(command[command.index("--file") + 1]).write_bytes(b"parallel backup archive")
+            dump_barrier.wait(timeout=10)
+        return subprocess.CompletedProcess(command, 0, stdout="validated", stderr="")
+
+    monkeypatch.setattr(backup_postgres.subprocess, "run", fake_run)
+
+    def create():
+        try:
+            return backup_postgres.create_backup(
+                "postgresql://backup-user:secret@localhost/lifelink",
+                output_dir,
+            )
+        except Exception as exc:
+            return exc
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(lambda _index: create(), range(2)))
+
+    successes = [result for result in results if isinstance(result, tuple)]
+    failures = [result for result in results if isinstance(result, Exception)]
+    assert len(successes) == 1
+    assert len(failures) == 1
+    assert isinstance(failures[0], (BackupError, FileExistsError))
+    assert len(list(output_dir.glob("*.dump"))) == 1
+    assert len(list(output_dir.glob("*.sha256"))) == 1
+    assert len(list(output_dir.glob("*.json"))) == 1
+    assert list(output_dir.glob(".*.tmp")) == []
