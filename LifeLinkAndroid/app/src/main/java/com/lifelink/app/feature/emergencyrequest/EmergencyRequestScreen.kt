@@ -953,7 +953,8 @@ private fun LocationStep(
             if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location permission was not granted. You can still choose a point on the map or enter coordinates manually."
+                locationMessage = "Location permission was not granted. You can still choose a point on the map " +
+                    "or enter coordinates manually."
             }
         }
     LaunchedEffect(Unit) {
@@ -994,7 +995,8 @@ private fun LocationStep(
                                 RequestLocationSource.fromWire(location.provider),
                             )
                             val permissionMode = if (precisePermission) "Precise" else "Approximate"
-                            locationMessage = "$permissionMode access: map centered on $sourceLabel (accuracy ±${location.precisionMeters} m)."
+                            locationMessage = "$permissionMode access: map centered on $sourceLabel " +
+                                "(accuracy ±${location.precisionMeters} m)."
                         }
                         LocationCaptureResult.TimedOut ->
                             locationMessage = "No recent GPS fix was available before the request timed out. " +
@@ -1036,7 +1038,8 @@ private fun LocationStep(
         Text(
             when {
                 hasPreciseLocationPermission -> "Precise device-location access is enabled. The measured accuracy appears after capture."
-                hasApproximateLocationPermission -> "Approximate device-location access is enabled. Switch to Precise in app settings for a tighter fix."
+                hasApproximateLocationPermission -> "Approximate device-location access is enabled. " +
+                    "Switch to Precise in app settings for a tighter fix."
                 else -> "Location access is off. You can still choose a point on the map."
             },
             style = MaterialTheme.typography.bodySmall,
