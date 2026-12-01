@@ -123,3 +123,59 @@ def test_device_class_reduces_user_agent_to_coarse_platform(user_agent, expected
     assert "Mozilla" not in label
     assert "Pixel" not in label
     assert "18_1" not in label
+
+@pytest.mark.parametrize(
+    ("assurance_claim", "expected"),
+    [
+        ("aal1", "aal1"),
+        ("aal2", "aal2"),
+        ("aal3", "unknown"),
+        (None, "unknown"),
+    ],
+)
+def test_supabase_jwt_assurance_claim_is_preserved_or_fails_closed(monkeypatch, assurance_claim, expected):
+    from app import security
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+    monkeypatch.setenv("SUPABASE_JWT_ISSUER", "https://project.example/auth/v1")
+
+    class _SigningKey:
+        key = object()
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            assert token == "signed-access-token"
+            return _SigningKey()
+
+    claims = {"sub": "admin-1", "iat": 1, "exp": 4_102_444_800}
+    if assurance_claim is not ...:
+        claims["aal"] = assurance_claim
+
+    monkeypatch.setattr(security, "_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(security.jwt, "decode", lambda *args, **kwargs: claims)
+
+    principal = security._verify_supabase_token("signed-access-token")
+    assert principal.assurance_level == expected
+
+
+def test_supabase_jwt_missing_assurance_claim_defaults_to_aal1(monkeypatch):
+    from app import security
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+
+    class _SigningKey:
+        key = object()
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            return _SigningKey()
+
+    monkeypatch.setattr(security, "_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(
+        security.jwt,
+        "decode",
+        lambda *args, **kwargs: {"sub": "admin-1", "iat": 1, "exp": 4_102_444_800},
+    )
+
+    principal = security._verify_supabase_token("signed-access-token")
+    assert principal.assurance_level == "aal1"
