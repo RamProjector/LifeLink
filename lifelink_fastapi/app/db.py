@@ -233,8 +233,23 @@ async def verify_production_schema() -> None:
             missing.append("index:lifelink_security_subject_blocks(user_id) WHERE revoked_at IS NULL")
         backend_rls_access = await connection.execute(
             text(
-                "SELECT required.table_name "
-                "FROM unnest(CAST(:table_names AS text[])) AS required(table_name) "
+                "WITH required(table_name, privileges) AS (VALUES "
+                "('audit_events', ARRAY['SELECT', 'INSERT']::text[]), "
+                "('lifelink_admin_push_worker_heartbeats', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_push_delivery_outcomes', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_mfa_recovery_approvals', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_notification_deliveries', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_push_subscriptions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_permissions', ARRAY['SELECT']::text[]), "
+                "('lifelink_role_permissions', ARRAY['SELECT']::text[]), "
+                "('lifelink_roles', ARRAY['SELECT']::text[]), "
+                "('lifelink_role_security_findings', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_alerts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_scanner_runs', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_subject_blocks', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_user_roles', ARRAY['SELECT']::text[]), "
+                "('lifelink_user_sessions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[])) "
+                "SELECT required.table_name FROM required "
                 "JOIN pg_class relation ON relation.relname = required.table_name "
                 "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
                 "AND namespace.nspname = 'public' "
@@ -242,13 +257,10 @@ async def verify_production_schema() -> None:
                 "WHERE backend_role.rolname = current_user AND ("
                 "(NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
                 "(pg_has_role(backend_role.oid, relation.relowner, 'USAGE') AND NOT relation.relforcerowsecurity))) "
-                "OR (required.table_name = 'lifelink_security_subject_blocks' AND NOT ("
-                "has_table_privilege(backend_role.oid, relation.oid, 'SELECT') AND "
-                "has_table_privilege(backend_role.oid, relation.oid, 'INSERT') AND "
-                "has_table_privilege(backend_role.oid, relation.oid, 'UPDATE')))) "
+                "OR EXISTS (SELECT 1 FROM unnest(required.privileges) AS privilege(name) "
+                "WHERE NOT has_table_privilege(backend_role.oid, relation.oid, privilege.name))) "
                 "ORDER BY required.table_name"
-            ),
-            {"table_names": sorted(required_rls_tables)},
+            )
         )
         missing.extend(
             f"rls_backend_access:{row[0]}" for row in backend_rls_access.fetchall()
@@ -290,13 +302,13 @@ async def verify_production_schema() -> None:
                 {"table_name": table_name, "column_names": sorted(columns)},
             )
             missing.extend(f"column:{table_name}.{row[0]}" for row in result.fetchall())
-    restriction_identity_type = await connection.scalar(text(
-        "SELECT data_type FROM information_schema.columns "
-        "WHERE table_schema = 'public' "
-        "AND table_name = 'lifelink_security_subject_blocks' AND column_name = 'user_id'"
-    ))
-    if restriction_identity_type != "uuid":
-        missing.append("column_type:lifelink_security_subject_blocks.user_id=uuid")
+        restriction_identity_type = await connection.scalar(text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_schema = 'public' "
+            "AND table_name = 'lifelink_security_subject_blocks' AND column_name = 'user_id'"
+        ))
+        if restriction_identity_type != "uuid":
+            missing.append("column_type:lifelink_security_subject_blocks.user_id=uuid")
     if missing:
         details = ", ".join(missing)
         raise RuntimeError(
