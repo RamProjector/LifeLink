@@ -70,9 +70,13 @@ Never use a production connection string as the restore target.
      /secure/lifelink-backups/lifelink-<UTC timestamp>.dump
    ~~~
 
-4. Run the project's PostgreSQL migration and end-to-end test suites against the
-   restored database, plus the security migration preflight and key application
-   read/write checks.
+4. Run the read-only schema preflight and schema fingerprint against the restored
+   database itself, using its connection URL only in the local environment:
+   `LIFELINK_DATABASE_URL="$LIFELINK_RESTORE_DATABASE_URL" python scripts/security_migration_preflight.py`
+   and `LIFELINK_DATABASE_URL="$LIFELINK_RESTORE_DATABASE_URL" python scripts/security_schema_fingerprint.py`.
+   Then perform the documented read/write smoke checks against the disposable
+   restore. The automated PostgreSQL test suites create their own isolated
+   databases; their passing results do not validate this restored database.
 5. Record the source backup checksum, PostgreSQL version, restore duration,
    test results, and any excluded provider-managed objects in the operations
    record. Remove the disposable database only after preserving the test report.
