@@ -37,6 +37,27 @@ SELECT
   COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
+  COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'S'), ARRAY[]::text[]) AS sequences,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND grantee.rolname IN ('anon', 'authenticated')
+      AND c.relname = 'lifelink_admin_push_worker_heartbeats'),
+    ARRAY[]::text[]) AS client_worker_table_privileges,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND grantee.rolname IN ('anon', 'authenticated')
+      AND c.relname = 'lifelink_push_delivery_outcomes'),
+    ARRAY[]::text[]) AS client_delivery_table_privileges,
   COALESCE((SELECT array_agg(t.tgname::text ORDER BY t.tgname)
     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -211,12 +232,14 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "valid_index:ix_audit_events_denied_peer_time",
             "valid_index:ix_audit_events_denied_actor_action_time"),
     "032": ("table:lifelink_admin_push_worker_heartbeats",
+            "client_worker_grants:zero",
             "index:ix_lifelink_admin_push_worker_heartbeat",
             "rls:lifelink_admin_push_worker_heartbeats",
             "service_role_table:lifelink_admin_push_worker_heartbeats.SELECT",
             "service_role_table:lifelink_admin_push_worker_heartbeats.INSERT",
             "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"),
     "033": ("table:lifelink_push_delivery_outcomes",
+            "client_delivery_grants:zero",
             "index:ix_lifelink_push_delivery_outcomes_recent",
             "index:ix_lifelink_push_delivery_outcomes_retry",
             "rls:lifelink_push_delivery_outcomes",
@@ -261,7 +284,18 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
          "lifelink_permissions", "lifelink_user_roles", "lifelink_role_permissions"}.issubset(tables)
         and not client_table_privileges
     )
-    found["client_sequence_grants:zero"] = not client_sequence_privileges
+    found["client_sequence_grants:zero"] = (
+        "lifelink_push_delivery_outcomes_delivery_id_seq" in set(snapshot.get("sequences", []))
+        and not client_sequence_privileges
+    )
+    found["client_worker_grants:zero"] = (
+        "lifelink_admin_push_worker_heartbeats" in tables
+        and not snapshot.get("client_worker_table_privileges", [])
+    )
+    found["client_delivery_grants:zero"] = (
+        "lifelink_push_delivery_outcomes" in tables
+        and not snapshot.get("client_delivery_table_privileges", [])
+    )
     found.update({
         f"service_role_table:{item}": item in service_role_push_table_privileges
         for item in service_role_push_table_privileges
