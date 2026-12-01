@@ -22,17 +22,9 @@ internal fun privacySafeNotificationContent(
     @Suppress("UNUSED_PARAMETER") serverTitle: String?,
     @Suppress("UNUSED_PARAMETER") serverBody: String?,
 ): Pair<String, String> {
-    val safeTitle = when (type?.lowercase()) {
-        "donor_response" -> "A donor responded"
-        "contact_status" -> "Contact request updated"
-        "message" -> "New LifeLink message"
-        "contact_share" -> "Contact details shared"
-        "location_share" -> "Location shared"
-        "account" -> "Account update"
-        "request_status" -> "Request status updated"
-        else -> "LifeLink update"
-    }
-    return safeTitle to "Open LifeLink to view this update."
+    val updateType = runCatching { UpdateType.valueOf(type?.uppercase().orEmpty()) }
+        .getOrDefault(UpdateType.SYSTEM)
+    return updateType.safeTitle() to "Open LifeLink to view this update."
 }
 
 internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
@@ -74,7 +66,7 @@ object LifeLinkNotifications {
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
         val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag == accountTag }
+            .filter { it.tag == accountTag || it.tag == null }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
@@ -109,15 +101,13 @@ object LifeLinkNotifications {
             UpdatesRepository(LifeLinkDatabase.getInstance(context).updateDao(), ownerId).record(
                 id = eventId,
                 type = updateType,
-                title = safeTitle,
-                body = safeBody,
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
+            if (!canPostNotification) return@launchAccountWrite
+            val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
+            postNotification(context, ownerId, safeTitle, safeBody, eventId, pendingIntent)
         }
-        if (!canPostNotification) return
-        val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-        postNotification(context, ownerId, safeTitle, safeBody, eventId, pendingIntent)
     }
 
     private fun buildNotificationIntent(
