@@ -132,14 +132,11 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                         "TO anon, authenticated"
                     )
                 elif filename == "032_admin_push_worker_heartbeats.sql":
+                    # Seed default client grants for both new push tables. Their
+                    # migrations must explicitly revoke those inherited privileges.
                     await conn.execute(
-                        "GRANT SELECT, INSERT, UPDATE ON TABLE "
-                        "public.lifelink_admin_push_worker_heartbeats TO anon, authenticated"
-                    )
-                elif filename == "033_push_delivery_outcomes.sql":
-                    await conn.execute(
-                        "GRANT SELECT, INSERT, UPDATE ON TABLE "
-                        "public.lifelink_push_delivery_outcomes TO anon, authenticated"
+                        "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                        "GRANT SELECT, INSERT, UPDATE ON TABLES TO anon, authenticated"
                     )
                 await apply(conn, filename)
 
