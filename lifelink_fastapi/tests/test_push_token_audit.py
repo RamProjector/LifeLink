@@ -122,6 +122,38 @@ def test_push_token_unregistration_is_audited_without_recording_token(monkeypatc
     assert "registered-secret-token" not in repr(captured)
 
 
+def test_push_token_unregistration_does_not_clear_a_different_device_token(monkeypatch):
+    from app import main_postgres
+
+    profile = FakeProfile("device-b-token")
+    session = FakeSession(profile)
+    audit_calls = []
+
+    async def capture_audit(*args, **kwargs):
+        audit_calls.append((args, kwargs))
+
+    monkeypatch.setattr(main_postgres, "_write_audit", capture_audit)
+    request = SimpleNamespace(
+        client=SimpleNamespace(host="127.0.0.1"),
+        headers={"user-agent": "LifeLinkTest/1.0"},
+    )
+    principal = Principal(subject="user-123", email_verified=True, session_id="session-123")
+
+    response = asyncio.run(
+        main_postgres.unregister_push_token(
+            request=request,
+            payload=main_postgres.PushTokenIn(token="device-a-token"),
+            session=session,
+            principal=principal,
+        )
+    )
+
+    assert response.status_code == 204
+    assert profile.fcm_token == "device-b-token"
+    assert session.committed is False
+    assert audit_calls == []
+
+
 def test_push_token_unregistration_is_idempotent_when_no_token_exists(monkeypatch):
     from app import main_postgres
 
