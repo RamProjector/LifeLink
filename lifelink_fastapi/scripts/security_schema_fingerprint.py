@@ -12,6 +12,7 @@ import json
 import os
 import sys
 from typing import Any
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
@@ -90,10 +91,14 @@ QUERIES = {
         ORDER BY p.proname, identity_arguments
     """),
     "table_grants": text("""
-        SELECT grantee, table_name, privilege_type, is_grantable
-        FROM information_schema.table_privileges
-        WHERE table_schema = 'public'
-        ORDER BY grantee, table_name, privilege_type
+        SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
+               c.relname AS table_name, acl.privilege_type, acl.is_grantable
+        FROM pg_class c
+        JOIN pg_namespace n ON n.oid = c.relnamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+        LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+        WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+        ORDER BY grantee, c.relname, acl.privilege_type
     """),
     "sequence_grants": text("""
         SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
@@ -103,17 +108,23 @@ QUERIES = {
         FROM pg_class c
         JOIN pg_namespace n ON n.oid = c.relnamespace
         CROSS JOIN LATERAL aclexplode(
-          COALESCE(c.relacl, acldefault('S', c.relowner))
+          COALESCE(c.relacl, acldefault('s', c.relowner))
         ) AS acl
         LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
         WHERE n.nspname = 'public' AND c.relkind = 'S'
         ORDER BY grantee, c.relname, privilege_type
     """),
     "routine_grants": text("""
-        SELECT grantee, routine_name, specific_name, privilege_type, is_grantable
-        FROM information_schema.routine_privileges
-        WHERE routine_schema = 'public'
-        ORDER BY grantee, routine_name, specific_name, privilege_type
+        SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
+               p.proname AS routine_name,
+               pg_get_function_identity_arguments(p.oid) AS specific_name,
+               acl.privilege_type, acl.is_grantable
+        FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) acl
+        LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+        WHERE n.nspname = 'public'
+        ORDER BY grantee, p.proname, specific_name, acl.privilege_type
     """),
     "schema_grants": text("""
         SELECT CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END AS grantee,
@@ -157,14 +168,25 @@ def stable_fingerprint(snapshot: dict[str, Any]) -> str:
     return hashlib.sha256(encoded).hexdigest()
 
 
-async def inspect(database_url: str) -> dict[str, Any]:
-    if not database_url.startswith(("postgresql://", "postgresql+asyncpg://")):
+def normalize_database_url(database_url: str) -> str:
+    parts = urlsplit(database_url)
+    if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
         raise ValueError("DATABASE_URL must be a PostgreSQL URL")
-    if database_url.startswith("postgresql://"):
-        database_url = database_url.replace(
-            "postgresql://", "postgresql+asyncpg://", 1
-        )
+    username = quote(unquote(parts.username or ""), safe="")
+    password = quote(unquote(parts.password or ""), safe="") if parts.password is not None else None
+    auth = username + (":" + password if password is not None else "") + "@" if parts.username else ""
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = auth + host + (f":{parts.port}" if parts.port else "")
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    if query.pop("sslmode", None) == "require":
+        query["ssl"] = "require"
+    return urlunsplit(("postgresql+asyncpg", netloc, parts.path, urlencode(query), parts.fragment))
 
+
+async def inspect(database_url: str) -> dict[str, Any]:
+    database_url = normalize_database_url(database_url)
     engine = create_async_engine(database_url, pool_pre_ping=True)
     try:
         async with engine.connect() as connection, connection.begin():
