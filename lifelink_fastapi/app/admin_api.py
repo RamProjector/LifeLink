@@ -1334,8 +1334,10 @@ async def _scan_rbac_role_policy_integrity(
             "WHERE status IN ('open', 'acknowledged', 'investigating') "
             "DO UPDATE SET last_seen_at = now(), "
             "occurrences = lifelink_role_security_findings.occurrences + CASE "
-            "WHEN lifelink_role_security_findings.evidence IS DISTINCT FROM EXCLUDED.evidence THEN 1 ELSE 0 END, "
-            "evidence = EXCLUDED.evidence, "
+            "WHEN (lifelink_role_security_findings.evidence - 'response_history') "
+            "IS DISTINCT FROM (EXCLUDED.evidence - 'response_history') THEN 1 ELSE 0 END, "
+            "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+            "COALESCE(lifelink_role_security_findings.evidence->'response_history', '[]'::jsonb), true), "
             "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_role_security_findings.correlation_id)"
         ), {"role_key": role_key, "evidence": __import__("json").dumps(evidence),
             "correlation_id": correlation_id})
