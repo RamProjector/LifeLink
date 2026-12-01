@@ -1757,7 +1757,6 @@ async def edit_pending_emergency_request(
     )
 
 
-@app.post("/v1/emergency-requests/{request_id}/repost", response_model=EmergencyRequestOut | ManualFallbackOut, status_code=201)
 def _repost_deadline_for_urgency(
     urgency_value: str,
     requested_deadline: datetime,
@@ -1779,6 +1778,7 @@ def _repost_deadline_for_urgency(
     )
 
 
+@app.post("/v1/emergency-requests/{request_id}/repost", response_model=EmergencyRequestOut | ManualFallbackOut, status_code=201)
 async def repost_inactive_emergency_request(
     request_id: str,
     payload: EmergencyRequestRepostIn,
