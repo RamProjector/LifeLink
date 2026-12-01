@@ -64,7 +64,7 @@ jobs:
         run: |
           python -c "import pgserver; print('Disposable PostgreSQL runtime available')"
 
-      - name: Rehearse selected security migrations 021–031 and recovery invariants
+      - name: Rehearse selected security migrations 021–033 and recovery invariants
         run: |
           # This focused migration suite has its own assertions; the repository-wide
           # coverage threshold is not meaningful when only this small test module runs.
