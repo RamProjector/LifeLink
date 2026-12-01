@@ -293,9 +293,7 @@ async def get_active_postgres_principal(
             {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=ids09_window_minutes)},
         ) or 0
         if blocked_attempts >= ids09_threshold:
-            correlation = request.headers.get("x-correlation-id", "") if request else ""
-            if not re.fullmatch(r"[A-Za-z0-9._:-]{1,80}", correlation):
-                correlation = None
+            correlation = get_audit_request_context().correlation_id
             await session.execute(
                 text(
                     "INSERT INTO lifelink_security_alerts "
