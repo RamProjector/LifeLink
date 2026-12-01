@@ -7,6 +7,7 @@ from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsp
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
+from .settings import env_bool
 from .db_models import Base
 
 
@@ -301,17 +302,9 @@ async def create_all_tables() -> None:
     # An authenticated deployment is treated as production. It may opt into
     # schema bootstrap only through an explicit emergency/development override.
     # The default production path validates the reviewed schema and performs no DDL.
-    auth_required = (
-        os.getenv("LIFELINK_AUTH_REQUIRED", "true").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
-    bootstrap_allowed = (
-        os.getenv("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", "false").strip().lower()
-        in {"1", "true", "yes", "on"}
-    )
-    is_render = bool(os.getenv("RENDER_SERVICE_ID")) or (
-        os.getenv("RENDER", "").strip().lower() in {"1", "true", "yes", "on"}
-    )
+    auth_required = env_bool("LIFELINK_AUTH_REQUIRED", True)
+    bootstrap_allowed = env_bool("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", False)
+    is_render = bool(os.getenv("RENDER_SERVICE_ID")) or env_bool("RENDER", False)
     if is_render and bootstrap_allowed:
         raise RuntimeError(
             "LifeLink schema bootstrap is forbidden on Render. Apply reviewed SQL "
