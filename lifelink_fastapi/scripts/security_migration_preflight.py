@@ -25,6 +25,9 @@ SELECT
     FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'), ARRAY[]::text[]) AS tables,
   COALESCE((SELECT array_agg(table_name || '.' || column_name ORDER BY table_name, column_name)
     FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS columns,
+  COALESCE((SELECT array_agg(table_name || '.' || column_name || '.' || data_type
+      ORDER BY table_name, column_name)
+    FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS column_types,
   COALESCE((SELECT array_agg(indexname::text ORDER BY indexname)
     FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
   COALESCE((SELECT array_agg(idx.relname::text ORDER BY idx.relname)
@@ -256,6 +259,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     columns = set(snapshot["columns"])
     indexes = set(snapshot["indexes"])
     valid_ready_indexes = set(snapshot.get("valid_ready_indexes", []))
+    column_types = set(snapshot.get("column_types", []))
     triggers = set(snapshot["triggers"])
     functions = set(snapshot["functions"])
     constraints = set(snapshot["constraints"])
@@ -268,6 +272,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     found = {
         **{f"table:{name}": name in tables for name in tables},
         **{f"column:{name}": name in columns for name in columns},
+        **{f"column_type:{name}": name in column_types for name in column_types},
         **{f"index:{name}": name in indexes for name in indexes},
         **{f"valid_index:{name}": name in valid_ready_indexes for name in indexes},
         **{f"trigger:{name}": name in triggers for name in triggers},
@@ -435,3 +440,4 @@ async def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(asyncio.run(main()))
+    "034": ("column_type:lifelink_security_subject_blocks.user_id.uuid",),
