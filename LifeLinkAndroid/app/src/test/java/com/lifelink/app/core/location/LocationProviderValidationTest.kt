@@ -1,10 +1,21 @@
 package com.lifelink.app.core.location
 
+import com.lifelink.app.domain.RequestLocationSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LocationProviderValidationTest {
+    @Test
+    fun locationSourceContractAcceptsKnownValuesAndFailsClosedToUnknown() {
+        assertEquals(RequestLocationSource.GPS, RequestLocationSource.fromWire("GPS"))
+        assertEquals(RequestLocationSource.MANUAL_PIN, RequestLocationSource.fromWire(" manual_pin "))
+        assertEquals(RequestLocationSource.FACILITY, RequestLocationSource.fromWire("facility"))
+        assertEquals(RequestLocationSource.UNKNOWN, RequestLocationSource.fromWire("vendor-provider"))
+        assertEquals(RequestLocationSource.UNKNOWN, RequestLocationSource.fromWire(null))
+        assertEquals("manual_coordinates", RequestLocationSource.MANUAL_COORDINATES.wireValue)
+    }
+
     @Test
     fun acceptsValidCoordinatesAndMeasuredAccuracy() {
         val location = createDeviceLocation(
