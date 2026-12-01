@@ -753,7 +753,7 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
     )
     denial_window = next(
         params for statement, params in session.executed
-        if "SELECT count(*) FROM audit_events" in statement
+        if "SELECT count(*) FROM audit_events" in str(statement)
     )
     assert denial_window["window_seconds"] == 600
 
