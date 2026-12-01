@@ -133,6 +133,26 @@ def test_device_class_reduces_user_agent_to_coarse_platform(user_agent, expected
         (None, "unknown"),
     ],
 )
+@pytest.mark.parametrize(("raw_value", "expected"), [
+    ("1", True), ("true", True), ("yes", True), ("on", True),
+    ("0", False), ("false", False), ("no", False), ("off", False),
+    ("unexpected", True),
+])
+def test_auth_required_uses_shared_fail_closed_boolean_parser(monkeypatch, raw_value, expected):
+    from app.security import auth_required
+
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", raw_value)
+    assert auth_required(default=True) is expected
+
+
+def test_auth_required_defaults_to_required_when_unset(monkeypatch):
+    from app.security import auth_required
+
+    monkeypatch.delenv("LIFELINK_AUTH_REQUIRED", raising=False)
+    assert auth_required() is True
+    assert auth_required(default=False) is False
+
+
 def test_supabase_jwt_assurance_claim_is_preserved_or_fails_closed(monkeypatch, assurance_claim, expected):
     from app import security
 
