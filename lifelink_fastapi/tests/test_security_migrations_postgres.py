@@ -1347,7 +1347,7 @@ def test_034_rejects_non_uuid_subject_block_ids_without_rewriting_rows(pg_url):
                 "legacy-non-uuid-user",
             )
 
-            with pytest.raises(asyncpg.PostgresError, match="non-UUID user identifiers"):
+            with pytest.raises(asyncpg.exceptions.RaiseError, match="non-UUID user identifiers"):
                 await apply(conn, "034_security_subject_block_uuid_identity.sql")
             await conn.execute("ROLLBACK")
 
