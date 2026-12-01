@@ -41,6 +41,7 @@ import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.PrivacyRepository
 import com.lifelink.app.domain.RequestHistoryItem
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.domain.Urgency
@@ -437,7 +438,7 @@ private class EmergencyRequestSubmissionRepositoryImpl(
             requesterLatitude = payload.location.latitude,
             requesterLongitude = payload.location.longitude,
             locationPrecisionMeters = payload.location.precisionMeters,
-            locationSource = payload.location.source,
+            locationSource = RequestLocationSource.fromWire(payload.location.source),
             contactMethod = runCatching {
                 enumValueOf<ContactMethod>(payload.contactMethod.uppercase())
             }.getOrDefault(ContactMethod.IN_APP),
@@ -577,7 +578,7 @@ private fun EmergencyRequestDraft.toEntity(ownerId: String) = EmergencyRequestDr
     contactMethod = contactMethod.name,
     requesterLatitude = requesterLatitude, requesterLongitude = requesterLongitude,
     locationPrecisionMeters = locationPrecisionMeters,
-    locationSource = locationSource,
+    locationSource = locationSource.wireValue,
     genuineRequestConfirmed = genuineRequestConfirmed, sharingConsentConfirmed = sharingConsentConfirmed,
     aiMatchingEnabled = aiMatchingEnabled,
     updatedAtEpochMillis = System.currentTimeMillis(),
@@ -596,7 +597,7 @@ private fun EmergencyRequestDraftEntity.toDomain() = EmergencyRequestDraft(
     locationVerified = facilityVerified,
     requesterLatitude = requesterLatitude, requesterLongitude = requesterLongitude,
     locationPrecisionMeters = locationPrecisionMeters,
-    locationSource = locationSource,
+    locationSource = RequestLocationSource.fromWire(locationSource),
     contactMethod = enumValueOf<ContactMethod>(contactMethod), genuineRequestConfirmed = genuineRequestConfirmed,
     sharingConsentConfirmed = sharingConsentConfirmed, aiMatchingEnabled = aiMatchingEnabled,
 )
