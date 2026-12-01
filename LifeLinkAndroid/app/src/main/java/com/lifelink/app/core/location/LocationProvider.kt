@@ -9,6 +9,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
@@ -45,20 +46,26 @@ class LocationProvider(context: Context) {
                 .setDurationMillis(LOCATION_TIMEOUT_MILLIS)
                 .build()
             continuation.invokeOnCancellation { cancellation.cancel() }
-            client.getCurrentLocation(request, cancellation.token)
-                .addOnSuccessListener { location ->
-                    if (!continuation.isActive) return@addOnSuccessListener
-                    val result = when {
-                        location == null -> LocationCaptureResult.TimedOut
-                        else -> location.toDeviceLocation()
-                            ?.let { LocationCaptureResult.Success(it) }
-                            ?: LocationCaptureResult.InvalidFix
+            try {
+                client.getCurrentLocation(request, cancellation.token)
+                    .addOnSuccessListener { location ->
+                        if (!continuation.isActive) return@addOnSuccessListener
+                        val result = when {
+                            location == null -> LocationCaptureResult.TimedOut
+                            else -> location.toDeviceLocation()
+                                ?.let { LocationCaptureResult.Success(it) }
+                                ?: LocationCaptureResult.InvalidFix
+                        }
+                        continuation.resume(result)
                     }
-                    continuation.resume(result)
-                }
-                .addOnFailureListener {
-                    if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
-                }
+                    .addOnFailureListener {
+                        if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (continuation.isActive) continuation.resume(LocationCaptureResult.Unavailable)
+            }
         }
 
     private fun android.location.Location.toDeviceLocation(): DeviceLocation? =
