@@ -259,6 +259,7 @@ def test_preflight_failure_output_withholds_raw_exception_details(monkeypatch, c
     assert report == {
         "error": "preflight_failed",
         "error_type": "RuntimeError",
+        "error_code": None,
         "message": "catalog preflight failed; exception details withheld",
     }
     assert "private-password" not in captured.err
@@ -298,3 +299,28 @@ def test_preflight_prefers_lifelink_database_url(monkeypatch, capsys):
     assert asyncio.run(preflight.main()) == 0
     assert observed == ["postgresql://preferred.invalid/lifelink"]
     assert json.loads(capsys.readouterr().out)["safety"]["read_only"] is True
+
+
+def test_preflight_failure_preserves_only_a_safe_database_sqlstate(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    class DriverConnectionError(Exception):
+        sqlstate = "08001"
+
+    async def fail(_database_url):
+        raise DriverConnectionError(
+            "could not connect to postgresql://private:secret@db.internal/app"
+        )
+
+    monkeypatch.setenv("LIFELINK_DATABASE_URL", "postgresql://placeholder.invalid/app")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(preflight, "inspect", fail)
+
+    assert asyncio.run(preflight.main()) == 1
+    report = json.loads(capsys.readouterr().err)
+    assert report["error_code"] == "08001"
+    assert "db.internal" not in json.dumps(report)
+    assert "secret" not in json.dumps(report)
