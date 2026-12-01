@@ -12,6 +12,9 @@ class ScannerResult:
     def scalar_one(self):
         return datetime(2026, 11, 28, 12, 0, tzinfo=timezone.utc)
 
+    def scalar_one_or_none(self):
+        return 1
+
 
 class ScannerSession:
     def __init__(self, *, lock_acquired: bool = True):
@@ -35,7 +38,7 @@ class ScannerSession:
     async def execute(self, statement, params=None):
         statement_text = str(statement)
         self.statements.append(statement_text)
-        if "RETURNING last_started_at" in statement_text:
+        if "RETURNING last_started_at" in statement_text or "RETURNING consecutive_failures" in statement_text:
             return ScannerResult()
         return None
 
