@@ -5,24 +5,63 @@ BEGIN;
 
 DO $index_guard$
 DECLARE
-    existing_index RECORD;
+    expected RECORD;
+    actual RECORD;
 BEGIN
-    FOR existing_index IN
-        SELECT idx.relname AS index_name, i.indisvalid, i.indisready
-        FROM pg_index i
-        JOIN pg_class idx ON idx.oid = i.indexrelid
+    FOR expected IN
+        SELECT *
+        FROM (VALUES
+            ('ix_audit_events_denied_peer_time',
+             ARRAY['ip_address', 'timestamp']::text[],
+             ARRAY['actor_id', 'action']::text[],
+             'outcome=''denied''::textandip_addressisnotnull'),
+            ('ix_audit_events_denied_actor_action_time',
+             ARRAY['actor_id', 'action', 'timestamp']::text[],
+             ARRAY[]::text[],
+             'outcome=''denied''::textandactor_idisnotnull')
+        ) AS definitions(index_name, key_columns, include_columns, predicate)
+    LOOP
+        SELECT
+            tbl.oid AS table_oid,
+            i.indisvalid,
+            i.indisready,
+            ARRAY(
+                SELECT a.attname::text
+                FROM unnest(i.indkey::smallint[]) WITH ORDINALITY AS key_column(attnum, ordinal)
+                JOIN pg_attribute a
+                  ON a.attrelid = tbl.oid AND a.attnum = key_column.attnum
+                WHERE key_column.ordinal <= i.indnkeyatts
+                ORDER BY key_column.ordinal
+            ) AS key_columns,
+            ARRAY(
+                SELECT a.attname::text
+                FROM unnest(i.indkey::smallint[]) WITH ORDINALITY AS key_column(attnum, ordinal)
+                JOIN pg_attribute a
+                  ON a.attrelid = tbl.oid AND a.attnum = key_column.attnum
+                WHERE key_column.ordinal > i.indnkeyatts
+                ORDER BY key_column.ordinal
+            ) AS include_columns,
+            regexp_replace(
+                lower(pg_get_expr(i.indpred, i.indrelid)),
+                '[()[:space:]]', '', 'g'
+            ) AS predicate
+        INTO actual
+        FROM pg_class idx
+        JOIN pg_index i ON i.indexrelid = idx.oid
         JOIN pg_class tbl ON tbl.oid = i.indrelid
         JOIN pg_namespace n ON n.oid = tbl.relnamespace
-        WHERE n.nspname = 'public'
-          AND idx.relname IN (
-              'ix_audit_events_denied_peer_time',
-              'ix_audit_events_denied_actor_action_time'
-          )
-    LOOP
-        IF NOT existing_index.indisvalid OR NOT existing_index.indisready THEN
+        WHERE n.nspname = 'public' AND idx.relname = expected.index_name;
+
+        IF FOUND AND (
+            actual.table_oid <> 'public.audit_events'::regclass
+            OR NOT actual.indisvalid OR NOT actual.indisready
+            OR actual.key_columns IS DISTINCT FROM expected.key_columns
+            OR actual.include_columns IS DISTINCT FROM expected.include_columns
+            OR actual.predicate IS DISTINCT FROM expected.predicate
+        ) THEN
             RAISE EXCEPTION
-                'Existing IDS/IPS index % is invalid or not ready; reconcile it explicitly before migration 031',
-                existing_index.index_name;
+                'Existing IDS/IPS index % has an unexpected table, key, INCLUDE, or predicate definition; reconcile it explicitly before migration 031',
+                expected.index_name;
         END IF;
     END LOOP;
 END;
