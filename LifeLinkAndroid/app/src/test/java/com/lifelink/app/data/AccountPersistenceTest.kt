@@ -93,10 +93,10 @@ class AccountPersistenceTest {
     @Test fun sameEventIdHasIndependentReadStatePerAccountAndPrivatePreview() = runBlocking {
         val alice = UpdatesRepository(db.updateDao(), "alice")
         val bob = UpdatesRepository(db.updateDao(), "bob")
-        alice.record("event", UpdateType.ACCOUNT, "Alice", "Private update")
-        bob.record("event", UpdateType.ACCOUNT, "Bob", "Another update")
+        alice.record("event", UpdateType.ACCOUNT)
+        bob.record("event", UpdateType.ACCOUNT)
         alice.markAllRead()
-        alice.record("event", UpdateType.ACCOUNT, "Alice refreshed", "Still private")
+        alice.record("event", UpdateType.ACCOUNT)
 
         val aliceUpdate = alice.observe().first().single()
         val bobUpdate = bob.observe().first().single()
