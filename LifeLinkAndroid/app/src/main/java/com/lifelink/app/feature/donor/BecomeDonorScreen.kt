@@ -565,7 +565,7 @@ private fun launchGpsCapture(
                 LocationCaptureResult.InvalidFix -> setState(
                     readState().copy(
                         message = "The device returned an invalid location or accuracy reading. " +
-                            "Try again or choose a point on the map.",
+                            "Try capturing your current location again.",
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
