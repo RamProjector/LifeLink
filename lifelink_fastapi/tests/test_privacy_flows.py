@@ -96,6 +96,14 @@ def run_scenario(pg_url: str, scenario):
                     ON lifelink_security_subject_blocks (user_id)
                     WHERE revoked_at IS NULL
             """))
+            await conn.execute(text("""
+                CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry
+                    ON lifelink_security_subject_blocks (blocked_until)
+                    WHERE revoked_at IS NULL
+            """))
+            await conn.execute(text(
+                "ALTER TABLE lifelink_security_subject_blocks ENABLE ROW LEVEL SECURITY"
+            ))
         sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         current = {"id": "nobody", "sessions": sessions, "engine": engine}
 
