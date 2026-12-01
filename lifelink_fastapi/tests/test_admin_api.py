@@ -696,6 +696,7 @@ def test_repeated_denied_admin_access_creates_deduplicated_alert(monkeypatch):
     statements = "\n".join(session.statements)
     assert "INSERT INTO audit_events" in statements
     assert "INSERT INTO lifelink_security_alerts" in statements
+    assert "outcome = 'denied'" in statements
 
 
 def test_rbac_manager_uses_separate_server_allowlist(monkeypatch):
