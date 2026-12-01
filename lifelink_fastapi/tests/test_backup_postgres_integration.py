@@ -41,6 +41,7 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
     suffix = uuid.uuid4().hex[:12]
     source_name = f"lifelink_backup_source_{suffix}"
     target_name = f"lifelink_backup_restore_{suffix}"
+    reader_role = f"lifelink_backup_reader_{suffix}"
 
     async def exercise_restore() -> None:
         admin = await asyncpg.connect(user="postgres", database="postgres", host=host)
@@ -56,6 +57,7 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                 pytest.skip(str(exc))
             await admin.execute(f'CREATE DATABASE "{source_name}"')
             await admin.execute(f'CREATE DATABASE "{target_name}"')
+            await admin.execute(f'CREATE ROLE "{reader_role}" NOLOGIN')
 
             source = await asyncpg.connect(user="postgres", database=source_name, host=host)
             try:
@@ -66,6 +68,7 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                     "INSERT INTO backup_probe (id, payload) VALUES ($1, $2)",
                     [(1, "synthetic-row-one"), (2, "synthetic-row-two")],
                 )
+                await source.execute(f'GRANT SELECT ON TABLE public.backup_probe TO "{reader_role}"')
             finally:
                 await source.close()
 
@@ -88,7 +91,6 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                     pg_restore,
                     "--exit-on-error",
                     "--no-owner",
-                    "--no-acl",
                     "--dbname",
                     target_name,
                     str(archive),
@@ -109,11 +111,17 @@ def test_custom_backup_restores_into_a_fresh_disposable_postgres_database(tmp_pa
                     (1, "synthetic-row-one"),
                     (2, "synthetic-row-two"),
                 ]
+                acl_restored = await restored.fetchval(
+                    "SELECT has_table_privilege($1, 'public.backup_probe', 'SELECT')",
+                    reader_role,
+                )
+                assert acl_restored is True
             finally:
                 await restored.close()
         finally:
             await admin.execute(f'DROP DATABASE IF EXISTS "{target_name}"')
             await admin.execute(f'DROP DATABASE IF EXISTS "{source_name}"')
+            await admin.execute(f'DROP ROLE IF EXISTS "{reader_role}"')
             await admin.close()
 
     try:
