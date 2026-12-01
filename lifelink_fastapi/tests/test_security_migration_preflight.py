@@ -34,6 +34,16 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
             item for item in present if item.startswith("client_grant:")
         ],
         "client_sequence_privileges": [],
+        "service_role_push_table_privileges": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("service_role_table:")
+        ],
+        "service_role_push_sequence_privileges": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("service_role_sequence:")
+        ],
         "rbac": {
             "legacy_role_assignments": legacy_assignments,
             "target_roles_present": 3,
@@ -119,6 +129,29 @@ def test_033_detects_direct_client_sequence_grants():
 
     assert report["migrations"]["033"]["status"] == "PARTIAL"
     assert report["migrations"]["033"]["missing"] == ["client_sequence_grants:zero"]
+
+def test_032_requires_backend_worker_heartbeat_table_grants():
+    report = classify(snapshot(missing={
+        "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"
+    }))
+
+    assert report["migrations"]["032"]["status"] == "PARTIAL"
+    assert report["migrations"]["032"]["missing"] == [
+        "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"
+    ]
+
+
+def test_033_requires_backend_delivery_table_and_sequence_grants():
+    report = classify(snapshot(missing={
+        "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+        "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    }))
+
+    assert report["migrations"]["033"]["status"] == "PARTIAL"
+    assert report["migrations"]["033"]["missing"] == [
+        "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+        "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    ]
 
 
 def test_024_is_blocked_when_legacy_roles_have_assignments():
