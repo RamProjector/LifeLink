@@ -230,7 +230,14 @@ def public_vapid_key() -> str:
     return value
 
 
-def _send_web_push(webpush, web_push_exception, subscription: dict, payload: dict, private_key: Any, subject: str):
+def _send_web_push(
+    webpush,
+    subscription: dict,
+    payload: dict,
+    private_key: Any,
+    subject: str,
+    web_push_exception=None,
+):
     """Return only after the push service provides an explicit successful HTTP response."""
     from types import SimpleNamespace
 
@@ -429,11 +436,11 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             await asyncio.to_thread(
                 _send_web_push,
                 webpush,
-                WebPushException,
                 subscription,
                 payload,
                 vapid_key,
                 subject,
+                WebPushException,
             )
             await session.execute(
                 text(
