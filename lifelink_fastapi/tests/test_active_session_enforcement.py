@@ -177,6 +177,8 @@ class _BlockedSession(_Session):
 
 
 def test_blocked_access_refresh_preserves_operator_response_history():
+    from app.audit_context import reset_audit_request_context, set_audit_request_context
+
     session = _BlockedSession()
     principal = Principal(
         subject="user-1",
@@ -186,9 +188,12 @@ def test_blocked_access_refresh_preserves_operator_response_history():
 
     request = _request()
     request.headers["x-correlation-id"] = "blocked-request-correlation"
-
-    with pytest.raises(HTTPException) as error:
-        asyncio.run(get_active_postgres_principal(request, principal, session))
+    context_token = set_audit_request_context(correlation_id="blocked-request-correlation")
+    try:
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(get_active_postgres_principal(request, principal, session))
+    finally:
+        reset_audit_request_context(context_token)
 
     assert error.value.status_code == 403
     alert_sql = session.statements[-1]
