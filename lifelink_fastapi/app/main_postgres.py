@@ -1800,11 +1800,19 @@ async def repost_inactive_emergency_request(
     async def find_existing_repost():
         existing_request_id = await session.scalar(
             text(
-                "SELECT request_id FROM audit_events "
-                "WHERE actor_id = :actor_id AND action = 'emergency_request_reposted' "
-                "AND metadata->>'source_request_id' = :source_request_id LIMIT 1"
+                "SELECT request_row.id FROM audit_events repost_event "
+                "JOIN emergency_requests request_row ON request_row.id::text = repost_event.request_id::text "
+                "WHERE repost_event.actor_id = :actor_id "
+                "AND repost_event.action = 'emergency_request_reposted' "
+                "AND repost_event.metadata->>'source_request_id' = :source_request_id "
+                "AND request_row.status::text = ANY(CAST(:active_statuses AS text[])) "
+                "ORDER BY request_row.created_at DESC, repost_event.timestamp DESC LIMIT 1"
             ),
-            {"actor_id": principal.subject, "source_request_id": request_id},
+            {
+                "actor_id": principal.subject,
+                "source_request_id": request_id,
+                "active_statuses": sorted(ACTIVE_REQUEST_STATUSES),
+            },
         )
         if not existing_request_id:
             return None
