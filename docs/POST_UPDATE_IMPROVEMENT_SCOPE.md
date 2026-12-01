@@ -1,6 +1,6 @@
 # LifeLink Post-Update Improvement Scope
 
-**Status date:** 20 September 2026  
+**Status date:** 1 December 2026  
 **Baseline commit:** `82905f1`
 
 ## Scope decision
@@ -12,6 +12,27 @@ The next work should improve reliability, completeness, and user confidence with
 ## Completed baseline
 
 The backend persists donor contact requests, updates them when donors accept or decline, and returns accepted contact details only after authorization. The Android client provides donor results, donor selection, pending/accepted/declined states, contact-status refresh, native MapLibre maps, GPS and manual-location fallbacks, and compact actionable feedback for retry and broadcast actions.
+
+## Current implementation status — 2026-12-01
+
+The original September scope has largely been implemented in the repository. The current PR #227 carries the latest location-permission, IDS/IPS, audit, push-delivery, backup-safety, and regression-test work. It remains **open and not merged or deployed**.
+
+| Scope item | Current code status | Remaining acceptance |
+|---|---|---|
+| Request history | Implemented in the Android client and API, including historical request details and donor-response state | Verify on physical devices and against live deployment |
+| Accepted-donor workflow | Implemented, including persisted contact lifecycle and explicit, audited phone/email contact sharing | Verify cancellation/expiry behavior against live deployment |
+| Map reliability | Loading/error feedback, retry/reload, recenter, manual pin/coordinate fallback, accuracy/source attribution, and typed location provenance are implemented | Verify map behavior on physical devices and slow/failed networks |
+| Precise versus approximate permission | Implemented in PR #227; coarse-only access uses balanced-power requests and the UI links to app permissions for upgrading | Verify Android-version-specific permission prompts on devices |
+| Donor operational profile | Operational fields such as note, preferred contact method, pause reason, and visibility are represented in the API/client | Confirm the complete edit/review flow on devices |
+| Authentication completeness | Password reset, confirmation resend, refresh-and-retry, and robust sign-out are implemented | Account deletion is not implemented; confirm whether it is a release requirement |
+| Admin dashboard and IDS/IPS | Implemented in PR #227, including audit/RBAC reconciliation, cooldown enforcement, and security findings | Fresh review, merge, deployment, and live operator acceptance |
+| Push notifications | Web Push and mobile delivery/outcome handling are implemented in the branch | Verify provider credentials, delivery, retry, and monitoring in the deployed environment |
+| Production safety | Rate limiting, audit trails, report/block foundations, RBAC checks, migration rehearsal, and backup safeguards are implemented in code | Reconcile and approve production migrations; run live endpoint and recovery drills |
+| Crash reporting | Not implemented | Select and configure a privacy-safe crash-reporting service |
+| Hospital/NGO verification | Not implemented | Define an operational verification process before building the feature |
+| Real-device accessibility/performance | Not yet accepted | Complete physical-device, accessibility, and performance checks |
+
+The privacy boundary remains unchanged: no individual donor pins, no always-on/background donor GPS, and exact donor location is disclosed only through an authorized, expiring, revocable share for a matched request. Live donor tracking remains intentionally out of scope.
 
 ## Recommended next implementation slice
 
@@ -25,11 +46,15 @@ This slice makes the existing MVP feel substantially more complete while preserv
 
 ## Priority 1: Request history
 
+**Status: implemented.** The Android Requests destination includes historical request details and donor-response/contact status; verify the end-to-end lifecycle on live deployment.
+
 Add a request-history model and UI that distinguishes active, completed, cancelled, and expired requests. Each historical request should retain its donor responses and contact statuses, subject to the existing ownership checks. The active request remains the primary action surface; history should not require a coordinator role.
 
 The API should define stable status and ordering semantics, and the Android client should provide an empty state, loading state, retry behavior, and a clear way to reopen a historical request without accidentally treating it as active.
 
 ## Priority 2: Complete accepted-donor workflow
+
+**Status: implemented in the current codebase.** Contact disclosure remains explicit, request-scoped, and audited; live cancellation/expiry acceptance is still required.
 
 Extend the accepted state with a dedicated donor card and an explicit **Contact donor** action. Contact information must remain consent-based and must be revealed only after the donor has accepted and the server authorizes disclosure.
 
@@ -39,11 +64,15 @@ Avoid storing unnecessary medical information. If phone or another contact metho
 
 ## Priority 3: Reliable map feedback
 
+**Status: implemented in open PR #227.** Permission-aware location priority and source/accuracy feedback are included; physical-device validation remains.
+
 Add a loading indicator while the map style or tiles initialize, an actionable error state with retry, and a recenter button directly on the map. Show current-location accuracy where available and distinguish **Using current location** from **Pin selected manually** or another approximate source.
 
 Confirm when a pin moves and preserve the current privacy rules: requester coordinates are used for matching, while donor coordinates and individual donor pins are never returned to requesters. Map failures must leave GPS and manual-coordinate fallbacks usable.
 
 ## Priority 4: Donor profile completeness
+
+**Status: operational profile fields are implemented.** Confirm all edit and visibility states on physical devices.
 
 Add editable display name, optional donor note, preferred contact method, last donation or availability update, temporary pause reason, and profile visibility status. Keep the profile operational rather than clinical and avoid collecting unnecessary medical information.
 
@@ -51,9 +80,13 @@ The donor should be able to review what requesters can see, and visibility or pa
 
 ## Priority 5: Authentication completeness
 
+**Status: partial-to-complete for the listed sign-in flows.** Password reset, confirmation resend, session refresh, and robust sign-out are implemented. Account deletion remains unimplemented and should be added only if required for release.
+
 Add password reset, confirmation-email resend, clear account-already-exists handling, session-expiration recovery, an explicit sign-out action in Profile, and an account-deletion flow if required for release. All flows must preserve server-side ownership checks and avoid exposing account or contact data across users.
 
 ## Priority 6: Production safety and verification
+
+**Status: code safeguards are implemented; production acceptance is pending.** Migration ledger reconciliation, live endpoint verification, real-device workflow checks, and recovery drills remain required.
 
 Before real-world usage, verify migrations `002` and `003` on the live Supabase database, run a requester-to-donor workflow with two real accounts, test on physical Android devices, and confirm that accepted contact information is disclosed only within the intended privacy boundary.
 
@@ -66,8 +99,9 @@ The following can wait until the core completeness slice is stable:
 - Temporary consent-based donor location sharing.
 - Expiring location links.
 - Hospital or NGO verification.
-- An admin dashboard.
-- Push notifications beyond the current foundation.
+- Hospital or NGO verification.
+- Crash reporting.
+- Real-device accessibility and performance validation.
 - Multi-role accounts.
 - Live donor tracking.
 
