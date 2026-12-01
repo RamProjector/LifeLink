@@ -196,7 +196,8 @@ def test_rbac_mismatch_evidence_aggregates_multiple_roles_and_preserves_history(
 
         await admin_api._resolve_rbac_mismatch_role(session, "user-1", "requester")
         resolution_sql = session.statements[-1]
-        assert "jsonb_object_length" in resolution_sql
+        assert " = '{}'::jsonb" in resolution_sql
+        assert "jsonb_object_length" not in resolution_sql
         assert "? :role_key" in resolution_sql
 
     asyncio.run(scenario())
