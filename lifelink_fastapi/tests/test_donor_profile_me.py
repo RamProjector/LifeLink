@@ -217,6 +217,10 @@ async def submit_request(client, current, requester_id: str, **kwargs) -> dict:
 
 
 def test_presence_migration_does_not_backfill_availability_timestamps(pg_url, monkeypatch):
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", "false")
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("RENDER_SERVICE_ID", raising=False)
+
     async def scenario():
         engine = create_async_engine(pg_url)
         monkeypatch.setattr(db, "engine", engine)
