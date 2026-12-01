@@ -77,6 +77,35 @@ jobs:
             tests/test_backup_postgres_integration.py \
             --junitxml=postgres-migration-rehearsal.xml
 
+      - name: Require the backup restore integration test to execute
+        if: success()
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          report = Path("postgres-migration-rehearsal.xml")
+          if not report.is_file():
+              raise SystemExit("PostgreSQL rehearsal JUnit report is missing")
+          root = ET.parse(report).getroot()
+          restore_cases = [
+              case for case in root.iter("testcase")
+              if case.attrib.get("name") == "test_custom_backup_restores_into_a_fresh_disposable_postgres_database"
+          ]
+          if len(restore_cases) != 1:
+              raise SystemExit(
+                  "Expected exactly one disposable backup/restore integration test; "
+                  f"found {len(restore_cases)}"
+              )
+          case = restore_cases[0]
+          if case.find("skipped") is not None:
+              reason = case.find("skipped").attrib.get("message", "no skip reason")
+              raise SystemExit(f"Backup/restore integration test was skipped: {reason}")
+          if case.find("failure") is not None or case.find("error") is not None:
+              raise SystemExit("Backup/restore integration test did not pass")
+          print("Disposable backup/restore integration test executed and passed")
+          PY
+
       - name: Upload rehearsal evidence
         if: always()
         uses: actions/upload-artifact@v7
