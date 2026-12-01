@@ -28,13 +28,22 @@ def test_libpq_environment_decodes_credentials_without_putting_them_in_args(monk
     assert env["PGAPPNAME"] == "LifeLink backup"
 
 
-def test_libpq_environment_ignores_inherited_libpq_settings_and_defaults_to_tls(monkeypatch):
+def test_libpq_environment_ignores_inherited_libpq_settings_and_uses_local_default(monkeypatch):
     monkeypatch.setenv("PGHOSTADDR", "192.0.2.1")
     monkeypatch.setenv("PGSERVICE", "unrelated-service")
     env, _ = backup_postgres.libpq_environment("postgresql://backup-user@localhost/lifelink")
     assert "PGHOSTADDR" not in env
     assert "PGSERVICE" not in env
-    assert env["PGSSLMODE"] == "require"
+    assert "PGSSLMODE" not in env
+
+
+def test_libpq_environment_requires_tls_for_remote_hosts_and_preserves_explicit_modes():
+    remote, _ = backup_postgres.libpq_environment("postgresql://backup-user@db.example.test/lifelink")
+    explicit_local, _ = backup_postgres.libpq_environment(
+        "postgresql://backup-user@localhost/lifelink?sslmode=disable"
+    )
+    assert remote["PGSSLMODE"] == "require"
+    assert explicit_local["PGSSLMODE"] == "disable"
 
 
 def test_libpq_environment_removes_inherited_password_when_url_has_none(monkeypatch):
