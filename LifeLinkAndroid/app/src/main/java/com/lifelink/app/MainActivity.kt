@@ -303,8 +303,6 @@ class MainActivity : ComponentActivity() {
                             account.updatesRepository.record(
                                 id = "contact:$requestId:${contact.donorId}:${contact.status}",
                                 type = UpdateType.CONTACT_STATUS,
-                                title = "Contact request ${contact.status.replace('_', ' ')}",
-                                body = "A donor contact request has a new status.",
                                 requestId = requestId,
                                 actionKey = "request",
                             )
@@ -317,8 +315,6 @@ class MainActivity : ComponentActivity() {
                             account.updatesRepository.record(
                                 id = "donor-response:${request.requestId}",
                                 type = UpdateType.DONOR_RESPONSE,
-                                title = "Response sent",
-                                body = "Your ${response.name.lowercase()} response was recorded.",
                                 requestId = request.requestId,
                                 actionKey = "request",
                             )
