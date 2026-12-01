@@ -935,6 +935,7 @@ async def register_push_token(
 @app.delete("/v1/push-token", status_code=204)
 async def unregister_push_token(
     request: Request,
+    payload: PushTokenIn,
     session: AsyncSession = Depends(get_db_session),
     principal: Principal = Depends(get_active_postgres_principal),
 ):
@@ -942,7 +943,7 @@ async def unregister_push_token(
     if principal.subject == "development-user":
         raise HTTPException(status_code=401, detail="An authenticated user is required")
     row = await session.get(LifeLinkProfile, principal.subject)
-    if row is None or not row.fcm_token:
+    if row is None or not row.fcm_token or row.fcm_token != payload.token:
         return Response(status_code=204)
     row.fcm_token = None
     await _write_audit(
