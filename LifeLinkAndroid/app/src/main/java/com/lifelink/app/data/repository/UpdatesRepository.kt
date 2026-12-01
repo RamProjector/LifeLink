@@ -21,7 +21,9 @@ private fun UpdateType.safeTitle(): String = when (this) {
 }
 
 class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String) {
-    init { require(ownerId.isNotBlank()) }
+    init {
+        require(ownerId.isNotBlank())
+    }
 
     fun observe(): Flow<List<UpdateItem>> =
         dao.observeAll(ownerId).map { updates -> updates.map(UpdateEntity::toDomain) }
@@ -34,7 +36,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String)
         body: String,
         requestId: String? = null,
         actionKey: String? = null,
-        createdAtEpochMillis: Long = System.currentTimeMillis()
+        createdAtEpochMillis: Long = System.currentTimeMillis(),
     ) {
         val existing = dao.findById(ownerId, id)
         dao.upsert(
