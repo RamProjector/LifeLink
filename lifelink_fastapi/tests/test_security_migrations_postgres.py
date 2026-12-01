@@ -142,6 +142,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (31, "ids_ips_audit_correlation_indexes"),
                 (32, "admin_push_worker_heartbeats"),
                 (33, "push_delivery_outcomes"),
+                (34, "security_subject_block_uuid_identity"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -222,6 +223,14 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             ]
             assert all(row["is_valid"] and row["is_ready"] for row in correlation_indexes)
             assert all("outcome" in row["indexdef"] and "'denied'" in row["indexdef"] for row in correlation_indexes)
+
+            restriction_user_id_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_security_subject_blocks'
+                  AND column_name = 'user_id'
+            """)
+            assert restriction_user_id_type == "uuid"
 
             protected_tables = (
                 "lifelink_role_security_findings",
