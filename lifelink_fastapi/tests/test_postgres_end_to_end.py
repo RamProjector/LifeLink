@@ -1030,7 +1030,7 @@ def test_critical_request_can_be_reposted_with_a_compliant_deadline(pg_url):
         current["id"] = requester
         reposted = await client.post(
             f"/v1/emergency-requests/{old_id}/repost",
-            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=24)).isoformat()},
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=12)).isoformat()},
         )
         assert reposted.status_code == 201, reposted.text
         new_id = reposted.json()["request_id"]
