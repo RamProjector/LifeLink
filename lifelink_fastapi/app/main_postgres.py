@@ -414,14 +414,12 @@ async def audit_request_context_middleware(request: Request, call_next):
 
 _UNAUTH_DENIAL_WINDOWS: OrderedDict[str, deque[float]] = OrderedDict()
 _UNAUTH_DENIAL_MAX_PEERS = 2048
-_UNAUTH_DENIAL_WINDOW_SECONDS = 600
-
-
 def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None]:
     """Count a peer's 401 burst without retaining raw addresses or unbounded keys."""
-    if not peer_ip:
-        return 1, None
-    peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+    peer_key = (
+        __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+        if peer_ip else "unknown-peer"
+    )
     now = time.monotonic()
     attempts = _UNAUTH_DENIAL_WINDOWS.get(peer_key)
     if attempts is None:
@@ -429,14 +427,15 @@ def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None
         _UNAUTH_DENIAL_WINDOWS[peer_key] = attempts
     else:
         _UNAUTH_DENIAL_WINDOWS.move_to_end(peer_key)
-    while attempts and now - attempts[0] > _UNAUTH_DENIAL_WINDOW_SECONDS:
+    window_seconds = ids_rule_window_minutes("IDS-11", 10) * 60
+    while attempts and now - attempts[0] > window_seconds:
         attempts.popleft()
     threshold = ids_rule_threshold("IDS-11", 20)
-    if len(attempts) < threshold:
+    if len(attempts) < threshold + 1:
         attempts.append(now)
     while len(_UNAUTH_DENIAL_WINDOWS) > _UNAUTH_DENIAL_MAX_PEERS:
         _UNAUTH_DENIAL_WINDOWS.popitem(last=False)
-    return min(len(attempts), threshold), peer_key
+    return min(len(attempts), threshold + 1), peer_key
 
 
 async def _record_api_error(
@@ -566,7 +565,11 @@ async def audit_admin_denials(request: Request, call_next):
         threshold = ids_rule_threshold("IDS-11", 20)
         # Sample one audit row at the first denial and then every tenth attempt.
         # Always persist the threshold crossing so IDS-11 remains actionable.
-        should_write_event = attempts == 1 or attempts % 10 == 0 or attempts == threshold
+        should_write_event = (
+            attempts == 1
+            or (attempts < threshold and attempts % 10 == 0)
+            or attempts == threshold
+        )
         if should_write_event:
             existing_background = response.background
 
