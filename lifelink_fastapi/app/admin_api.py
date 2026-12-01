@@ -1901,6 +1901,17 @@ async def admin_security_incidents(
             user_id = str(UUID(user_id))
         except ValueError as exc:
             raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    role_findings_allowed = True
+    if os.getenv("LIFELINK_RBAC_ENFORCEMENT_MODE", "observe").strip().lower() == "enforce":
+        role_findings_allowed = bool(await session.scalar(text(
+            "SELECT EXISTS (SELECT 1 FROM lifelink_user_roles ur "
+            "JOIN lifelink_roles r ON r.id = ur.role_id "
+            "JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
+            "JOIN lifelink_permissions p ON p.id = rp.permission_id "
+            "WHERE ur.user_id = CAST(:user_id AS uuid) AND r.role_key = 'admin' "
+            "AND p.permission_key = 'audit.read' "
+            "AND (ur.expires_at IS NULL OR ur.expires_at > statement_timestamp()))"
+        ), {"user_id": principal.subject}))
     result = await session.execute(
         text(
             "WITH incident_events AS ("
@@ -1959,7 +1970,7 @@ async def admin_security_incidents(
             " 'severity', finding.severity, 'status', finding.status, "
             " 'occurrences', finding.occurrences, 'evidence', finding.evidence), "
             " finding.correlation_id, NULL::varchar "
-            " FROM lifelink_role_security_findings finding "
+            " FROM lifelink_role_security_findings finding WHERE :role_findings_allowed "
             ") "
             "SELECT event_id, event_type, user_id, occurred_at, summary, details, correlation_id, session_id "
             "FROM incident_events "
@@ -1968,7 +1979,7 @@ async def admin_security_incidents(
             "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar)) "
             "ORDER BY occurred_at DESC, event_id DESC LIMIT :fetch_limit OFFSET :offset"
         ),
-        {"user_id": user_id, "correlation_id": correlation_id, "session_id": session_id, "fetch_limit": limit + 1, "offset": offset},
+        {"user_id": user_id, "correlation_id": correlation_id, "session_id": session_id, "role_findings_allowed": role_findings_allowed, "fetch_limit": limit + 1, "offset": offset},
     )
     fetched_rows = result.mappings().all()
     has_more = len(fetched_rows) > limit
