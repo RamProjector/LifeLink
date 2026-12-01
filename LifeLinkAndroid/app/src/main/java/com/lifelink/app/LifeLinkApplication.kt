@@ -19,8 +19,8 @@ import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.SupabaseAuthRepository
-import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.LocationCaptureResult
+import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
