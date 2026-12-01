@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -216,12 +217,23 @@ def main() -> int:
     except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
+        safe_reason = None
+        if isinstance(exc, RuntimeError):
+            candidate = str(exc)
+            if re.fullmatch(
+                r"(?:pg_dump|pg_restore) failed with exit code [0-9]+|"
+                r"PostgreSQL client tools pg_dump and pg_restore are required|"
+                r"pg_dump produced an empty backup|A backup with this timestamp already exists",
+                candidate,
+            ):
+                safe_reason = candidate
         print(
             json.dumps(
                 {
                     "error": "backup_failed",
                     "error_type": type(exc).__name__,
                     "message": "backup could not be completed; exception details withheld",
+                    "reason": safe_reason,
                 },
                 sort_keys=True,
             ),
