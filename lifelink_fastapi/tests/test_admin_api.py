@@ -39,6 +39,8 @@ class FakeSession:
         self.executed.append((sql, params or {}))
         if "RETURNING operator_user_id" in sql:
             return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
+        if "SELECT action, count(*) AS attempts FROM audit_events" in sql:
+            return SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: []))
         return None
 
     async def scalar(self, statement, params=None):
