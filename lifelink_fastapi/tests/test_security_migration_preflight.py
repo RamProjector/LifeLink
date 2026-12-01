@@ -34,6 +34,11 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
             item for item in present if item.startswith("client_grant:")
         ],
         "client_sequence_privileges": [],
+        "sequences": [
+            "lifelink_push_delivery_outcomes_delivery_id_seq"
+        ] if "client_sequence_grants:zero" in present else [],
+        "client_worker_table_privileges": [],
+        "client_delivery_table_privileges": [],
         "service_role_push_table_privileges": [
             item.split(":", 1)[1]
             for item in present
@@ -54,6 +59,16 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
             "recovery_permission_mapped": int(
                 "permission_mapped:security.mfa.recovery.approve" in present
             ),
+            "inspected_role": "service_role",
+            "role_bypasses_rls": True,
+            "rls_filters_user_roles": False,
+            "rls_filters_roles": False,
+            "rls_filters_permissions": False,
+            "rls_filters_role_permissions": False,
+            "can_read_user_roles": True,
+            "can_read_roles": True,
+            "can_read_permissions": True,
+            "can_read_role_permissions": True,
         },
     }
 
@@ -118,6 +133,27 @@ def test_030_detects_direct_client_table_grants():
 
     assert report["migrations"]["030"]["status"] == "PARTIAL"
     assert report["migrations"]["030"]["missing"] == ["client_grants:zero"]
+
+def test_030_zero_grant_guard_requires_all_six_tables_to_exist():
+    data = snapshot()
+    data["tables"].remove("lifelink_roles")
+
+    report = classify(data)
+
+    assert report["migrations"]["030"]["status"] == "PARTIAL"
+    assert "client_grants:zero" in report["migrations"]["030"]["missing"]
+
+
+def test_032_and_033_detect_direct_client_table_grants():
+    data = snapshot()
+    data["client_worker_table_privileges"] = ["anon.lifelink_admin_push_worker_heartbeats.SELECT"]
+    data["client_delivery_table_privileges"] = ["authenticated.lifelink_push_delivery_outcomes.INSERT"]
+
+    report = classify(data)
+
+    assert "client_worker_grants:zero" in report["migrations"]["032"]["missing"]
+    assert "client_delivery_grants:zero" in report["migrations"]["033"]["missing"]
+
 
 def test_033_detects_direct_client_sequence_grants():
     data = snapshot()
