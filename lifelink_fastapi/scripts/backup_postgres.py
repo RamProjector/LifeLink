@@ -190,6 +190,7 @@ def create_backup(
             delete=False,
         ) as checksum_temporary:
             checksum_temp = Path(checksum_temporary.name)
+        temporary_paths.append(checksum_temp)
         with tempfile.NamedTemporaryFile(
             prefix=f".{manifest_file.name}.",
             suffix=".tmp",
@@ -197,7 +198,7 @@ def create_backup(
             delete=False,
         ) as manifest_temporary:
             manifest_temp = Path(manifest_temporary.name)
-        temporary_paths.extend((checksum_temp, manifest_temp))
+        temporary_paths.append(manifest_temp)
         checksum_temp.write_text(f"{checksum}  {archive.name}\n", encoding="ascii")
         manifest_temp.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         checksum_temp.chmod(0o600)
