@@ -27,6 +27,7 @@ class FakeSession:
             ("00000000-0000-0000-0000-000000000012",),
         ])
         self.statements = []
+        self.executed = []
         self.scalar_statements = []
         self.scalar_parameters = []
         self.commit_calls = 0
@@ -35,6 +36,7 @@ class FakeSession:
     async def execute(self, statement, params=None):
         sql = str(statement)
         self.statements.append(sql)
+        self.executed.append((sql, params or {}))
         if "RETURNING operator_user_id" in sql:
             return SimpleNamespace(fetchall=lambda: list(self.execute_rows))
         return None
