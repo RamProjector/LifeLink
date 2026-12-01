@@ -2410,8 +2410,10 @@ async def admin_audit_logs(
         "AND (CAST(:actor_id AS varchar) IS NULL OR actor_id = CAST(:actor_id AS varchar)) "
         "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
         "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
-        "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
-        "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
+        "AND (CAST(:session_id AS varchar) IS NULL OR "
+        "((target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)) "
+        "OR (COALESCE(target_type, '') <> 'user_session' "
+        "AND session_id = CAST(:session_id AS varchar)))) "
         "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar)) "
         "ORDER BY created_at DESC LIMIT :limit OFFSET :offset"
     )
@@ -2427,8 +2429,10 @@ async def admin_audit_logs(
             "AND (CAST(:actor_id AS varchar) IS NULL OR actor_id = CAST(:actor_id AS varchar)) "
             "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
             "AND (CAST(:log_id AS varchar) IS NULL OR log_id::text = CAST(:log_id AS varchar)) "
-            "AND (CAST(:session_id AS varchar) IS NULL OR session_id = CAST(:session_id AS varchar) "
-            "OR (target_type = 'user_session' AND target_id = CAST(:session_id AS varchar))) "
+            "AND (CAST(:session_id AS varchar) IS NULL OR "
+            "((target_type = 'user_session' AND target_id = CAST(:session_id AS varchar)) "
+            "OR (COALESCE(target_type, '') <> 'user_session' "
+            "AND session_id = CAST(:session_id AS varchar)))) "
             "AND (CAST(:ip_address AS varchar) IS NULL OR ip_address = CAST(:ip_address AS varchar))"
         ),
         {"action": action, "actor_id": actor_id, "correlation_id": correlation_id, "log_id": log_id, "session_id": session_id, "ip_address": ip_address},
