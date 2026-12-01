@@ -12,7 +12,7 @@ from jwt import PyJWKClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .audit_context import update_audit_request_context
+from .audit_context import get_audit_request_context, update_audit_request_context
 from .db import get_db_session
 from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 
@@ -248,10 +248,10 @@ async def get_active_postgres_principal(
     block_result = await session.execute(
         text(
             "SELECT id, blocked_until FROM lifelink_security_subject_blocks "
-            "WHERE user_id = CAST(:user_id AS varchar) AND revoked_at IS NULL "
-            "AND blocked_until > :now ORDER BY created_at DESC LIMIT 1"
+            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "AND blocked_until > statement_timestamp() ORDER BY created_at DESC LIMIT 1"
         ),
-        {"user_id": principal.subject, "now": now},
+        {"user_id": principal.subject},
     )
     active_block = block_result.mappings().first()
     if active_block is not None:
@@ -259,12 +259,12 @@ async def get_active_postgres_principal(
             text(
                 "INSERT INTO audit_events "
                 "(id, log_id, actor_id, action, actions, description, session_id, ip_address, "
-                "timestamp, device_used, metadata, created_at, outcome, target_type, target_id) "
+                "timestamp, device_used, metadata, created_at, outcome, target_type, target_id, correlation_id) "
                 "VALUES (gen_random_uuid()::varchar, gen_random_uuid(), :actor_id, "
                 "'security.account.blocked_access', 'OTHER', "
                 "'Access denied by temporary application security block', :session_id, :ip_address, "
                 ":event_time, :device_used, CAST(:metadata AS jsonb), :event_time, 'denied', "
-                "'account_access_block', CAST(:block_id AS varchar))"
+                "'account_access_block', CAST(:block_id AS varchar), :correlation_id)"
             ),
             {
                 "actor_id": principal.subject,
@@ -272,6 +272,7 @@ async def get_active_postgres_principal(
                 "ip_address": peer_ip,
                 "event_time": now,
                 "device_used": device_used,
+                "correlation_id": get_audit_request_context().correlation_id,
                 "block_id": str(active_block["id"]),
                 "metadata": __import__("json").dumps({
                     "block_id": str(active_block["id"]),
