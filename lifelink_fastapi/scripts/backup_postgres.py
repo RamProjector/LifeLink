@@ -39,7 +39,9 @@ def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
     if not 1 <= port <= 65535:
         raise ValueError("PostgreSQL port must be between 1 and 65535")
 
-    env = os.environ.copy()
+    # Ignore inherited libpq configuration: PGHOSTADDR, PGSERVICE, PGOPTIONS,
+    # PGPASSFILE, and related variables must not silently redirect this backup.
+    env = {key: value for key, value in os.environ.items() if not key.startswith("PG")}
     env["PGHOST"] = host
     env["PGPORT"] = str(port)
     env["PGDATABASE"] = database_name
@@ -53,6 +55,8 @@ def libpq_environment(database_url: str) -> tuple[dict[str, str], str]:
         env.pop("PGPASSWORD", None)
 
     sslmode = query.get("sslmode") or query.get("ssl")
+    if not sslmode:
+        sslmode = "require"
     if sslmode:
         allowed_ssl_modes = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
         if sslmode not in allowed_ssl_modes:
@@ -96,6 +100,7 @@ def create_backup(
     *,
     pg_dump_executable: str | None = None,
     pg_restore_executable: str | None = None,
+    include_acls: bool = True,
 ) -> tuple[Path, Path, Path]:
     """Create a custom-format backup, verify its TOC, and write integrity metadata."""
     env, database_name = libpq_environment(database_url)
@@ -104,8 +109,13 @@ def create_backup(
     if not pg_dump or not pg_restore:
         raise RuntimeError("PostgreSQL client tools pg_dump and pg_restore are required")
 
+    output_dir_existed = output_dir.exists()
     output_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    output_dir.chmod(0o700)
+    if output_dir_existed:
+        if output_dir.stat().st_mode & 0o077:
+            raise PermissionError("Existing backup directory must not grant group or other access")
+    else:
+        output_dir.chmod(0o700)
     created_at = datetime.now(timezone.utc)
     stamp = created_at.strftime("%Y%m%dT%H%M%SZ")
     archive = output_dir / f"lifelink-{stamp}.dump"
@@ -131,7 +141,7 @@ def create_backup(
                 pg_dump,
                 "--format=custom",
                 "--no-owner",
-                "--no-acl",
+                *(["--no-acl"] if not include_acls else []),
                 "--no-password",
                 "--file",
                 str(archive_temp),
@@ -153,6 +163,7 @@ def create_backup(
             "sha256": checksum,
             "archive_list_validated": True,
             "restore_rehearsal_completed": False,
+            "acl_state_included": include_acls,
         }
 
         checksum_temp = output_dir / f".{checksum_file.name}.tmp"
@@ -163,9 +174,23 @@ def create_backup(
         checksum_temp.chmod(0o600)
         manifest_temp.chmod(0o600)
 
-        archive_temp.replace(archive)
-        checksum_temp.replace(checksum_file)
-        manifest_temp.replace(manifest_file)
+        # Hard-link publication is atomic and refuses to overwrite a target
+        # created by a concurrent backup process after the initial collision check.
+        published_paths: list[Path] = []
+        try:
+            for temporary_path, final_path in (
+                (archive_temp, archive),
+                (checksum_temp, checksum_file),
+                (manifest_temp, manifest_file),
+            ):
+                os.link(temporary_path, final_path)
+                published_paths.append(final_path)
+        except Exception:
+            for published_path in published_paths:
+                published_path.unlink(missing_ok=True)
+            raise
+        for temporary_path in temporary_paths:
+            temporary_path.unlink(missing_ok=True)
         temporary_paths.clear()
         return archive, checksum_file, manifest_file
     finally:
@@ -181,12 +206,13 @@ def main() -> int:
         default=Path("backups"),
         help="private directory for the dump and integrity metadata (default: ./backups)",
     )
+    parser.add_argument("--no-acl", action="store_true", help="omit PostgreSQL grants and revokes (not recommended for recovery backups)")
     args = parser.parse_args()
     database_url = os.getenv("LIFELINK_DATABASE_URL") or os.getenv("DATABASE_URL")
     if not database_url:
         parser.error("set LIFELINK_DATABASE_URL (preferred) or DATABASE_URL")
     try:
-        archive, checksum, manifest = create_backup(database_url, args.output_dir)
+        archive, checksum, manifest = create_backup(database_url, args.output_dir, include_acls=not args.no_acl)
     except Exception as exc:
         # Exception text may contain a DSN, host, local path, or provider detail.
         # Emit a stable failure code without leaking connection or filesystem data.
