@@ -43,6 +43,10 @@ BEGIN
         REVOKE ALL ON TABLE public.lifelink_push_delivery_outcomes FROM authenticated;
         REVOKE ALL ON SEQUENCE public.lifelink_push_delivery_outcomes_delivery_id_seq FROM authenticated;
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.lifelink_push_delivery_outcomes TO service_role;
+        GRANT USAGE ON SEQUENCE public.lifelink_push_delivery_outcomes_delivery_id_seq TO service_role;
+    END IF;
 END;
 $role_guard$;
 
