@@ -20,6 +20,25 @@ enum class Urgency(val label: String, val description: String) {
     PLANNED("Planned", "Needed within 24 hours"),
 }
 enum class ContactMethod(val label: String) { IN_APP("In-app message"), PHONE("Verified coordinator call") }
+
+/** Stable, privacy-safe location provenance values shared by UI, local drafts, and API payloads. */
+enum class RequestLocationSource(val wireValue: String) {
+    UNKNOWN("unknown"),
+    FUSED("fused"),
+    GPS("gps"),
+    NETWORK("network"),
+    PASSIVE("passive"),
+    MANUAL_PIN("manual_pin"),
+    MANUAL_COORDINATES("manual_coordinates"),
+    FACILITY("facility");
+
+    companion object {
+        fun fromWire(value: String?): RequestLocationSource {
+            val normalized = value?.trim()?.lowercase()
+            return entries.firstOrNull { it.wireValue == normalized } ?: UNKNOWN
+        }
+    }
+}
 enum class RequestStep(val index: Int) { BLOOD_NEED(0), URGENCY(1), LOCATION(2), CONTACT(3), REVIEW(4), RESULTS(5) }
 
 data class Facility(val id: String, val name: String, val area: String, val verified: Boolean = true)
@@ -55,7 +74,7 @@ data class EmergencyRequestDraft(
     val requesterLatitude: Double? = null,
     val requesterLongitude: Double? = null,
     val locationPrecisionMeters: Int = 100,
-    val locationSource: String = "unknown",
+    val locationSource: RequestLocationSource = RequestLocationSource.UNKNOWN,
     val contactMethod: ContactMethod = ContactMethod.IN_APP,
     val genuineRequestConfirmed: Boolean = false,
     val sharingConsentConfirmed: Boolean = false,
