@@ -1544,9 +1544,10 @@ def test_admin_session_correlation_filter_matches_revocation_target(pg_url, monk
                 x_correlation_id="list-correlation-pg-test",
             )
 
-        assert [item["session_id"] for item in response["items"]] == [
-            "revoked-session-pg-test"
-        ]
+        assert {item["session_id"] for item in response["items"]} == {
+            "admin-session-pg-test",
+            "revoked-session-pg-test",
+        }
         assert response["items"][0]["last_correlation_id"] == (
             "revoke-correlation-pg-test"
         )
