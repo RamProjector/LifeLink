@@ -104,18 +104,31 @@ async def send_push(
                     "android": {"priority": "high"},
                 }
             }
-            try:
-                response = await client.post(url, headers=headers, json=payload)
-                if response.is_success:
-                    accepted += 1
-                else:
-                    failed += 1
-                    failure_categories.add("provider_rejected")
-                    logger.warning("FCM rejected a message with HTTP %s", response.status_code)
-            except httpx.HTTPError as error:
-                failed += 1
-                failure_categories.add("network")
-                logger.warning("FCM request failed (%s)", type(error).__name__)
+            delivered_to_provider = False
+            network_failed = False
+            for attempt in range(3):
+                try:
+                    response = await client.post(url, headers=headers, json=payload)
+                    if response.is_success:
+                        delivered_to_provider = True
+                        break
+                    # Retry only transient provider responses. Permanent token,
+                    # project, and payload errors should not be repeated.
+                    if response.status_code not in {429, 500, 502, 503, 504} or attempt == 2:
+                        failed += 1
+                        failure_categories.add("provider_rejected")
+                        logger.warning("FCM rejected a message with HTTP %s", response.status_code)
+                        break
+                except httpx.HTTPError as error:
+                    network_failed = True
+                    if attempt == 2:
+                        failed += 1
+                        failure_categories.add("network")
+                        logger.warning("FCM request failed after retries (%s)", type(error).__name__)
+                        break
+                await asyncio.sleep(0.25 * (2 ** attempt))
+            if delivered_to_provider:
+                accepted += 1
 
     result = PushSendResult(
         attempted=len(unique_recipients),
