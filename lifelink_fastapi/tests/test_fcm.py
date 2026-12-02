@@ -75,9 +75,10 @@ def test_push_retries_transient_provider_failures_then_accepts(monkeypatch):
         return httpx.Response(200, json={"name": "synthetic-message"})
 
     client = httpx.AsyncClient
+    original_sleep = asyncio.sleep
     monkeypatch.setattr(fcm, "_service_account", lambda: {"project_id": "synthetic-project"})
     monkeypatch.setattr(fcm, "_access_token", lambda _: ("synthetic-token", "synthetic-project"))
-    monkeypatch.setattr(fcm.asyncio, "sleep", lambda _: asyncio.sleep(0))
+    monkeypatch.setattr(fcm.asyncio, "sleep", lambda _: original_sleep(0))
     monkeypatch.setattr(
         fcm.httpx,
         "AsyncClient",
