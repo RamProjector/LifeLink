@@ -316,10 +316,7 @@ class SupabaseAuthRepository(
     @Suppress("TooGenericExceptionCaught")
     suspend fun signOut(): Result<Unit> {
         val activeSession = sessionStore.session.value
-        if (activeSession == null) {
-            sessionStore.clear()
-            return Result.success(Unit)
-        }
+        if (activeSession == null) return Result.success(Unit)
         return try {
             withContext(Dispatchers.IO) {
                 var pushRevocationFailure: Throwable? = null
