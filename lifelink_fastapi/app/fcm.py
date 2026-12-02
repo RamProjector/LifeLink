@@ -105,7 +105,6 @@ async def send_push(
                 }
             }
             delivered_to_provider = False
-            network_failed = False
             for attempt in range(3):
                 try:
                     response = await client.post(url, headers=headers, json=payload)
@@ -120,7 +119,6 @@ async def send_push(
                         logger.warning("FCM rejected a message with HTTP %s", response.status_code)
                         break
                 except httpx.HTTPError as error:
-                    network_failed = True
                     if attempt == 2:
                         failed += 1
                         failure_categories.add("network")
