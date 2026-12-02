@@ -10,6 +10,7 @@ import com.lifelink.app.R
 import com.lifelink.app.core.auth.AuthSession
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.TestSessionCipher
+import com.lifelink.app.data.local.ActiveRequestEntity
 import com.lifelink.app.data.local.DonorRequestEntity
 import com.lifelink.app.data.local.EmergencyRequestDraftEntity
 import com.lifelink.app.data.local.LifeLinkDatabase
@@ -141,6 +142,33 @@ class AccountPersistenceTest {
         assertEquals("alice-old", db.emergencyRequestDraftDao().findLatestUnqueued("alice")?.id)
         db.pendingSubmissionDao().upsert(PendingSubmissionEntity("alice", "alice-old", "queued-payload"))
         assertNull(db.emergencyRequestDraftDao().findLatestUnqueued("alice"))
+    }
+
+    @Test fun staleEditCannotReplaceANewerActiveRequest() = runBlocking {
+        val dao = db.activeRequestDao()
+        dao.upsert(
+            ActiveRequestEntity(
+                requestId = "newer-request",
+                ownerId = "alice",
+                status = "MATCHING",
+                notificationsCreated = 0,
+                matchesResponded = 0,
+                reason = null,
+                lastUpdatedEpochMillis = 2,
+            ),
+        )
+        val staleEdit = ActiveRequestEntity(
+            requestId = "older-request",
+            ownerId = "alice",
+            status = "AWAITING_RESPONSES",
+            notificationsCreated = 1,
+            matchesResponded = 0,
+            reason = null,
+            lastUpdatedEpochMillis = 3,
+        )
+
+        assertFalse(dao.upsertIfLatestRequestMatches(staleEdit, "older-request"))
+        assertEquals("newer-request", dao.findLatest("alice")?.requestId)
     }
 
     @Test fun donorReplacementIsScopedAndPrioritizesCriticalRequests() = runBlocking {
