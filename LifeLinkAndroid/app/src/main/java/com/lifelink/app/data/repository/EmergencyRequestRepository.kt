@@ -461,12 +461,15 @@ private class EmergencyRequestSubmissionRepositoryImpl(
                 val body = response.body() ?: return@withContext SubmitResult.Error("The updated request response was empty.")
                 val status = runCatching { ActiveRequestStatus.valueOf(body.status.uppercase()) }
                     .getOrDefault(ActiveRequestStatus.AWAITING_RESPONSES)
-                activeRequestDao.upsert(
-                    ActiveRequestSnapshot(
+                // Do not let a delayed edit response replace a newer request that
+                // became active while the network request was in flight.
+                activeRequestDao.upsertIfLatestRequestMatches(
+                    request = ActiveRequestSnapshot(
                         requestId = body.requestId,
                         status = status,
                         reason = body.reason,
                     ).toEntity(requireRequesterId()),
+                    expectedRequestId = requestId,
                 )
                 if (status == ActiveRequestStatus.MANUAL_BROADCAST) {
                     SubmitResult.ManualFallback(
