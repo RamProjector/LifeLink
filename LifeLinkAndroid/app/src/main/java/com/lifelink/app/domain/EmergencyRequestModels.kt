@@ -36,7 +36,9 @@ enum class RequestLocationSource(val wireValue: String) {
     companion object {
         fun fromWire(value: String?): RequestLocationSource {
             val normalized = value?.trim()?.lowercase()
-            return entries.firstOrNull { it.wireValue == normalized } ?: UNKNOWN
+            return entries.firstOrNull {
+                it.wireValue == normalized || it.name.lowercase() == normalized
+            } ?: UNKNOWN
         }
     }
 }
