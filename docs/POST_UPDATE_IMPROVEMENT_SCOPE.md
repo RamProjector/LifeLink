@@ -94,7 +94,7 @@ Add rate limiting, abuse prevention, report/block functionality, audit logs for 
 
 ## Lower-priority future features
 
-- True multi-role account support, if the product requires one account to hold requester and donor capabilities simultaneously.
+- Additional multi-role UX polish for switching between requester and donor workflows. One LifeLink account can already hold requester and donor capabilities simultaneously; this is a core account-model requirement, not a conditional future feature.
 - Hospital or NGO verification.
 - Crash reporting.
 - Account deletion, if required by the release/privacy requirements.
