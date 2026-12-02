@@ -317,10 +317,10 @@ class SupabaseAuthRepository(
     suspend fun signOut(): Result<Unit> {
         val activeSession = sessionStore.session.value
         if (activeSession == null) return Result.success(Unit)
+        var sessionForSignOut = activeSession
         return try {
             withContext(Dispatchers.IO) {
                 var pushRevocationFailure: Throwable? = null
-                var sessionForSignOut = activeSession
                 try {
                     try {
                         revokePushRegistration(activeSession)
