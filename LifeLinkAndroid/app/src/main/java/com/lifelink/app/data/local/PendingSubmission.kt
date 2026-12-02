@@ -8,15 +8,14 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonDeserializationContext
 import com.google.gson.JsonDeserializer
 import com.google.gson.JsonElement
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.domain.EmergencyRequestDraft
-import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.domain.RequestLocationSource
+import com.lifelink.app.domain.SubmitResult
 import java.lang.reflect.Type
 import androidx.work.ListenableWorker.Result as WorkResult
 
