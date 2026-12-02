@@ -90,7 +90,7 @@ class AuthRefreshTest {
     }
 
     @Test fun delayedSignOutDoesNotClearANewerSignedInAccount() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(204).setBodyDelay(300, TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(300, TimeUnit.MILLISECONDS))
 
         val signOut = async(kotlinx.coroutines.Dispatchers.IO) { repository.signOut() }
         assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
