@@ -15,9 +15,11 @@ import com.lifelink.app.data.local.EmergencyRequestDraftEntity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.PendingSubmissionEntity
 import com.lifelink.app.data.local.PendingSubmissionProcessor
+import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.SubmitResult
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.UpdateType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -336,6 +338,30 @@ class AccountPersistenceTest {
         assertNull(db.emergencyRequestDraftDao().findById("alice", "target"))
         assertNotNull(dao.findById("alice", "oldest"))
         assertNotNull(dao.findById("bob", "target"))
+    }
+
+    @Test fun queuedLegacyLocationSourceIsNormalizedBeforeApiRequestMapping() = runBlocking {
+        val legacyDraft = EmergencyRequestDraft(
+            id = "legacy-draft",
+            requesterLatitude = 11.24,
+            requesterLongitude = 125.00,
+        )
+        val legacyPayload = Gson().toJson(legacyDraft)
+            .replace("\"locationSource\":\"MANUAL_PIN\"", "\"locationSource\":\"manual_pin\"")
+        db.pendingSubmissionDao().upsert(
+            PendingSubmissionEntity("alice", legacyDraft.id, legacyPayload),
+        )
+        var submitted = false
+        val processor = PendingSubmissionProcessor(db.pendingSubmissionDao(), { "alice" }) { _, draft ->
+            submitted = true
+            assertEquals(RequestLocationSource.MANUAL_PIN, draft.locationSource)
+            assertEquals("manual_pin", EmergencyRequestUpdateRequest.from(draft).location.source)
+            SubmitResult.ManualFallback("request", "Needs manual broadcast")
+        }
+
+        assertEquals(ListenableWorker.Result.success(), processor.process("alice", legacyDraft.id))
+        assertTrue(submitted)
+        assertNull(db.pendingSubmissionDao().findById("alice", legacyDraft.id))
     }
 
     @Test fun transientRetryFailureRetainsPayloadAndRecordsAttempt() = runBlocking {
