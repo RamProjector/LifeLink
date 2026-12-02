@@ -19,8 +19,8 @@ import com.lifelink.app.data.local.PendingSubmissionProcessor
 import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.EmergencyRequestDraft
-import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.domain.RequestLocationSource
+import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.domain.UpdateType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -373,6 +373,7 @@ class AccountPersistenceTest {
             id = "legacy-draft",
             requesterLatitude = 11.24,
             requesterLongitude = 125.00,
+            locationSource = RequestLocationSource.MANUAL_PIN,
         )
         val legacyPayload = Gson().toJson(legacyDraft)
             .replace("\"locationSource\":\"MANUAL_PIN\"", "\"locationSource\":\"manual_pin\"")
