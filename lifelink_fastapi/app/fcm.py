@@ -4,11 +4,23 @@ import asyncio
 import json
 import logging
 import os
+from dataclasses import dataclass
 from typing import Any
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class PushSendResult:
+    """Transport outcome only; FCM acceptance is not proof of device delivery."""
+
+    attempted: int = 0
+    accepted: int = 0
+    failed: int = 0
+    skipped: int = 0
+    failure_categories: tuple[str, ...] = ()
 
 
 def _service_account() -> dict[str, Any] | None:
@@ -46,20 +58,44 @@ def enabled() -> bool:
     return _service_account() is not None
 
 
-async def send_push(recipients: list[tuple[str, str]], title: str, body: str, data: dict[str, str]) -> int:
-    recipients = [(owner, token) for owner, token in recipients if owner.strip() and token.strip()]
+async def send_push(
+    recipients: list[tuple[str, str]],
+    title: str,
+    body: str,
+    data: dict[str, str],
+) -> PushSendResult:
+    unique_recipients = {
+        (owner.strip(), token.strip())
+        for owner, token in recipients
+        if owner.strip() and token.strip()
+    }
+    skipped = max(0, len(recipients) - len(unique_recipients))
+    if not unique_recipients:
+        return PushSendResult(skipped=skipped)
+
     account = _service_account()
-    if not account or not recipients:
-        return 0
+    if not account:
+        return PushSendResult(skipped=skipped + len(unique_recipients), failure_categories=("not_configured",))
+
     auth = await asyncio.to_thread(_access_token, account)
     if not auth:
-        return 0
+        attempted = len(unique_recipients)
+        logger.warning("FCM authentication unavailable; attempted=%s", attempted)
+        return PushSendResult(
+            attempted=attempted,
+            failed=attempted,
+            skipped=skipped,
+            failure_categories=("authentication",),
+        )
+
     access_token, project_id = auth
     url = f"https://fcm.googleapis.com/v1/projects/{project_id}/messages:send"
     headers = {"Authorization": f"Bearer {access_token}"}
-    sent = 0
+    accepted = 0
+    failed = 0
+    failure_categories: set[str] = set()
     async with httpx.AsyncClient(timeout=10) as client:
-        for owner_id, token in set(recipients):
+        for owner_id, token in unique_recipients:
             payload = {
                 "message": {
                     "token": token,
@@ -71,16 +107,51 @@ async def send_push(recipients: list[tuple[str, str]], title: str, body: str, da
             try:
                 response = await client.post(url, headers=headers, json=payload)
                 if response.is_success:
-                    sent += 1
+                    accepted += 1
                 else:
-                    logger.warning("FCM delivery failed with status %s", response.status_code)
-            except httpx.HTTPError:
-                logger.exception("FCM delivery request failed")
-    return sent
+                    failed += 1
+                    failure_categories.add("provider_rejected")
+                    logger.warning("FCM rejected a message with HTTP %s", response.status_code)
+            except httpx.HTTPError as error:
+                failed += 1
+                failure_categories.add("network")
+                logger.warning("FCM request failed (%s)", type(error).__name__)
+
+    result = PushSendResult(
+        attempted=len(unique_recipients),
+        accepted=accepted,
+        failed=failed,
+        skipped=skipped,
+        failure_categories=tuple(sorted(failure_categories)),
+    )
+    logger.info(
+        "FCM request summary: attempted=%s accepted=%s failed=%s skipped=%s",
+        result.attempted,
+        result.accepted,
+        result.failed,
+        result.skipped,
+    )
+    return result
 
 
-async def send_push_safely(recipients: list[tuple[str, str]], title: str, body: str, data: dict[str, str]) -> None:
+async def send_push_safely(
+    recipients: list[tuple[str, str]],
+    title: str,
+    body: str,
+    data: dict[str, str],
+) -> PushSendResult:
     try:
-        await send_push(recipients, title, body, data)
-    except Exception:
+        return await send_push(recipients, title, body, data)
+    except Exception as error:
         logger.exception("FCM delivery failed without affecting the API request")
+        valid_recipients = {
+            (owner.strip(), token.strip())
+            for owner, token in recipients
+            if owner.strip() and token.strip()
+        }
+        return PushSendResult(
+            attempted=len(valid_recipients),
+            failed=len(valid_recipients),
+            skipped=max(0, len(recipients) - len(valid_recipients)),
+            failure_categories=(type(error).__name__.lower(),),
+        )
