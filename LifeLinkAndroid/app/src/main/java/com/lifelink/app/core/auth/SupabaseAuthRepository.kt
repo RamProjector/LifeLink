@@ -338,7 +338,9 @@ class SupabaseAuthRepository(
                     sessionForSignOut = sessionStore.session.value
                         ?.takeIf { it.userId == activeSession.userId }
                         ?: activeSession
-                    sessionStore.clear()
+                    // Atomically clear only the session used for this logout. A newer
+                    // sign-in may have replaced it while push revocation was in flight.
+                    sessionStore.replace(sessionForSignOut, null)
                 }
                 try {
                     val response = api?.signOut(
@@ -361,8 +363,8 @@ class SupabaseAuthRepository(
                 }
             }
         } finally {
-            // Also clear if cancellation prevents the IO block from starting.
-            sessionStore.clear()
+            // Also clear on cancellation, but never erase a session saved by a newer sign-in.
+            sessionStore.replace(sessionForSignOut, null)
         }
     }
 
