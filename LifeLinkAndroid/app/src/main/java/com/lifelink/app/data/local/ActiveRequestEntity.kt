@@ -18,7 +18,7 @@ data class ActiveRequestEntity(
     val notificationsCreated: Int,
     val matchesResponded: Int,
     val reason: String?,
-    val lastUpdatedEpochMillis: Long
+    val lastUpdatedEpochMillis: Long,
 )
 
 @Dao
@@ -59,7 +59,7 @@ fun ActiveRequestEntity.toDomain(): ActiveRequestSnapshot = ActiveRequestSnapsho
     notificationsCreated = notificationsCreated,
     matchesResponded = matchesResponded,
     reason = reason,
-    lastUpdatedEpochMillis = lastUpdatedEpochMillis
+    lastUpdatedEpochMillis = lastUpdatedEpochMillis,
 )
 
 fun ActiveRequestSnapshot.toEntity(ownerId: String): ActiveRequestEntity = ActiveRequestEntity(
@@ -69,5 +69,5 @@ fun ActiveRequestSnapshot.toEntity(ownerId: String): ActiveRequestEntity = Activ
     notificationsCreated = notificationsCreated,
     matchesResponded = matchesResponded,
     reason = reason,
-    lastUpdatedEpochMillis = lastUpdatedEpochMillis
+    lastUpdatedEpochMillis = lastUpdatedEpochMillis,
 )
