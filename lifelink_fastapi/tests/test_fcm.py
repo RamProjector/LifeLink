@@ -63,3 +63,54 @@ def test_push_failure_does_not_fail_the_api_request_and_returns_outcome(monkeypa
     assert result.accepted == 0
     assert result.failed == 1
     assert result.failure_categories == ("runtimeerror",)
+
+
+def test_push_retries_transient_provider_failures_then_accepts(monkeypatch):
+    calls = []
+
+    def receive(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx.Response(503)
+        return httpx.Response(200, json={"name": "synthetic-message"})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(fcm, "_service_account", lambda: {"project_id": "synthetic-project"})
+    monkeypatch.setattr(fcm, "_access_token", lambda _: ("synthetic-token", "synthetic-project"))
+    monkeypatch.setattr(fcm.asyncio, "sleep", lambda _: asyncio.sleep(0))
+    monkeypatch.setattr(
+        fcm.httpx,
+        "AsyncClient",
+        lambda **kwargs: client(transport=httpx.MockTransport(receive), **kwargs),
+    )
+    result = asyncio.run(
+        fcm.send_push([("alice", "device-a")], "Update", "Open LifeLink", {})
+    )
+    assert len(calls) == 2
+    assert result.attempted == 1
+    assert result.accepted == 1
+    assert result.failed == 0
+
+
+def test_push_does_not_retry_permanent_provider_rejections(monkeypatch):
+    calls = []
+
+    def receive(request):
+        calls.append(request)
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(fcm, "_service_account", lambda: {"project_id": "synthetic-project"})
+    monkeypatch.setattr(fcm, "_access_token", lambda _: ("synthetic-token", "synthetic-project"))
+    monkeypatch.setattr(
+        fcm.httpx,
+        "AsyncClient",
+        lambda **kwargs: client(transport=httpx.MockTransport(receive), **kwargs),
+    )
+    result = asyncio.run(
+        fcm.send_push([("alice", "device-a")], "Update", "Open LifeLink", {})
+    )
+    assert len(calls) == 1
+    assert result.accepted == 0
+    assert result.failed == 1
+    assert result.failure_categories == ("provider_rejected",)
