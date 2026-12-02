@@ -9,9 +9,15 @@ import androidx.room.Query
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonDeserializationContext
+import com.google.gson.JsonDeserializer
+import com.google.gson.JsonElement
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.SubmitResult
+import com.lifelink.app.domain.RequestLocationSource
+import java.lang.reflect.Type
 import androidx.work.ListenableWorker.Result as WorkResult
 
 @Entity(tableName = "pending_submissions", primaryKeys = ["ownerId", "id"])
@@ -67,7 +73,23 @@ internal class PendingSubmissionProcessor(
         if (ownerId.isNullOrBlank() || draftId.isNullOrBlank()) return WorkResult.failure()
         if (currentUserId() != ownerId) return WorkResult.success()
         val pending = dao.findById(ownerId, draftId) ?: return WorkResult.success()
-        val draft = runCatching { Gson().fromJson(pending.payloadJson, EmergencyRequestDraft::class.java) }
+        val legacyCompatibleGson = GsonBuilder()
+            .registerTypeAdapter(
+                RequestLocationSource::class.java,
+                object : JsonDeserializer<RequestLocationSource> {
+                    override fun deserialize(
+                        json: JsonElement?,
+                        typeOfT: Type,
+                        context: JsonDeserializationContext,
+                    ): RequestLocationSource = RequestLocationSource.fromWire(
+                        json?.takeUnless { it.isJsonNull }?.asString,
+                    )
+                },
+            )
+            .create()
+        val draft = runCatching {
+            legacyCompatibleGson.fromJson(pending.payloadJson, EmergencyRequestDraft::class.java)
+        }
             .getOrNull() ?: return WorkResult.failure()
         if (draft.id != draftId) return WorkResult.failure()
         return when (val result = submit(ownerId, draft)) {
