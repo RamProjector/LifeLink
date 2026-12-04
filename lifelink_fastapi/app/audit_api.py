@@ -45,6 +45,14 @@ async def read_my_audit_events(
         },
     )
     rows = result.mappings().all()
+    total = int(await session.scalar(
+        text(
+            "SELECT count(*) FROM audit_events "
+            "WHERE actor_id = :actor_id "
+            "AND (CAST(:action AS varchar) IS NULL OR action = CAST(:action AS varchar))"
+        ),
+        {"actor_id": principal.subject, "action": action},
+    ) or 0)
 
     # Record that the account viewed its own activity, in the same transaction.
     await _write_audit(
@@ -71,4 +79,6 @@ async def read_my_audit_events(
         ],
         "limit": limit,
         "offset": offset,
+        "total": total,
+        "has_more": offset + len(rows) < total,
     }

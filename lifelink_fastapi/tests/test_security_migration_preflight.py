@@ -1,0 +1,326 @@
+"""Unit tests for the read-only migration drift classifier."""
+from __future__ import annotations
+
+from scripts.security_migration_preflight import REQUIREMENTS, classify
+
+
+def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
+    missing = missing or set()
+    requirements = {
+        item
+        for items in REQUIREMENTS.values()
+        for item in items
+        if not item.startswith(("role_registry:", "legacy_assignments:", "permission:"))
+    }
+    requirements.update({
+        "permission:security.mfa.recovery.approve",
+        "permission_mapped:security.mfa.recovery.approve",
+    })
+    present = requirements - missing
+    return {
+        "tables": sorted(
+            {
+                "lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
+                "lifelink_role_permissions", "lifelink_user_sessions", "lifelink_security_alerts",
+            }
+            | {item.split(":", 1)[1] for item in present if item.startswith("table:")}
+        ),
+        "column_types": [
+            item.split(":", 1)[1] for item in present if item.startswith("column_type:")
+        ],
+        "columns": [item.split(":", 1)[1] for item in present if item.startswith("column:")],
+        "indexes": [item.split(":", 1)[1] for item in present if item.startswith("index:")],
+        "valid_ready_indexes": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("valid_index:")
+        ],
+        "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
+        "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
+        "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
+        "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
+        "client_table_privileges": [
+            item for item in present if item.startswith("client_grant:")
+        ],
+        "client_sequence_privileges": [],
+        "sequences": [
+            "lifelink_push_delivery_outcomes_delivery_id_seq"
+        ] if "client_sequence_grants:zero" in present else [],
+        "client_worker_table_privileges": [],
+        "client_delivery_table_privileges": [],
+        "service_role_push_table_privileges": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("service_role_table:")
+        ],
+        "service_role_push_sequence_privileges": [
+            item.split(":", 1)[1]
+            for item in present
+            if item.startswith("service_role_sequence:")
+        ],
+        "rbac": {
+            "legacy_role_assignments": legacy_assignments,
+            "target_roles_present": 3,
+            "total_roles": 3,
+            "recovery_permission_present": int(
+                "permission:security.mfa.recovery.approve" in present
+            ),
+            "recovery_permission_mapped": int(
+                "permission_mapped:security.mfa.recovery.approve" in present
+            ),
+            "inspected_role": "service_role",
+            "role_bypasses_rls": True,
+            "rls_filters_user_roles": False,
+            "rls_filters_roles": False,
+            "rls_filters_permissions": False,
+            "rls_filters_role_permissions": False,
+            "can_read_user_roles": True,
+            "can_read_roles": True,
+            "can_read_permissions": True,
+            "can_read_role_permissions": True,
+        },
+    }
+
+
+def test_role_catalog_preview_exposes_permissions_and_aggregate_assignments_only():
+    data = snapshot()
+    data["role_catalog"] = [
+        {
+            "role_key": "admin",
+            "display_name": "Administrator",
+            "permission_keys": ["audit.read", "dashboard.read"],
+        }
+    ]
+    data["permission_registry"] = ["audit.read", "dashboard.read"]
+    data["assignment_counts"] = [{"role_key": "admin", "assignment_count": 0}]
+
+    report = classify(data)
+
+    assert report["rbac_catalog"]["roles"] == data["role_catalog"]
+    assert report["rbac_catalog"]["permission_keys"] == data["permission_registry"]
+    assert report["rbac_catalog"]["assignment_counts"] == data["assignment_counts"]
+    assert report["rbac_catalog"]["user_identifiers_returned"] is False
+
+
+def test_complete_catalog_is_reported_present_without_claiming_migrations_applied():
+    report = classify(snapshot())
+
+    missing = {
+        migration: item["missing"]
+        for migration, item in report["migrations"].items()
+        if item["status"] != "PRESENT"
+    }
+    assert not missing, f"Unexpected migration fixture gaps: {missing!r}"
+    assert report["safety"]["read_only"] is True
+    assert report["safety"]["migrations_applied"] is False
+    assert report["safety"]["ledger_not_used_as_proof_of_schema_state"] is True
+
+
+def test_partial_migration_is_distinguished_from_missing_migration():
+    report = classify(snapshot(missing={"index:ix_lifelink_security_scanner_runs_status"}))
+
+    assert report["migrations"]["022"]["status"] == "PARTIAL"
+    assert report["migrations"]["022"]["missing"] == [
+        "index:ix_lifelink_security_scanner_runs_status"
+    ]
+
+
+def test_031_detects_present_but_invalid_or_unready_indexes():
+    report = classify(snapshot(missing={
+        "valid_index:ix_audit_events_denied_peer_time"
+    }))
+
+    assert report["migrations"]["031"]["status"] == "PARTIAL"
+    assert report["migrations"]["031"]["missing"] == [
+        "valid_index:ix_audit_events_denied_peer_time"
+    ]
+
+
+def test_030_detects_direct_client_table_grants():
+    data = snapshot()
+    data["client_table_privileges"] = [
+        "PUBLIC.lifelink_security_alerts.SELECT",
+        "authenticated.lifelink_user_sessions.UPDATE",
+    ]
+
+    report = classify(data)
+
+    assert report["migrations"]["030"]["status"] == "PARTIAL"
+    assert report["migrations"]["030"]["missing"] == ["client_grants:zero"]
+
+def test_030_zero_grant_guard_requires_all_six_tables_to_exist():
+    data = snapshot()
+    data["tables"].remove("lifelink_roles")
+
+    report = classify(data)
+
+    assert report["migrations"]["030"]["status"] == "PARTIAL"
+    assert "client_grants:zero" in report["migrations"]["030"]["missing"]
+
+
+def test_032_and_033_detect_direct_client_table_grants():
+    data = snapshot()
+    data["client_worker_table_privileges"] = ["anon.lifelink_admin_push_worker_heartbeats.SELECT"]
+    data["client_delivery_table_privileges"] = ["authenticated.lifelink_push_delivery_outcomes.INSERT"]
+
+    report = classify(data)
+
+    assert "client_worker_grants:zero" in report["migrations"]["032"]["missing"]
+    assert "client_delivery_grants:zero" in report["migrations"]["033"]["missing"]
+
+
+def test_033_detects_direct_client_sequence_grants():
+    data = snapshot()
+    data["client_sequence_privileges"] = [
+        "anon.lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    ]
+
+    report = classify(data)
+
+    assert report["migrations"]["033"]["status"] == "PARTIAL"
+    assert report["migrations"]["033"]["missing"] == ["client_sequence_grants:zero"]
+
+def test_032_requires_backend_worker_heartbeat_table_grants():
+    report = classify(snapshot(missing={
+        "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"
+    }))
+
+    assert report["migrations"]["032"]["status"] == "PARTIAL"
+    assert report["migrations"]["032"]["missing"] == [
+        "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"
+    ]
+
+
+def test_033_requires_backend_delivery_table_and_sequence_grants():
+    report = classify(snapshot(missing={
+        "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+        "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    }))
+
+    assert report["migrations"]["033"]["status"] == "PARTIAL"
+    assert report["migrations"]["033"]["missing"] == [
+        "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+        "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE",
+    ]
+
+
+def test_024_is_blocked_when_legacy_roles_have_assignments():
+    report = classify(snapshot(legacy_assignments=2))
+
+    assert report["migrations"]["024"]["status"] == "BLOCKED_LEGACY_ASSIGNMENTS"
+    assert "legacy_assignments:zero" in report["migrations"]["024"]["missing"]
+
+
+def test_028_detects_permission_without_admin_mapping():
+    report = classify(snapshot(missing={"permission_mapped:security.mfa.recovery.approve"}))
+
+    assert report["migrations"]["028"]["status"] == "PARTIAL"
+    assert report["migrations"]["028"]["missing"] == [
+        "permission_mapped:security.mfa.recovery.approve"
+    ]
+
+
+def test_024_flags_unassigned_extra_role_definitions_for_review():
+    data = snapshot()
+    data["rbac"]["total_roles"] = 4
+
+    report = classify(data)
+
+    assert report["migrations"]["024"]["status"] == "PARTIAL"
+    assert "role_registry:requester,donor,admin" in report["migrations"]["024"]["missing"]
+
+
+def test_preflight_rejects_non_postgresql_urls_without_connecting():
+    import asyncio
+
+    import pytest
+
+    from scripts.security_migration_preflight import inspect
+
+    with pytest.raises(ValueError, match="PostgreSQL URL"):
+        asyncio.run(inspect("sqlite:///not-a-real-database.db"))
+
+def test_preflight_failure_output_withholds_raw_exception_details(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    async def fail(_database_url):
+        raise RuntimeError("postgres://private-user:private-password@db.internal:5432/app SELECT secret_value")
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://placeholder.invalid/app")
+    monkeypatch.setattr(preflight, "inspect", fail)
+
+    assert asyncio.run(preflight.main()) == 1
+    captured = capsys.readouterr()
+    report = json.loads(captured.err)
+
+    assert report == {
+        "error": "preflight_failed",
+        "error_type": "RuntimeError",
+        "error_code": None,
+        "message": "catalog preflight failed; exception details withheld",
+    }
+    assert "private-password" not in captured.err
+    assert "db.internal" not in captured.err
+    assert "secret_value" not in captured.err
+    assert captured.out == ""
+
+
+def test_preflight_normalizes_reserved_password_characters_and_sslmode():
+    from scripts.security_migration_preflight import normalize_database_url
+
+    normalized = normalize_database_url(
+        "postgresql://backup-user:p%40ss%23word@db.example.test:5432/lifelink?sslmode=require"
+    )
+
+    assert normalized.startswith("postgresql+asyncpg://backup-user:p%40ss%23word@")
+    assert "ssl=require" in normalized
+    assert "sslmode=" not in normalized
+
+
+def test_preflight_prefers_lifelink_database_url(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    observed = []
+
+    async def inspect(database_url):
+        observed.append(database_url)
+        return {"safety": {"read_only": True}}
+
+    monkeypatch.setenv("LIFELINK_DATABASE_URL", "postgresql://preferred.invalid/lifelink")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://fallback.invalid/lifelink")
+    monkeypatch.setattr(preflight, "inspect", inspect)
+
+    assert asyncio.run(preflight.main()) == 0
+    assert observed == ["postgresql://preferred.invalid/lifelink"]
+    assert json.loads(capsys.readouterr().out)["safety"]["read_only"] is True
+
+
+def test_preflight_failure_preserves_only_a_safe_database_sqlstate(monkeypatch, capsys):
+    import asyncio
+    import json
+
+    from scripts import security_migration_preflight as preflight
+
+    class DriverConnectionError(Exception):
+        sqlstate = "08001"
+
+    async def fail(_database_url):
+        raise DriverConnectionError(
+            "could not connect to postgresql://private:secret@db.internal/app"
+        )
+
+    monkeypatch.setenv("LIFELINK_DATABASE_URL", "postgresql://placeholder.invalid/app")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setattr(preflight, "inspect", fail)
+
+    assert asyncio.run(preflight.main()) == 1
+    report = json.loads(capsys.readouterr().err)
+    assert report["error_code"] == "08001"
+    assert "db.internal" not in json.dumps(report)
+    assert "secret" not in json.dumps(report)

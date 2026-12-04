@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -92,6 +93,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.common.api.ResolvableApiException
+import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
@@ -102,6 +104,7 @@ import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.Urgency
 import com.lifelink.app.feature.privacy.MatchedDonorProfileScreen
@@ -906,6 +909,19 @@ private fun LocationStep(
     val scope = rememberCoroutineScope()
     var locationCaptureRequest by remember { mutableStateOf(0) }
     var locationMessage by remember { mutableStateOf<String?>(null) }
+    var hasPreciseLocationPermission by remember { mutableStateOf(false) }
+    var hasApproximateLocationPermission by remember { mutableStateOf(false) }
+    fun refreshLocationPermissionState() {
+        hasPreciseLocationPermission = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        hasApproximateLocationPermission = ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+    val hasLocationPermission = hasPreciseLocationPermission || hasApproximateLocationPermission
     val locationSource = locationSourceLabel(draft.locationSource)
     var fullMapVisible by remember { mutableStateOf(false) }
     val settingsResolutionLauncher =
@@ -918,50 +934,84 @@ private fun LocationStep(
                 locationMessage = "Location services remain off. You can choose a point on the map or enter coordinates manually."
             }
         }
+    val appSettingsLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            refreshLocationPermissionState()
+            if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
+                locationCaptureRequest++
+            } else {
+                locationMessage = "Location access is still off. You can choose a point on the map or enter coordinates manually."
+            }
+        }
     var manualLatitude by remember { mutableStateOf(draft.requesterLatitude?.toString().orEmpty()) }
     var manualLongitude by remember { mutableStateOf(draft.requesterLongitude?.toString().orEmpty()) }
     val locationPermissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
-        ) { permissions ->
-            if (permissions[android.Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-                permissions[android.Manifest.permission.ACCESS_COARSE_LOCATION] == true
-            ) {
+        ) { _ ->
+            refreshLocationPermissionState()
+            if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
+            } else {
+                locationMessage = "Location permission was not granted. You can still choose a point on the map " +
+                    "or enter coordinates manually."
             }
         }
     LaunchedEffect(Unit) {
-        val hasLocationPermission =
-            ContextCompat.checkSelfPermission(
-                context,
-                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-            ) == PackageManager.PERMISSION_GRANTED ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    android.Manifest.permission.ACCESS_FINE_LOCATION,
-                ) == PackageManager.PERMISSION_GRANTED
-        if (draft.requesterLatitude == null && hasLocationPermission) locationCaptureRequest++
+        refreshLocationPermissionState()
+        if (
+            draft.requesterLatitude == null &&
+            (hasPreciseLocationPermission || hasApproximateLocationPermission)
+        ) {
+            locationCaptureRequest++
+        }
     }
     LaunchedEffect(locationCaptureRequest) {
         if (locationCaptureRequest == 0) return@LaunchedEffect
+        refreshLocationPermissionState()
+        if (!hasPreciseLocationPermission && !hasApproximateLocationPermission) {
+            locationMessage = "Location permission is not available. Choose a point on the map or enter coordinates manually."
+            return@LaunchedEffect
+        }
+        val precisePermission = hasPreciseLocationPermission
         val provider = LocationProvider(context)
         locationMessage = "Checking device location settings…"
         provider.checkLocationSettings(
             onReady = {
                 scope.launch {
                     locationMessage = "Finding your current location…"
-                    provider.currentLocation()?.let { location ->
-                        onAction(
-                            EmergencyRequestAction.SetGpsLocation(
-                                location.latitude,
-                                location.longitude,
-                                location.precisionMeters,
-                                source = location.provider,
-                            ),
-                        )
-                        locationMessage =
-                            "Map centered on ${locationSourceLabel(location.provider)} (accuracy ±${location.precisionMeters} m)."
-                    } ?: run { locationMessage = "Could not get a current fix. Try again or choose a location manually." }
+                    when (val result = provider.currentLocationResult(precise = precisePermission)) {
+                        is LocationCaptureResult.Success -> {
+                            val location = result.location
+                            onAction(
+                                EmergencyRequestAction.SetGpsLocation(
+                                    location.latitude,
+                                    location.longitude,
+                                    location.precisionMeters,
+                                    source = RequestLocationSource.fromWire(location.provider),
+                                ),
+                            )
+                            val sourceLabel = locationSourceLabel(
+                                RequestLocationSource.fromWire(location.provider),
+                            )
+                            val permissionMode = if (precisePermission) "Precise" else "Approximate"
+                            locationMessage = "$permissionMode access: map centered on $sourceLabel " +
+                                "(accuracy ±${location.precisionMeters} m)."
+                        }
+                        LocationCaptureResult.TimedOut ->
+                            locationMessage = "No recent GPS fix was available before the request timed out. " +
+                                "Try again or choose a location manually."
+                        LocationCaptureResult.InvalidFix ->
+                            locationMessage = "The device returned an invalid location or accuracy reading. " +
+                                "Choose a point on the map or enter coordinates manually."
+                        LocationCaptureResult.PermissionDenied -> {
+                            refreshLocationPermissionState()
+                            locationMessage = "Location permission was denied or revoked. Grant access or choose a point manually."
+                        }
+                        LocationCaptureResult.Unavailable ->
+                            locationMessage = "The location service could not complete the request. " +
+                                "Check device settings or choose a location manually."
+                    }
                 }
             },
             onNeedsResolution = { error: ResolvableApiException ->
@@ -973,6 +1023,7 @@ private fun LocationStep(
                 }
             },
             onFailure = { locationMessage = "Device location is unavailable. Choose a location manually." },
+            precise = precisePermission,
         )
     }
     LaunchedEffect(draft.requesterLatitude, draft.requesterLongitude) {
@@ -984,6 +1035,28 @@ private fun LocationStep(
     }
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Heading("Approximate location", "Used to find nearby potential donors. Your exact location stays private.")
+        Text(
+            when {
+                hasPreciseLocationPermission -> "Precise device-location access is enabled. The measured accuracy appears after capture."
+                hasApproximateLocationPermission ->
+                    "Approximate device-location access is enabled. " +
+                        "Switch to Precise in app settings for a tighter fix."
+                else -> "Location access is off. You can still choose a point on the map."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (hasApproximateLocationPermission && !hasPreciseLocationPermission) {
+            TextButton(
+                onClick = {
+                    appSettingsLauncher.launch(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", context.packageName, null)
+                        },
+                    )
+                },
+            ) { Text("Open app permissions") }
+        }
         locationMessage?.let {
             Text(
                 it,
@@ -995,12 +1068,16 @@ private fun LocationStep(
         OutlinedButton(
             modifier = Modifier.fillMaxWidth(),
             onClick = {
-                locationPermissionLauncher.launch(
-                    arrayOf(
-                        android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                        android.Manifest.permission.ACCESS_FINE_LOCATION,
-                    ),
-                )
+                if (hasLocationPermission) {
+                    locationCaptureRequest++
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        ),
+                    )
+                }
             },
         ) { Text(if (draft.requesterLatitude == null) "Show my location" else "Show my location again") }
         Text("Choose a point", fontWeight = FontWeight.SemiBold)
@@ -1012,7 +1089,7 @@ private fun LocationStep(
                         latitude,
                         longitude,
                         500,
-                        source = "manual_pin",
+                        source = RequestLocationSource.MANUAL_PIN,
                     ),
                 )
             },
@@ -1087,7 +1164,7 @@ private fun LocationStep(
                                 latitude,
                                 longitude,
                                 500,
-                                source = "manual_coordinates",
+                                source = RequestLocationSource.MANUAL_COORDINATES,
                             ),
                         )
                         locationMessage = "Approximate location set from your coordinates."
@@ -1141,7 +1218,7 @@ private fun LocationStep(
                                 latitude,
                                 longitude,
                                 500,
-                                source = "manual_pin",
+                                source = RequestLocationSource.MANUAL_PIN,
                             ),
                         )
                     },
@@ -1604,15 +1681,15 @@ private fun CriticalSheet(draft: EmergencyRequestDraft, onAction: (EmergencyRequ
 }
 
 /** Reports whether both request coordinates are present without exposing their values. */
-private fun locationSourceLabel(source: String): String = when (source) {
-    "fused" -> "Fused location provider"
-    "gps" -> "GNSS provider"
-    "network" -> "Network-assisted provider"
-    "passive" -> "Passive location provider"
-    "manual_pin" -> "Manually selected map point"
-    "manual_coordinates" -> "Manually entered coordinates"
-    "facility" -> "Selected nearby facility"
-    else -> "Location source not reported"
+private fun locationSourceLabel(source: RequestLocationSource): String = when (source) {
+    RequestLocationSource.FUSED -> "Fused location provider"
+    RequestLocationSource.GPS -> "GNSS provider"
+    RequestLocationSource.NETWORK -> "Network-assisted provider"
+    RequestLocationSource.PASSIVE -> "Passive location provider"
+    RequestLocationSource.MANUAL_PIN -> "Manually selected map point"
+    RequestLocationSource.MANUAL_COORDINATES -> "Manually entered coordinates"
+    RequestLocationSource.FACILITY -> "Selected nearby facility"
+    RequestLocationSource.UNKNOWN -> "Location source not reported"
 }
 
 private fun locationSummary(draft: EmergencyRequestDraft): String =

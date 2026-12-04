@@ -18,6 +18,7 @@ from app.security import (
     _claim_says_unverified,
     _get_principal,
     _has_verification_claim,
+    device_class,
     require_verified_email,
 )
 
@@ -97,3 +98,104 @@ def test_get_profile_allows_verified_principal_past_the_gate():
     with pytest.raises(HTTPException) as exc:
         asyncio.run(get_profile(session=_StubSession(), principal=principal))
     assert exc.value.status_code == 404
+
+
+# ------------------------------------------------------------ audit device label
+
+@pytest.mark.parametrize(
+    ("user_agent", "expected"),
+    [
+        ("Mozilla/5.0 (Linux; Android 15; Pixel 9 Build/AP3A)", "Android device"),
+        ("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X)", "iOS device"),
+        ("Mozilla/5.0 (Windows NT 10.0; Win64; x64)", "Windows device"),
+        ("Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", "macOS device"),
+        ("Mozilla/5.0 (X11; Linux x86_64)", "Linux device"),
+        ("okhttp/4.12.0", "Unknown device"),
+        ("axios/1.7.0", "Unknown device"),
+        ("iOS app", "iOS device"),
+        ("", "Unknown device"),
+        (None, "Unknown device"),
+    ],
+)
+def test_device_class_reduces_user_agent_to_coarse_platform(user_agent, expected):
+    label = device_class(user_agent)
+    assert label == expected
+    assert "Mozilla" not in label
+    assert "Pixel" not in label
+    assert "18_1" not in label
+
+@pytest.mark.parametrize(("raw_value", "expected"), [
+    ("1", True), ("true", True), ("yes", True), ("on", True),
+    ("0", False), ("false", False), ("no", False), ("off", False),
+    ("unexpected", True),
+])
+def test_auth_required_uses_shared_fail_closed_boolean_parser(monkeypatch, raw_value, expected):
+    from app.security import auth_required
+
+    monkeypatch.setenv("LIFELINK_AUTH_REQUIRED", raw_value)
+    assert auth_required(default=True) is expected
+
+
+def test_auth_required_defaults_to_required_when_unset(monkeypatch):
+    from app.security import auth_required
+
+    monkeypatch.delenv("LIFELINK_AUTH_REQUIRED", raising=False)
+    assert auth_required() is True
+    assert auth_required(default=False) is False
+
+
+@pytest.mark.parametrize(
+    ("assurance_claim", "expected"),
+    [
+        ("aal1", "aal1"),
+        ("aal2", "aal2"),
+        ("aal3", "unknown"),
+        (None, "unknown"),
+    ],
+)
+def test_supabase_jwt_assurance_claim_is_preserved_or_fails_closed(monkeypatch, assurance_claim, expected):
+    from app import security
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+    monkeypatch.setenv("SUPABASE_JWT_ISSUER", "https://project.example/auth/v1")
+
+    class _SigningKey:
+        key = object()
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            assert token == "signed-access-token"
+            return _SigningKey()
+
+    claims = {"sub": "admin-1", "iat": 1, "exp": 4_102_444_800}
+    if assurance_claim is not ...:
+        claims["aal"] = assurance_claim
+
+    monkeypatch.setattr(security, "_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(security.jwt, "decode", lambda *args, **kwargs: claims)
+
+    principal = security._verify_supabase_token("signed-access-token")
+    assert principal.assurance_level == expected
+
+
+def test_supabase_jwt_missing_assurance_claim_defaults_to_aal1(monkeypatch):
+    from app import security
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+
+    class _SigningKey:
+        key = object()
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            return _SigningKey()
+
+    monkeypatch.setattr(security, "_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(
+        security.jwt,
+        "decode",
+        lambda *args, **kwargs: {"sub": "admin-1", "iat": 1, "exp": 4_102_444_800},
+    )
+
+    principal = security._verify_supabase_token("signed-access-token")
+    assert principal.assurance_level == "aal1"

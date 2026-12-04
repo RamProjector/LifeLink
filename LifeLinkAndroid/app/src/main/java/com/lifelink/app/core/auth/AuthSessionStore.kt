@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets.UTF_8
 import java.security.KeyStore
+import java.util.UUID
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -237,6 +238,7 @@ class AuthSessionStore internal constructor(
             .put("refresh_token", session.refreshToken)
             .put("user_id", session.userId)
             .put("email", session.email)
+            .put("session_identity", session.sessionIdentity)
             .toString()
             .toByteArray(UTF_8)
 
@@ -247,6 +249,7 @@ class AuthSessionStore internal constructor(
             refreshToken = json.optString("refresh_token"),
             userId = json.optString("user_id"),
             email = json.optString("email"),
+            sessionIdentity = json.optString("session_identity").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
         )
     }
 
@@ -256,4 +259,10 @@ class AuthSessionStore internal constructor(
     }
 }
 
-data class AuthSession(val accessToken: String, val refreshToken: String, val userId: String, val email: String)
+data class AuthSession(
+    val accessToken: String,
+    val refreshToken: String,
+    val userId: String,
+    val email: String,
+    val sessionIdentity: String = UUID.randomUUID().toString(),
+)

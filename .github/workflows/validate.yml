@@ -29,11 +29,19 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
-      - name: Install PostgreSQL integration-test server
-        run: pip install pgserver
+      - name: Install PostgreSQL integration-test server and matching client
+        run: |
+          pip install pgserver
+          sudo apt-get update
+          sudo apt-get install -y ca-certificates curl gnupg
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl --retry 5 --retry-all-errors --retry-delay 2 -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor --yes -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client-16
       - name: Require PostgreSQL integration-test server
         run: python -c "import pgserver; print('pgserver is available; PostgreSQL end-to-end tests must run')"
-      - run: python -m compileall -q app tests
+      - run: python -m compileall -q app tests scripts
       - name: Check every table has an explicit RLS decision
         run: python ../scripts/check_rls_policies.py
       - name: Run backend tests including PostgreSQL end-to-end tests
@@ -51,9 +59,9 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements-dev.txt
       - name: Ruff lint
-        run: ruff check app tests
+        run: ruff check app tests scripts
       - name: Mypy type check
-        run: mypy app
+        run: mypy app scripts
 
   android:
     runs-on: ubuntu-latest

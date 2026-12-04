@@ -89,6 +89,20 @@ class AuthRefreshTest {
         assertNull(store.session.value)
     }
 
+    @Test fun delayedSignOutDoesNotClearANewerSignedInAccount() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204).setHeadersDelay(300, TimeUnit.MILLISECONDS))
+
+        val signOut = async(kotlinx.coroutines.Dispatchers.IO) { repository.signOut() }
+        assertNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+
+        val bob = original.copy(userId = "bob", accessToken = "bob-token")
+        store.save(bob)
+
+        assertTrue(signOut.await().isSuccess)
+        assertEquals(bob, store.session.value)
+        assertEquals("bob-token", store.accessToken())
+    }
+
     @Test fun refreshDoesNotReplaceAnotherSignedInAccount() = runBlocking {
         server.enqueue(
             MockResponse().setBody("""{"access_token":"fresh","user":{"id":"alice"}}""")

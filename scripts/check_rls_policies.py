@@ -31,9 +31,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = REPO_ROOT / "lifelink_fastapi" / "sql"
 
 # Tables that are intentionally reachable only through the FastAPI service and
-# are NOT exposed to PostgREST. They still rely on the API's ownership checks;
-# RLS is not enabled because no client role is ever granted access to them.
-# Keep this list small and justified — it is the documented gap.
+# are NOT exposed to PostgREST. They rely on the API's ownership checks and
+# explicit database grants; RLS may be enabled without client policies as an
+# additional defense. Keep this list small and justified.
 BACKEND_ONLY_TABLES: dict[str, str] = {
     "facilities": "Reference data; read-only through the API, never queried by a client role.",
     "donors": "Donor rows are matched and filtered server-side; a client role must never read them directly.",
@@ -58,6 +58,13 @@ BACKEND_ONLY_TABLES: dict[str, str] = {
     "lifelink_user_roles": "RBAC user-role assignments; RLS is enabled and all reads/writes are mediated by FastAPI using the backend database identity; no client role receives direct access.",
     "lifelink_role_permissions": "RBAC role-permission mappings; RLS is enabled and all reads/writes are mediated by FastAPI using the backend database identity; no client role receives direct access.",
     "lifelink_role_security_findings": "RBAC-03 role policy findings; RLS is enabled and the table is accessible only through FastAPI using the backend database identity; no client role receives direct access.",
+    "lifelink_security_scanner_runs": "IDS/IPS scanner health telemetry; RLS is enabled and status is exposed only through the authenticated Admin API; no client role receives direct table access.",
+    "lifelink_admin_push_subscriptions": "Encrypted browser push endpoints and subscription keys; RLS is enabled and subscription lifecycle is mediated only by the authenticated Admin API.",
+    "lifelink_admin_notification_deliveries": "Private administrator notification outbox and provider delivery state; RLS is enabled and worker/API access is backend-only.",
+    "lifelink_admin_mfa_recovery_approvals": "Two-operator MFA recovery approvals; RLS is enabled with no client policies and only the authenticated backend database identity receives table privileges.",
+    "lifelink_security_subject_blocks": "Temporary account restrictions and enforcement metadata; RLS is enabled and all reads/writes are mediated by the authenticated FastAPI backend, never client roles.",
+    "lifelink_admin_push_worker_heartbeats": "Per-process administrator Web Push worker liveness; RLS is enabled and heartbeat writes and reads are restricted to the FastAPI backend identity.",
+    "lifelink_push_delivery_outcomes": "Privacy-safe per-recipient FCM delivery outcomes; RLS is enabled and delivery status is written/read only by the FastAPI backend, never client roles.",
 }
 
 # SQL comments must be removed before matching: a commented-out
@@ -74,15 +81,26 @@ def _strip_sql_comments(sql: str) -> str:
 
 
 CREATE_TABLE_RE = re.compile(
-    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)",
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(?:[a-zA-Z_][a-zA-Z0-9_]*\s*\.\s*)?([a-zA-Z_][a-zA-Z0-9_]*)",
     re.IGNORECASE,
 )
 ENABLE_RLS_RE = re.compile(
-    r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?([a-zA-Z_][a-zA-Z0-9_]*)\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY",
+    r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?(?:[a-zA-Z_][a-zA-Z0-9_]*\s*\.\s*)?([a-zA-Z_][a-zA-Z0-9_]*)\s+ENABLE\s+ROW\s+LEVEL\s+SECURITY",
     re.IGNORECASE,
 )
 CREATE_POLICY_RE = re.compile(
-    r"CREATE\s+POLICY\s+[a-zA-Z0-9_]+\s+ON\s+([a-zA-Z_][a-zA-Z0-9_]*)",
+    r"CREATE\s+POLICY\s+[a-zA-Z0-9_]+\s+ON\s+(?:[a-zA-Z_][a-zA-Z0-9_]*\s*\.\s*)?([a-zA-Z_][a-zA-Z0-9_]*)",
+    re.IGNORECASE,
+)
+
+# This checker intentionally supports one application schema. Qualified DDL
+# must target public; rejecting any other schema prevents same-named tables in
+# separate schemas from being silently merged into one name-only inventory.
+QUALIFIED_TABLE_SCHEMA_RE = re.compile(
+    r"(?:CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|"
+    r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?|"
+    r"CREATE\s+POLICY\s+[a-zA-Z0-9_]+\s+ON\s+)"
+    r"([a-zA-Z_][a-zA-Z0-9_]*)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)",
     re.IGNORECASE,
 )
 
@@ -105,6 +123,18 @@ def main() -> int:
     Returns 0 when every table has an explicit decision, 1 otherwise.
     """
     sql = _read_sql()
+
+    non_public_qualified = sorted({
+        schema.lower()
+        for schema, _table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
+        if schema.lower() != "public"
+    })
+    if non_public_qualified:
+        print(
+            "FAIL: this checker supports the public application schema only; "
+            "found qualified DDL in: " + ", ".join(non_public_qualified)
+        )
+        return 1
 
     tables = {name.lower() for name in CREATE_TABLE_RE.findall(sql)}
     rls_enabled = {name.lower() for name in ENABLE_RLS_RE.findall(sql)}

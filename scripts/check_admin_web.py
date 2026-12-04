@@ -18,11 +18,11 @@ HTML_PATH = ROOT / "admin-web" / "index.html"
 ICONS_PATH = ROOT / "admin-web" / "icons.js"
 MFA_JS_PATH = ROOT / "admin-web" / "mfa.js"
 MFA_TEST_PATH = ROOT / "scripts" / "test_admin_mfa.js"
+SERVICE_WORKER_PATH = ROOT / "admin-web" / "service-worker.js"
 ADMIN_API_PATH = ROOT / "lifelink_fastapi" / "app" / "admin_api.py"
-ANDROID_MFA_GATE_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "feature" / "admin" / "AdminMfaGateScreen.kt"
-ANDROID_AUTH_REPO_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "core" / "auth" / "SupabaseAuthRepository.kt"
 ANDROID_MAIN_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "MainActivity.kt"
 ANDROID_API_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "data" / "remote" / "LifeLinkApi.kt"
+ANDROID_NOTIFICATIONS_PATH = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "core" / "notifications" / "LifeLinkNotifications.kt"
 
 
 class DocumentCheck(HTMLParser):
@@ -53,16 +53,15 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, ADMIN_API_PATH, ANDROID_MFA_GATE_PATH, ANDROID_AUTH_REPO_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH)):
+    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH, ANDROID_NOTIFICATIONS_PATH)):
         fail("admin website entry point, SVG icon library, or MFA module/tests are missing")
 
     html = HTML_PATH.read_text(encoding="utf-8")
     icons = ICONS_PATH.read_text(encoding="utf-8")
     admin_api = ADMIN_API_PATH.read_text(encoding="utf-8")
-    android_mfa = ANDROID_MFA_GATE_PATH.read_text(encoding="utf-8")
-    android_auth = ANDROID_AUTH_REPO_PATH.read_text(encoding="utf-8")
     android_main = ANDROID_MAIN_PATH.read_text(encoding="utf-8")
     android_api = ANDROID_API_PATH.read_text(encoding="utf-8")
+    android_notifications = ANDROID_NOTIFICATIONS_PATH.read_text(encoding="utf-8")
     parser = DocumentCheck()
     parser.feed(html)
     parser.close()
@@ -89,16 +88,31 @@ def main() -> None:
     csp = csp_match.group(1)
     script_hash = base64.b64encode(hashlib.sha256(inline_scripts[0].encode("utf-8")).digest()).decode("ascii")
     if f"'sha256-{script_hash}'" not in csp:
-        fail("Content Security Policy hash does not match the inline application script")
+        fail(f"Content Security Policy hash does not match the inline application script; expected sha256-{script_hash}")
     script_policy = re.search(r"(?:^|;)\s*script-src\s+([^;]+)", csp)
     if not script_policy or "'unsafe-inline'" in script_policy.group(1):
         fail("inline application scripts must be hash-authorized, not allowed with unsafe-inline")
     if "object-src 'none'" not in csp:
         fail("Content Security Policy must disable embedded object content")
+    if "worker-src 'self'" not in csp:
+        fail("service workers must be restricted to the same origin")
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
-    if "localStorage" in html or "sessionStorage" in html:
-        fail("administrator access and recovery tokens must not be persisted in browser storage")
+    storage_calls = re.findall(
+        r"(?:localStorage|sessionStorage)[.](?:getItem|setItem|removeItem)[(]([^)]*)[)]",
+        html,
+    )
+    # The only permitted persistent browser state is a per-account-scope hash of
+    # a Web Push endpoint awaiting server-side revocation. Auth, refresh, MFA, and
+    # recovery credentials must remain in memory and must never enter Web Storage.
+    if (
+        "sessionStorage" in html
+        or storage_calls != ["key", "key,hash", "key"]
+        or "pendingPushRevocationStorageKey" not in html
+        or "pushEndpointHash" not in html
+        or re.search(r"(?:accessToken|refreshToken|recoveryAccessToken|access_token|refresh_token)", ",".join(storage_calls))
+    ):
+        fail("only scoped hashed Web Push revocation metadata may use browser storage; administrator access and recovery tokens must remain in memory")
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
         fail("admin console must prevent referrer leakage and search indexing")
 
@@ -131,7 +145,7 @@ def main() -> None:
         fail("index.html does not load the reusable ./icons.js module")
     if not parser.mfa_script_found:
         fail("index.html does not load the admin MFA transport module")
-    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH):
+    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
         result = subprocess.run(
             ["node", "--check", str(javascript_path)],
             capture_output=True,
@@ -153,6 +167,29 @@ def main() -> None:
     if "localStorage" in mfa_source or "sessionStorage" in mfa_source:
         fail("admin MFA tokens must remain in memory and never use browser storage")
 
+    android_admin_screens = ROOT / "LifeLinkAndroid" / "app" / "src" / "main" / "java" / "com" / "lifelink" / "app" / "feature" / "admin"
+    if android_admin_screens.exists():
+        fail("administrator screens must remain web-only and must not ship in the Android app")
+
+    if (
+        "AdminConsoleScreen" in android_main
+        or "AdminMfaGateScreen" in android_main
+        or re.search(r"""["']/?v1/admin/""", android_api) is not None
+        or "adminPreflight" in android_api
+        or "adminMfaEvent" in android_api
+    ):
+        fail("Android app must not expose administrator screens, MFA gates, or administrator API contracts")
+
+    if (
+        "internal fun notificationAccountTag(ownerId: String)" not in android_notifications
+        or "manager.activeNotifications" not in android_notifications
+        or "filter { it.tag == accountTag || it.tag == null }" not in android_notifications
+        or "notify(notificationAccountTag(ownerId)" not in android_notifications
+        or "notify(ownerId," in android_notifications
+        or "it.tag == ownerId" in android_notifications
+    ):
+        fail("Android notification cleanup must use opaque account-scoped tags, not raw Auth user IDs")
+
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
     if "innerHTML" in icons or "eval(" in icons:
@@ -171,6 +208,17 @@ def main() -> None:
     ):
         fail("overview must visualize validated live dashboard totals with an accessible chart")
 
+    if (
+        "FROM auth.users u" not in admin_api
+        or "LEFT JOIN lifelink_user_roles ur" not in admin_api
+        or "LEFT JOIN lifelink_role_permissions rp" not in admin_api
+        or "array_agg(DISTINCT perm.permission_key" not in admin_api
+        or "RBAC roles & admin grants" not in html
+        or "mapped admin grants" not in html
+        or "u.has_profile?" not in html
+    ):
+        fail("user inventory must include every Auth account, active RBAC roles/permissions, and profile-safe capability controls")
+
     if "data-table-export" not in html or "URL.createObjectURL(blob)" not in html:
         fail("admin data tables must provide client-side CSV export")
     if "const csvCell" not in html or "rows.filter(row=>!row.hidden)" not in html:
@@ -178,8 +226,16 @@ def main() -> None:
     if "if(/^[=+@" not in html or "text=" not in html:
         fail("CSV export must neutralize spreadsheet formula starters")
 
-    if "audit-action-filter" not in html or "auditAction?" not in html or "audit-filter-apply" not in html:
-        fail("audit history must expose its exact-action server-side filter")
+    if (
+        "audit-action-filter" not in html
+        or "audit-actor-filter" not in html
+        or "auditActor?" not in html
+        or "actor_id=" not in html
+        or "auditAction?" not in html
+        or "audit-filter-apply" not in html
+        or 'actor_id: str | None = Query(default=None, max_length=128)' not in admin_api
+    ):
+        fail("audit history must expose exact-action and per-user server-side filters")
 
     if (
         '@router.get("/preflight")' not in admin_api
@@ -203,23 +259,6 @@ def main() -> None:
     ):
         fail("operational admin routes must enforce AAL2 and two server-confirmed TOTP factors; only MFA audit receipts may use the AAL2 enrollment gate")
 
-    if (
-        "adminPreflight()" not in android_api
-        or "adminMfaEvent(" not in android_api
-        or "AdminMfaGateScreen(" not in android_main
-        or "account.api.adminPreflight()" not in android_main
-        or "listMfaFactors(" not in android_auth
-        or "enrollMfaTotp(" not in android_auth
-        or "challengeMfa(" not in android_auth
-        or "verifyMfaTotp(" not in android_auth
-        or "verifiedTotpFactors(factors)" not in android_mfa
-        or "verifiedFactorCount = pendingAuditCount" not in android_mfa
-        or "repository.assuranceLevel(activeSession.accessToken)" not in android_mfa
-        or "nextAdminMfaStep(" not in android_mfa
-        or "AdminMfaStep.RELOAD_FACTORS" not in android_mfa
-    ):
-        fail("Android administrator access must use Supabase TOTP enrollment/challenge, AAL2, and two verified factors")
-
     if "audit-correlation-filter" not in html or "errors-correlation-filter" not in html or "correlation_id" not in admin_api:
         fail("audit and error history must support server-side correlation ID tracing")
     if '"SELECT id, log_id, actor_id, action, actions, description, session_id, ip_address, timestamp, device_used, "' not in admin_api:
@@ -228,8 +267,97 @@ def main() -> None:
     if 'id="alert-status-filter"' not in html or 'alertStatus?"&status="' not in html:
         fail("security alerts must expose and use the server-side status filter")
 
-    if 'id="role-integrity-table"' not in html or '/v1/admin/security/role-integrity?limit=50&offset=0&status=open' not in html or "async function loadRoleIntegrity()" not in html:
-        fail("security center must display role-level RBAC-03 findings from the protected role-integrity endpoint")
+    if (
+        'id="role-integrity-table"' not in html
+        or 'roleIntegrityStatus = "open"' not in html
+        or 'async function loadRoleIntegrity()' not in html
+        or 'api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):""))' not in html
+        or '@router.get("/security/role-integrity")' not in admin_api
+    ):
+        fail("security center must display role-level RBAC-03 findings through its paginated, server-filtered endpoint")
+
+    service_worker = SERVICE_WORKER_PATH.read_text(encoding="utf-8")
+    if (
+        'addEventListener("push"' not in service_worker
+        or "showNotification" not in service_worker
+        or 'addEventListener("notificationclick"' not in service_worker
+        or not (
+            "openWindow" in service_worker
+            or 'client.postMessage({ type: "OPEN_ALERTS" })' in service_worker
+        )
+    ):
+        fail("Admin service worker must display generic push events and safely open the same-origin console")
+
+    push_migration = (ROOT / "lifelink_fastapi" / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+    if (
+        "'sourceType', event_source" not in push_migration
+        or "'sourceId', NEW.id::text" not in push_migration
+        or "'tag', 'lifelink-security-event:' || event_source || ':' || NEW.id::text" not in push_migration
+        or 'const sourceType = ["security_alert", "role_policy"].includes(payload.sourceType)' not in service_worker
+        or "const sourceId = typeof payload.sourceId === \"string\"" not in service_worker
+        or "`lifelink-security-event:${sourceType}:${sourceId}`" not in service_worker
+        or "data: { url: \"/\", sourceType, sourceId }" not in service_worker
+    ):
+        fail("Admin Web Push must preserve distinct event identities and deduplicate retries per source event")
+
+    if (
+        'function stopBrowserNotifications(statusText="Off") {' not in html
+        or 'async function disableBrowserNotifications()' not in html
+        or 'async function initializeBrowserNotificationState()' not in html
+        or 'function pushEndpointHash(endpoint)' not in html
+        or 'navigator.serviceWorker.register("/service-worker.js"' not in html
+        or 'const [keyResult,registration]=await Promise.all([' not in html
+        or 'browserPushPublicKey=keyResult.public_key;' not in html
+        or 'browserPushRegistration.pushManager.subscribe({' not in html
+        or 'await api("/v1/admin/security/push/subscription"' not in html
+        or 'fetch(url("/v1/admin/security/push/subscriptions/"+pending.hash)' not in html
+        or "pendingPushRevocation=value" not in html
+        or "savePendingPushRevocation(scopeHash,hash)" not in html
+        or "async function retryPendingPushRevocation(token=accessToken)" not in html
+        or '"Authorization":"Bearer "+token' not in html
+        or 'await disableBrowserNotifications()' not in html
+        or 'Notification.requestPermission()' not in html
+    ):
+        fail("background Web Push must use an authenticated subscription, service worker, explicit permission, and revocation")
+
+    if (
+        'id="scanner-health"' not in html
+        or '"/v1/admin/security/scanner"' not in html
+        or "async function loadScannerHealth()" not in html
+        or "runningTooLong" not in html
+        or "last_started_at" not in html
+        or '@router.get("/security/scanner")' not in admin_api
+        or "lifelink_security_scanner_runs" not in admin_api
+        or "def require_admin_permission(" not in admin_api
+        or 'LIFELINK_RBAC_ENFORCEMENT_MODE' not in admin_api
+        or '@router.get("/security/push/public-key")' not in admin_api
+        or '@router.put("/security/push/subscription")' not in admin_api
+        or '@router.get("/security/push/subscriptions")' not in admin_api
+        or '@router.get("/security/push/deliveries")' not in admin_api
+        or 'browser-notifications-toggle' not in html
+        or '"/v1/admin/security/push/deliveries?limit=20"' not in html
+        or 'async function loadPushDeliveryHealth()' not in html
+        or "running_age_seconds" not in admin_api
+        or "success_age_seconds" not in admin_api
+        or "clock_timestamp() - last_started_at" not in admin_api
+        or "clock_timestamp() - last_succeeded_at" not in admin_api
+        or "running_age_seconds" not in html
+        or "success_age_seconds" not in html
+        or "Date.now()-startedAt" in html
+        or "Date.now()-succeededAt" in html
+    ):
+        fail("security center must expose server-clock scanner freshness and opt-in browser notifications behind staged RBAC permission enforcement")
+
+    if (
+        'RBAC_APPROVED_PERMISSION_MATRIX = {' not in admin_api
+        or '"requester": frozenset()' not in admin_api
+        or '"donor": frozenset()' not in admin_api
+        or '"admin": frozenset({' not in admin_api
+        or "operations_admin" in admin_api
+        or "security_admin" in admin_api
+        or "super_admin" in admin_api
+    ):
+        fail("backend RBAC must define exactly requester, donor, and admin product roles")
 
     if 'data-status="false_positive"' not in html or "a.acknowledged_at" not in html or "a.resolved_at" not in html:
         fail("security alerts must support false-positive disposition and show their recorded handling history")
@@ -305,6 +433,41 @@ def main() -> None:
         or 'mfa-audit-retry").addEventListener("click",()=>finishVerifiedMfaEnrollment())' not in html
     ):
         fail("web MFA enrollment must retry factor inventory/audit receipts and block admin entry until the receipt is saved")
+
+    reset_flow = html[html.index("async function requestPasswordReset()"):html.index("async function updateRecoveredPassword()")]
+    if (
+        "safeError(e" in reset_flow
+        or "If this address belongs to a LifeLink account" not in reset_flow
+        or "We could not confirm the reset request" not in reset_flow
+    ):
+        fail("password-reset failures must not expose account-aware throttling or account-existence signals")
+
+    recovery_start = html.find('id="mfa-recovery-ticket"')
+    recovery_copy = html[max(0, recovery_start - 120):recovery_start + 900]
+    if (
+        "Record reconciliation receipt" not in recovery_copy
+        or "LifeLink does not approve the recovery or verify operator identities." not in recovery_copy
+        or "Record approved recovery" in recovery_copy
+    ):
+        fail("MFA recovery UI must distinguish an audit receipt from actual two-operator approval")
+
+    recovery_api = ADMIN_API_PATH.read_text(encoding="utf-8")
+    recovery_migration = ROOT / "lifelink_fastapi" / "sql" / "027_admin_mfa_two_operator_recovery.sql"
+    database_bootstrap = (ROOT / "lifelink_fastapi" / "app" / "db.py").read_text(encoding="utf-8")
+    if (
+        '@router.post("/mfa/recovery-approvals")' not in recovery_api
+        or "Two distinct, unexpired operator approvals are required" not in recovery_api
+        or "pg_advisory_xact_lock" not in recovery_api
+        or "UPDATE lifelink_admin_mfa_recovery_approvals SET consumed_at" not in recovery_api
+        or 'id="mfa-recovery-approval-panel"' not in html
+        or 'id="recovery-approval-submit"' not in html
+        or 'async function submitMfaRecoveryApproval()' not in html
+        or '/v1/admin/mfa/recovery-approvals' not in html
+        or "distinct operator approvals recorded" not in html
+        or not recovery_migration.is_file()
+        or "lifelink_admin_mfa_recovery_approvals" not in database_bootstrap
+    ):
+        fail("MFA recovery must enforce two distinct, expiring, one-time operator approvals in the database")
 
     print(f"Admin website integrity passed: {len(parser.ids)} unique IDs, {len(set(parser.icon_names))} SVG icon types.")
 

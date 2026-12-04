@@ -3,6 +3,8 @@ package com.lifelink.app.core.auth
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -14,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = android.app.Application::class)
@@ -66,6 +69,186 @@ class SupabasePasswordRecoveryTest {
             "LifeLink could not authenticate with Supabase. Check the Supabase URL and publishable key in local.properties.",
             result.exceptionOrNull()?.message,
         )
+    }
+
+    @Test
+    fun emailChangeRefreshesAnExpiredSessionAndRetriesOnlyForTheSameAccount() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        val original = AuthSession("expired-token", "refresh-token", "alice", "old@example.test")
+        store.save(original)
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"msg":"JWT expired"}"""))
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"fresh-token","refresh_token":"fresh-refresh","user":{"id":"alice","email":"old@example.test"}}""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"alice","email":"new@example.test"}"""))
+
+        val result = repository.requestEmailChange("alice", "caller-token", "new@example.test")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val first = server.takeRequest()
+        assertEquals("PUT", first.method)
+        assertEquals("/auth/v1/user", first.requestUrl?.encodedPath)
+        assertEquals("Bearer expired-token", first.getHeader("Authorization"))
+        assertEquals("test-publishable-key", first.getHeader("apikey"))
+        assertEquals("new@example.test", JsonParser.parseString(first.body.readUtf8()).asJsonObject.get("email").asString)
+        assertEquals("lifelink://auth/email-change", first.requestUrl?.queryParameter("redirect_to"))
+
+        val refresh = server.takeRequest()
+        assertEquals("POST", refresh.method)
+        assertEquals("/auth/v1/token", refresh.requestUrl?.encodedPath)
+        assertEquals("refresh_token", refresh.requestUrl?.queryParameter("grant_type"))
+        assertEquals("refresh-token", JsonParser.parseString(refresh.body.readUtf8()).asJsonObject.get("refresh_token").asString)
+
+        val retry = server.takeRequest()
+        assertEquals("PUT", retry.method)
+        assertEquals("Bearer fresh-token", retry.getHeader("Authorization"))
+        assertEquals("new@example.test", JsonParser.parseString(retry.body.readUtf8()).asJsonObject.get("email").asString)
+        assertEquals("fresh-token", store.session.value?.accessToken)
+        assertEquals("fresh-refresh", store.session.value?.refreshToken)
+        assertEquals("old@example.test", store.session.value?.email)
+        store.clear()
+    }
+
+    @Test
+    fun passwordChangeReauthenticatesWithoutReplacingTheActiveSession() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(AuthSession("stale-token", "old-refresh", "alice", "alice@example.test"))
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                    {"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"id":"alice","email":"alice@example.test"}"""))
+
+        val result = repository.changePassword("alice", "current-password", "new-password")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val verification = server.takeRequest()
+        assertEquals("POST", verification.method)
+        assertEquals("/auth/v1/token", verification.requestUrl?.encodedPath)
+        assertEquals("password", verification.requestUrl?.queryParameter("grant_type"))
+        val credentials = JsonParser.parseString(verification.body.readUtf8()).asJsonObject
+        assertEquals("alice@example.test", credentials.get("email").asString)
+        assertEquals("current-password", credentials.get("password").asString)
+
+        val update = server.takeRequest()
+        assertEquals("PUT", update.method)
+        assertEquals("/auth/v1/user", update.requestUrl?.encodedPath)
+        assertEquals("Bearer verified-token", update.getHeader("Authorization"))
+        assertEquals("new-password", JsonParser.parseString(update.body.readUtf8()).asJsonObject.get("password").asString)
+        assertEquals("stale-token", store.session.value?.accessToken)
+        assertEquals("old-refresh", store.session.value?.refreshToken)
+        store.clear()
+    }
+
+    @Test
+    fun passwordChangeRefusesAReauthenticatedDifferentAccountWithoutUpdatingIt() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(AuthSession("stale-token", "old-refresh", "alice", "alice@example.test"))
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"bob-token","refresh_token":"bob-refresh","user":{"id":"bob","email":"bob@example.test"}}""",
+            ),
+        )
+
+        val result = repository.changePassword("alice", "current-password", "new-password")
+
+        assertEquals("The current password did not verify this signed-in account.", result.exceptionOrNull()?.message)
+        assertEquals(1, server.requestCount)
+        assertEquals("alice", store.session.value?.userId)
+        assertEquals("stale-token", store.session.value?.accessToken)
+        store.clear()
+    }
+
+    @Test
+    fun passwordChangeSucceedsWhenTheActiveSessionRefreshesDuringTheUpdate() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(AuthSession("expired-token", "refresh-token", "alice", "alice@example.test"))
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                    {"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
+            ),
+        )
+        // Hold the password-update response while a parallel refresh replaces the
+        // active session. The successful password update must still be reported.
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"id":"alice","email":"alice@example.test"}""")
+                .setBodyDelay(2, TimeUnit.SECONDS),
+        )
+
+        val passwordChange = async(Dispatchers.IO) {
+            repository.changePassword("alice", "current-password", "new-password")
+        }
+        val verification =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for password verification")
+        assertEquals("/auth/v1/token", verification.requestUrl?.encodedPath)
+        val update =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for password update")
+        assertEquals("/auth/v1/user", update.requestUrl?.encodedPath)
+        assertEquals("Bearer verified-token", update.getHeader("Authorization"))
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                    {"access_token":"refreshed-token","refresh_token":"rotated-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
+            ),
+        )
+        val refresh = async(Dispatchers.IO) { repository.refreshAccessToken() }
+        val refreshRequest =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for concurrent token refresh")
+        assertEquals("/auth/v1/token", refreshRequest.requestUrl?.encodedPath)
+        assertEquals("refresh_token", refreshRequest.requestUrl?.queryParameter("grant_type"))
+        assertEquals("refreshed-token", refresh.await())
+
+        val result = passwordChange.await()
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        assertEquals("refreshed-token", store.session.value?.accessToken)
+        assertEquals("rotated-refresh", store.session.value?.refreshToken)
+        store.clear()
     }
 
     @Test

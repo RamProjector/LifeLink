@@ -1,35 +1,30 @@
 # LifeLink Implementation Status
 
-**Status date:** 30 September 2026
+**Status date:** 1 December 2026
 **Repository:** `RamProjector/LifeLink`  
 **Source of live-state confirmation:** repository verification plus user confirmation in the project chat.
 
 ## Confirmed deployment state
 
-The repository now contains nine Supabase SQL migrations. Migrations 001–007 have been applied to the live Supabase database, in order:
+The repository currently contains Supabase SQL migrations 001 through 034. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–034 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
 
-1. `lifelink_fastapi/sql/001_initial_schema.sql`
-2. `lifelink_fastapi/sql/002_gps_request_location.sql`
-3. `lifelink_fastapi/sql/003_roles_profiles_contacts.sql`
-4. `lifelink_fastapi/sql/004_contact_lifecycle.sql`
-5. `lifelink_fastapi/sql/005_audit_events.sql`
-6. `lifelink_fastapi/sql/006_donor_operational_profile.sql`
-7. `lifelink_fastapi/sql/007_donor_map_chat_contact_sharing.sql` (applied 2026-09-29)
-8. `lifelink_fastapi/sql/008_conversation_blocks.sql` (conversation block/report feature; **not yet confirmed applied to the live database**)
-9. `lifelink_fastapi/sql/009_rate_limit_counters.sql` (shared rate-limit counters; **not yet confirmed applied to the live database**)
+The previously confirmed sequence is:
 
-`008` and `009` still need to be applied to the live Supabase database. The API is
-resilient if they are not, because `create_all_tables()` (`app/db.py`) runs
-`Base.metadata.create_all` at startup and both tables are modelled in
-`app/db_models.py` (`ConversationBlock`, `RateLimitCounter`), so the tables
-self-create on boot. `create_all` only creates tables and indexes, however: it does
-**not** recreate the PostGIS types, triggers, or row-level-security policies that
-the `sql/*.sql` files install. Apply `008` and `009` to Supabase so the live schema,
-the SQL files, and the models stay in agreement.
+1. lifelink_fastapi/sql/001_initial_schema.sql
+2. lifelink_fastapi/sql/002_gps_request_location.sql
+3. lifelink_fastapi/sql/003_roles_profiles_contacts.sql
+4. lifelink_fastapi/sql/004_contact_lifecycle.sql
+5. lifelink_fastapi/sql/005_audit_events.sql
+6. lifelink_fastapi/sql/006_donor_operational_profile.sql
+7. lifelink_fastapi/sql/007_donor_map_chat_contact_sharing.sql (applied 2026-09-29)
 
-This means the live database is expected to support the initial schema, GPS-based requester locations, authenticated requester/donor roles, profiles, controlled contact-request records, expanded contact lifecycle states, append-only audit events, the donor operational profile, donor map/chat/contact sharing, and conversation blocks. Future chats should not ask to reapply these migrations unless the live database is recreated or migration state is independently found to be inconsistent.
+The later migrations include conversation blocks, shared rate-limit counters, RBAC normalization, notification/push delivery, security telemetry, and UUID identity enforcement. Their production application state must be checked against the live migration ledger before any deployment. create_all_tables() (app/db.py) may create model-backed tables and indexes at startup, but it does **not** install PostGIS types, triggers, functions, or row-level-security policies from the migration scripts. It is not a substitute for applying and verifying migrations.
 
-The current Render API endpoint is documented as `https://lifelink-api-uzje.onrender.com/`. A live check previously returned HTTP 200 from `/health` and successfully served `/openapi.json`. Render free-tier cold starts can make the first request slow.
+No production migration or production-data change was performed as part of the current PR work. Before applying 008–034, reconcile the live migration ledger and schema, take a verified backup, rehearse the exact migration set on a disposable PostgreSQL database, and obtain explicit production approval.
+
+The live database is documented as supporting the initial schema, GPS-based requester locations, requester/donor roles, profiles, controlled contact-request records, contact lifecycle states, append-only audit events, donor operational profiles, and donor map/chat/contact sharing through migration 007. Conversation blocks and later security/push schema must remain marked unverified until the live database is checked.
+
+The Render API endpoint is documented as `https://lifelink-api-uzje.onrender.com/`. Its last recorded live check returned HTTP 200 from `/health` and successfully served `/openapi.json`. Render free-tier cold starts can make the first request slow. This endpoint was not rechecked during the current PR work.
 
 ## Live donor database verification — 2026-09-24
 
@@ -41,9 +36,22 @@ The live database contains two profiles and one donor-capable profile with a mat
 
 Commit `e021b92` adds rollback handling and operation-specific logging to the PostgreSQL donor profile save route. After Render redeploys that commit, a failure will return `donor_profile_save_database_failure` or a sanitized `donor_profile_save_application_failure:<exception type>` instead of an opaque generic 500. The next troubleshooting step is to retry donor setup after deployment and record that operation code.
 
+## Implementation updates in open PR #227 — 2026-12-01
+
+The current implementation branch adds the following code-level work. These changes are in an **open PR** and are not represented as merged or deployed production functionality:
+
+- **Requester location provenance and permission UX:** API-bound location-source values are typed and normalized; the requester UI distinguishes Android Precise and Approximate permissions, uses high-accuracy priority only when fine permission is granted, uses balanced-power priority for coarse-only access, and offers a route to app permissions for upgrading access.
+- **Location reliability:** one-shot location requests are cancellable and distinguish timeout, invalid fix, permission denial, and unavailable-service outcomes. The UI retains manual map and coordinate fallbacks.
+- **Admin IDS/IPS and audit behavior:** cooldown recording and admission checks use the same window; Retry-After reflects the expiry of the oldest denial still needed to cross the configured threshold; session audit queries include both session-associated and session-targeted events; response-history actor IDs are explicitly typed; and RBAC finding cleanup prunes stale roles without discarding valid sibling evidence or response history.
+- **Push and session lifecycle:** Web Push treats provider 2xx responses, including 204, as successful; Android push-token removal uses a body-enabled DELETE contract; sign-out attempts push-registration revocation while the session is still available, preserves cancellation, uses a refreshed access token for remote logout, and always clears local credentials.
+- **Backend readiness and backup safety:** startup schema verification checks the required backend privileges for read/write and read-only tables, verifies the subject-block UUID type while the database connection is open, and backup metadata uses per-run temporary files with safe validation errors.
+- **Regression coverage:** tests cover the new RBAC reconciliation, cooldown window parameters, concurrent backup temp isolation, Web Push 204 handling, location-priority selection, sign-out ordering/cancellation/token refresh, and the push-token DELETE request body.
+
+The branch has not applied migrations to production, changed production data, or claimed live Render/Supabase acceptance. CI, fresh review, merge, deployment, and live-device checks remain separate gates.
+
 ## Current application capabilities
 
-The Android client currently includes Supabase email/password authentication, email-confirmation handling, persisted sessions with refresh-token renewal and one-retry handling for expired access tokens, requester/donor onboarding, authenticated donor identity, GPS capture, native MapLibre street maps using OpenFreeMap's Liberty style, tap/long-press location selection, manual latitude/longitude fallbacks, automatic requester map centering when permission is available, device location-settings resolution, bounded and cancellable one-shot location requests, emergency-request submission, GPS-assisted matching, a dedicated post-submit donor-results state, donor cards, an optional privacy-safe native donor distance-band map summary, donor location accuracy display and update controls, donor selection and persisted contact requests, donor accept/decline responses, requester contact-status refresh, accepted-contact email disclosure, offline submission retry, active-request status polling, manual broadcast fallback, and request cancellation. The implicit Manila requester fallback has been removed, and MapLibre now applies the latest GPS target after asynchronous style loading.
+The Android client currently includes Supabase email/password authentication, email-confirmation handling, persisted sessions with refresh-token renewal and one-retry handling for expired access tokens, requester/donor onboarding, authenticated donor identity, permission-aware precise/approximate GPS capture with typed location-source provenance, native MapLibre street maps using OpenFreeMap's Liberty style, tap/long-press location selection, manual latitude/longitude fallbacks, automatic requester map centering when permission is available, device location-settings resolution, bounded and cancellable one-shot location requests with classified timeout/invalid-fix/permission-denied/unavailable states, emergency-request submission, GPS-assisted matching, a dedicated post-submit donor-results state, donor cards, an optional privacy-safe native donor distance-band map summary, donor location accuracy display and update controls, donor selection and persisted contact requests, donor accept/decline responses, requester contact-status refresh, accepted-contact email disclosure, offline submission retry, active-request status polling, manual broadcast fallback, and request cancellation. The implicit Manila requester fallback has been removed, and MapLibre now applies the latest GPS target after asynchronous style loading.
 
 The FastAPI service includes PostgreSQL/PostGIS support, Supabase JWT verification, ownership checks, blood compatibility validation, explainable distance matching, donor availability, request matching, contact-request operations, and Render deployment configuration. The PostgreSQL SQLAlchemy models now persist the enum values defined by the Supabase migrations rather than Python enum member names; this addresses a submission-time database failure mode affecting values such as blood type and request status.
 
@@ -67,7 +75,7 @@ Migration `lifelink_fastapi/sql/007_donor_map_chat_contact_sharing.sql` adds the
 
 ## Remaining work
 
-The following items are not confirmed as production-complete: real-device and live-deployment verification of the contact lifecycle, contact cancellation and expiry enforcement, typed location-source contract, precise-versus-approximate permission UX, in-flight location cancellation and classified retry states, controlled phone handoff, signed Android release configuration (scaffolding now in place — see below), crash reporting, and real-device accessibility/performance validation. Rate-limiting and audit-event infrastructure are implemented and their migrations are applied, but endpoint-level and live-production verification remain required. A previous 401 screenshot was traced to the missing client-side access-token refresh path; the refresh-and-retry fix is now compile-verified. The requester map no longer renders `(0, 0)` when no location has been captured. The prioritized follow-up scope is recorded in `docs/POST_UPDATE_IMPROVEMENT_SCOPE.md`.
+The following items are not confirmed as production-complete: real-device and live-deployment verification of the contact lifecycle, contact cancellation and expiry enforcement, controlled phone handoff, signed Android release configuration (scaffolding now in place — see below), crash reporting, real-device accessibility/performance validation, production migration reconciliation/application, and endpoint-level/live-production verification of IDS/IPS and push delivery. The typed location-source contract, precise-versus-approximate permission UX, cancellable location capture, and classified retry states are implemented in open PR #227 but are not merged or deployed yet. Rate-limiting and audit-event code is implemented in the branch; the later migration and production state remain unverified. A previous 401 screenshot was traced to the missing client-side access-token refresh path; the refresh-and-retry fix is now compile-verified. The requester map no longer renders (0, 0) when no location has been captured. The prioritized follow-up scope is recorded in docs/POST_UPDATE_IMPROVEMENT_SCOPE.md.
 
 ## Fixes landed 2026-10-01 (end-to-end audit remediation)
 
@@ -126,3 +134,27 @@ PR [#114](https://github.com/RamProjector/LifeLink/pull/114) adds a narrowly sco
 PR [#115](https://github.com/RamProjector/LifeLink/pull/115) addresses a mismatch in `MainActivity`: the code described `hasDonorProfile` as distinct from `canDonate`, but initialized it from the server profile's `can_donate` capability flag. That flag can be enabled by switching into donor mode before donor onboarding is complete, so it is not proof that a donor profile exists.
 
 The change checks the authenticated user's actual `/v1/donor-profile` resource before switching back to requester mode, keeps the current role if that lookup fails, and avoids showing a role transition before the server accepts the capability update. CI and device verification are pending; this entry records the audit and intended behavior, not a claim that the change has shipped.
+
+
+## Three-role RBAC implementation update — 2026-11-28
+
+The current implementation branch standardizes the LifeLink product role model to exactly **Requester**, **Blood Donor**, and **Admin**. The Android app supports requester/donor; Admin remains web-only. Administrative work areas are permissions under the single admin role.
+
+Migration 024 normalizes the historical RBAC registry created by migration 020. It preserves requester/donor, creates admin, consolidates the reviewed administrative permission set under admin, and refuses to remove any legacy role definition while it has an assignment. It has **not** been applied to production. The prior live snapshot reported zero RBAC assignments, but this must be checked again read-only before deployment. Keep RBAC enforcement in observe mode until non-production migration and role/permission acceptance are complete.
+
+This is branch implementation status, not proof that the new schema is live or that the entire requester/donor/admin feature set has passed manual device and browser acceptance.
+
+
+## Fresh read-only Supabase role and migration verification — 2026-11-28
+
+The connected LifeLink project was rechecked read-only after migration 024 was added to the branch:
+
+- Project status: ACTIVE_HEALTHY.
+- Live role registry still contains the seven historical definitions from migration 020: requester, donor, super_admin, security_admin, operations_admin, user_admin, and auditor.
+- All seven role definitions currently have **zero user-role assignments**.
+- Requester, donor, and super_admin currently have zero administrative permission mappings.
+- The four historical administrative role definitions collectively map to exactly 13 distinct permission keys. This set matches the reviewed permission union now assigned to the single admin role by branch migration 024.
+- The migration ledger reports 007_donor_map_chat_contact_sharing and 020_rbac_role_permission_registry. Migrations 021–024 are not recorded as applied in the live migration ledger.
+- Migration 024 has **not** been applied. No production role definitions, role assignments, permission mappings, grants, or user records were changed by this verification.
+
+The current zero-assignment result means migration 024's legacy-assignment guard is expected to pass if the database remains unchanged, but it must be rechecked immediately before any deployment. The migration is still not authorized for production application by this read-only verification. Keep RBAC in observe mode.

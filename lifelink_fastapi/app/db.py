@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from .db_models import Base
+from .settings import env_bool
 
 
 def async_database_url() -> str:
@@ -67,6 +68,9 @@ def _encode_password(url: str) -> str:
 engine = create_async_engine(
     async_database_url(),
     pool_pre_ping=True,
+    # Database exceptions can include SQL parameters; keep user/contact data out
+    # of SQLAlchemy logs and exception representations.
+    hide_parameters=True,
     pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
     max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "10")),
 )
@@ -84,9 +88,260 @@ async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
         yield session
 
 
+async def _ensure_rbac_assigned_by_index(connection) -> None:
+    """Create the assignment-actor index only after the RBAC table exists."""
+    rbac_user_roles_exists = await connection.scalar(text(
+        "SELECT to_regclass('public.lifelink_user_roles') IS NOT NULL"
+    ))
+    if rbac_user_roles_exists:
+        await connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_lifelink_user_roles_assigned_by "
+            "ON public.lifelink_user_roles (assigned_by)"
+        ))
+
+
+async def verify_production_schema() -> None:
+    """Fail closed when an authenticated deployment is missing reviewed migrations.
+
+    Production startup must never create or alter application tables. Schema
+    changes are applied explicitly from the versioned SQL migration directory.
+    """
+    required_columns = {
+        "audit_events": {
+            "log_id", "actions", "description", "session_id", "ip_address",
+            "timestamp", "device_used", "outcome", "target_type", "target_id",
+            "correlation_id",
+        },
+        # Request create/update paths require this migration-owned column.
+        "emergency_requests": {"requester_location_source"},
+        "lifelink_security_subject_blocks": {"user_id"},
+    }
+    required_triggers = {
+        ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
+        ("lifelink_role_security_findings", "trg_lifelink_role_finding_admin_push"),
+    }
+    required_tables = {
+        "lifelink_profiles",
+        "donors",
+        "donor_profiles",
+        "facilities",
+        "emergency_requests",
+        "request_matches",
+        "donor_contact_requests",
+        "donor_location_shares",
+        "conversations",
+        "messages",
+        "saved_messages",
+        "contact_shares",
+        "conversation_blocks",
+        "lifelink_user_sessions",
+        "lifelink_security_alerts",
+        "lifelink_role_security_findings",
+        "lifelink_security_scanner_runs",
+        "lifelink_admin_push_subscriptions",
+        "lifelink_admin_push_worker_heartbeats",
+        "lifelink_push_delivery_outcomes",
+        "lifelink_admin_notification_deliveries",
+        "lifelink_roles",
+        "lifelink_role_permissions",
+        "lifelink_permissions",
+        "lifelink_user_roles",
+        "lifelink_admin_mfa_recovery_approvals",
+        "lifelink_security_subject_blocks",
+    }
+    required_rls_tables = {
+        "audit_events",
+        "lifelink_admin_push_worker_heartbeats",
+        "lifelink_push_delivery_outcomes",
+        "lifelink_admin_mfa_recovery_approvals",
+        "lifelink_admin_notification_deliveries",
+        "lifelink_admin_push_subscriptions",
+        "lifelink_permissions",
+        "lifelink_role_permissions",
+        "lifelink_roles",
+        "lifelink_role_security_findings",
+        "lifelink_security_alerts",
+        "lifelink_security_scanner_runs",
+        "lifelink_security_subject_blocks",
+        "lifelink_user_roles",
+        "lifelink_user_sessions",
+    }
+    async with engine.connect() as connection:
+        missing_tables = await connection.execute(
+            text(
+                "SELECT required.table_name FROM unnest(CAST(:table_names AS text[])) "
+                "AS required(table_name) "
+                "WHERE to_regclass('public.' || required.table_name) IS NULL "
+                "ORDER BY required.table_name"
+            ),
+            {"table_names": sorted(required_tables)},
+        )
+        missing = [f"table:{row[0]}" for row in missing_tables.fetchall()]
+        rls_result = await connection.execute(
+            text(
+                "SELECT required.table_name FROM unnest(CAST(:table_names AS text[])) "
+                "AS required(table_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_class relation "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "WHERE namespace.nspname = 'public' AND relation.relname = required.table_name "
+                "AND relation.relrowsecurity"
+                ") ORDER BY required.table_name"
+            ),
+            {"table_names": sorted(required_rls_tables)},
+        )
+        missing.extend(f"rls:{row[0]}" for row in rls_result.fetchall())
+        client_grants = await connection.execute(
+            text(
+                "SELECT required.table_name, client_role.rolname "
+                "FROM unnest(CAST(:table_names AS text[])) AS required(table_name) "
+                "JOIN pg_class relation ON relation.relname = required.table_name "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "AND namespace.nspname = 'public' "
+                "CROSS JOIN pg_roles client_role "
+                "WHERE client_role.rolname IN ('anon', 'authenticated') "
+                "AND ("
+                "has_table_privilege(client_role.oid, relation.oid, 'SELECT') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'INSERT') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'UPDATE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'DELETE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'TRUNCATE') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'REFERENCES') OR "
+                "has_table_privilege(client_role.oid, relation.oid, 'TRIGGER')"
+                ") ORDER BY required.table_name, client_role.rolname"
+            ),
+            {"table_names": sorted(required_rls_tables)},
+        )
+        missing.extend(
+            f"grant:{row[0]}.{row[1]}" for row in client_grants.fetchall()
+        )
+        restriction_index = await connection.scalar(text(
+            "SELECT EXISTS ("
+            "SELECT 1 FROM pg_index i "
+            "JOIN pg_class idx ON idx.oid = i.indexrelid "
+            "JOIN pg_class tbl ON tbl.oid = i.indrelid "
+            "JOIN pg_namespace ns ON ns.oid = tbl.relnamespace "
+            "JOIN pg_attribute a ON a.attrelid = tbl.oid AND a.attnum = i.indkey[0] "
+            "WHERE ns.nspname = 'public' AND tbl.relname = 'lifelink_security_subject_blocks' "
+            "AND idx.relkind = 'i' AND i.indisunique AND i.indisvalid AND i.indisready "
+            "AND i.indnkeyatts = 1 AND a.attname = 'user_id' "
+            "AND regexp_replace(pg_get_expr(i.indpred, i.indrelid), '[()\\s]', '', 'g') "
+            "IN ('revoked_atISNULL', 'revoked_atISNULL::boolean')"
+            ")"
+        ))
+        if not restriction_index:
+            missing.append("index:lifelink_security_subject_blocks(user_id) WHERE revoked_at IS NULL")
+        backend_rls_access = await connection.execute(
+            text(
+                "WITH required(table_name, privileges) AS (VALUES "
+                "('audit_events', ARRAY['SELECT', 'INSERT']::text[]), "
+                "('lifelink_admin_push_worker_heartbeats', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_push_delivery_outcomes', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_mfa_recovery_approvals', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_notification_deliveries', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_admin_push_subscriptions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_permissions', ARRAY['SELECT']::text[]), "
+                "('lifelink_role_permissions', ARRAY['SELECT']::text[]), "
+                "('lifelink_roles', ARRAY['SELECT']::text[]), "
+                "('lifelink_role_security_findings', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_alerts', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_scanner_runs', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_security_subject_blocks', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('lifelink_user_roles', ARRAY['SELECT']::text[]), "
+                "('lifelink_user_sessions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[])) "
+                "SELECT required.table_name FROM required "
+                "JOIN pg_class relation ON relation.relname = required.table_name "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "AND namespace.nspname = 'public' "
+                "CROSS JOIN pg_roles backend_role "
+                "WHERE backend_role.rolname = current_user AND ("
+                "(NOT (backend_role.rolsuper OR backend_role.rolbypassrls OR "
+                "(pg_has_role(backend_role.oid, relation.relowner, 'USAGE') AND NOT relation.relforcerowsecurity))) "
+                "OR EXISTS (SELECT 1 FROM unnest(required.privileges) AS privilege(name) "
+                "WHERE NOT has_table_privilege(backend_role.oid, relation.oid, privilege.name))) "
+                "ORDER BY required.table_name"
+            )
+        )
+        missing.extend(
+            f"rls_backend_access:{row[0]}" for row in backend_rls_access.fetchall()
+        )
+        missing_triggers = await connection.execute(
+            text(
+                "SELECT required.table_name, required.trigger_name "
+                "FROM unnest(CAST(:trigger_table_names AS text[]), "
+                "CAST(:trigger_names AS text[])) AS required(table_name, trigger_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_trigger AS trigger_row "
+                "JOIN pg_class AS relation ON relation.oid = trigger_row.tgrelid "
+                "JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace "
+                "WHERE namespace.nspname = 'public' "
+                "AND relation.relname = required.table_name "
+                "AND trigger_row.tgname = required.trigger_name "
+                "AND NOT trigger_row.tgisinternal "
+                "AND trigger_row.tgenabled IN ('O', 'A')"
+                ") ORDER BY required.table_name, required.trigger_name"
+            ),
+            {
+                "trigger_table_names": [item[0] for item in sorted(required_triggers)],
+                "trigger_names": [item[1] for item in sorted(required_triggers)],
+            },
+        )
+        missing.extend(
+            f"trigger:{row[0]}.{row[1]}" for row in missing_triggers.fetchall()
+        )
+        for table_name, columns in required_columns.items():
+            result = await connection.execute(
+                text(
+                    "SELECT required.column_name FROM unnest(CAST(:column_names AS text[])) "
+                    "AS required(column_name) "
+                    "WHERE NOT EXISTS (SELECT 1 FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = :table_name "
+                    "AND column_name = required.column_name) "
+                    "ORDER BY required.column_name"
+                ),
+                {"table_name": table_name, "column_names": sorted(columns)},
+            )
+            missing.extend(f"column:{table_name}.{row[0]}" for row in result.fetchall())
+        restriction_identity_type = await connection.scalar(text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_schema = 'public' "
+            "AND table_name = 'lifelink_security_subject_blocks' AND column_name = 'user_id'"
+        ))
+        if restriction_identity_type != "uuid":
+            missing.append("column_type:lifelink_security_subject_blocks.user_id=uuid")
+    if missing:
+        details = ", ".join(missing)
+        raise RuntimeError(
+            "LifeLink production database schema is incomplete. Apply and reconcile "
+            "the reviewed SQL migrations before starting the authenticated API. "
+            f"Missing objects: {details}"
+        )
+
+
 async def create_all_tables() -> None:
+    # An authenticated deployment is treated as production. It may opt into
+    # schema bootstrap only through an explicit emergency/development override.
+    # The default production path validates the reviewed schema and performs no DDL.
+    auth_required = env_bool("LIFELINK_AUTH_REQUIRED", True)
+    bootstrap_allowed = env_bool("LIFELINK_ALLOW_SCHEMA_BOOTSTRAP", False)
+    is_render = bool(os.getenv("RENDER_SERVICE_ID")) or env_bool("RENDER", False)
+    if is_render and bootstrap_allowed:
+        raise RuntimeError(
+            "LifeLink schema bootstrap is forbidden on Render. Apply reviewed SQL "
+            "migrations before deployment instead."
+        )
+    if auth_required and bootstrap_allowed:
+        raise RuntimeError(
+            "LifeLink schema bootstrap is forbidden when authentication is required. "
+            "Apply reviewed SQL migrations before starting the authenticated API."
+        )
+    if auth_required or is_render:
+        await verify_production_schema()
+        return
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
+        # A fresh database may not have applied the RBAC registry migration yet.
+        await _ensure_rbac_assigned_by_index(connection)
         # create_all() creates new tables but does not add columns to tables that
         # already exist. Keep the requester location-source upgrade here as well
         # as sql/014_requester_location_source.sql so existing Render databases
@@ -286,3 +541,87 @@ async def create_all_tables() -> None:
         await connection.execute(text(
             "ALTER TABLE lifelink_role_security_findings ENABLE ROW LEVEL SECURITY"
         ))
+        await connection.execute(text(
+            "REVOKE ALL ON TABLE lifelink_role_security_findings FROM PUBLIC"
+        ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_role_security_findings FROM anon"
+            ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_role_security_findings FROM authenticated"
+            ))
+        # Persist scanner health independently of process logs so administrators
+        # can distinguish a healthy zero-finding scan from a scanner that stopped.
+        await connection.execute(text(
+            "CREATE TABLE IF NOT EXISTS lifelink_security_scanner_runs ("
+            "scanner_key VARCHAR(64) PRIMARY KEY, "
+            "status VARCHAR(16) NOT NULL DEFAULT 'never_run' CHECK "
+            "(status IN ('never_run', 'running', 'succeeded', 'failed')), "
+            "last_started_at TIMESTAMPTZ, "
+            "last_finished_at TIMESTAMPTZ, "
+            "last_succeeded_at TIMESTAMPTZ, "
+            "last_failed_at TIMESTAMPTZ, "
+            "last_findings INTEGER NOT NULL DEFAULT 0 CHECK (last_findings >= 0), "
+            "last_duration_ms INTEGER CHECK (last_duration_ms IS NULL OR last_duration_ms >= 0), "
+            "consecutive_failures INTEGER NOT NULL DEFAULT 0 CHECK (consecutive_failures >= 0), "
+            "last_error_code VARCHAR(64), "
+            "updated_at TIMESTAMPTZ NOT NULL DEFAULT now())"
+        ))
+        await connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_lifelink_security_scanner_runs_status "
+            "ON lifelink_security_scanner_runs (status, updated_at DESC)"
+        ))
+        await connection.execute(text(
+            "ALTER TABLE lifelink_security_scanner_runs ENABLE ROW LEVEL SECURITY"
+        ))
+        await connection.execute(text(
+            "REVOKE ALL ON TABLE lifelink_security_scanner_runs FROM PUBLIC"
+        ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_scanner_runs FROM anon"
+            ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_scanner_runs FROM authenticated"
+            ))
+        # Temporary account containment is backend-only and applies across
+        # requester, donor, and Admin API routes after authenticated identity.
+        await connection.execute(text(
+            "CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks ("
+            "id UUID PRIMARY KEY DEFAULT gen_random_uuid(), "
+            "user_id UUID NOT NULL, blocked_until TIMESTAMPTZ NOT NULL, "
+            "reason VARCHAR(500) NOT NULL, created_by VARCHAR(128) NOT NULL, "
+            "created_at TIMESTAMPTZ NOT NULL DEFAULT now(), revoked_at TIMESTAMPTZ, "
+            "revoked_by VARCHAR(128), CHECK (length(btrim(reason)) >= 5), "
+            "CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR "
+            "(revoked_at IS NOT NULL AND revoked_by IS NOT NULL)))"
+        ))
+        await connection.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user "
+            "ON lifelink_security_subject_blocks (user_id) WHERE revoked_at IS NULL"
+        ))
+        await connection.execute(text(
+            "CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry "
+            "ON lifelink_security_subject_blocks (blocked_until) WHERE revoked_at IS NULL"
+        ))
+        await connection.execute(text(
+            "ALTER TABLE lifelink_security_subject_blocks ENABLE ROW LEVEL SECURITY"
+        ))
+        await connection.execute(text(
+            "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM PUBLIC"
+        ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM anon"
+            ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated')")):
+            await connection.execute(text(
+                "REVOKE ALL ON TABLE lifelink_security_subject_blocks FROM authenticated"
+            ))
+        if await connection.scalar(text("SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role')")):
+            await connection.execute(text(
+                "GRANT SELECT, INSERT, UPDATE ON TABLE lifelink_security_subject_blocks TO service_role"
+            ))

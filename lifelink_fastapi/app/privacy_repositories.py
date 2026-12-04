@@ -443,8 +443,8 @@ class SqlAlchemyPrivacyStore:
             "expires_at": _as_utc(share.expires_at),
         }
 
-    async def expire_shares_for_request(self, request_id: str) -> int:
-        """Expire live shares and persist the audit event in the same transaction."""
+    async def expire_shares_for_request(self, request_id: str, *, commit: bool = True) -> int:
+        """Expire live shares and optionally leave commit control to the caller."""
         now = datetime.now(UTC)
         result = await self.session.execute(
             update(DonorLocationShare)
@@ -466,7 +466,8 @@ class SqlAlchemyPrivacyStore:
                     event_metadata={"expired_count": len(expired_ids)},
                 )
             )
-            await self.session.commit()
+            if commit:
+                await self.session.commit()
         return len(expired_ids)
 
     async def expire_stale_shares(self) -> int:

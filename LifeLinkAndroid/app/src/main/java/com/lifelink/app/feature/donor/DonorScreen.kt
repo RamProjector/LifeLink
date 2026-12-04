@@ -68,6 +68,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.google.android.gms.common.api.ResolvableApiException
+import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
@@ -76,7 +77,6 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -173,34 +173,47 @@ fun DonorScreen(
                 scope.launch {
                     locationMessage = "Finding your current location\u2026"
                     locationMessageLevel = LifeLinkFeedbackLevel.Info
-                    val location = try {
-                        provider.currentLocation()
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        null
-                    }
-                    location?.let { fix ->
-                        onAction(
-                            DonorAction.SetLocation(
-                                fix.latitude,
-                                fix.longitude,
-                                fix.precisionMeters,
-                            ),
-                        )
-                        locationCapturedAtElapsedRealtime = SystemClock.elapsedRealtime()
-                        locationSource = when (fix.provider) {
-                            "fused" -> "Fused location"
-                            "gps" -> "GNSS satellite"
-                            "network" -> "Network-assisted location"
-                            "passive" -> "Passive location"
-                            else -> "Device location"
+                    val result = provider.currentLocationResult()
+                    when (result) {
+                        is LocationCaptureResult.Success -> {
+                            val fix = result.location
+                            onAction(
+                                DonorAction.SetLocation(
+                                    fix.latitude,
+                                    fix.longitude,
+                                    fix.precisionMeters,
+                                ),
+                            )
+                            locationCapturedAtElapsedRealtime = SystemClock.elapsedRealtime()
+                            locationSource = when (fix.provider) {
+                                "fused" -> "Fused location"
+                                "gps" -> "GNSS satellite"
+                                "network" -> "Network-assisted location"
+                                "passive" -> "Passive location"
+                                else -> "Device location"
+                            }
+                            locationMessage = "$locationSource captured. Save your profile to update matching."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Success
                         }
-                        locationMessage = "$locationSource captured. Save your profile to update matching."
-                        locationMessageLevel = LifeLinkFeedbackLevel.Success
-                    } ?: run {
-                        locationMessage = "Could not get a current device location. Turn on device location and try again."
-                        locationMessageLevel = LifeLinkFeedbackLevel.Error
+                        LocationCaptureResult.TimedOut -> {
+                            locationMessage = "No recent device location was available before the request timed out. " +
+                                "Try again in an open area."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Warning
+                        }
+                        LocationCaptureResult.InvalidFix -> {
+                            locationMessage = "The device returned an invalid location or accuracy reading. Try again."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Error
+                        }
+                        LocationCaptureResult.PermissionDenied -> {
+                            locationMessage = "Precise location permission was denied or revoked. Open app settings to restore it."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Error
+                            showAppSettings = true
+                        }
+                        LocationCaptureResult.Unavailable -> {
+                            locationMessage = "The location service could not complete the request. " +
+                                "Check device location settings and try again."
+                            locationMessageLevel = LifeLinkFeedbackLevel.Error
+                        }
                     }
                 }
             },

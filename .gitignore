@@ -30,3 +30,9 @@ LifeLinkAndroid/robolectric-jars/
 # (LifeLinkAndroid/gradle.properties IS committed and must never hold secrets.)
 secrets.properties
 keystore.properties
+
+# Local database backups may contain personal/authentication data; never commit them.
+backups/
+*.dump
+*.dump.sha256
+*.dump.json

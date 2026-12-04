@@ -53,7 +53,7 @@ interface EmergencyRequestDraftDao {
         DonorRequestEntity::class,
         UpdateEntity::class,
     ],
-    version = 10,
+    version = 12,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -85,6 +85,8 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration7To8,
                     migration8To9,
                     migration9To10,
+                    migration10To11,
+                    migration11To12,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -144,6 +146,55 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                 database.execSQL(
                     "ALTER TABLE emergency_request_drafts " +
                         "ADD COLUMN locationSource TEXT NOT NULL DEFAULT 'unknown'",
+                )
+            }
+        }
+
+        internal val migration10To11 = object : Migration(10, 11) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Existing notification previews may contain private payload text.
+                // Redact historical local Updates rows without changing ownership,
+                // read state, timestamps, request links, or event identity.
+                database.execSQL(
+                    """
+                    UPDATE updates
+                    SET title = CASE UPPER(type)
+                        WHEN 'MESSAGE' THEN 'New LifeLink message'
+                        WHEN 'CONTACT_SHARE' THEN 'Contact details shared'
+                        WHEN 'LOCATION_SHARE' THEN 'Location shared'
+                        WHEN 'DONOR_RESPONSE' THEN 'A donor responded'
+                        WHEN 'CONTACT_STATUS' THEN 'Contact request updated'
+                        ELSE 'LifeLink update'
+                    END,
+                    body = 'Open LifeLink to view this update.'
+                    WHERE UPPER(type) IN (
+                        'MESSAGE', 'CONTACT_SHARE', 'LOCATION_SHARE',
+                        'DONOR_RESPONSE', 'CONTACT_STATUS'
+                    )
+                    """.trimIndent(),
+                )
+            }
+        }
+
+        internal val migration11To12 = object : Migration(11, 12) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Older Updates rows may contain private system, account, request, or donor data.
+                // Replace every historical preview with a local allowlisted title and generic body.
+                // Ownership, event identity, read state, timestamps, and navigation metadata remain unchanged.
+                database.execSQL(
+                    """
+                    UPDATE updates
+                    SET title = CASE UPPER(type)
+                        WHEN 'MESSAGE' THEN 'New LifeLink message'
+                        WHEN 'CONTACT_SHARE' THEN 'Contact details shared'
+                        WHEN 'LOCATION_SHARE' THEN 'Location shared'
+                        WHEN 'DONOR_RESPONSE' THEN 'A donor responded'
+                        WHEN 'CONTACT_STATUS' THEN 'Contact request updated'
+                        WHEN 'REQUEST_STATUS' THEN 'Request status updated'
+                        ELSE 'LifeLink update'
+                    END,
+                    body = 'Open LifeLink to view this update.'
+                    """.trimIndent(),
                 )
             }
         }

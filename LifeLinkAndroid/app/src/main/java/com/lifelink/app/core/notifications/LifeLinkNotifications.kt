@@ -14,11 +14,28 @@ import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.repository.UpdatesRepository
+import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
+import java.security.MessageDigest
+
+internal fun privacySafeNotificationContent(
+    type: UpdateType,
+): Pair<String, String> = type.safeTitle() to "Open LifeLink to view this update."
+
+internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
+    val stableParts = listOf(
+        data["type"].orEmpty(),
+        data["request_id"].orEmpty(),
+        data["conversation_id"].orEmpty(),
+        sentTime.toString(),
+    ).joinToString(":")
+    return MessageDigest.getInstance("SHA-256")
+        .digest(stableParts.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+}
 
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
-
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -28,26 +45,39 @@ object LifeLinkNotifications {
                 "Emergency blood requests",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Time-sensitive requests relevant to the donor or coordinator"
+                description = "Time-sensitive updates from LifeLink"
                 enableVibration(true)
             },
         )
     }
 
+    internal fun notificationAccountTag(ownerId: String): String {
+        require(ownerId.isNotBlank())
+        return "lifelink-account-${sha256(ownerId)}"
+    }
+
+    fun cancelForAccount(context: Context, ownerId: String) {
+        if (ownerId.isBlank()) return
+        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
+        val accountTag = notificationAccountTag(ownerId)
+        manager.activeNotifications
+            .filter { it.tag == accountTag || it.tag == null }
+            .forEach { manager.cancel(it.tag, it.id) }
+    }
+
     fun showRemoteMessage(context: Context, message: RemoteMessage) {
-        val canPostNotification = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, "android.permission.POST_NOTIFICATIONS") == PackageManager.PERMISSION_GRANTED
+        val canPostNotification =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context,
+                    "android.permission.POST_NOTIFICATIONS",
+                ) == PackageManager.PERMISSION_GRANTED
         createChannels(context)
         val data = message.data
-        val title = message.notification?.title ?: data["title"] ?: "LifeLink update"
-        val body = message.notification?.body ?: data["body"] ?: "You have a new LifeLink notification."
         val requestId = data["request_id"]
-        val eventId = data["event_id"]
-            ?: message.messageId
-            ?: listOf(data["type"], requestId, data["conversation_id"], title, body, message.sentTime)
-                .joinToString(":")
-                .hashCode()
-                .toString()
+        val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
+            ?: message.messageId?.takeIf { it.isNotBlank() }
+            ?: fallbackNotificationEventId(data, message.sentTime)
         val updateType = when (data["type"]?.lowercase()) {
             "donor_response" -> UpdateType.DONOR_RESPONSE
             "contact_status" -> UpdateType.CONTACT_STATUS
@@ -58,23 +88,21 @@ object LifeLinkNotifications {
             "request_status" -> UpdateType.REQUEST_STATUS
             else -> UpdateType.SYSTEM
         }
+        val (safeTitle, safeBody) = privacySafeNotificationContent(updateType)
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
         val app = context.applicationContext as? LifeLinkApplication ?: return
-        val currentOwner = app.authRepository.session.value?.userId
-        if (ownerId != currentOwner) return
+        if (ownerId != app.authRepository.session.value?.userId) return
         app.launchAccountWrite(ownerId) {
             UpdatesRepository(LifeLinkDatabase.getInstance(context).updateDao(), ownerId).record(
                 id = eventId,
                 type = updateType,
-                title = title,
-                body = body,
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
+            if (!canPostNotification) return@launchAccountWrite
+            val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
+            postNotification(context, ownerId, safeTitle, safeBody, eventId, pendingIntent)
         }
-        if (!canPostNotification) return
-        val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-        postNotification(context, title, body, eventId, pendingIntent)
     }
 
     private fun buildNotificationIntent(
@@ -93,7 +121,6 @@ object LifeLinkNotifications {
                 else -> putExtra("open_updates", true)
             }
         }
-        // Each event gets its own PendingIntent, even when titles match.
         return PendingIntent.getActivity(
             context,
             eventId.hashCode(),
@@ -104,6 +131,7 @@ object LifeLinkNotifications {
 
     private fun postNotification(
         context: Context,
+        ownerId: String,
         title: String,
         body: String,
         eventId: String,
@@ -119,6 +147,11 @@ object LifeLinkNotifications {
             .setContentIntent(pendingIntent)
             .build()
         ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify(eventId.hashCode(), notification)
+            ?.notify(notificationAccountTag(ownerId), eventId.hashCode(), notification)
     }
+
+    private fun sha256(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
 }

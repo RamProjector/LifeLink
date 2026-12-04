@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.lifelink.app.core.auth.AuthCallbackKind
 import com.lifelink.app.core.auth.AuthResult
 import com.lifelink.app.core.auth.AuthSession
+import com.lifelink.app.core.auth.PushRegistrationRevocationException
 import com.lifelink.app.core.auth.SupabaseAuthRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,8 +18,9 @@ sealed interface AuthState {
     data object Loading : AuthState
     data object SignedOut : AuthState
     data object SessionExpired : AuthState
-    data class SignedIn(val session: AuthSession) : AuthState
+    data class SignedIn(val session: AuthSession, val emailChangePending: Boolean = false) : AuthState
     data object EmailConfirmationRequired : AuthState
+    data object EmailChangePending : AuthState
     data class PasswordResetReady(val email: String?, val accessToken: String) : AuthState
     data object PasswordResetComplete : AuthState
     data class Message(val text: String, val isError: Boolean = false) : AuthState
@@ -35,8 +37,14 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                 // A recovery callback takes priority over a previously persisted session.
                 // Otherwise opening a reset link while already signed in immediately
                 // routes to the app shell before the user can choose a new password.
-                if (_state.value !is AuthState.PasswordResetReady && _state.value !is AuthState.PasswordResetComplete) {
-                    _state.value = if (session != null) AuthState.SignedIn(session) else AuthState.SignedOut
+                if (
+                    _state.value !is AuthState.PasswordResetReady &&
+                    _state.value !is AuthState.PasswordResetComplete &&
+                    _state.value != AuthState.EmailChangePending
+                ) {
+                    val emailChangePending = (_state.value as? AuthState.SignedIn)?.emailChangePending == true
+                    _state.value =
+                        if (session != null) AuthState.SignedIn(session, emailChangePending) else AuthState.SignedOut
                 }
             }
         }
@@ -51,12 +59,14 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
     fun signUp(email: String, password: String) = authenticate { repository.signUp(email, password) }
     fun signOut() {
         viewModelScope.launch {
-            repository.signOut().onFailure {
-                _state.value = AuthState.Message(
+            repository.signOut().onFailure { error ->
+                val message = if (error is PushRegistrationRevocationException) {
+                    "You are signed out, but this device notification registration could not be revoked."
+                } else {
                     "You are signed out on this device, but LifeLink could not confirm " +
-                        "server-side session revocation. Reconnect and sign in again.",
-                    isError = true,
-                )
+                        "server-side session revocation. Reconnect and sign in again."
+                }
+                _state.value = AuthState.Message(message, isError = true)
             }
         }
     }
@@ -66,17 +76,32 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
         if (uri == null) return
         repository.parseAuthCallback(uri)
             .onSuccess { callback ->
-                if (callback.kind == AuthCallbackKind.RECOVERY) {
-                    _state.value = AuthState.PasswordResetReady(callback.email, callback.accessToken)
-                } else {
-                    viewModelScope.launch {
-                        _state.value = AuthState.Loading
-                        repository.completeEmailConfirmation(callback)
-                            .onSuccess { session -> _state.value = AuthState.SignedIn(session) }
-                            .onFailure {
-                                _state.value =
-                                    AuthState.Message(it.message ?: "Account confirmation could not be completed. Please sign in.", true)
+                when (callback.kind) {
+                    AuthCallbackKind.RECOVERY -> {
+                        _state.value = AuthState.PasswordResetReady(callback.email, callback.accessToken)
+                    }
+                    AuthCallbackKind.EMAIL_CHANGE_PENDING -> {
+                        val session = repository.session.value
+                        _state.value =
+                            if (session != null) {
+                                AuthState.SignedIn(session, emailChangePending = true)
+                            } else {
+                                AuthState.EmailChangePending
                             }
+                    }
+                    AuthCallbackKind.CONFIRMATION, AuthCallbackKind.EMAIL_CHANGE -> {
+                        viewModelScope.launch {
+                            _state.value = AuthState.Loading
+                            repository.completeEmailConfirmation(callback)
+                                .onSuccess { session -> _state.value = AuthState.SignedIn(session) }
+                                .onFailure {
+                                    _state.value =
+                                        AuthState.Message(
+                                            it.message ?: "Account confirmation could not be completed. Please sign in.",
+                                            true,
+                                        )
+                                }
+                        }
                     }
                 }
             }

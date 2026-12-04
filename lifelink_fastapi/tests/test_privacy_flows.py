@@ -76,6 +76,34 @@ def run_scenario(pg_url: str, scenario):
                         CHECK (status IN ('active', 'revoked', 'expired'))
                 )
             """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL,
+                    blocked_until TIMESTAMPTZ NOT NULL,
+                    reason VARCHAR(500) NOT NULL,
+                    created_by VARCHAR(128) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    revoked_at TIMESTAMPTZ,
+                    revoked_by VARCHAR(128),
+                    CHECK (length(btrim(reason)) >= 5),
+                    CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR
+                           (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
+                )
+            """))
+            await conn.execute(text("""
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user
+                    ON lifelink_security_subject_blocks (user_id)
+                    WHERE revoked_at IS NULL
+            """))
+            await conn.execute(text("""
+                CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry
+                    ON lifelink_security_subject_blocks (blocked_until)
+                    WHERE revoked_at IS NULL
+            """))
+            await conn.execute(text(
+                "ALTER TABLE lifelink_security_subject_blocks ENABLE ROW LEVEL SECURITY"
+            ))
         sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         current = {"id": "nobody", "sessions": sessions, "engine": engine}
 
@@ -117,7 +145,7 @@ def run_scenario(pg_url: str, scenario):
 
 
 def new_user(label: str) -> str:
-    return f"{label}-{uuid.uuid4().hex[:8]}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"lifelink-test:{label}:{uuid.uuid4().hex}"))
 
 
 def request_payload(requester_id: str, *, blood_type: str = "O+", hours: float = 1.0) -> dict:
@@ -213,6 +241,20 @@ def test_emergency_request_creation_is_audited_without_sensitive_payload(pg_url)
         assert "private clinical context" not in str(events[0][3])
         assert "latitude" not in str(events[0][3])
         assert "longitude" not in str(events[0][3])
+        envelope = await run_sql(
+            "SELECT log_id, actions, description, session_id, ip_address, timestamp, device_used, created_at "
+            "FROM audit_events "
+            f"WHERE request_id = '{request_id}' AND action = 'emergency_request_created'"
+        )
+        assert len(envelope) == 1
+        assert envelope[0][0] is not None
+        assert envelope[0][1] == "ADD"
+        assert envelope[0][2] == "emergency request created"
+        assert envelope[0][3] == f"test-session-{requester}"
+        assert envelope[0][4] is not None
+        assert envelope[0][5] is not None
+        assert envelope[0][5] == envelope[0][7]
+        assert envelope[0][6] == "Unknown device"
 
         # Idempotent retries return the original request and must not add a
         # second creation event.
@@ -641,8 +683,9 @@ def test_exact_location_requires_a_match_and_donor_opt_in(pg_url):
 
         # A matched donor that has not enabled exact sharing cannot be shared.
         no_optin = new_user("donor")
+        second_requester = new_user("requester")
         await setup_donor(client, current, no_optin, blood_type="O+", exact_sharing=False)
-        created2 = await submit_request(client, current, requester)
+        created2 = await submit_request(client, current, second_requester)
         assert no_optin in [m["donor_id"] for m in created2["matches"]]
         blocked = await client.post(
             f"/v1/emergency-requests/{created2['request_id']}/donors/{no_optin}/location-share"
@@ -1102,6 +1145,14 @@ def test_contact_details_are_hidden_until_explicitly_shared_and_audited(pg_url):
                 text("SELECT action FROM audit_events WHERE action = 'contact_share_phone'")
             )
             assert result.all() == [("contact_share_phone",)]
+            reads = await conn.execute(
+                text(
+                    "SELECT actor_id FROM audit_events "
+                    "WHERE action = 'contact_shares_viewed' AND metadata->>'conversation_id' = :conversation_id"
+                ),
+                {"conversation_id": conversation_id},
+            )
+            assert len(reads.all()) == 2
 
     run_scenario(pg_url, scenario)
 

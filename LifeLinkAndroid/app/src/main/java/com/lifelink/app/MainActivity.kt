@@ -3,6 +3,7 @@ package com.lifelink.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -53,8 +54,6 @@ import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeStore
 import com.lifelink.app.data.remote.ProfileRequest
 import com.lifelink.app.domain.UpdateType
-import com.lifelink.app.feature.admin.AdminConsoleScreen
-import com.lifelink.app.feature.admin.AdminMfaGateScreen
 import com.lifelink.app.feature.auth.AuthScreen
 import com.lifelink.app.feature.auth.AuthState
 import com.lifelink.app.feature.auth.AuthViewModel
@@ -154,36 +153,21 @@ class MainActivity : ComponentActivity() {
                 var hasDonorProfile by remember { mutableStateOf(false) }
                 var profileSaving by remember { mutableStateOf(false) }
                 var profileMessage by remember { mutableStateOf<String?>(null) }
+                val emailChangePending = (authState as? AuthState.SignedIn)?.emailChangePending == true
+                LaunchedEffect(accountUserId, emailChangePending) {
+                    if (emailChangePending) {
+                        val message =
+                            "First confirmation received. Check the other email inbox for the final confirmation link. " +
+                                "Your existing email remains active until both confirmations are complete."
+                        profileMessage = message
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                    }
+                }
                 // Guards the optimistic role transition: a second tap while the first
                 // write is still in flight could otherwise roll back to a stale role
                 // and desync the UI from the server.
                 var roleSwitchInFlight by remember(accountUserId) { mutableStateOf(false) }
                 val account = remember(accountUserId) { app.accountContainer(accountUserId) }
-                var adminAccess by remember(accountUserId) { mutableStateOf<Boolean?>(null) }
-                var adminMfaVerified by remember(accountUserId) { mutableStateOf(false) }
-                LaunchedEffect(accountUserId) {
-                    adminAccess = runCatching {
-                        val response = account.api.adminPreflight()
-                        response.isSuccessful && response.body()?.authorized == true
-                    }.getOrDefault(false)
-                }
-                if (adminAccess == true) {
-                    if (adminMfaVerified) {
-                        AdminConsoleScreen(
-                            api = account.api,
-                            onSignOut = authViewModel::signOut,
-                        )
-                    } else {
-                        AdminMfaGateScreen(
-                            repository = app.authRepository,
-                            api = account.api,
-                            session = signedInSession,
-                            onVerified = { adminMfaVerified = true },
-                            onSignOut = authViewModel::signOut,
-                        )
-                    }
-                    return@LifeLinkTheme
-                }
                 // Serializes profile writes so a role switch cannot be overtaken by an
                 // in-flight write and leave the server on the wrong role.
                 val profileWriteMutex = remember(accountUserId) { Mutex() }
@@ -265,7 +249,10 @@ class MainActivity : ComponentActivity() {
                     viewModel(
                         viewModelStoreOwner = accountModels,
                         key = "emergency-request-$accountUserId",
-                        factory = EmergencyRequestViewModelFactory(account.emergencyRequestRepository),
+                        factory = EmergencyRequestViewModelFactory(
+                            account.emergencyRequestRepository,
+                            durableWriteLauncher = { block -> app.launchAccountWrite(accountUserId, block) },
+                        ),
                     )
                 val state by viewModel.uiState.collectAsStateWithLifecycle()
                 val donorViewModel: DonorViewModel =
@@ -305,8 +292,6 @@ class MainActivity : ComponentActivity() {
                         account.updatesRepository.record(
                             id = "request:${active.requestId}:${active.status.name}",
                             type = UpdateType.REQUEST_STATUS,
-                            title = "Request ${active.status.label.lowercase()}",
-                            body = active.reason ?: "Your request status has changed.",
                             requestId = active.requestId,
                             actionKey = "request",
                         )
@@ -318,8 +303,6 @@ class MainActivity : ComponentActivity() {
                             account.updatesRepository.record(
                                 id = "contact:$requestId:${contact.donorId}:${contact.status}",
                                 type = UpdateType.CONTACT_STATUS,
-                                title = "Contact request ${contact.status.replace('_', ' ')}",
-                                body = "A donor contact request has a new status.",
                                 requestId = requestId,
                                 actionKey = "request",
                             )
@@ -332,8 +315,6 @@ class MainActivity : ComponentActivity() {
                             account.updatesRepository.record(
                                 id = "donor-response:${request.requestId}",
                                 type = UpdateType.DONOR_RESPONSE,
-                                title = "Response sent",
-                                body = "Your ${response.name.lowercase()} response was recorded.",
                                 requestId = request.requestId,
                                 actionKey = "request",
                             )
@@ -452,7 +433,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onRequestPasswordReset = { showMessage ->
                         roleSyncScope.launch {
-                            val email = signedInSession?.email.orEmpty()
+                            val email = signedInSession.email
                             if (email.isBlank()) {
                                 showMessage("No account email is available for password recovery.")
                             } else {
@@ -460,6 +441,54 @@ class MainActivity : ComponentActivity() {
                                     .requestPasswordReset(email)
                                     .onSuccess { showMessage("Reset link sent. Check your inbox.") }
                                     .onFailure { showMessage(it.message ?: "Could not send the reset link.") }
+                            }
+                        }
+                    },
+                    onRequestEmailChange = { newEmail, showMessage ->
+                        app.launchAccountWrite(accountUserId) {
+                            val result = app.authRepository.requestEmailChange(
+                                accountUserId,
+                                signedInSession.accessToken,
+                                newEmail,
+                            )
+                            val message = result.fold(
+                                onSuccess = {
+                                    "Confirmation sent to the new email. Your current email remains active until you confirm."
+                                },
+                                onFailure = { error -> error.message ?: "Could not request the email change." },
+                            )
+                            this@MainActivity.runOnUiThread {
+                                if (
+                                    !isFinishing &&
+                                    !isDestroyed &&
+                                    app.authRepository.session.value?.userId == accountUserId
+                                ) {
+                                    showMessage(message)
+                                }
+                            }
+                        }
+                    },
+                    onChangePassword = { currentPassword, newPassword, showResult ->
+                        app.launchAccountWrite(accountUserId) {
+                            val result = app.authRepository.changePassword(
+                                accountUserId,
+                                currentPassword,
+                                newPassword,
+                            )
+                            val outcome = result.fold(
+                                onSuccess = { "Your password has been changed." to true },
+                                onFailure = { error ->
+                                    (error.message ?: "Your password could not be changed.") to false
+                                },
+                            )
+                            this@MainActivity.runOnUiThread {
+                                if (
+                                    !isFinishing &&
+                                    !isDestroyed &&
+                                    app.authRepository.session.value?.userId == accountUserId
+                                ) {
+                                    showResult(outcome.first, outcome.second)
+                                }
                             }
                         }
                     },

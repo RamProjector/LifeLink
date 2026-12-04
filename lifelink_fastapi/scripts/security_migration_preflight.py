@@ -1,0 +1,455 @@
+#!/usr/bin/env python3
+"""Read-only preflight for LifeLink security migrations 021-034.
+
+Usage (from lifelink_fastapi):
+    LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
+
+The command opens a read-only transaction, inspects catalog metadata and selected
+RBAC counts, and prints JSON. It never applies migrations or prints the DSN.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from typing import Any
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlsplit, urlunsplit
+
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import create_async_engine
+
+CATALOG_SQL = text("""
+SELECT
+  COALESCE((SELECT array_agg(table_name::text ORDER BY table_name)
+    FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'), ARRAY[]::text[]) AS tables,
+  COALESCE((SELECT array_agg(table_name || '.' || column_name ORDER BY table_name, column_name)
+    FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS columns,
+  COALESCE((SELECT array_agg(table_name || '.' || column_name || '.' || data_type
+      ORDER BY table_name, column_name)
+    FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS column_types,
+  COALESCE((SELECT array_agg(indexname::text ORDER BY indexname)
+    FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
+  COALESCE((SELECT array_agg(idx.relname::text ORDER BY idx.relname)
+    FROM pg_index i
+    JOIN pg_class idx ON idx.oid = i.indexrelid
+    JOIN pg_class tbl ON tbl.oid = i.indrelid
+    JOIN pg_namespace n ON n.oid = tbl.relnamespace
+    WHERE n.nspname = 'public' AND i.indisvalid AND i.indisready),
+    ARRAY[]::text[]) AS valid_ready_indexes,
+  COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
+  COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'S'), ARRAY[]::text[]) AS sequences,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+      AND c.relname = 'lifelink_admin_push_worker_heartbeats'),
+    ARRAY[]::text[]) AS client_worker_table_privileges,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+      AND c.relname = 'lifelink_push_delivery_outcomes'),
+    ARRAY[]::text[]) AS client_delivery_table_privileges,
+  COALESCE((SELECT array_agg(t.tgname::text ORDER BY t.tgname)
+    FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')), ARRAY[]::text[]) AS triggers,
+  COALESCE((SELECT array_agg(p.proname::text ORDER BY p.proname)
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
+  COALESCE((SELECT array_agg(conname::text ORDER BY conname)
+    FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
+  COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles,
+  COALESCE((SELECT array_agg(
+      (CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END)
+      || '.' || c.relname || '.' || acl.privilege_type
+      ORDER BY COALESCE(grantee.rolname, 'PUBLIC'), c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+      AND c.relname IN (
+        'lifelink_user_sessions', 'lifelink_security_alerts',
+        'lifelink_roles', 'lifelink_permissions',
+        'lifelink_user_roles', 'lifelink_role_permissions'
+      )
+      AND acl.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
+    ), ARRAY[]::text[]) AS client_table_privileges,
+  COALESCE((SELECT array_agg(
+      (CASE WHEN acl.grantee = 0 THEN 'PUBLIC' ELSE grantee.rolname END)
+      || '.' || c.relname || '.' || acl.privilege_type
+      ORDER BY grantee.rolname, c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(c.relacl, acldefault('s', c.relowner))
+    ) AS acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind = 'S'
+      AND c.relname = 'lifelink_push_delivery_outcomes_delivery_id_seq'
+      AND (acl.grantee = 0 OR grantee.rolname IN ('anon', 'authenticated'))
+      AND acl.privilege_type IN ('USAGE', 'SELECT', 'UPDATE')
+    ), ARRAY[]::text[]) AS client_sequence_privileges,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) acl
+    JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      AND grantee.rolname = 'service_role'
+      AND c.relname IN (
+        'lifelink_admin_push_worker_heartbeats',
+        'lifelink_push_delivery_outcomes'
+      )
+    ), ARRAY[]::text[]) AS service_role_push_table_privileges,
+  COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
+      ORDER BY c.relname, acl.privilege_type)
+    FROM pg_class c
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+    CROSS JOIN LATERAL aclexplode(
+      COALESCE(c.relacl, acldefault('s', c.relowner))
+    ) AS acl
+    LEFT JOIN pg_roles grantee ON grantee.oid = acl.grantee
+    WHERE n.nspname = 'public' AND c.relkind = 'S'
+      AND c.relname = 'lifelink_push_delivery_outcomes_delivery_id_seq'
+      AND grantee.rolname = 'service_role'
+      AND acl.privilege_type = 'USAGE'
+    ), ARRAY[]::text[]) AS service_role_push_sequence_privileges
+""")
+
+RBAC_SQL = text("""
+SELECT
+  (SELECT count(*) FROM public.lifelink_user_roles ur
+   JOIN public.lifelink_roles r ON r.id = ur.role_id
+   WHERE r.role_key NOT IN ('requester', 'donor', 'admin')) AS legacy_role_assignments,
+  (SELECT count(*) FROM public.lifelink_roles
+   WHERE role_key IN ('requester', 'donor', 'admin')) AS target_roles_present,
+  (SELECT count(*) FROM public.lifelink_roles) AS total_roles,
+  (SELECT count(*) FROM public.lifelink_permissions
+   WHERE permission_key = 'security.mfa.recovery.approve') AS recovery_permission_present,
+  (SELECT count(*) FROM public.lifelink_role_permissions rp
+   JOIN public.lifelink_roles r ON r.id = rp.role_id
+   JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+   WHERE r.role_key = 'admin'
+     AND p.permission_key = 'security.mfa.recovery.approve') AS recovery_permission_mapped,
+  current_user AS inspected_role,
+  (SELECT rolbypassrls FROM pg_roles WHERE rolname = current_user) AS role_bypasses_rls,
+  row_security_active('public.lifelink_user_roles'::regclass) AS rls_filters_user_roles,
+  row_security_active('public.lifelink_roles'::regclass) AS rls_filters_roles,
+  row_security_active('public.lifelink_permissions'::regclass) AS rls_filters_permissions,
+  row_security_active('public.lifelink_role_permissions'::regclass) AS rls_filters_role_permissions,
+  has_table_privilege(current_user, 'public.lifelink_user_roles', 'SELECT') AS can_read_user_roles,
+  has_table_privilege(current_user, 'public.lifelink_roles', 'SELECT') AS can_read_roles,
+  has_table_privilege(current_user, 'public.lifelink_permissions', 'SELECT') AS can_read_permissions,
+  has_table_privilege(current_user, 'public.lifelink_role_permissions', 'SELECT') AS can_read_role_permissions
+""")
+
+ROLE_CATALOG_SQL = text("""
+SELECT r.role_key, r.display_name,
+       COALESCE(
+         array_agg(p.permission_key ORDER BY p.permission_key)
+           FILTER (WHERE p.permission_key IS NOT NULL),
+         ARRAY[]::text[]
+       ) AS permission_keys
+FROM public.lifelink_roles r
+LEFT JOIN public.lifelink_role_permissions rp ON rp.role_id = r.id
+LEFT JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+GROUP BY r.role_key, r.display_name
+ORDER BY r.role_key
+""")
+
+PERMISSION_REGISTRY_SQL = text("""
+SELECT permission_key
+FROM public.lifelink_permissions
+ORDER BY permission_key
+""")
+
+ROLE_ASSIGNMENT_COUNTS_SQL = text("""
+SELECT r.role_key, count(ur.role_id)::integer AS assignment_count
+FROM public.lifelink_roles r
+LEFT JOIN public.lifelink_user_roles ur ON ur.role_id = r.id
+GROUP BY r.role_key
+ORDER BY r.role_key
+""")
+
+REQUIREMENTS: dict[str, tuple[str, ...]] = {
+    "021": ("table:lifelink_role_security_findings",
+            "index:ux_lifelink_role_security_findings_open_rule_role",
+            "index:ix_lifelink_role_security_findings_status_created",
+            "rls:lifelink_role_security_findings"),
+    "022": ("table:lifelink_security_scanner_runs",
+            "index:ix_lifelink_security_scanner_runs_status",
+            "rls:lifelink_security_scanner_runs"),
+    "023": ("index:ix_lifelink_user_roles_assigned_by",),
+    "024": ("role_registry:requester,donor,admin", "legacy_assignments:zero"),
+    "025": ("table:lifelink_admin_push_subscriptions",
+            "table:lifelink_admin_notification_deliveries",
+            "index:ix_lifelink_admin_push_subscriptions_user_active",
+            "index:ix_lifelink_admin_notification_delivery_due",
+            "trigger:trg_lifelink_alert_admin_push",
+            "trigger:trg_lifelink_role_finding_admin_push",
+            "function:lifelink_enqueue_admin_push_delivery",
+            "rls:lifelink_admin_push_subscriptions",
+            "rls:lifelink_admin_notification_deliveries"),
+    "026": ("column:audit_events.log_id", "column:audit_events.actions",
+            "column:audit_events.description", "column:audit_events.session_id",
+            "column:audit_events.ip_address", "column:audit_events.timestamp",
+            "column:audit_events.device_used", "column:audit_events.outcome",
+            "column:audit_events.target_type", "column:audit_events.target_id",
+            "column:audit_events.correlation_id", "index:ux_audit_events_log_id",
+            "index:ix_audit_events_actions_timestamp",
+            "index:ix_audit_events_session_id", "index:ix_audit_events_correlation_id",
+            "constraint:ck_audit_events_actions", "constraint:ck_audit_events_outcome",
+            "trigger:trg_lifelink_normalize_audit_event",
+            "function:lifelink_normalize_audit_event", "rls:audit_events"),
+    "027": ("table:lifelink_admin_mfa_recovery_approvals",
+            "index:ix_lifelink_recovery_active_approvals",
+            "constraint:ck_lifelink_recovery_operator_not_target",
+            "constraint:ck_lifelink_recovery_expiry",
+            "constraint:uq_lifelink_recovery_operator_ticket",
+            "rls:lifelink_admin_mfa_recovery_approvals"),
+    "028": ("permission:security.mfa.recovery.approve",),
+    "029": ("table:lifelink_security_subject_blocks",
+            "index:ux_lifelink_security_subject_blocks_unrevoked_user",
+            "index:ix_lifelink_security_subject_blocks_expiry",
+            "rls:lifelink_security_subject_blocks"),
+    "030": ("rls:lifelink_user_sessions",
+            "rls:lifelink_security_alerts",
+            "client_grants:zero"),
+    "031": ("index:ix_audit_events_denied_peer_time",
+            "index:ix_audit_events_denied_actor_action_time",
+            "valid_index:ix_audit_events_denied_peer_time",
+            "valid_index:ix_audit_events_denied_actor_action_time"),
+    "032": ("table:lifelink_admin_push_worker_heartbeats",
+            "client_worker_grants:zero",
+            "index:ix_lifelink_admin_push_worker_heartbeat",
+            "rls:lifelink_admin_push_worker_heartbeats",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.SELECT",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.INSERT",
+            "service_role_table:lifelink_admin_push_worker_heartbeats.UPDATE"),
+    "033": ("table:lifelink_push_delivery_outcomes",
+            "client_delivery_grants:zero",
+            "index:ix_lifelink_push_delivery_outcomes_recent",
+            "index:ix_lifelink_push_delivery_outcomes_retry",
+            "rls:lifelink_push_delivery_outcomes",
+            "client_sequence_grants:zero",
+            "service_role_table:lifelink_push_delivery_outcomes.SELECT",
+            "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+            "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
+            "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE"),
+    "034": ("column_type:lifelink_security_subject_blocks.user_id.uuid",),
+}
+
+
+def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
+    tables = set(snapshot["tables"])
+    columns = set(snapshot["columns"])
+    indexes = set(snapshot["indexes"])
+    valid_ready_indexes = set(snapshot.get("valid_ready_indexes", []))
+    column_types = set(snapshot.get("column_types", []))
+    triggers = set(snapshot["triggers"])
+    functions = set(snapshot["functions"])
+    constraints = set(snapshot["constraints"])
+    rls = set(snapshot["rls_tables"])
+    client_table_privileges = set(snapshot.get("client_table_privileges", []))
+    client_sequence_privileges = set(snapshot.get("client_sequence_privileges", []))
+    service_role_push_table_privileges = set(snapshot.get("service_role_push_table_privileges", []))
+    service_role_push_sequence_privileges = set(snapshot.get("service_role_push_sequence_privileges", []))
+    rbac = snapshot["rbac"]
+    found = {
+        **{f"table:{name}": name in tables for name in tables},
+        **{f"column:{name}": name in columns for name in columns},
+        **{f"column_type:{name}": name in column_types for name in column_types},
+        **{f"index:{name}": name in indexes for name in indexes},
+        **{f"valid_index:{name}": name in valid_ready_indexes for name in indexes},
+        **{f"trigger:{name}": name in triggers for name in triggers},
+        **{f"function:{name}": name in functions for name in functions},
+        **{f"constraint:{name}": name in constraints for name in constraints},
+        **{f"rls:{name}": name in rls for name in rls},
+    }
+    found["role_registry:requester,donor,admin"] = (
+        rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3
+    )
+    found["legacy_assignments:zero"] = rbac["legacy_role_assignments"] == 0
+    found["client_grants:zero"] = (
+        {"lifelink_user_sessions", "lifelink_security_alerts", "lifelink_roles",
+         "lifelink_permissions", "lifelink_user_roles", "lifelink_role_permissions"}.issubset(tables)
+        and not client_table_privileges
+    )
+    found["client_sequence_grants:zero"] = (
+        "lifelink_push_delivery_outcomes_delivery_id_seq" in set(snapshot.get("sequences", []))
+        and not client_sequence_privileges
+    )
+    found["client_worker_grants:zero"] = (
+        "lifelink_admin_push_worker_heartbeats" in tables
+        and not snapshot.get("client_worker_table_privileges", [])
+    )
+    found["client_delivery_grants:zero"] = (
+        "lifelink_push_delivery_outcomes" in tables
+        and not snapshot.get("client_delivery_table_privileges", [])
+    )
+    found.update({
+        f"service_role_table:{item}": item in service_role_push_table_privileges
+        for item in service_role_push_table_privileges
+    })
+    found.update({
+        f"service_role_sequence:{item}": item in service_role_push_sequence_privileges
+        for item in service_role_push_sequence_privileges
+    })
+    found["permission:security.mfa.recovery.approve"] = rbac["recovery_permission_present"] == 1
+    found["permission_mapped:security.mfa.recovery.approve"] = rbac["recovery_permission_mapped"] == 1
+
+    results: dict[str, Any] = {}
+    for migration, requirements in REQUIREMENTS.items():
+        missing = [item for item in requirements if not found.get(item, False)]
+        if migration == "024" and rbac["legacy_role_assignments"] > 0:
+            status = "BLOCKED_LEGACY_ASSIGNMENTS"
+        elif not missing:
+            status = "PRESENT"
+        elif len(missing) == len(requirements):
+            status = "MISSING"
+        else:
+            status = "PARTIAL"
+        results[migration] = {"status": status, "missing": missing}
+
+    if rbac["recovery_permission_present"] == 1 and rbac["recovery_permission_mapped"] != 1:
+        results["028"]["missing"].append("permission_mapped:security.mfa.recovery.approve")
+        results["028"]["status"] = "PARTIAL"
+    elif rbac["recovery_permission_present"] == 1 and rbac["recovery_permission_mapped"] == 1:
+        results["028"]["status"] = "PRESENT"
+
+    return {
+        "migrations": results,
+        "rbac": rbac,
+        "rbac_catalog": {
+            "roles": snapshot.get("role_catalog", []),
+            "permission_keys": snapshot.get("permission_registry", []),
+            "assignment_counts": snapshot.get("assignment_counts", []),
+            "user_identifiers_returned": False,
+        },
+        "safety": {
+            "read_only": True,
+            "migrations_applied": False,
+            "migration_024_requires_explicit_data_mapping_review": True,
+            "ledger_not_used_as_proof_of_schema_state": True,
+        },
+    }
+
+
+def safe_error_code(exc: Exception) -> str | None:
+    """Retain a driver/OS diagnostic code without exposing DSNs or raw messages."""
+    sqlstate = getattr(exc, "sqlstate", None) or getattr(exc, "pgcode", None)
+    if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isalnum():
+        return sqlstate.upper()
+    error_number = getattr(exc, "errno", None)
+    if isinstance(error_number, int) and 0 < error_number <= 65535:
+        return f"OS:{error_number}"
+    return None
+
+
+def normalize_database_url(database_url: str) -> str:
+    parts = urlsplit(database_url)
+    if parts.scheme not in {"postgres", "postgresql", "postgresql+asyncpg"}:
+        raise ValueError("DATABASE_URL must be a PostgreSQL URL")
+    scheme = "postgresql+asyncpg"
+    username = quote(unquote(parts.username or ""), safe="")
+    password = quote(unquote(parts.password or ""), safe="") if parts.password is not None else None
+    auth = username + (":" + password if password is not None else "") + "@" if parts.username else ""
+    host = parts.hostname or ""
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+    netloc = auth + host + (f":{parts.port}" if parts.port else "")
+    query = dict(parse_qsl(parts.query, keep_blank_values=True))
+    sslmode = query.pop("sslmode", None)
+    if sslmode is not None:
+        query["ssl"] = sslmode
+    return urlunsplit((scheme, netloc, parts.path, urlencode(query), parts.fragment))
+
+
+async def inspect(database_url: str) -> dict[str, Any]:
+    database_url = normalize_database_url(database_url)
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    try:
+        async with engine.connect() as connection, connection.begin():
+            await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
+            catalog_result = await connection.execute(CATALOG_SQL)
+            catalog = dict(catalog_result.mappings().one())
+            required_tables = {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
+                               "lifelink_role_permissions"}
+            missing = sorted(required_tables - set(catalog["tables"]))
+            if missing:
+                raise RuntimeError("RBAC base schema is missing required tables: " + ", ".join(missing))
+            rbac_result = await connection.execute(RBAC_SQL)
+            catalog["rbac"] = dict(rbac_result.mappings().one())
+            rbac = catalog["rbac"]
+            if not all(rbac[key] for key in (
+                "can_read_user_roles", "can_read_roles", "can_read_permissions", "can_read_role_permissions"
+            )) or any(rbac[key] for key in (
+                "rls_filters_user_roles", "rls_filters_roles",
+                "rls_filters_permissions", "rls_filters_role_permissions"
+            )):
+                raise RuntimeError(
+                    "The current database role cannot inspect the complete RBAC registry; "
+                    "grant read access and use a role that is not filtered by RBAC RLS."
+                )
+            roles_result = await connection.execute(ROLE_CATALOG_SQL)
+            catalog["role_catalog"] = [
+                dict(row) for row in roles_result.mappings().all()
+            ]
+            permissions_result = await connection.execute(PERMISSION_REGISTRY_SQL)
+            catalog["permission_registry"] = [
+                row["permission_key"]
+                for row in permissions_result.mappings().all()
+            ]
+            assignments_result = await connection.execute(ROLE_ASSIGNMENT_COUNTS_SQL)
+            catalog["assignment_counts"] = [
+                dict(row) for row in assignments_result.mappings().all()
+            ]
+            return classify(catalog)
+    finally:
+        await engine.dispose()
+
+
+async def main() -> int:
+    url = os.getenv("LIFELINK_DATABASE_URL") or os.getenv("DATABASE_URL")
+    if not url:
+        print("Set DATABASE_URL or LIFELINK_DATABASE_URL; the value is never printed.", file=sys.stderr)
+        return 2
+    try:
+        report = await inspect(url)
+    except Exception as exc:
+        # Driver exception text may contain SQL, bound parameters, hostnames, or
+        # connection metadata. Keep diagnostics useful without echoing that data.
+        print(
+            json.dumps(
+                {
+                    "error": "preflight_failed",
+                    "error_type": type(exc).__name__,
+                    "error_code": safe_error_code(exc),
+                    "message": "catalog preflight failed; exception details withheld",
+                },
+                sort_keys=True,
+            ),
+            file=sys.stderr,
+        )
+        return 1
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))

@@ -20,6 +20,28 @@ enum class Urgency(val label: String, val description: String) {
     PLANNED("Planned", "Needed within 24 hours"),
 }
 enum class ContactMethod(val label: String) { IN_APP("In-app message"), PHONE("Verified coordinator call") }
+
+/** Stable, privacy-safe location provenance values shared by UI, local drafts, and API payloads. */
+enum class RequestLocationSource(val wireValue: String) {
+    UNKNOWN("unknown"),
+    FUSED("fused"),
+    GPS("gps"),
+    NETWORK("network"),
+    PASSIVE("passive"),
+    MANUAL_PIN("manual_pin"),
+    MANUAL_COORDINATES("manual_coordinates"),
+    FACILITY("facility"),
+    ;
+
+    companion object {
+        fun fromWire(value: String?): RequestLocationSource {
+            val normalized = value?.trim()?.lowercase()
+            return entries.firstOrNull {
+                it.wireValue == normalized || it.name.lowercase() == normalized
+            } ?: UNKNOWN
+        }
+    }
+}
 enum class RequestStep(val index: Int) { BLOOD_NEED(0), URGENCY(1), LOCATION(2), CONTACT(3), REVIEW(4), RESULTS(5) }
 
 data class Facility(val id: String, val name: String, val area: String, val verified: Boolean = true)
@@ -47,10 +69,15 @@ data class EmergencyRequestDraft(
     val responseDeadline: String = "Today, 12:30 PM",
     val note: String = "",
     val facility: Facility? = null,
+    // Preserve server-provided location labels even when a facility ID is unknown
+    // or absent and therefore cannot be represented as a selectable Facility.
+    val locationFacilityName: String? = null,
+    val locationArea: String? = null,
+    val locationVerified: Boolean = false,
     val requesterLatitude: Double? = null,
     val requesterLongitude: Double? = null,
     val locationPrecisionMeters: Int = 100,
-    val locationSource: String = "unknown",
+    val locationSource: RequestLocationSource = RequestLocationSource.UNKNOWN,
     val contactMethod: ContactMethod = ContactMethod.IN_APP,
     val genuineRequestConfirmed: Boolean = false,
     val sharingConsentConfirmed: Boolean = false,
@@ -103,12 +130,14 @@ sealed interface SubmitResult {
     data class Error(val message: String, val retryable: Boolean = false) : SubmitResult
 }
 
-interface EmergencyRequestRepository {
+interface EmergencyRequestDraftRepository {
     suspend fun saveDraft(draft: EmergencyRequestDraft)
     suspend fun loadDraft(id: String): EmergencyRequestDraft?
     suspend fun loadLatestDraft(): EmergencyRequestDraft? = null
     suspend fun deleteDraft(id: String) {}
-    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
+}
+
+interface EmergencyRequestContactRepository {
     suspend fun contactSelectedDonors(requestId: String, donorIds: List<String>): SubmitResult
     suspend fun refreshMatches(requestId: String): List<DiscoveredDonor>
     suspend fun findNearbyFacilities(latitude: Double, longitude: Double): List<NearbyFacility> = emptyList()
@@ -116,11 +145,29 @@ interface EmergencyRequestRepository {
     suspend fun updateContactStatus(requestId: String, donorId: String, status: String): RequesterContact
     suspend fun reportContact(requestId: String, donorId: String, reason: String): String
     suspend fun blockContact(requestId: String, donorId: String): String
+}
+
+interface EmergencyRequestSubmissionRepository {
+    suspend fun submit(draft: EmergencyRequestDraft): SubmitResult
     suspend fun sendManualBroadcast(requestId: String): SubmitResult
     suspend fun cancelRequest(requestId: String): SubmitResult
     suspend fun fulfillRequest(requestId: String): SubmitResult
+    suspend fun loadEditableRequest(requestId: String): EmergencyRequestDraft? = null
+    suspend fun editRequest(requestId: String, draft: EmergencyRequestDraft): SubmitResult =
+        SubmitResult.Error("Request editing is not available in this repository.")
+    suspend fun repostRequest(requestId: String): SubmitResult =
+        SubmitResult.Error("Request reposting is not available in this repository.")
+}
+
+interface EmergencyRequestObservationRepository {
     fun observeActiveRequest(): Flow<ActiveRequestSnapshot?>
     fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>>
     suspend fun refreshRequestHistory(): List<RequestHistoryItem>
     suspend fun refreshActiveRequest(requestId: String): ActiveRequestSnapshot?
 }
+
+interface EmergencyRequestRepository :
+    EmergencyRequestDraftRepository,
+    EmergencyRequestContactRepository,
+    EmergencyRequestSubmissionRepository,
+    EmergencyRequestObservationRepository

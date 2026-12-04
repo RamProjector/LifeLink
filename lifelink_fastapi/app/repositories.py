@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -46,6 +46,7 @@ from .main import (
     donor_location_max_age_minutes,
     require_verified_donors,
 )
+from .privacy_repositories import SqlAlchemyPrivacyStore
 
 logger = logging.getLogger("lifelink.repositories")
 
@@ -166,8 +167,8 @@ class SqlAlchemyRequestStore(RequestStore):
     ) -> None:
         """Withdraw open matches and cancel open contacts for expired requests.
 
-        Keep declined matches/contacts and fulfilled contacts as historical
-        outcomes. The caller must already hold the parent request-row lock, or
+        Keep confirmed/declined matches and declined/fulfilled contacts as
+        historical outcomes. The caller must already hold the parent request-row lock, or
         have atomically changed its active status to expired in this transaction.
         Two conditional UPDATEs keep this operation bounded for large batches;
         PostgreSQL takes the child-row locks as part of each update.
@@ -180,13 +181,14 @@ class SqlAlchemyRequestStore(RequestStore):
             .where(
                 RequestMatchRow.request_id.in_(request_ids),
                 RequestMatchRow.status.notin_(
-                    {MatchStatusEnum.WITHDRAWN.value, MatchStatusEnum.DECLINED.value}
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
                 ),
             )
-            .values(
-                status=MatchStatusEnum.WITHDRAWN,
-                responded_at=func.coalesce(RequestMatchRow.responded_at, now),
-            )
+            .values(status=MatchStatusEnum.WITHDRAWN)
         )
         await self.session.execute(
             update(DonorContactRequest)
@@ -196,6 +198,18 @@ class SqlAlchemyRequestStore(RequestStore):
             )
             .values(status="cancelled", updated_at=now)
         )
+        privacy_store = SqlAlchemyPrivacyStore(self.session)
+        for request_id in request_ids:
+            await privacy_store.expire_shares_for_request(request_id, commit=False)
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id="system",
+                    action="request_expired",
+                    request_id=request_id,
+                    event_metadata={"reason": "response_deadline_elapsed"},
+                )
+            )
 
     async def _expire_if_needed(self, row: EmergencyRequestRow) -> bool:
         """Expire a due request with an atomic active-state compare-and-set."""
@@ -395,7 +409,9 @@ class SqlAlchemyRequestStore(RequestStore):
             )
         await self.session.commit()
 
-    async def set_manual_broadcast_async(self, request_id: str) -> RequestRecord:
+    async def set_manual_broadcast_async(
+        self, request_id: str, *, audit_actor_id: str | None = None
+    ) -> RequestRecord:
         """Move a live request into manual-broadcast mode and return it refreshed."""
         row = await self.session.scalar(
             select(EmergencyRequestRow)
@@ -414,18 +430,52 @@ class SqlAlchemyRequestStore(RequestStore):
         }:
             raise ValueError("This request is no longer active and cannot be broadcast")
         if _enum_value(row.status) == RequestStatusEnum.MANUAL_BROADCAST.value:
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_manual_broadcast",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_manual_broadcast",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+                    await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
                 raise KeyError(request_id)
             return refreshed
         row.status = RequestStatusEnum.MANUAL_BROADCAST
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="request_manual_broadcast",
+                    request_id=request_id,
+                    event_metadata={},
+                )
+            )
         await self.session.commit()
         refreshed = await self.get_by_id_async(request_id)
         if refreshed is None:
             raise KeyError(request_id)
         return refreshed
 
-    async def set_cancelled_async(self, request_id: str) -> RequestRecord:
+    async def set_cancelled_async(
+        self, request_id: str, *, audit_actor_id: str | None = None
+    ) -> RequestRecord:
         """Mark the request cancelled and stop its donor search.
 
         Withdraws every still-open match and cancels every open donor contact
@@ -444,6 +494,32 @@ class SqlAlchemyRequestStore(RequestStore):
             raise ValueError("An expired request cannot be cancelled")
         current_status = _enum_value(row.status)
         if current_status == RequestStatusEnum.CANCELLED.value:
+            expired_shares = await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(
+                request_id, commit=False
+            )
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_cancelled",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_cancelled",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+            if expired_shares or (audit_actor_id and existing_audit is None):
+                await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
                 raise KeyError(request_id)
@@ -460,13 +536,16 @@ class SqlAlchemyRequestStore(RequestStore):
             select(RequestMatchRow).where(
                 RequestMatchRow.request_id == request_id,
                 RequestMatchRow.status.notin_(
-                    {MatchStatusEnum.WITHDRAWN.value, MatchStatusEnum.DECLINED.value}
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
                 ),
             )
         )
         for match in matches.all():
             match.status = MatchStatusEnum.WITHDRAWN
-            match.responded_at = match.responded_at or now
         # Close every open donor contact request so the requester's contact list and
         # the donor inbox both reflect that the request is no longer active. Without
         # this, a cancelled request kept showing pending contacts and donors kept
@@ -474,19 +553,32 @@ class SqlAlchemyRequestStore(RequestStore):
         contacts = await self.session.scalars(
             select(DonorContactRequest).where(
                 DonorContactRequest.request_id == request_id,
-                DonorContactRequest.status.notin_({"cancelled", "fulfilled"}),
+                DonorContactRequest.status.notin_({"cancelled", "fulfilled", "declined"}),
             )
         )
         for contact in contacts.all():
             contact.status = "cancelled"
             contact.updated_at = now
+        await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(request_id, commit=False)
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="request_cancelled",
+                    request_id=request_id,
+                    event_metadata={},
+                )
+            )
         await self.session.commit()
         refreshed = await self.get_by_id_async(request_id)
         if refreshed is None:
             raise KeyError(request_id)
         return refreshed
 
-    async def set_fulfilled_async(self, request_id: str) -> RequestRecord:
+    async def set_fulfilled_async(
+        self, request_id: str, *, audit_actor_id: str | None = None
+    ) -> RequestRecord:
         """Mark a live request fulfilled, rejecting cancelled or expired ones."""
         row = await self.session.scalar(
             select(EmergencyRequestRow)
@@ -502,11 +594,76 @@ class SqlAlchemyRequestStore(RequestStore):
         if current_status in {RequestStatusEnum.CANCELLED.value, RequestStatusEnum.EXPIRED.value}:
             raise ValueError("A cancelled or expired request cannot be fulfilled")
         if current_status == RequestStatusEnum.FULFILLED.value:
+            expired_shares = await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(
+                request_id, commit=False
+            )
+            existing_audit = None
+            if audit_actor_id:
+                existing_audit = await self.session.scalar(
+                    select(AuditEvent.id)
+                    .where(
+                        AuditEvent.actor_id == audit_actor_id,
+                        AuditEvent.action == "request_fulfilled",
+                        AuditEvent.request_id == request_id,
+                    )
+                    .limit(1)
+                )
+                if existing_audit is None:
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=audit_actor_id,
+                            action="request_fulfilled",
+                            request_id=request_id,
+                            event_metadata={"reconciled": True},
+                        )
+                    )
+            if expired_shares or (audit_actor_id and existing_audit is None):
+                await self.session.commit()
             refreshed = await self.get_by_id_async(request_id)
             if refreshed is None:
                 raise KeyError(request_id)
             return refreshed
         row.status = RequestStatusEnum.FULFILLED
+        now = datetime.now(UTC)
+        matches = await self.session.scalars(
+            select(RequestMatchRow).where(
+                RequestMatchRow.request_id == request_id,
+                RequestMatchRow.status.notin_(
+                    {
+                        MatchStatusEnum.WITHDRAWN.value,
+                        MatchStatusEnum.DECLINED.value,
+                        MatchStatusEnum.CONFIRMED.value,
+                    }
+                ),
+            )
+        )
+        for match in matches.all():
+            match.status = MatchStatusEnum.WITHDRAWN
+        contacts = await self.session.scalars(
+            select(DonorContactRequest).where(
+                DonorContactRequest.request_id == request_id,
+                DonorContactRequest.status.notin_({"cancelled", "fulfilled", "declined"}),
+            )
+        )
+        for contact in contacts.all():
+            contact.status = (
+                "fulfilled"
+                if contact.status in {"accepted", "contact_shared", "meeting_arranged"}
+                else "cancelled"
+            )
+            contact.updated_at = now
+        await SqlAlchemyPrivacyStore(self.session).expire_shares_for_request(request_id, commit=False)
+        if audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="request_fulfilled",
+                    request_id=request_id,
+                    event_metadata={},
+                )
+            )
         await self.session.commit()
         refreshed = await self.get_by_id_async(request_id)
         if refreshed is None:
@@ -514,7 +671,11 @@ class SqlAlchemyRequestStore(RequestStore):
         return refreshed
 
     async def contact_selected_donors_async(
-        self, request_id: str, donor_ids: list[str]
+        self,
+        request_id: str,
+        donor_ids: list[str],
+        *,
+        audit_actor_id: str | None = None,
     ) -> tuple[RequestRecord, list[str], list[str]]:
         """Create contact requests for the selected donors and return the refreshed request.
 
@@ -576,6 +737,16 @@ class SqlAlchemyRequestStore(RequestStore):
                 status=contact_status,
                 accepted_at=accepted_at,
             ))
+        if newly_contacted and audit_actor_id:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=audit_actor_id,
+                    action="contact_requested",
+                    request_id=request_id,
+                    event_metadata={"donor_count": len(newly_contacted)},
+                )
+            )
         await self.session.commit()
         refreshed = await self.get_by_id_async(request_id)
         if refreshed is None:

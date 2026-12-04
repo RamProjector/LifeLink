@@ -7,7 +7,7 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-45HPhMIApGsq92tCrzMm+R+61wDpVBEQ23e2ucxNDDQ='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-UQNvYGcxsepTrSH0+RfIw1wh/YKZ1LTmXsE63OliDyQ='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
 <style>
 :root {
@@ -480,7 +480,7 @@ body:has(#mfa-view:not(.hidden)) > #mfa-view.login {
 .audit-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
 .audit-heading h2 { margin-bottom:4px; }
 .audit-heading p { max-width:720px; margin:0; }
-.audit-toolbar { display:grid; grid-template-columns:minmax(180px,1fr) minmax(220px,1.2fr) auto; align-items:end; gap:12px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); }
+.audit-toolbar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; align-items:end; gap:12px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); }
 .audit-filter-field { min-width:0; }
 .audit-filter-field label { margin:0 0 6px; color:var(--ink-soft); font-size:11px; }
 .audit-filter-field input { min-height:40px; background:var(--surface); font-size:12px; }
@@ -492,7 +492,7 @@ body:has(#mfa-view:not(.hidden)) > #mfa-view.login {
 #audit-table td code { overflow-wrap:anywhere; }
 #audit-table details summary { color:#665638; font-weight:650; }
 #audit-table .tag { margin:2px 0; }
-@media(max-width:760px) {
+@media(max-width:1100px) {
  .audit-toolbar { grid-template-columns:1fr 1fr; }
  .audit-filter-actions { grid-column:1/-1; }
 }
@@ -1106,6 +1106,9 @@ tbody tr:hover { background: #f0eee7; }
 
 /* Security alert review: severity and workflow state are separate signals */
 #page-alerts { display: grid; gap: 14px; }
+.browser-notifications-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 16px; margin:14px 0; border:1px solid var(--md-outline-variant); border-radius:14px; background:var(--md-surface-container-low); }
+.browser-notifications-toolbar .actions { align-items:center; }
+@media (max-width:720px) { .browser-notifications-toolbar { align-items:flex-start; flex-direction:column; } }
 .alerts-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
 .role-integrity-section { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--md-outline-variant); }
 .role-integrity-section .overview-panel-heading { margin-bottom: 14px; }
@@ -1125,6 +1128,11 @@ tbody tr:hover { background: #f0eee7; }
 #alerts-table .tag.status-acknowledged { background: #e9edf0; color: #465c69; }
 #alerts-table .tag.status-investigating { background: #ece9f3; color: #5c4e78; }
 #alerts-table .tag.status-resolved { background: #e9efe9; color: #48624d; }
+#scanner-health .tag.status-succeeded { background: #e9efe9; color: #48624d; }
+#scanner-health .tag.status-failed { background: #f8eae7; color: #96392f; }
+#scanner-health .tag.status-running { background: #e9edf0; color: #465c69; }
+#scanner-health .tag.status-stale { background: #f8eae7; color: #96392f; }
+#scanner-health .tag.status-never_run { background: var(--md-surface-container); color: var(--md-on-primary-container); }
 #alerts-table .tag.status-false_positive, #alerts-table .tag.status-unknown { background: #efeeeb; color: #66645e; }
 #alerts-table .actions { min-width: 210px; gap: 6px; }
 #alerts-table .actions button { min-height: 40px; padding: 7px 10px; font-size: 11.5px; }
@@ -1916,6 +1924,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 #mfa-view .mfa-factor-status { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
 #mfa-view .mfa-factor-row button { flex:0 0 auto; }
 #session-tools:not(.hidden) { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
+.tab .nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:auto;border-radius:999px;background:#9b332b;color:#fff;font-size:10px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}.tab .nav-count.hidden{display:none}
 </style>
 </head>
 <body>
@@ -1960,7 +1969,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <p id="mfa-factor-count" class="mfa-help" aria-live="polite"></p>
   <div id="mfa-factor-list" class="mfa-factor-list" aria-live="polite"></div>
   <div class="mfa-actions"><button id="mfa-manage-add" type="button">Add replacement authenticator</button><button id="mfa-manage-back" type="button" class="secondary">Back to admin console</button></div>
-  <div class="mfa-recovery-receipt"><label for="mfa-recovery-ticket">Approved recovery ticket</label><input id="mfa-recovery-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><button id="mfa-recovery-record" type="button" class="secondary">Record approved recovery</button><p class="mfa-help">Use only after a two-operator recovery has been approved and both authenticators are verified. This records a client-reported receipt for operator reconciliation.</p></div>
+  <div class="mfa-recovery-receipt"><label for="mfa-recovery-ticket">Incident ticket reference</label><input id="mfa-recovery-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><button id="mfa-recovery-record" type="button" class="secondary">Record reconciliation receipt</button><p class="mfa-help">This records a receipt only. LifeLink does not approve the recovery or verify operator identities. Two authorized operators must independently reconcile the ticket and Supabase Auth audit log before recovery is considered complete.</p></div>
  </section>
  <div id="mfa-message" class="notice hidden" role="status" aria-live="polite"></div>
  <button id="mfa-audit-retry" type="button" class="secondary hidden" style="width:100%;margin-top:12px">Retry authenticator verification record</button>
@@ -1969,7 +1978,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 </main>
 <main id="app-view" class="wrap hidden">
  <div class="headrow"><div><div class="eyebrow" id="page-eyebrow">Operations overview</div><h1 id="page-title" tabindex="-1" aria-live="polite" aria-atomic="true">Admin dashboard</h1><div id="identity" class="muted small"></div></div><div class="actions"><button id="refresh" class="secondary"><span class="ll-icon" data-icon="refresh"></span>Refresh data</button></div></div>
- <div class="console-layout"><aside class="sidebar" aria-label="Admin navigation"><input id="nav-collapse" class="nav-collapse-control" type="checkbox" aria-label="Expand navigation labels" aria-expanded="false" aria-controls="admin-nav"><label class="nav-toggle" for="nav-collapse" title="Expand or collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 18.5h16M9 5.5v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Navigation</span></label><nav id="admin-nav" class="tabs" aria-label="Admin sections"><div class="nav-group" role="heading" aria-level="2">Workspace</div><button class="tab active" title="Overview" aria-label="Overview" data-page="overview" aria-current="page" aria-controls="page-overview"><span class="ll-icon" data-icon="dashboard"></span><span>Overview</span></button><button class="tab" title="User management" aria-label="User management" data-page="users" aria-controls="page-users"><span class="ll-icon" data-icon="users"></span><span>User management</span></button><button class="tab" title="Analytics" aria-label="Analytics" data-page="analytics" aria-controls="page-analytics"><span class="ll-icon" data-icon="analytics"></span><span>Analytics</span></button><div class="nav-group" role="heading" aria-level="2">Security center</div><button class="tab" title="Security alerts" aria-label="Security alerts" data-page="alerts" aria-controls="page-alerts"><span class="ll-icon" data-icon="securityAlerts"></span><span>Security alerts</span></button><button class="tab" title="User sessions" aria-label="User sessions" data-page="sessions" aria-controls="page-sessions"><span class="ll-icon" data-icon="sessions"></span><span>User sessions</span></button><button class="tab" title="Audit activity" aria-label="Audit activity" data-page="audit" aria-controls="page-audit"><span class="ll-icon" data-icon="audit"></span><span>Audit activity</span></button><button class="tab" title="Application errors" aria-label="Application errors" data-page="errors" aria-controls="page-errors"><span class="ll-icon" data-icon="systemErrors"></span><span>Application errors</span></button></nav></aside><div class="content-area">
+ <div class="console-layout"><aside class="sidebar" aria-label="Admin navigation"><input id="nav-collapse" class="nav-collapse-control" type="checkbox" aria-label="Expand navigation labels" aria-expanded="false" aria-controls="admin-nav"><label class="nav-toggle" for="nav-collapse" title="Expand or collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 18.5h16M9 5.5v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Navigation</span></label><nav id="admin-nav" class="tabs" aria-label="Admin sections"><div class="nav-group" role="heading" aria-level="2">Workspace</div><button class="tab active" title="Overview" aria-label="Overview" data-page="overview" aria-current="page" aria-controls="page-overview"><span class="ll-icon" data-icon="dashboard"></span><span>Overview</span></button><button class="tab" title="User management" aria-label="User management" data-page="users" aria-controls="page-users"><span class="ll-icon" data-icon="users"></span><span>User management</span></button><button class="tab" title="Analytics" aria-label="Analytics" data-page="analytics" aria-controls="page-analytics"><span class="ll-icon" data-icon="analytics"></span><span>Analytics</span></button><div class="nav-group" role="heading" aria-level="2">Security center</div><button class="tab" title="Security alerts" aria-label="Security alerts" data-page="alerts" aria-controls="page-alerts"><span class="ll-icon" data-icon="securityAlerts"></span><span>Security alerts</span><span id="security-alert-count" class="nav-count hidden" aria-hidden="true"></span></button><button class="tab" title="User sessions" aria-label="User sessions" data-page="sessions" aria-controls="page-sessions"><span class="ll-icon" data-icon="sessions"></span><span>User sessions</span></button><button class="tab" title="Audit activity" aria-label="Audit activity" data-page="audit" aria-controls="page-audit"><span class="ll-icon" data-icon="audit"></span><span>Audit activity</span></button><button class="tab" title="Application errors" aria-label="Application errors" data-page="errors" aria-controls="page-errors"><span class="ll-icon" data-icon="systemErrors"></span><span>Application errors</span></button></nav></aside><div class="content-area">
  <section id="page-overview" aria-labelledby="page-title">
   <div class="grid overview-metrics" aria-label="Platform summary">
    <div class="stat"><small><span class="stat-icon ll-icon" data-icon="usersRound" aria-hidden="true"></span>Registered profiles</small><strong id="stat-users" aria-live="polite">—</strong><span class="stat-meta">Current account total</span></div>
@@ -2005,7 +2014,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="audit-heading"><div><p class="muted small">Read-only record of administrative and platform events. Use exact action names or correlation IDs to trace related activity.</p></div><span class="snapshot-kind">Read only</span></div>
   <div class="table-toolbar audit-toolbar">
    <div class="audit-filter-field"><label for="audit-action-filter">Exact action</label><input id="audit-action-filter" type="search" maxlength="64" placeholder="e.g. admin.user.update" autocomplete="off"></div>
+   <div class="audit-filter-field"><label for="audit-actor-filter">User ID</label><input id="audit-actor-filter" type="search" maxlength="128" placeholder="Filter one user's activity" autocomplete="off"></div>
    <div class="audit-filter-field"><label for="audit-correlation-filter">Correlation ID</label><input id="audit-correlation-filter" type="search" maxlength="128" placeholder="Trace related events" autocomplete="off"></div>
+   <div class="audit-filter-field"><label for="audit-log-id-filter">Log ID</label><input id="audit-log-id-filter" type="search" maxlength="36" placeholder="Exact log UUID" autocomplete="off"></div>
+   <div class="audit-filter-field"><label for="audit-session-filter">Session ID</label><input id="audit-session-filter" type="search" maxlength="128" placeholder="Trace one observed session" autocomplete="off"></div>
+   <div class="audit-filter-field"><label for="audit-ip-filter">Network peer IP</label><input id="audit-ip-filter" type="search" maxlength="64" placeholder="Exact observed peer address" autocomplete="off"></div>
    <div class="audit-filter-actions"><button id="audit-filter-apply" class="secondary" type="button">Apply filters</button><button id="audit-filter-clear" class="secondary" type="button">Clear</button></div>
   </div>
   <p class="muted small audit-filter-note" id="audit-filter-note" aria-live="polite">Showing all audit actions.</p>
@@ -2013,18 +2026,24 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="actions audit-pagination"><button id="audit-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="audit-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="audit-page" class="muted small" aria-live="polite"></span></div>
  </section>
  <section id="page-sessions" aria-labelledby="page-title" class="panel hidden">
-  <div class="sessions-heading"><div><p class="muted small">Review protected API sessions, device context, activity, and expiry. Revocation blocks subsequent protected requests.</p></div><span class="snapshot-kind">Access control</span></div>
+  <div class="sessions-heading"><div><p class="muted small">Review sessions observed by the LifeLink API, including device context, activity, and expiry. This is not a complete Supabase Auth session inventory; revocation blocks subsequent protected API requests.</p></div><span class="snapshot-kind">Access control</span></div>
   <div class="sessions-guidance"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span class="small">Only revoke a session when you have verified the account and session context. Revocation cannot be undone from this screen.</span></div>
   <div class="table-toolbar sessions-toolbar"><label class="small" for="sessions-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="sessions-correlation-filter" type="search" maxlength="80" placeholder="Filter related session activity" autocomplete="off"></div></div>
   <div id="sessions-table" class="tablewrap" aria-live="polite"><div class="empty">Select Sessions to load records.</div></div>
   <div class="actions sessions-pagination"><button id="sessions-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="sessions-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="sessions-page" class="muted small" aria-live="polite"></span></div>
  </section>
  <section id="page-alerts" aria-labelledby="page-title" class="panel hidden">
+  <div class="role-integrity-section" id="mfa-recovery-approval-panel"><div class="overview-panel-heading"><div><h2>Administrator MFA recovery approval</h2><p class="muted small">Submit one operator approval for another administrator. A separate allowlisted administrator must submit the second approval. Approvals expire after 24 hours and are consumed once by the recovering account.</p></div><span class="snapshot-kind">Two-person control</span></div><label for="recovery-target-admin-id">Recovering administrator Auth user ID</label><input id="recovery-target-admin-id" type="text" maxlength="36" autocomplete="off" placeholder="UUID of the administrator being recovered"><label for="recovery-approval-ticket">Incident ticket reference</label><input id="recovery-approval-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><div class="actions" style="margin-top:12px"><button id="recovery-approval-submit" type="button">Submit my operator approval</button><span id="recovery-approval-message" class="muted small" role="status" aria-live="polite"></span></div></div>
+  <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable background notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
-  <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Detection policy</h2><p class="muted small">Effective IDS thresholds and response modes loaded from trusted server configuration. This view is read-only; changing detection policy requires a reviewed server deployment.</p></div><span class="snapshot-kind">Server policy · Read only</span></div><div id="security-rule-config" class="tablewrap" aria-live="polite"><div class="empty">Loading effective detection policy…</div></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Background push delivery</h2><p class="muted small">Durable queue state and provider outcomes, plus current API-process worker liveness. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS incident timeline</h2><p class="muted small">IDS and RBAC alerts, role-policy findings, restriction creation/restoration/expiry, and blocked access attempts in one chronological view.</p></div><span class="snapshot-kind">Unified event history</span></div><div class="table-toolbar"><label class="small" for="ips-incident-user-filter">Account UUID</label><input id="ips-incident-user-filter" type="text" maxlength="36" placeholder="Filter by account UUID"><label class="small" for="ips-incident-session-filter">Session ID</label><input id="ips-incident-session-filter" type="search" maxlength="128" placeholder="Filter by observed session"><button id="ips-incident-filter-apply" class="secondary" type="button">Apply</button><button id="ips-incident-filter-clear" class="secondary" type="button">Clear</button></div><div id="ips-incident-timeline" class="tablewrap" aria-live="polite"><div class="empty">Loading IPS incident history…</div></div><div class="table-pagination"><button id="ips-incident-prev" class="secondary" type="button" disabled>Previous</button><span id="ips-incident-page" class="muted small">Latest events</span><button id="ips-incident-next" class="secondary" type="button" disabled>Next</button></div></div>
+  <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alert-rule-filter">Detection rule</label><select id="alert-rule-filter" aria-label="Filter security alerts by detection rule"><option value="">All rules</option><option value="IDS-03">IDS-03</option><option value="IDS-04">IDS-04</option><option value="IDS-05">IDS-05</option><option value="IDS-06">IDS-06</option><option value="IDS-07">IDS-07</option><option value="IDS-08">IDS-08</option><option value="IDS-09">IDS-09</option><option value="IDS-10">IDS-10</option><option value="IDS-11">IDS-11</option><option value="IDS-12">IDS-12</option><option value="RBAC-01">RBAC-01</option><option value="RBAC-02">RBAC-02</option></select><label class="small" for="alert-severity-filter">Severity</label><select id="alert-severity-filter" aria-label="Filter security alerts by severity"><option value="">All severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
   <div id="alerts-table" class="tablewrap" aria-live="polite"><div class="empty">Select Security alerts to load incidents.</div></div>
   <div class="actions alerts-pagination"><button id="alerts-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="alerts-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="alerts-page" class="muted small" aria-live="polite"></span></div>
-  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Role policy integrity</h2><p class="muted small">Independent checks of reviewed role-permission policies, including roles with no assigned users. Unconfigured roles are not treated as violations.</p></div><span class="snapshot-kind">RBAC-03 · Read only</span></div><div id="role-integrity-table" class="tablewrap" aria-live="polite"><div class="empty">Loading role policy findings…</div></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS scanner health</h2><p class="muted small">Last persisted outcome of the independent RBAC policy scanner. A clean scan is not the same as a scanner that has never run.</p></div><span class="snapshot-kind">Operational status</span></div><div id="scanner-health" class="tablewrap" aria-live="polite"><div class="empty">Loading scanner health…</div></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Role policy integrity</h2><p class="muted small">Independent checks of reviewed role-permission policies, including roles with no assigned users. Unconfigured roles are not treated as violations.</p></div><span class="snapshot-kind">RBAC-03 · Finding lifecycle</span></div><div class="table-toolbar"><label class="small" for="role-integrity-status-filter">Finding status</label><select id="role-integrity-status-filter" aria-label="Filter role policy findings by status"><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option><option value="">All statuses</option></select></div><div id="role-integrity-table" class="tablewrap" aria-live="polite"><div class="empty">Loading role policy findings…</div></div><div class="table-pagination"><button id="role-integrity-prev" class="secondary" type="button" disabled>Previous</button><span id="role-integrity-page" class="muted small" aria-live="polite">Latest findings</span><button id="role-integrity-next" class="secondary" type="button" disabled>Next</button></div></div>
  </section>
  <section id="page-errors" aria-labelledby="page-title" class="panel hidden">
   <div class="errors-heading"><div><p class="muted small">Review recorded application errors and denied events. Use correlation IDs to follow related activity across diagnostic records.</p></div><span class="snapshot-kind">Read only</span></div>
@@ -2043,12 +2062,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  const SUPABASE_URL = "https://nphbhlxnujmylhubzmne.supabase.co";
  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_0BnXY2k96nRr0k0zaZvMgQ_IQYSlyQu";
  const API_BASE_URL = "https://lifelink-api-uzje.onrender.com";
- let accessToken = null, recoveryAccessToken = null, activePage = "overview", recoveryMode = false, alertStatus = "", sessionCorrelation = "", alertCorrelation = "", pageLoadToken = 0;
+ let accessToken = null, recoveryAccessToken = null, activePage = "overview", recoveryMode = false, alertStatus = "", alertRuleId = "", alertSeverity = "", sessionCorrelation = "", alertCorrelation = "", incidentUserFilter = "", incidentSessionFilter = "", incidentOffset = 0, roleIntegrityOffset = 0, roleIntegrityStatus = "open", pageLoadToken = 0; let securityAlertBadgeTimer = null;
+ let incidentTimelineLoadToken = 0;
  let refreshToken = null, accessTokenExpiresAt = 0, refreshInFlight = null, mfaFactors = [], pendingMfaFactor = null, mfaMode = "", adminEmail = "", mfaFlowGeneration = 0, mfaReturnToManage = false, pendingMfaEnrollmentCompletion = false;
  const ADMIN_REDIRECT_URL = "https://lifelink-admin-console.onrender.com/";
  const pageSize = 50;
+ const PENDING_PUSH_REVOCATION_KEY="lifelink.admin.push.pending-revocation.v1";
+ let browserPushPublicKey = null, browserPushRegistration = null, pushStateGeneration = 0, pendingAlertNavigation = false, adminConsoleReady = false, pendingPushRevocation = null;
  let auditAction = "";
+ let auditActor = "";
  let auditCorrelation = "";
+ let auditLogId = "";
+ let auditSessionId = "";
+ let auditIpAddress = "";
  let errorsCorrelation = "";
  const offsets = { users: 0, audit: 0, sessions: 0, alerts: 0, errors: 0 };
  const $ = id => document.getElementById(id);
@@ -2063,7 +2089,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    if(status===404) return "That information is no longer available.";
    if(status===408) return "The request timed out. Check your connection and try again.";
    if(status===409) return "This information changed on the server. Refresh and try again.";
-   if(status===429) return "Too many attempts. Please wait a moment and try again.";
+   if(status===429){const retry=Number(error && error.retryAfterSeconds);return Number.isFinite(retry)&&retry>0?`Too many attempts. Please wait ${Math.ceil(retry)} seconds and try again.`:"Too many attempts. Please wait a moment and try again."; }
    if(status>=500 && status<=599) return "LifeLink is temporarily unavailable. Please try again shortly.";
    if(error instanceof TypeError || !status) return "A connection problem occurred. Check your connection and try again.";
    return fallback;
@@ -2081,10 +2107,200 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    await refreshInFlight;
  }
  function currentMfaConfig(){return {baseUrl:SUPABASE_URL,publishableKey:SUPABASE_PUBLISHABLE_KEY,accessToken};}
- function showMfaView(){ $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
+ function showMfaView(){ stopSecurityAlertBadgePolling();adminConsoleReady=false; $("login-view").classList.add("hidden");$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("mfa-view").classList.remove("hidden");message("mfa-message","");}
  function clearMfaPending(){pendingMfaFactor=null;$("mfa-qr").removeAttribute("src");$("mfa-secret").textContent="";$("mfa-enroll-code").value="";$("mfa-enroll-code").disabled=true;$("mfa-enroll-verify").disabled=true;$("mfa-qr-wrap").classList.add("hidden");$("mfa-enroll-start").disabled=false;}
- async function cancelMfaAndReturn(){mfaFlowGeneration++;pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");const config=currentMfaConfig();let remoteSignedOut=true;try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");message("login-message",remoteSignedOut?"Sign-in cancelled. No administrator console access was opened.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);}
- async function enterAdminConsole(){const flow=mfaFlowGeneration,verified=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors);if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"||verified.length<2)throw new Error("Two verified authenticators and an AAL2 session are required before admin access.");await api("/v1/admin/me");if(flow!==mfaFlowGeneration)return;$("identity").textContent="Signed in as "+(adminEmail||"authorized administrator");$("mfa-view").classList.add("hidden");$("login-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");$("password").value="";clearMfaPending();await loadPage("overview");}
+ async function cancelMfaAndReturn(){
+    const pushRevoked=await disableBrowserNotifications();
+    stopSecurityAlertBadgePolling();mfaFlowGeneration++;adminConsoleReady=false;
+    pendingMfaEnrollmentCompletion=false;$("mfa-audit-retry").classList.add("hidden");
+    const config=currentMfaConfig();let remoteSignedOut=true;
+    try{if(config.accessToken)await window.LifeLinkAdminMFA.signOut(config);}catch{remoteSignedOut=false;}
+    accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;
+    clearMfaPending();$("mfa-view").classList.add("hidden");$("login-view").classList.remove("hidden");
+    const notice=remoteSignedOut
+      ?(pushRevoked?"Sign-in cancelled. No administrator console access was opened.":"Sign-in cancelled. Browser push revocation is pending and will be retried after sign-in.")
+      :"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.";
+    message("login-message",notice,!remoteSignedOut||!pushRevoked);
+  }
+ function stopBrowserNotifications(statusText="Off") {
+   const button=$("browser-notifications-toggle");if(button){button.disabled=false;button.textContent="Enable background notifications";button.dataset.enabled="false";}
+   const status=$("browser-notifications-status");if(status)status.textContent=statusText;
+ }
+ function pendingPushRevocationStorageKey(scopeHash){
+   return /^[a-f0-9]{64}$/.test(scopeHash||"")?PENDING_PUSH_REVOCATION_KEY+"."+scopeHash:null;
+ }
+ function readPendingPushRevocation(scopeHash){
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   if(!key)return null;
+   try{
+     const hash=localStorage.getItem(key);
+     return hash&&/^[a-f0-9]{64}$/.test(hash)?{scopeHash,hash}:null;
+   }catch{return null;}
+ }
+ function getPendingPushRevocation(scopeHash){
+   if(pendingPushRevocation?.scopeHash===scopeHash)return pendingPushRevocation;
+   return readPendingPushRevocation(scopeHash);
+ }
+ function savePendingPushRevocation(scopeHash,hash){
+   const value={scopeHash,hash};
+   pendingPushRevocation=value;
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   try{if(key)localStorage.setItem(key,hash);}catch{}
+ }
+ function clearPendingPushRevocation(scopeHash,hash){
+   const current=readPendingPushRevocation(scopeHash);
+   if(current&&current.hash!==hash)return;
+   const key=pendingPushRevocationStorageKey(scopeHash);
+   try{if(key)localStorage.removeItem(key);}catch{}
+   if(pendingPushRevocation?.scopeHash===scopeHash&&pendingPushRevocation?.hash===hash){
+     pendingPushRevocation=null;
+   }
+ }
+ async function currentPushScopeHash(){
+   const scope=adminEmail.trim().toLowerCase();
+   if(!scope)return null;
+   try{return await pushEndpointHash(scope);}catch{return null;}
+ }
+ function base64UrlBytes(value) {
+   const normalized=String(value).replace(/-/g,"+").replace(/_/g,"/");
+   const binary=atob(normalized+"=".repeat((4-normalized.length%4)%4));
+   return Uint8Array.from(binary,char=>char.charCodeAt(0));
+ }
+ async function pushEndpointHash(endpoint) {
+   const digest=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(endpoint));
+   return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+ }
+ async function retryPendingPushRevocation(token=accessToken) {
+   const scopeHash=await currentPushScopeHash();
+   const pending=getPendingPushRevocation(scopeHash);
+   pendingPushRevocation=pending;
+   if(!token||!scopeHash||!pending)return true;
+   const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
+   try {
+     const response=await fetch(url("/v1/admin/security/push/subscriptions/"+pending.hash),{
+       method:"DELETE",
+       headers:{"Authorization":"Bearer "+token,"Content-Type":"application/json"},
+       signal:controller.signal,
+     });
+     if(!response.ok&&response.status!==404)throw new Error("The server could not confirm push revocation ("+response.status+").");
+     clearPendingPushRevocation(scopeHash,pending.hash);
+     return true;
+   } catch(error) {
+     $("browser-notifications-status").textContent=safeError(error,"The server could not confirm push revocation. Retry while signed in.");
+     return false;
+   } finally {
+     window.clearTimeout(timeout);
+   }
+ }
+ async function disableBrowserNotifications() {
+   ++pushStateGeneration;
+   const token=accessToken,scopeHash=await currentPushScopeHash();
+   let revokeError=null;
+   try {
+     if("serviceWorker" in navigator) {
+       const registration=await navigator.serviceWorker.getRegistration("/");
+       const subscription=await registration?.pushManager.getSubscription();
+       if(subscription&&scopeHash) {
+         const hash=await pushEndpointHash(subscription.endpoint);
+         savePendingPushRevocation(scopeHash,hash);
+       }
+       if(token&&getPendingPushRevocation(scopeHash)) {
+         const revoked=await retryPendingPushRevocation(token);
+         if(!revoked)revokeError=new Error("The server could not confirm push revocation. The endpoint hash is retained for retry.");
+       }
+       if(subscription)await subscription.unsubscribe();
+     }
+     stopBrowserNotifications("Background notifications disabled");
+     if(revokeError)throw revokeError;
+     return true;
+   } catch(error) {
+     $("browser-notifications-status").textContent=safeError(error,"The push subscription could not be fully revoked. Retry while signed in.");
+     return false;
+   }
+ }
+ async function initializeBrowserNotificationState() {
+   if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window))return;
+   const generation=++pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
+   if(getPendingPushRevocation(await currentPushScopeHash()))await retryPendingPushRevocation(sessionToken);
+   const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration&&!!accessToken;
+   try {
+     const [keyResult,registration]=await Promise.all([
+       api("/v1/admin/security/push/public-key"),
+       navigator.serviceWorker.register("/service-worker.js",{scope:"/"}),
+     ]);
+     if(!stillCurrent())return;
+     await navigator.serviceWorker.ready;
+     if(!stillCurrent())return;
+     if(!keyResult||typeof keyResult.public_key!=="string")throw new Error("Push provider configuration is unavailable");
+     const subscription=await registration.pushManager.getSubscription();
+     if(!stillCurrent())return;
+     browserPushPublicKey=keyResult.public_key;
+     browserPushRegistration=registration;
+     if(subscription) {
+       const endpointHash=await pushEndpointHash(subscription.endpoint);
+       const serverState=await api("/v1/admin/security/push/subscriptions");
+       if(!stillCurrent())return;
+       const active=serverState.items?.some(item=>item.endpoint_hash===endpointHash)===true;
+       if(active) {
+         $("browser-notifications-toggle").textContent="Disable background notifications";
+         $("browser-notifications-toggle").dataset.enabled="true";
+         $("browser-notifications-status").textContent="Browser subscription registered";
+       } else {
+         $("browser-notifications-toggle").textContent="Enable background notifications";
+         $("browser-notifications-toggle").dataset.enabled="false";
+         $("browser-notifications-status").textContent="This browser subscription was revoked; enable it again to re-register";
+       }
+     } else {
+       $("browser-notifications-status").textContent="Background notifications are available on this browser";
+     }
+   } catch(error) {
+     if(!stillCurrent())return;
+     browserPushPublicKey=null;browserPushRegistration=null;
+     $("browser-notifications-status").textContent=safeError(error,"Background push is not configured for this Admin Console.");
+   }
+ }
+ function enableBrowserNotifications() {
+   $("browser-notifications-toggle").addEventListener("click",async()=>{
+     const button=$("browser-notifications-toggle"),status=$("browser-notifications-status");
+     const generation=pushStateGeneration,flow=mfaFlowGeneration,sessionToken=accessToken;
+     const stillCurrent=()=>generation===pushStateGeneration&&flow===mfaFlowGeneration;
+     if(button.dataset.enabled==="true"){await disableBrowserNotifications();return;}
+     if(!("Notification" in window)||!("serviceWorker" in navigator)||!("PushManager" in window)){
+       status.textContent="This browser does not support background push notifications";return;
+     }
+     if(!browserPushPublicKey||!browserPushRegistration){
+       status.textContent="Background push is not configured. Reload the Admin Console after server configuration.";return;
+     }
+     button.disabled=true;status.textContent="Requesting notification permission…";
+     try {
+       if(getPendingPushRevocation(await currentPushScopeHash())){
+         const revoked=await retryPendingPushRevocation(sessionToken);
+         if(!revoked)throw new Error("The previous browser subscription could not be revoked yet. Retry before enabling a new subscription.");
+         if(!stillCurrent())return;
+       }
+       const permission=await Notification.requestPermission();
+       if(permission!=="granted"){status.textContent=permission==="denied"?"Notifications blocked in browser settings":"Permission not granted";return;}
+       let subscription=await browserPushRegistration.pushManager.getSubscription();
+       if(!subscription) {
+         subscription=await browserPushRegistration.pushManager.subscribe({
+           userVisibleOnly:true,
+           applicationServerKey:base64UrlBytes(browserPushPublicKey),
+         });
+       }
+       await api("/v1/admin/security/push/subscription",{
+         method:"PUT",
+         body:JSON.stringify((()=>{const value=subscription.toJSON();return {endpoint:value.endpoint,keys:value.keys};})()),
+       });
+       if(!stillCurrent())return;
+       button.dataset.enabled="true";
+       button.textContent="Disable background notifications";
+       status.textContent="Enabled for background delivery";
+     } catch(error) {
+       if(stillCurrent())status.textContent=safeError(error,"Background push notifications could not be enabled. Check browser support and server configuration.");
+     } finally { if(stillCurrent())button.disabled=false; }
+   });
+ }
+ async function enterAdminConsole(){const flow=mfaFlowGeneration,verified=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors);adminConsoleReady=false;if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"||verified.length<2)throw new Error("Two verified authenticators and an AAL2 session are required before admin access.");await api("/v1/admin/me");if(flow!==mfaFlowGeneration)return;adminConsoleReady=true;startSecurityAlertBadgePolling();$("identity").textContent="Signed in as "+(adminEmail||"authorized administrator");$("mfa-view").classList.add("hidden");$("login-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");$("password").value="";clearMfaPending();const alertsRequested=pendingAlertNavigation||new URLSearchParams(location.hash.slice(1)).has("alerts");pendingAlertNavigation=false;if(alertsRequested)history.replaceState(null,"",location.pathname+location.search);await loadPage(alertsRequested?"alerts":"overview");await initializeBrowserNotificationState();}
  function showBackupEnrollment(){mfaMode="backup";showMfaView();$("mfa-cancel").classList.remove("hidden");$("mfa-step-manage").classList.add("hidden");$("mfa-title").textContent="Add your backup authenticator.";$("mfa-intro").textContent="Your first authenticator is verified. Register a second one before entering the admin console.";$("mfa-step-challenge").classList.add("hidden");$("mfa-step-enroll").classList.remove("hidden");$("mfa-enroll-title").textContent="Register a separate backup";$("mfa-enroll-guidance").textContent="Use a different device or separately protected authenticator vault. LifeLink does not currently enable Supabase's experimental recovery-code feature. Until that feature is separately validated and enabled, losing every registered authenticator can permanently prevent sign-in. Verifying a factor also signs out your other active sessions.";$("mfa-factor-name").value="Backup authenticator";$("mfa-backup-device-wrap").classList.remove("hidden");$("mfa-backup-device").checked=false;clearMfaPending();}
  function showPrimaryEnrollment(){mfaMode="primary";mfaReturnToManage=false;showMfaView();$("mfa-cancel").classList.remove("hidden");$("mfa-step-manage").classList.add("hidden");$("mfa-title").textContent="Set up administrator MFA.";$("mfa-intro").textContent="Before the admin console opens, register two verified authenticator factors.";$("mfa-step-challenge").classList.add("hidden");$("mfa-step-enroll").classList.remove("hidden");$("mfa-enroll-title").textContent="Register your primary authenticator";$("mfa-enroll-guidance").textContent="Use an authenticator app you control. Keep the setup key private and retain access to this device.";$("mfa-factor-name").value="Primary authenticator";$("mfa-backup-device-wrap").classList.add("hidden");$("mfa-backup-device").checked=false;clearMfaPending();}
  function showMfaChallenge(){mfaMode="challenge";showMfaView();$("mfa-cancel").classList.remove("hidden");$("mfa-step-manage").classList.add("hidden");$("mfa-title").textContent="Verify your authenticator.";$("mfa-intro").textContent="Your account has MFA enabled. Verify one registered authenticator to continue.";$("mfa-step-enroll").classList.add("hidden");$("mfa-step-challenge").classList.remove("hidden");const select=$("mfa-factor-select");select.replaceChildren();window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).forEach(f=>{const o=document.createElement("option");o.value=f.id;o.textContent=f.friendly_name||"Authenticator";select.appendChild(o);});$("mfa-challenge-code").value="";$("mfa-challenge-verify").disabled=false;}
@@ -2119,11 +2335,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  async function backToAdminConsole(){
    if(window.LifeLinkAdminMFA.assuranceLevel(accessToken)!=="aal2"){mfaReturnToManage=false;showMfaChallenge();return;}
    if(window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length<2){mfaReturnToManage=true;showBackupEnrollment();return;}
-   mfaReturnToManage=false;$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");
+   mfaReturnToManage=false;adminConsoleReady=true;startSecurityAlertBadgePolling();$("mfa-view").classList.add("hidden");$("app-view").classList.remove("hidden");$("session-tools").classList.remove("hidden");if(pendingAlertNavigation){pendingAlertNavigation=false;await loadPage("alerts");}
  }
  async function recordMfaRecoveryReceipt(){
     const ticket=$("mfa-recovery-ticket").value.trim(),count=window.LifeLinkAdminMFA.verifiedFactors(mfaFactors).length,button=$("mfa-recovery-record");
-    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){message("mfa-message","Enter the approved recovery ticket reference.",true);return;}
+    if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){message("mfa-message","Enter the incident ticket reference.",true);return;}
     if(count<2){message("mfa-message","Verify two authenticators before recording recovery.",true);return;}
     button.disabled=true;
     try{
@@ -2190,6 +2406,27 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    if (!response.ok) { const error=new Error("Admin API request failed"); error.status=response.status; throw error; }
    return data;
  }
+ async function submitMfaRecoveryApproval() {
+   const target=$("recovery-target-admin-id").value.trim();
+   const ticket=$("recovery-approval-ticket").value.trim();
+   const output=$("recovery-approval-message");
+   const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+   if(!uuid.test(target)){output.textContent="Enter the recovering administrator's valid Auth user UUID.";output.classList.add("error");return;}
+   if(!/^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$/.test(ticket)){output.textContent="Enter a valid incident ticket reference.";output.classList.add("error");return;}
+   const button=$("recovery-approval-submit");button.disabled=true;output.textContent="Submitting operator approval…";output.classList.remove("error");
+   try {
+     const result=await api("/v1/admin/mfa/recovery-approvals",{method:"POST",body:JSON.stringify({target_admin_id:target,ticket_reference:ticket})});
+     if(result.recorded!==true){
+       output.textContent="The approval was not recorded because this ticket is no longer active or its approvals have already been consumed. Use a new incident ticket.";
+       output.classList.add("error");
+       return;
+     }
+     output.textContent=result.distinct_approvals>=2?"2 of 2 distinct operator approvals recorded. The recovering administrator can now complete the recovery receipt after re-enrolling two verified authenticators.":result.distinct_approvals+" of 2 distinct operator approvals recorded. A separate operator must approve before recovery can proceed.";
+   } catch(error) {
+     output.textContent=error.status===403?"You cannot approve your own recovery.":error.status===404?"The target is not an eligible administrator.":safeError(error,"The operator approval could not be recorded.");
+     output.classList.add("error");
+   } finally {button.disabled=false;}
+ }
  function showRecovery(mode) {
    recoveryMode=mode;
    $("recovery-view").classList.remove("hidden");
@@ -2209,7 +2446,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
      const data=await response.json().catch(()=>({}));
      if(!response.ok) { const error=new Error("Password reset request failed"); error.status=response.status; throw error; }
      message("login-message","If this email belongs to a LifeLink account, a password-reset link has been sent. Check your inbox and spam folder.");
-   } catch(e) { message("login-message",safeError(e,"Could not send the reset email. Check the Supabase Auth redirect allowlist."),true); }
+   } catch(e) { message("login-message","We could not confirm the reset request. If this address belongs to a LifeLink account, a reset link may be sent. Wait before retrying, and check your inbox and spam folder.",true); }
    finally { $("recovery-submit").disabled=false; }
  }
  async function updateRecoveredPassword() {
@@ -2237,7 +2474,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    $("signin").disabled=true;message("login-message","Signing in…");
    try {
      const response=await fetch(SUPABASE_URL+"/auth/v1/token?grant_type=password",{method:"POST",headers:{"apikey":SUPABASE_PUBLISHABLE_KEY,"Content-Type":"application/json"},body:JSON.stringify({email:$("email").value.trim(),password:$("password").value})});
-     const session=await response.json();if(flow!==mfaFlowGeneration){if(session.access_token)try{await window.LifeLinkAdminMFA.signOut({...currentMfaConfig(),accessToken:session.access_token});}catch{}return;}if(!response.ok||!session.access_token||!session.refresh_token){const error=new Error("Sign-in failed");error.status=response.status;throw error;}
+     const session=await response.json();if(flow!==mfaFlowGeneration){if(session.access_token)try{await window.LifeLinkAdminMFA.signOut({...currentMfaConfig(),accessToken:session.access_token});}catch{}return;}if(!response.ok||!session.access_token||!session.refresh_token){const error=new Error("Sign-in failed");error.status=response.status;error.retryAfterSeconds=window.LifeLinkAdminMFA.retryAfterSeconds(response.headers);throw error;}
      accessToken=session.access_token;refreshToken=session.refresh_token;accessTokenExpiresAt=Date.now()+Math.max(0,Number(session.expires_in)||0)*1000;adminEmail=session.user?.email||"";
      await api("/v1/admin/preflight");if(flow!==mfaFlowGeneration)return;
      await refreshIfNeeded();if(flow!==mfaFlowGeneration)return;mfaFactors=await window.LifeLinkAdminMFA.listFactors(currentMfaConfig());if(flow!==mfaFlowGeneration)return;
@@ -2320,7 +2557,7 @@ async function loadUsers() {
       $("users-prev").disabled=offset===0;
       $("users-next").disabled=offset+pageSize>=Number(data.total);
       $("users-page").textContent=(Number(data.total)===0?"0 users":(offset+1)+"–"+Math.min(offset+pageSize,Number(data.total))+" of "+data.total);
-      tableEl.innerHTML=table(data.items,[{label:"User",render:u=>'<strong>'+esc(u.display_name||"Unnamed")+'</strong><br><span class="muted">'+esc(u.email)+'</span><br><code>'+esc(u.user_id)+'</code>'},{label:"Mode",render:u=>'<span class="tag">'+esc(u.role)+'</span>'},{label:"Current access",render:u=>'<span class="tag '+(u.can_request?'success':'')+'">Requester '+(u.can_request?'enabled':'disabled')+'</span><br><span class="tag '+(u.can_donate?'success':'')+'">Donor '+(u.can_donate?'enabled':'disabled')+'</span>'},{label:"Created",render:u=>esc(u.created_at?new Date(u.created_at).toLocaleString():"—")},{label:"Capabilities",render:u=>'<div class="actions"><button class="secondary" data-capability="request" data-enabled="'+String(!!u.can_request)+'" data-id="'+esc(u.user_id)+'">'+(u.can_request?'Disable requester':'Enable requester')+'</button><button class="secondary" data-capability="donate" data-enabled="'+String(!!u.can_donate)+'" data-id="'+esc(u.user_id)+'">'+(u.can_donate?'Disable donor':'Enable donor')+'</button></div>'}]);
+      tableEl.innerHTML=table(data.items,[{label:"User",render:u=>'<strong>'+esc(u.display_name||"Unnamed")+'</strong><br><span class="muted">'+esc(u.email)+'</span><br><code>'+esc(u.user_id)+'</code>'},{label:"Account status",render:u=>{const state=["active","banned","deleted"].includes(u.account_state)?u.account_state:"unknown";return '<span class="tag '+(state==="active"?"success":state==="unknown"?"":"warning")+'">'+esc(state)+'</span><br><span class="small">'+(u.email_confirmed===true?'Email verified':u.email_confirmed===false?'Email unverified':'Email status unknown')+(u.is_anonymous===true?' · Anonymous account':u.is_anonymous===null?' · Anonymous status unknown':'')+'</span>';}},{label:"Profile mode",render:u=>'<span class="tag">'+esc(u.role)+'</span>'},{label:"Current access",render:u=>'<span class="tag '+(u.can_request?'success':'')+'">Requester '+(u.can_request?'enabled':'disabled')+'</span><br><span class="tag '+(u.can_donate?'success':'')+'">Donor '+(u.can_donate?'enabled':'disabled')+'</span>'},{label:"RBAC roles & admin grants",render:u=>{const roles=Array.isArray(u.rbac_roles)?u.rbac_roles:[],permissions=Array.isArray(u.rbac_permissions)?u.rbac_permissions:[];const special=roles.includes("super_admin")?"Super-admin access uses the separate admin and RBAC-manager allowlists.": "No mapped administrative grants; requester/donor app access uses capability and ownership policies.";return '<div>'+ (roles.length?roles.map(role=>'<span class="tag">'+esc(role)+'</span>').join(' '):'<span class="muted">No active RBAC role</span>')+'</div><details><summary>'+permissions.length+' mapped admin grants</summary><div class="small">'+(permissions.length?permissions.map(permission=>'<code>'+esc(permission)+'</code>').join('<br>'):esc(special))+'</div></details>';}},{label:"IPS access control",render:u=>{const restricted=u.application_access_state==="restricted";const until=u.application_blocked_until?new Date(u.application_blocked_until).toLocaleString():"";return '<div class="actions"><span class="tag '+(restricted?'warning':'success')+'">'+(restricted?'Temporarily restricted':'Normal access')+'</span>'+(restricted&&until?'<span class="small muted">Until '+esc(until)+'</span>':'')+'<button class="secondary" data-suspension="'+(restricted?'restore':'restrict')+'" data-id="'+esc(u.user_id)+'">'+(restricted?'Restore app access':'Temporarily restrict')+'</button></div>';}},{label:"Created",render:u=>esc(u.created_at?new Date(u.created_at).toLocaleString():"—")},{label:"Capabilities",render:u=>u.has_profile?'<div class="actions"><button class="secondary" data-capability="request" data-enabled="'+String(!!u.can_request)+'" data-id="'+esc(u.user_id)+'">'+(u.can_request?'Disable requester':'Enable requester')+'</button><button class="secondary" data-capability="donate" data-enabled="'+String(!!u.can_donate)+'" data-id="'+esc(u.user_id)+'">'+(u.can_donate?'Disable donor':'Enable donor')+'</button></div>':'<span class="muted">Profile not created; capability changes unavailable</span>'}]);
       renderIcons(tableEl);wireTableTools(tableEl);
       tableEl.querySelectorAll("button[data-capability]").forEach(btn=>btn.addEventListener("click",async()=>{
         const row=data.items.find(user=>user.user_id===btn.dataset.id);if(!row)return;
@@ -2337,6 +2574,31 @@ async function loadUsers() {
           if(activePage==="users"&&token===pageLoadToken){message("app-message",action+" completed and audit event recorded.");await loadPage("users");}
         }catch(e){
           if(activePage==="users"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The user capability update could not be completed. Please retry."),true);}
+        }
+      }));
+      tableEl.querySelectorAll("button[data-suspension]").forEach(btn=>btn.addEventListener("click",async()=>{
+        const row=data.items.find(user=>user.user_id===btn.dataset.id);if(!row)return;
+        const restore=btn.dataset.suspension==="restore";
+        let body;
+        if(restore){
+          if(!confirm("Restore application access for "+(row.display_name||row.email||row.user_id)+"? The account's Supabase credentials will not be changed."))return;
+        }else{
+          const duration=prompt("Temporary restriction duration in minutes (5–43200).","60");
+          if(duration===null)return;
+          const durationMinutes=Number(duration);
+          if(!Number.isInteger(durationMinutes)||durationMinutes<5||durationMinutes>43200){message("app-message","Enter a whole number from 5 to 43200 minutes.",true);return;}
+          const reason=prompt("Reason for the temporary application access restriction:");
+          if(reason===null)return;
+          if(reason.trim().length<5){message("app-message","Enter a meaningful reason of at least five characters.",true);return;}
+          body={duration_minutes:durationMinutes,reason:reason.trim()};
+          if(!confirm("Restrict all authenticated LifeLink API access for "+(row.display_name||row.email||row.user_id)+" for "+durationMinutes+" minutes? This is an application-level block, not a Supabase Auth ban."))return;
+        }
+        btn.disabled=true;
+        try{
+          await api("/v1/admin/users/"+encodeURIComponent(btn.dataset.id)+"/suspension",{method:restore?"DELETE":"POST",...(body?{body:JSON.stringify(body)}:{})});
+          if(activePage==="users"&&token===pageLoadToken){message("app-message",restore?"Application access restored.":"Temporary application access restriction applied.");await loadPage("users");}
+        }catch(e){
+          if(activePage==="users"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The application access change could not be completed."),true);}
         }
       }));
     } catch(e) {
@@ -2386,28 +2648,137 @@ async function loadUsers() {
       if(token===pageLoadToken)tableEl.removeAttribute("aria-busy");
     }
   }
-  async function loadAlerts() {
+  async function loadPushDeliveryHealth() {
+   const target=$("push-delivery-health");
+   try {
+     const data=await api("/v1/admin/security/push/deliveries?limit=20");
+     const counts=data?.counts||{};
+     const statuses=["queued","sending","sent","failed"];
+     const providerReady=data?.provider_configuration?.ready===true;
+     const providerLabel=providerReady?"Web Push configuration ready":"Web Push configuration unavailable"+(data?.provider_configuration?.error_code?": "+data.provider_configuration.error_code:"");
+     const worker=data?.worker||{};
+     const workerState=["healthy","degraded","stale","starting"].includes(worker.state)?worker.state:"unknown";
+     const workerHasHeartbeat=worker.heartbeat_age_seconds!==null&&worker.heartbeat_age_seconds!==undefined&&Number.isFinite(Number(worker.heartbeat_age_seconds));
+     const workerScope=worker.scope==="database_shared"?"shared database":"process-local fallback";
+     const workerInstances=Array.isArray(data?.worker_instances)?data.worker_instances:[];
+     const workerLabel="worker "+workerState+(workerHasHeartbeat?" · heartbeat "+Number(worker.heartbeat_age_seconds)+"s ago":" · no heartbeat yet")+" · "+workerScope;
+     const workerDetails="active instances: "+Number(worker.active_instances||0)+" · stale instances: "+Number(worker.stale_instances||0)+" · consecutive sweep failures: "+Number(worker.consecutive_failures||0)+" · last delivered in sweep: "+Number(worker.last_delivered_count||0)+(worker.last_error_code?" · "+worker.last_error_code:"");
+     const instanceDetails=workerInstances.slice(0,5).map(item=>"instance "+String(item.worker_id||"unknown").slice(0,8)+": "+String(item.state||"unknown")+" · "+(item.heartbeat_age_seconds===null?"no heartbeat":Number(item.heartbeat_age_seconds)+"s ago")).join(" | ");
+     const fcm=data?.mobile_fcm||{};
+     const fcmCounts=fcm.counts||{};
+     const fcmStates=["sent","invalid_token","transient_failure","permanent_failure"];
+     const fcmSummary=fcmStates.map(state=>state.replaceAll("_"," ")+": "+Number(fcmCounts[state]||0).toLocaleString()).join(" · ");
+     const fcmLastAttempt=fcm.last_attempt_at?" · last attempt "+new Date(fcm.last_attempt_at).toLocaleString():"";
+     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails+(instanceDetails?" · "+instanceDetails:""))+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span><div class="small muted" style="flex-basis:100%">Mobile FCM · '+esc(fcmSummary)+' · attempts: '+esc(Number(fcm.attempts||0).toLocaleString())+' · delivery records in last 24h: '+esc(Number(fcm.last_24h||0).toLocaleString())+esc(fcmLastAttempt)+'</div>';
+     const items=Array.isArray(data?.items)?data.items:[];
+     target.innerHTML='<div class="actions" aria-label="Push delivery totals">'+summary+'</div>'+table(items,[
+       {label:"Source",render:item=>esc(item.source_type||"—")},
+       {label:"Delivery state",render:item=>'<span class="tag">'+esc(item.status||"unknown")+'</span>'},
+       {label:"Attempts",render:item=>esc(item.attempt_count??0)},
+       {label:"Last error",render:item=>esc(item.last_error_code||"—")},
+       {label:"Queued",render:item=>esc(item.created_at?new Date(item.created_at).toLocaleString():"—")},
+       {label:"Delivered",render:item=>esc(item.sent_at?new Date(item.sent_at).toLocaleString():"—")},
+     ],{disableLocalStatusFilter:true});
+     renderIcons(target);wireTableTools(target);
+   } catch(error) {
+     target.innerHTML='<div class="empty"><strong>Push delivery health unavailable</strong><span class="muted small">'+esc(safeError(error,"Delivery telemetry could not be retrieved."))+'</span><button id="push-health-retry" class="secondary" type="button">Retry</button></div>';
+     $("push-health-retry")?.addEventListener("click",loadPushDeliveryHealth);
+   }
+ }
+ async function loadIpsIncidentTimeline() {
+   const loadToken=++incidentTimelineLoadToken;
+   const pageToken=pageLoadToken;
+   const page=activePage;
+   const target=$("ips-incident-timeline");
+   target.setAttribute("aria-busy","true");
+   target.innerHTML='<div class="empty">Loading IDS/IPS security incident history…</div>';
+   try {
+     const query="/v1/admin/security/incidents?limit=25&offset="+incidentOffset+(incidentUserFilter?"&user_id="+encodeURIComponent(incidentUserFilter):"")+(alertCorrelation?"&correlation_id="+encodeURIComponent(alertCorrelation):"")+(incidentSessionFilter?"&session_id="+encodeURIComponent(incidentSessionFilter):"");
+     const data=await api(query);
+     if(loadToken!==incidentTimelineLoadToken||pageToken!==pageLoadToken||page!=="alerts"||activePage!==page)return;
+     if(!data||!Array.isArray(data.items))throw new Error("Unexpected IPS incident timeline response");
+     $("ips-incident-prev").disabled=incidentOffset===0;
+     $("ips-incident-next").disabled=!data.has_more;
+     $("ips-incident-page").textContent=data.items.length===0
+       ?"No incidents on this page"
+       :"Showing "+(incidentOffset+1)+"–"+(incidentOffset+data.items.length);
+     if(data.items.length===0){
+       target.innerHTML='<div class="empty"><strong>No IDS/IPS incident activity found</strong><span class="muted small">IDS/RBAC alerts, role-policy findings, restriction events, and blocked attempts will appear here when recorded.</span></div>';
+       return;
+     }
+     target.innerHTML=table(data.items,[
+       {label:"Event",render:e=>'<div class="alert-incident"><strong>'+esc(e.event_type||"security.event")+'</strong><span>'+esc(e.summary||"No event summary")+'</span><span class="muted small">'+esc(e.occurred_at?new Date(e.occurred_at).toLocaleString():"Time unavailable")+'</span></div>'},
+       {label:"Affected identity / role",render:e=>{const subject=e.user_id||e.details?.role_key||"Unavailable";return '<code title="'+esc(subject)+'">'+esc(subject)+'</code>'; }},
+       {label:"Correlation",render:e=>'<div class="event-trace"><code>'+esc(e.correlation_id||"—")+'</code><span class="muted small">Session</span><code title="'+esc(e.session_id||"")+'">'+esc(e.session_id||"—")+'</code></div>'},
+       {label:"Details",render:e=>'<details class="cell-detail"><summary>View event details</summary><pre>'+esc(JSON.stringify(e.details||{},null,2))+'</pre></details>'}
+     ]);
+     wireTableTools(target);
+   } catch(error) {
+     if(loadToken!==incidentTimelineLoadToken||pageToken!==pageLoadToken||page!=="alerts"||activePage!==page)return;
+     target.innerHTML='<div class="empty"><strong>IDS/IPS incident history unavailable</strong><span class="muted small">'+esc(safeError(error,"The incident timeline could not be retrieved."))+'</span><button id="ips-timeline-retry" class="secondary" type="button">Retry</button></div>';
+     $("ips-timeline-retry")?.addEventListener("click",loadIpsIncidentTimeline);
+   } finally {
+     if(loadToken===incidentTimelineLoadToken&&pageToken===pageLoadToken&&page==="alerts"&&activePage===page)target.removeAttribute("aria-busy");
+   }
+ }
+ async function refreshSecurityAlertBadge() {
+   const badge=$("security-alert-count"),tab=document.querySelector('.tab[data-page="alerts"]'),sessionToken=accessToken;
+   if(!badge||!tab||!adminConsoleReady||!sessionToken)return;
+   try {
+     const data=await api("/v1/admin/security/alerts/count");
+     if(!adminConsoleReady||sessionToken!==accessToken)return;
+     const count=Number.isFinite(data?.open_count)?Math.max(0,Math.floor(data.open_count)):0;
+     badge.textContent=count>99?"99+":String(count);
+     badge.classList.toggle("hidden",count===0);
+     tab.setAttribute("aria-label",count?"Security alerts, "+count+" open":"Security alerts");
+     tab.title=count?"Security alerts · "+count+" open":"Security alerts";
+   } catch {
+     if(!adminConsoleReady||sessionToken!==accessToken)return;
+     badge.classList.add("hidden");
+     tab.setAttribute("aria-label","Security alerts");
+     tab.title="Security alerts";
+   }
+ }
+ function startSecurityAlertBadgePolling(){
+   stopSecurityAlertBadgePolling();
+   void refreshSecurityAlertBadge();
+   securityAlertBadgeTimer=window.setInterval(()=>{
+     if(!adminConsoleReady){stopSecurityAlertBadgePolling();return;}
+     void refreshSecurityAlertBadge();
+   },60000);
+ }
+ function stopSecurityAlertBadgePolling(){
+   if(securityAlertBadgeTimer!==null){window.clearInterval(securityAlertBadgeTimer);securityAlertBadgeTimer=null;}
+   const badge=$("security-alert-count"),tab=document.querySelector('.tab[data-page="alerts"]');
+   if(badge)badge.classList.add("hidden");
+   if(tab){tab.setAttribute("aria-label","Security alerts");tab.title="Security alerts";}
+ }
+
+ async function loadAlerts() {
    const token=pageLoadToken,offset=offsets.alerts;
    const tableEl=$("alerts-table");
    tableEl.setAttribute("aria-busy","true");
    tableEl.setAttribute("aria-live","polite");
    tableEl.innerHTML='<div class="empty"><strong>Loading security alerts</strong><span class="muted small">Retrieving the latest incident records…</span></div>';
    try {
-     const query="/v1/admin/security/alerts?limit="+pageSize+"&offset="+offset+(alertStatus?"&status="+encodeURIComponent(alertStatus):"")+(alertCorrelation?"&correlation_id="+encodeURIComponent(alertCorrelation):"");
+     const query="/v1/admin/security/alerts?limit="+pageSize+"&offset="+offset+(alertStatus?"&status="+encodeURIComponent(alertStatus):"")+(alertRuleId?"&rule_id="+encodeURIComponent(alertRuleId):"")+(alertSeverity?"&severity="+encodeURIComponent(alertSeverity):"")+(alertCorrelation?"&correlation_id="+encodeURIComponent(alertCorrelation):"");
      const data=await api(query);
      if(token!==pageLoadToken||activePage!=="alerts")return;
       if(!data || !Array.isArray(data.items)) throw new Error("Unexpected security alert response");
+     const total=Number.isFinite(data.total)?data.total:null;
      $("alerts-prev").disabled=offset===0;
-     $("alerts-next").disabled=data.items.length<pageSize;
-     $("alerts-page").textContent=data.items.length===0?"No alerts on this page":"Showing "+(offset+1)+"–"+(offset+data.items.length);
+     $("alerts-next").disabled=typeof data.has_more==="boolean"?!data.has_more:data.items.length<pageSize;
+     $("alerts-page").textContent=data.items.length===0
+       ?(total===null?"No alerts on this page":"No alerts · "+total+" total")
+       :"Showing "+(offset+1)+"–"+(offset+data.items.length)+(total===null?"":" of "+total);
      if(data.items.length===0){
-       tableEl.innerHTML='<div class="empty"><strong>No security alerts found</strong><span class="muted small">'+(alertStatus||alertCorrelation?"No incidents match the selected filters.":"No recorded incidents are currently in the alert queue.")+'</span></div>';
+       tableEl.innerHTML='<div class="empty"><strong>No security alerts found</strong><span class="muted small">'+(alertStatus||alertRuleId||alertSeverity||alertCorrelation?"No incidents match the selected filters.":"No recorded incidents are currently in the alert queue.")+'</span></div>';
      } else {
        tableEl.innerHTML=table(data.items,[
          {label:"Incident",render:a=>'<div class="alert-incident"><strong>'+esc(a.rule_id||"Unknown rule")+'</strong><span>'+esc(a.summary||"No summary provided")+'</span><span class="muted small">'+esc(a.occurrences??"—")+' recorded occurrences · Last observed '+esc(a.last_seen_at?new Date(a.last_seen_at).toLocaleString():"—")+'</span><details class="cell-detail alert-evidence"><summary>Evidence &amp; history</summary><div class="alert-evidence-grid"><span>Created</span><span>'+esc(a.created_at?new Date(a.created_at).toLocaleString():"—")+'</span><span>Acknowledged</span><span>'+esc(a.acknowledged_at?new Date(a.acknowledged_at).toLocaleString():"—")+' · '+esc(a.acknowledged_by||"—")+'</span><span>Resolved</span><span>'+esc(a.resolved_at?new Date(a.resolved_at).toLocaleString():"—")+' · '+esc(a.resolved_by||"—")+'</span><span>Correlation</span><code>'+esc(a.correlation_id||"—")+'</code></div><pre>'+esc(JSON.stringify(a.evidence||{},null,2))+'</pre></details></div>'},
          {label:"Severity & status",render:a=>'<div class="alert-state"><span class="tag severity-'+String(a.severity||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.severity||"Unknown")+'</span><span class="tag status-'+String(a.status||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.status||"Unknown")+'</span></div>'},
-         {label:"Affected account",render:a=>{const user=String(a.user_id||"—"),session=String(a.session_id||"—");return '<div class="alert-identifiers"><span class="muted small">Account</span><code title="'+esc(user)+'">'+esc(user)+'</code><span class="muted small">Session</span><code title="'+esc(session)+'">'+esc(session)+'</code></div>';}},
-         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button><button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button><button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved"><span class="ll-icon" data-icon="shieldCheck"></span>Resolve</button></div>'}
+         {label:"Affected identity / peer",render:a=>{const user=String(a.user_id||"—"),session=String(a.session_id||"—");return '<div class="alert-identifiers"><span class="muted small">Identity / peer</span><code title="'+esc(user)+'">'+esc(user)+'</code><span class="muted small">Session</span><code title="'+esc(session)+'">'+esc(session)+'</code></div>';}},
+         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button><button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button><button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved"><span class="ll-icon" data-icon="shieldCheck"></span>Resolve</button>'+(a.severity!=="high"&&a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="high">Escalate high</button>':'')+(a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="critical">Escalate critical</button>':'')+'</div>'}
        ],{disableLocalStatusFilter:true});
      }
      renderIcons(tableEl);
@@ -2416,14 +2787,33 @@ async function loadUsers() {
        const alertRecord=data.items.find(item=>String(item.id)===btn.dataset.alert);if(!alertRecord)return;
        const nextStatus=btn.dataset.status;
        if(alertRecord.status===nextStatus)return;
+       let closureReason=null;
        if(nextStatus==="resolved"||nextStatus==="false_positive"){
          const details=[alertRecord.summary||"No summary provided","Severity: "+(alertRecord.severity||"Unknown"),"Current status: "+(alertRecord.status||"Unknown"),"Account: "+(alertRecord.user_id||"Unavailable"),"Alert ID: "+alertRecord.id].join("\n");
          const effect=nextStatus==="resolved"?"This marks the investigation as resolved and closes the alert in this queue.":"This classifies the alert as a false positive and closes it in this queue.";
-         if(!confirm("Review alert closure\n\n"+details+"\n\n"+effect+"\n\nReview the evidence and history before continuing. Proceed?"))return;
+         closureReason=prompt("Required reason for "+(nextStatus==="resolved"?"resolving":"classifying as false positive")+" this alert (at least 10 characters):");
+         if(closureReason===null)return;
+         if(closureReason.trim().length<10){message("app-message","Enter a closure reason of at least 10 characters.",true);return;}
+         if(!confirm("Review alert closure\n\n"+details+"\n\nReason: "+closureReason.trim()+"\n\n"+effect+"\n\nReview the evidence and history before continuing. Proceed?"))return;
        }
        btn.disabled=true;
-       try{await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert),{method:"PATCH",body:JSON.stringify({status:nextStatus})});message("app-message","Alert updated: "+nextStatus+".");if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");}
+       try{await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert),{method:"PATCH",body:JSON.stringify({status:nextStatus,reason:closureReason?closureReason.trim():null})});message("app-message","Alert updated: "+nextStatus+".");if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");}
        catch(e){if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The alert could not be updated. Please retry."),true);}}
+     }));
+     tableEl.querySelectorAll("button[data-escalate]").forEach(btn=>btn.addEventListener("click",async()=>{
+       const alertRecord=data.items.find(item=>String(item.id)===btn.dataset.alert);if(!alertRecord)return;
+       const severity=btn.dataset.escalate;
+       const reason=prompt("Reason for escalating "+(alertRecord.rule_id||"this alert")+" to "+severity+". This reason is retained in incident response history:");
+       if(reason===null)return;
+       if(reason.trim().length<10){message("app-message","Enter an escalation reason of at least 10 characters.",true);return;}
+       btn.disabled=true;
+       try{
+         await api("/v1/admin/security/alerts/"+encodeURIComponent(btn.dataset.alert)+"/escalate",{method:"POST",body:JSON.stringify({severity,reason:reason.trim()})});
+         message("app-message","Alert severity escalated to "+severity+".");
+         if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");
+       }catch(e){
+         if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(e,"The alert could not be escalated."),true);}
+       }
      }));
    } catch(e) {
      if(token!==pageLoadToken||activePage!=="alerts")return;
@@ -2443,13 +2833,16 @@ async function loadUsers() {
    tableEl.setAttribute("aria-live","polite");
    tableEl.innerHTML='<div class="empty"><strong>Loading '+(kind==="audit"?"audit records":"system errors")+'</strong><span class="muted small">Retrieving the latest records…</span></div>';
    try {
-     const data=await api("/v1/admin/"+kind+"?limit="+pageSize+"&offset="+offset+(kind==="audit"&&auditAction?"&action="+encodeURIComponent(auditAction):"")+(correlation?"&correlation_id="+encodeURIComponent(correlation):""));
+     const data=await api("/v1/admin/"+kind+"?limit="+pageSize+"&offset="+offset+(kind==="audit"&&auditAction?"&action="+encodeURIComponent(auditAction):"")+(kind==="audit"&&auditActor?"&actor_id="+encodeURIComponent(auditActor):"")+(correlation?"&correlation_id="+encodeURIComponent(correlation):"")+(kind==="audit"&&auditLogId?"&log_id="+encodeURIComponent(auditLogId):"")+(kind==="audit"&&auditSessionId?"&session_id="+encodeURIComponent(auditSessionId):"")+(kind==="audit"&&auditIpAddress?"&ip_address="+encodeURIComponent(auditIpAddress):""));
      if(token!==pageLoadToken||activePage!==kind)return;
       if(!data||!Array.isArray(data.items)) throw new Error("Unexpected "+kind+" response");
+     const total=Number.isFinite(data.total)?data.total:null;
      $(kind+"-prev").disabled=offset===0;
-     $(kind+"-next").disabled=data.items.length<pageSize;
-     $(kind+"-page").textContent=data.items.length===0?"No records on this page":"Showing "+(offset+1)+"–"+(offset+data.items.length);
-     if(kind==="audit") $("audit-filter-note").textContent=[auditAction?"Action: "+auditAction:"",auditCorrelation?"Correlation ID: "+auditCorrelation:""].filter(Boolean).join(" · ")||"Showing all audit actions.";
+     $(kind+"-next").disabled=typeof data.has_more==="boolean"?!data.has_more:data.items.length<pageSize;
+     $(kind+"-page").textContent=data.items.length===0
+       ?(total===null?"No records on this page":"No records · "+total+" total")
+       :"Showing "+(offset+1)+"–"+(offset+data.items.length)+(total===null?"":" of "+total);
+     if(kind==="audit") $("audit-filter-note").textContent=[auditAction?"Action: "+auditAction:"",auditActor?"User ID: "+auditActor:"",auditCorrelation?"Correlation ID: "+auditCorrelation:"",auditLogId?"Log ID: "+auditLogId:"",auditSessionId?"Session ID: "+auditSessionId:"",auditIpAddress?"Network peer IP: "+auditIpAddress:""].filter(Boolean).join(" · ")||"Showing all audit actions.";
      else $("errors-filter-note").textContent=errorsCorrelation?"Filtering correlation ID: "+errorsCorrelation:"Showing all recorded errors and denied events.";
      if(data.items.length===0){
        tableEl.innerHTML='<div class="empty"><strong>No '+(kind==="audit"?"audit records":"system errors")+' found</strong><span class="muted small">'+(correlation?"No records match this correlation ID.":kind==="errors"?"No recorded errors or denied events are currently available.":"There are no audit events on this page.")+'</span></div>';
@@ -2457,7 +2850,7 @@ async function loadUsers() {
        const auditColumns=[
          {label:"Recorded",render:e=>{const outcome=String(e.outcome||"").toLowerCase();const outcomeClass=["error","denied","failed","failure"].includes(outcome)?"fail":["success","allowed","ok"].includes(outcome)?"success":"neutral";return '<div class="event-recorded"><strong>'+esc(e.timestamp||e.created_at?new Date(e.created_at||e.timestamp).toLocaleString():"—")+'</strong><span class="tag '+outcomeClass+'">'+esc(e.outcome||"Outcome unavailable")+'</span></div>';}},
          {label:"Event",render:e=>'<div class="event-summary"><strong>'+esc(e.action||"event")+'</strong><span class="muted small">'+esc(e.description||e.actions||"No additional description")+'</span><span class="muted small">'+esc(e.actions||"OTHER")+'</span></div>'},
-         {label:"Trace",render:e=>'<div class="event-trace"><span class="muted small">Correlation</span><code title="'+esc(e.correlation_id)+'">'+esc(String(e.correlation_id||"—"))+'</code><span class="muted small">Session</span><code title="'+esc(e.session_id)+'">'+esc(String(e.session_id||"Unavailable"))+'</code></div>'},
+         {label:"Trace",render:e=>'<div class="event-trace"><span class="muted small">Log ID</span><code title="'+esc(e.log_id)+'">'+esc(String(e.log_id||"Unavailable"))+'</code><span class="muted small">Correlation</span><code title="'+esc(e.correlation_id)+'">'+esc(String(e.correlation_id||"—"))+'</code><span class="muted small">Session</span><code title="'+esc(e.session_id)+'">'+esc(String(e.session_id||"Unavailable"))+'</code></div>'},
          {label:"Actor and source",render:e=>'<div class="event-source"><code title="'+esc(e.actor_id)+'">'+esc(String(e.actor_id||"system"))+'</code><span class="muted small">'+esc(e.device_used||"Unknown device")+'</span><span class="muted small">'+esc(e.ip_address||"IP unavailable")+'</span></div>'},
          {label:"Target",render:e=>'<div class="event-target"><strong>'+esc(e.target_type||"—")+'</strong><code title="'+esc(e.target_id)+'">'+esc(String(e.target_id||"—"))+'</code></div>'},
          {label:"Details",render:e=>'<details class="cell-detail"><summary>View metadata</summary><pre>'+esc(JSON.stringify(e.metadata||{},null,2))+'</pre></details>'}
@@ -2466,7 +2859,7 @@ async function loadUsers() {
          {label:"Outcome",render:e=>{const outcome=String(e.outcome||"error").toLowerCase();const outcomeClass=["error","denied","failed","failure"].includes(outcome)?"fail":"neutral";return '<div class="event-recorded"><span class="tag '+outcomeClass+'">'+esc(e.outcome||"Error event")+'</span><strong>'+esc(e.timestamp||e.created_at?new Date(e.created_at||e.timestamp).toLocaleString():"Time unavailable")+'</strong></div>';}},
          {label:"Diagnostic event",render:e=>'<div class="event-summary"><strong>'+esc(e.action||"Unclassified error")+'</strong><span class="muted small">'+esc(e.description||e.actions||"No diagnostic description was recorded")+'</span><span class="muted small">'+esc(e.actions||"Event category unavailable")+'</span></div>'},
          {label:"Origin and target",render:e=>'<div class="event-source"><strong>'+esc(e.target_type||"Source unavailable")+'</strong><code title="'+esc(e.target_id)+'">'+esc(String(e.target_id||"No target recorded"))+'</code><span class="muted small">Actor: '+esc(e.actor_id||"system")+'</span><span class="muted small">'+esc(e.device_used||"Device unavailable")+' · '+esc(e.ip_address||"IP unavailable")+'</span></div>'},
-         {label:"Correlation",render:e=>'<div class="event-trace"><code title="'+esc(e.correlation_id)+'">'+esc(String(e.correlation_id||"Not supplied"))+'</code><span class="muted small">Session</span><code title="'+esc(e.session_id)+'">'+esc(String(e.session_id||"Unavailable"))+'</code></div>'},
+         {label:"Correlation",render:e=>'<div class="event-trace"><span class="muted small">Log ID</span><code title="'+esc(e.log_id)+'">'+esc(String(e.log_id||"Unavailable"))+'</code><code title="'+esc(e.correlation_id)+'">'+esc(String(e.correlation_id||"Not supplied"))+'</code><span class="muted small">Session</span><code title="'+esc(e.session_id)+'">'+esc(String(e.session_id||"Unavailable"))+'</code></div>'},
          {label:"Evidence",render:e=>'<details class="cell-detail"><summary>Inspect diagnostic metadata</summary><pre>'+esc(JSON.stringify(e.metadata||{},null,2))+'</pre></details>'}
        ];
        tableEl.innerHTML=table(data.items,kind==="audit"?auditColumns:errorColumns);
@@ -2567,21 +2960,118 @@ async function loadUsers() {
       if(token===pageLoadToken)$("analytics-summary").removeAttribute("aria-busy");
     }
   }
+  async function loadSecurityRuleConfig() {
+    const token=pageLoadToken,el=$("security-rule-config");
+    setLoadingState("security-rule-config","Loading detection policy","Retrieving effective server-side IDS thresholds and responses…");
+    try {
+      const data=await api("/v1/admin/security/rules");
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      if(!data||!Array.isArray(data.items)||data.configuration_source!=="server_environment"||data.client_editable!==false)throw new Error("Unexpected detection policy response");
+      el.innerHTML=table(data.items,[
+        {label:"Rule",render:r=>'<div class="alert-incident"><strong>'+esc(r.rule_id)+'</strong><span>'+esc(r.name)+'</span></div>'},
+        {label:"Severity",render:r=>'<span class="tag severity-'+esc(String(r.severity||"unknown").toLowerCase())+'">'+esc(r.severity)+'</span>'},
+        {label:"Threshold",render:r=>esc(r.threshold)+(r.rule_id==="IDS-10"?" distinct identities":r.rule_id==="IDS-12"?" consecutive failures":" events")},
+        {label:"Window",render:r=>r.window_minutes==null?"Consecutive failures":esc(r.window_minutes)+" minutes"},
+        {label:"Response",render:r=>'<span>'+esc(r.response_label||r.response)+'</span>'},
+        {label:"Admin cooldown",render:r=>r.cooldown_seconds==null?"—":esc(r.cooldown_seconds)+" seconds"}
+      ]);
+      const note=document.createElement("p");
+      note.className="muted small";
+      note.textContent="Configuration source: trusted server environment. Values are not editable from the browser.";
+      el.appendChild(note);
+      wireTableTools(el);
+    } catch(error) {
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      setErrorState("security-rule-config","Detection policy unavailable",safeError(error,"The effective IDS policy could not be retrieved."),()=>loadPage("alerts"));
+    } finally {
+      if(token===pageLoadToken)el.removeAttribute("aria-busy");
+    }
+  }
+
+  async function loadScannerHealth() {
+    const token=pageLoadToken,el=$("scanner-health");
+    setLoadingState("scanner-health","Checking scanner health","Retrieving the last persisted IDS/IPS scanner result…");
+    try {
+      const data=await api("/v1/admin/security/scanner");
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      if(!data||data.scanner_key!=="rbac"||typeof data.status!=="string")throw new Error("Unexpected scanner health response");
+      const succeededAt=data.last_succeeded_at?Date.parse(data.last_succeeded_at):NaN;
+      const startedAt=data.last_started_at?Date.parse(data.last_started_at):NaN;
+      const succeeded=Number.isFinite(succeededAt)?new Date(succeededAt).toLocaleString():"Never";
+      const started=Number.isFinite(startedAt)?new Date(startedAt).toLocaleString():"Not recorded";
+      const failed=data.last_failed_at?new Date(data.last_failed_at).toLocaleString():"Never";
+      const intervalSeconds=Math.max(60,Number(data.scan_interval_seconds)||300);
+      // Freshness ages are calculated by PostgreSQL at response time. Do not
+      // compare server timestamps with the browser clock, which may be skewed.
+      const runningAgeSeconds=data.running_age_seconds==null?NaN:Number(data.running_age_seconds);
+      const successAgeSeconds=data.success_age_seconds==null?NaN:Number(data.success_age_seconds);
+      const staleAfterSeconds=Math.max(120,intervalSeconds*2);
+      const runningTooLong=data.status==="running"&&(!Number.isFinite(runningAgeSeconds)||runningAgeSeconds>staleAfterSeconds);
+      const successTooOld=data.status==="succeeded"&&(!Number.isFinite(successAgeSeconds)||successAgeSeconds>staleAfterSeconds);
+      const isStale=runningTooLong||successTooOld;
+      const displayStatus=isStale?"stale":data.status;
+      const status=String(displayStatus).replace(/[^a-z_]/g,"");
+      el.innerHTML='<table><tbody>'+
+        '<tr><th scope="row">Scanner</th><td>RBAC policy integrity</td></tr>'+
+        '<tr><th scope="row">Last status</th><td><span class="tag status-'+esc(status)+'">'+esc(displayStatus)+'</span></td></tr>'+
+        '<tr><th scope="row">Last scan started</th><td>'+esc(started)+'</td></tr>'+
+        '<tr><th scope="row">Last successful scan</th><td>'+esc(succeeded)+'</td></tr>'+
+        '<tr><th scope="row">Last failed scan</th><td>'+esc(failed)+'</td></tr>'+
+        '<tr><th scope="row">Expected scan interval</th><td>'+esc(intervalSeconds)+' seconds</td></tr>'+
+        '<tr><th scope="row">Last successful duration</th><td>'+esc(data.last_duration_ms??"Not recorded")+' ms</td></tr>'+
+        '<tr><th scope="row">Findings on last success</th><td>'+esc(data.last_findings??0)+'</td></tr>'+
+        '<tr><th scope="row">Consecutive failures</th><td>'+esc(data.consecutive_failures??0)+'</td></tr>'+
+        '<tr><th scope="row">Last error code</th><td>'+esc(data.last_error_code||"None")+'</td></tr>'+
+        '</tbody></table>';
+    } catch(e) {
+      if(token!==pageLoadToken||activePage!=="alerts")return;
+      setErrorState("scanner-health","Scanner health unavailable",safeError(e,"The scanner health record could not be retrieved."),()=>loadPage("alerts"));
+    } finally {
+      if(token===pageLoadToken)el.removeAttribute("aria-busy");
+    }
+  }
+
   async function loadRoleIntegrity() {
     const token=pageLoadToken,tableEl=$("role-integrity-table");
     setLoadingState("role-integrity-table","Checking role policy findings","Retrieving independent RBAC-03 findings…");
     try {
-      const data=await api("/v1/admin/security/role-integrity?limit=50&offset=0&status=open");
+      const data=await api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):""));
       if(token!==pageLoadToken||activePage!=="alerts")return;
       if(!data||!Array.isArray(data.items))throw new Error("Unexpected role integrity response");
-      if(data.items.length===0){tableEl.innerHTML='<div class="empty"><strong>No active role policy findings</strong><span class="muted small">The reviewed role-permission mappings currently match their approved policies, or no reviewed policy drift has been detected.</span></div>';return;}
+      $("role-integrity-prev").disabled=roleIntegrityOffset===0;
+      $("role-integrity-next").disabled=!data.has_more;
+      $("role-integrity-page").textContent=data.items.length===0
+        ?"No role policy findings · "+Number(data.total||0).toLocaleString()+" total"
+        :"Showing "+(roleIntegrityOffset+1)+"–"+(roleIntegrityOffset+data.items.length)+" of "+Number(data.total||0).toLocaleString();
+      if(data.items.length===0){tableEl.innerHTML='<div class="empty"><strong>No role policy findings match this filter</strong><span class="muted small">There are no records for the selected status. Change the status filter to review historical findings.</span></div>';return;}
       tableEl.innerHTML=table(data.items,[
         {label:"Role",render:f=>'<strong>'+esc(f.role_key||"Unknown role")+'</strong><span class="muted small">'+esc(f.rule_id||"RBAC-03")+'</span>'},
         {label:"Policy difference",render:f=>'<div class="alert-incident"><strong>'+esc(f.summary||"Role policy differs")+'</strong><details class="cell-detail"><summary>View permission differences</summary><pre>'+esc(JSON.stringify(f.evidence||{},null,2))+'</pre></details></div>'},
         {label:"Severity",render:f=>'<span class="tag severity-'+String(f.severity||"high").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(f.severity||"Unknown")+'</span>'},
-        {label:"Occurrences",render:f=>'<strong>'+esc(f.occurrences??"—")+'</strong><span class="muted small">Last observed '+esc(f.last_seen_at?new Date(f.last_seen_at).toLocaleString():"—")+'</span>'}
+        {label:"Occurrences",render:f=>'<strong>'+esc(f.occurrences??"—")+'</strong><span class="muted small">Last observed '+esc(f.last_seen_at?new Date(f.last_seen_at).toLocaleString():"—")+'</span>'},
+        {label:"Investigation actions",render:f=>f.status==="resolved"||f.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="acknowledged">Acknowledge</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="investigating">Investigate</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="false_positive">False positive</button><button data-role-finding="'+esc(f.id)+'" data-status="resolved">Resolve</button></div>'}
       ]);
       wireTableTools(tableEl);
+      tableEl.querySelectorAll("button[data-role-finding]").forEach(btn=>btn.addEventListener("click",async()=>{
+        const finding=data.items.find(item=>String(item.id)===btn.dataset.roleFinding);if(!finding)return;
+        const nextStatus=btn.dataset.status;
+        if(!["acknowledged","investigating","resolved","false_positive"].includes(nextStatus))return;
+        let reason=null;
+        if(nextStatus==="resolved"||nextStatus==="false_positive"){
+          reason=prompt("Required reason for "+(nextStatus==="resolved"?"resolving":"classifying as false positive")+" this role policy finding (at least 10 characters):");
+          if(reason===null)return;
+          if(reason.trim().length<10){message("app-message","Enter a closure reason of at least 10 characters.",true);return;}
+          if(!confirm("Review role policy finding "+(finding.role_key||"unknown role")+" ("+(finding.rule_id||"RBAC-03")+") and its evidence before closing it. Proceed?"))return;
+        }
+        btn.disabled=true;
+        try{
+          await api("/v1/admin/security/role-integrity/"+encodeURIComponent(finding.id),{method:"PATCH",body:JSON.stringify({status:nextStatus,reason:reason?reason.trim():null})});
+          message("app-message","Role policy finding updated: "+nextStatus+".");
+          if(activePage==="alerts"&&token===pageLoadToken)await loadPage("alerts");
+        }catch(error){
+          if(activePage==="alerts"&&token===pageLoadToken){btn.disabled=false;message("app-message",safeError(error,"The role policy finding could not be updated."),true);}
+        }
+      }));
     } catch(e) {
       if(token!==pageLoadToken||activePage!=="alerts")return;
       setErrorState("role-integrity-table","Role policy findings unavailable",safeError(e,"The role integrity records could not be retrieved."),()=>loadPage("alerts"));
@@ -2594,7 +3084,7 @@ async function loadUsers() {
     const previousPage=activePage;
     const token=++pageLoadToken;
     renderIcons();
-    activePage=page; const contentArea=document.querySelector(".content-area");contentArea?.setAttribute("aria-busy","true");document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.page===page;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
+    activePage=page; void refreshSecurityAlertBadge(); const contentArea=document.querySelector(".content-area");contentArea?.setAttribute("aria-busy","true");document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.page===page;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
     const pageTitles={analytics:["Reporting","Activity analytics"],roles:["Access control","Role registry"],overview:["Operations overview","Admin dashboard"],users:["Workspace","User management"],alerts:["Security center","Security alerts"],sessions:["Security center","User sessions"],audit:["Security center","Audit activity"],errors:["Security center","Application errors"]};
     const title=pageTitles[page]||["Admin","Admin console"];$("page-eyebrow").textContent=title[0];$("page-title").textContent=title[1];
     if(previousPage!==page){$("page-title").focus({preventScroll:true});window.scrollTo(0,0);}
@@ -2615,7 +3105,7 @@ async function loadUsers() {
       if(page==="roles") await loadRoles();
       if(page==="audit") await loadEvents("audit");
       if(page==="sessions") await loadSessions();
-      if(page==="alerts"){ await loadAlerts(); await loadRoleIntegrity(); }
+      if(page==="alerts"){ await Promise.all([loadAlerts(), loadIpsIncidentTimeline(), loadRoleIntegrity(), loadScannerHealth(), loadPushDeliveryHealth(), loadSecurityRuleConfig()]); }
       if(page==="errors") await loadEvents("errors");
     } catch(e) {
       if(token!==pageLoadToken||activePage!==page)return;
@@ -2626,7 +3116,8 @@ async function loadUsers() {
       if(page==="overview"&&token===pageLoadToken)$("overview-chart").removeAttribute("aria-busy");
     }
   }
-  $("signin").addEventListener("click",signIn);
+  if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",event=>{if(event.data?.type==="OPEN_ALERTS"){if(accessToken&&adminConsoleReady)loadPage("alerts");else pendingAlertNavigation=true;}});
+ $("signin").addEventListener("click",signIn);
  $("mfa-enroll-start").addEventListener("click",startMfaEnrollment);
  $("mfa-enroll-verify").addEventListener("click",verifyMfaEnrollment);
  $("mfa-audit-retry").addEventListener("click",()=>finishVerifiedMfaEnrollment());
@@ -2651,12 +3142,29 @@ async function loadUsers() {
  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.page)));
  $("nav-collapse").addEventListener("change",e=>{e.currentTarget.setAttribute("aria-expanded",String(e.currentTarget.checked));e.currentTarget.setAttribute("aria-label",e.currentTarget.checked?"Collapse navigation labels":"Expand navigation labels");});
  $("refresh").addEventListener("click",()=>loadPage(activePage));
+ $("recovery-approval-submit").addEventListener("click",submitMfaRecoveryApproval);
  $("alert-status-filter").addEventListener("change",e=>{alertStatus=e.target.value;offsets.alerts=0;loadPage("alerts");});
+ $("alert-rule-filter").addEventListener("change",e=>{alertRuleId=e.target.value;offsets.alerts=0;loadPage("alerts");});
+ $("alert-severity-filter").addEventListener("change",e=>{alertSeverity=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("sessions-correlation-filter").addEventListener("change",e=>{sessionCorrelation=e.target.value.trim();offsets.sessions=0;loadPage("sessions");});
- $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;loadPage("alerts");});
- $("audit-filter-apply").addEventListener("click",()=>{auditAction=$("audit-action-filter").value.trim().slice(0,64);auditCorrelation=$("audit-correlation-filter").value.trim().slice(0,128);offsets.audit=0;loadPage("audit");});
- $("audit-filter-clear").addEventListener("click",()=>{$("audit-action-filter").value="";$("audit-correlation-filter").value="";auditAction="";auditCorrelation="";offsets.audit=0;loadPage("audit");});
+ $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;incidentOffset=0;loadPage("alerts");loadIpsIncidentTimeline();});
+ $("ips-incident-filter-apply").addEventListener("click",()=>{incidentUserFilter=$("ips-incident-user-filter").value.trim();incidentSessionFilter=$("ips-incident-session-filter").value.trim().slice(0,128);incidentOffset=0;loadIpsIncidentTimeline();});
+ $("ips-incident-filter-clear").addEventListener("click",()=>{$("ips-incident-user-filter").value="";$("ips-incident-session-filter").value="";incidentUserFilter="";incidentSessionFilter="";incidentOffset=0;loadIpsIncidentTimeline();});
+ $("ips-incident-session-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("ips-incident-filter-apply").click();});
+ $("ips-incident-user-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("ips-incident-filter-apply").click();});
+ $("ips-incident-prev").addEventListener("click",()=>{incidentOffset=Math.max(0,incidentOffset-25);loadIpsIncidentTimeline();});
+ $("ips-incident-next").addEventListener("click",()=>{incidentOffset+=25;loadIpsIncidentTimeline();});
+ $("role-integrity-prev").addEventListener("click",()=>{roleIntegrityOffset=Math.max(0,roleIntegrityOffset-50);loadPage("alerts");});
+ $("role-integrity-next").addEventListener("click",()=>{roleIntegrityOffset+=50;loadPage("alerts");});
+ $("role-integrity-status-filter").addEventListener("change",e=>{roleIntegrityStatus=e.target.value;roleIntegrityOffset=0;loadPage("alerts");});
+ $("audit-filter-apply").addEventListener("click",()=>{auditAction=$("audit-action-filter").value.trim().slice(0,64);auditActor=$("audit-actor-filter").value.trim().slice(0,128);auditCorrelation=$("audit-correlation-filter").value.trim().slice(0,128);auditLogId=$("audit-log-id-filter").value.trim().slice(0,36);auditSessionId=$("audit-session-filter").value.trim().slice(0,128);auditIpAddress=$("audit-ip-filter").value.trim().slice(0,64);offsets.audit=0;loadPage("audit");});
+ $("audit-filter-clear").addEventListener("click",()=>{$("audit-action-filter").value="";$("audit-actor-filter").value="";$("audit-correlation-filter").value="";$("audit-log-id-filter").value="";$("audit-session-filter").value="";$("audit-ip-filter").value="";auditAction="";auditActor="";auditCorrelation="";auditLogId="";auditSessionId="";auditIpAddress="";offsets.audit=0;loadPage("audit");});
+ $("audit-actor-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
  $("audit-correlation-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
+ $("audit-log-id-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
+ $("audit-session-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
+ $("audit-ip-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
+ enableBrowserNotifications();
  $("errors-filter-apply").addEventListener("click",()=>{errorsCorrelation=$("errors-correlation-filter").value.trim().slice(0,128);offsets.errors=0;loadPage("errors");});
  $("errors-filter-clear").addEventListener("click",()=>{$("errors-correlation-filter").value="";errorsCorrelation="";offsets.errors=0;loadPage("errors");});
  $("errors-correlation-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("errors-filter-apply").click();});
@@ -2665,7 +3173,19 @@ async function loadUsers() {
    $(kind+"-prev").addEventListener("click",()=>{offsets[kind]=Math.max(0,offsets[kind]-pageSize);loadPage(kind==="users"?"users":kind);});
    $(kind+"-next").addEventListener("click",()=>{offsets[kind]+=pageSize;loadPage(kind==="users"?"users":kind);});
  });
- $("signout").addEventListener("click",async()=>{pageLoadToken++;mfaFlowGeneration++;let remoteSignedOut=true;try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");$("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";message("login-message",remoteSignedOut?"Signed out.":"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.",!remoteSignedOut);});
+ $("signout").addEventListener("click",async()=>{
+    const pushRevoked=await disableBrowserNotifications();
+    stopSecurityAlertBadgePolling();pageLoadToken++;mfaFlowGeneration++;adminConsoleReady=false;
+    let remoteSignedOut=true;
+    try{if(accessToken)await window.LifeLinkAdminMFA.signOut(currentMfaConfig());}catch{remoteSignedOut=false;}
+    accessToken=null;refreshToken=null;accessTokenExpiresAt=0;mfaFactors=[];mfaReturnToManage=false;
+    clearMfaPending();$("app-view").classList.add("hidden");$("session-tools").classList.add("hidden");
+    $("login-view").classList.remove("hidden");$("mfa-view").classList.add("hidden");$("password").value="";
+    const notice=remoteSignedOut
+      ?(pushRevoked?"Signed out.":"Signed out. Browser push revocation is pending and will be retried after sign-in.")
+      :"Signed out locally, but Supabase server-side sign-out could not be confirmed. Close this tab and retry when online.";
+    message("login-message",notice,!remoteSignedOut||!pushRevoked);
+  });
 })();
 </script>
 </body></html>

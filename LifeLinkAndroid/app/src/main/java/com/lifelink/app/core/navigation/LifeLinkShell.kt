@@ -152,7 +152,7 @@ private enum class SettingsSection(val label: String) {
  */
 // This root composable intentionally coordinates shared navigation and saveable shell state.
 // Keep feature UI in destination composables; extract routing/state only when ownership can move safely.
-@Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "ReturnCount", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
 fun LifeLinkShell(
@@ -181,6 +181,12 @@ fun LifeLinkShell(
     onMarkAllUpdatesRead: () -> Unit,
     notificationOpenUpdates: Boolean = false,
     notificationRequestId: String? = null,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit = { _, showMessage ->
+        showMessage("Email changes are not available right now.")
+    },
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit = { _, _, showResult ->
+        showResult("Password changes are not available right now.", false)
+    },
 ) {
     val context = LocalContext.current
     val welcomePrefs = context.getSharedPreferences("lifelink_welcome", 0)
@@ -536,6 +542,8 @@ fun LifeLinkShell(
                                         profileSaving,
                                         profileMessage,
                                         onSaveProfile,
+                                        onRequestEmailChange,
+                                        onChangePassword,
                                         themeMode,
                                         onThemeModeChange,
                                         onRequestPasswordReset,
@@ -670,6 +678,11 @@ private fun RequestsContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { LifeLinkPageHeader("Requests") }
+            state.editError?.let { error ->
+                item {
+                    Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             item {
                 if (state.step == com.lifelink.app.domain.RequestStep.RESULTS &&
                     state.submission is com.lifelink.app.feature.emergencyrequest.SubmissionState.Matching
@@ -884,7 +897,14 @@ private fun RequestsContent(
                 }
             }
             items(visibleHistory, key = { it.requestId }) { request ->
-                RequestHistoryCard(request, onOpen = { selectedRequest = request })
+                RequestHistoryCard(
+                    request = request,
+                    onOpen = { selectedRequest = request },
+                    onRepost = {
+                        onAction(EmergencyRequestAction.RepostRequest(request.requestId))
+                    },
+                    reposting = state.repostInFlight,
+                )
             }
         }
     }
@@ -892,8 +912,12 @@ private fun RequestsContent(
 
 /** Summarizes a saved request and labels terminal requests as past requests. */
 @Composable
-@Suppress("LongMethod")
-private fun RequestHistoryCard(request: RequestHistoryItem, onOpen: () -> Unit) {
+private fun RequestHistoryCard(
+    request: RequestHistoryItem,
+    onOpen: () -> Unit,
+    onRepost: () -> Unit,
+    reposting: Boolean,
+) {
     Card(
         Modifier
             .fillMaxWidth()
@@ -903,65 +927,107 @@ private fun RequestHistoryCard(request: RequestHistoryItem, onOpen: () -> Unit) 
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(request.status.label, modifier = Modifier.weight(1f).padding(end = 12.dp), fontWeight = FontWeight.SemiBold)
                 Text(
-                    if (request.status in
-                        setOf(
-                            com.lifelink.app.domain.ActiveRequestStatus.FULFILLED,
-                            com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
-                            com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
-                        )
-                    ) {
-                        "Past"
-                    } else {
-                        "Active"
-                    },
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    request.status.label,
+                    modifier = Modifier.weight(1f).padding(end = 12.dp),
+                    fontWeight = FontWeight.SemiBold,
                 )
-            }
-            Text("Request ${request.requestId.take(12)}", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant)
-            request.createdAt?.takeIf { it.isNotBlank() }?.let {
-                Text("Created $it", style = MaterialTheme.typography.bodySmall)
-            }
-            request.expiresAt?.takeIf { it.isNotBlank() }?.let {
-                Text("Response deadline $it", style = MaterialTheme.typography.bodySmall)
+                RequestHistoryStateLabel(request)
             }
             Text(
-                "${request.bloodType ?: "Request"} · ${request.units?.let {
-                    "$it unit${if (it == 1) "" else "s"}"
-                } ?: "Details unavailable"}",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                "Request ${request.requestId.take(12)}",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                "${request.matchesResponded} donor response${if (request.matchesResponded == 1) "" else "s"} · " +
-                    "${request.notificationsCreated} notified",
-                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            request.facilityName?.let {
-                Text(
-                    "$it${request.area?.let { area ->
-                        " · $area"
-                    } ?: ""}",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                )
-            }
-            if (request.contactStatuses.isNotEmpty()) {
-                Text(
-                    "Contacts: ${request.contactStatuses.joinToString()}",
-                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            RequestHistoryMetadata(request)
             Text(
                 "View request details",
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelLarge,
             )
+            RequestHistoryRepostButton(request, reposting, onRepost)
         }
     }
 }
+
+@Composable
+private fun RequestHistoryStateLabel(request: RequestHistoryItem) {
+    Text(
+        if (request.isPastRequest()) "Past" else "Active",
+        color = MaterialTheme.colorScheme.primary,
+    )
+}
+
+@Composable
+private fun RequestHistoryMetadata(request: RequestHistoryItem) {
+    request.createdAt?.takeIf { it.isNotBlank() }?.let {
+        Text("Created $it", style = MaterialTheme.typography.bodySmall)
+    }
+    request.expiresAt?.takeIf { it.isNotBlank() }?.let {
+        Text("Response deadline $it", style = MaterialTheme.typography.bodySmall)
+    }
+    Text(request.bloodAndUnitsSummary(), style = MaterialTheme.typography.bodySmall)
+    Text(
+        request.responseSummary(),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    request.facilitySummary()?.let {
+        Text(it, style = MaterialTheme.typography.bodySmall)
+    }
+    request.contactStatuses.takeIf { it.isNotEmpty() }?.let { statuses ->
+        Text(
+            "Contacts: ${statuses.joinToString()}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun RequestHistoryRepostButton(
+    request: RequestHistoryItem,
+    reposting: Boolean,
+    onRepost: () -> Unit,
+) {
+    if (request.canBeReposted()) {
+        OutlinedButton(
+            onClick = onRepost,
+            enabled = !reposting,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (reposting) "Reposting…" else "Repost request")
+        }
+    }
+}
+
+private fun RequestHistoryItem.isPastRequest(): Boolean =
+    status in setOf(
+        com.lifelink.app.domain.ActiveRequestStatus.FULFILLED,
+        com.lifelink.app.domain.ActiveRequestStatus.EXPIRED,
+        com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
+    )
+
+private fun RequestHistoryItem.canBeReposted(): Boolean =
+    status == com.lifelink.app.domain.ActiveRequestStatus.CANCELLED ||
+        status == com.lifelink.app.domain.ActiveRequestStatus.EXPIRED
+
+private fun RequestHistoryItem.bloodAndUnitsSummary(): String {
+    val blood = bloodType ?: "Request"
+    val unitsSummary = units?.let { count ->
+        "$count unit${if (count == 1) "" else "s"}"
+    } ?: "Details unavailable"
+    return "$blood · $unitsSummary"
+}
+
+private fun RequestHistoryItem.responseSummary(): String =
+    "$matchesResponded donor response${if (matchesResponded == 1) "" else "s"} · " +
+        "$notificationsCreated notified"
+
+private fun RequestHistoryItem.facilitySummary(): String? =
+    facilityName?.let { name ->
+        area?.takeIf { it.isNotBlank() }?.let { "$name · $it" } ?: name
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -1500,6 +1566,8 @@ private fun SettingsContent(
     profileSaving: Boolean,
     profileMessage: String?,
     onSaveProfile: (String) -> Unit,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
     themeMode: ThemeMode,
     onThemeModeChange: (ThemeMode) -> Unit,
     onRequestPasswordReset: ((String) -> Unit) -> Unit,
@@ -1556,6 +1624,8 @@ private fun SettingsContent(
                     profileSaving,
                     profileMessage,
                     onSaveProfile,
+                    onRequestEmailChange,
+                    onChangePassword,
                     onSwitchRole,
                     onOpenDonor,
                     onBecomeDonor,
@@ -1899,6 +1969,8 @@ private fun ProfileContent(
     profileSaving: Boolean,
     profileMessage: String?,
     onSaveProfile: (String) -> Unit,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
     onSwitchRole: () -> Unit,
     onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
@@ -1982,6 +2054,11 @@ private fun ProfileContent(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
+                AccountSecurityControls(
+                    accountEmail = accountEmail,
+                    onRequestEmailChange = onRequestEmailChange,
+                    onChangePassword = onChangePassword,
+                )
             }
         }
         Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
@@ -2019,5 +2096,151 @@ private fun ProfileContent(
             Text(if (role == UserRole.DONOR) "Switch to requester mode" else "Switch to donor mode")
         }
         androidx.compose.material3.OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+    }
+}
+
+/** Keeps sensitive account identity changes separate from donor operational details. */
+@Composable
+private fun AccountSecurityControls(
+    accountEmail: String,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
+) {
+    var accountActionMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    AccountEmailChangeControls(accountEmail, onRequestEmailChange)
+    PhoneAndPasswordControls(onChangePassword) { message ->
+        accountActionMessage = message
+    }
+    accountActionMessage?.let {
+        Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+@Composable
+private fun AccountEmailChangeControls(
+    accountEmail: String,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+) {
+    var emailDraft by rememberSaveable(accountEmail) { mutableStateOf(accountEmail) }
+    var emailChangeSaving by remember { mutableStateOf(false) }
+    var emailChangeMessage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    HorizontalDivider()
+    Text("Account email", fontWeight = FontWeight.SemiBold)
+    OutlinedTextField(
+        value = emailDraft,
+        onValueChange = {
+            emailDraft = it.take(254)
+            emailChangeMessage = null
+        },
+        modifier = Modifier.fillMaxWidth().testTag("account-email-field"),
+        label = { Text("New email address") },
+        singleLine = true,
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
+            imeAction = androidx.compose.ui.text.input.ImeAction.Done,
+        ),
+    )
+    OutlinedButton(
+        onClick = {
+            emailChangeSaving = true
+            emailChangeMessage = null
+            onRequestEmailChange(emailDraft) { message ->
+                emailChangeSaving = false
+                emailChangeMessage = message
+            }
+        },
+        enabled = !emailChangeSaving &&
+            emailDraft.trim().isNotBlank() &&
+            emailDraft.trim().lowercase() != accountEmail.trim().lowercase(),
+        modifier = Modifier.fillMaxWidth().testTag("request-email-change"),
+    ) { Text(if (emailChangeSaving) "Sending confirmation…" else "Change email") }
+    Text(
+        "Your current email stays active until you confirm the link sent to the new address.",
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    emailChangeMessage?.let {
+        Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+    }
+}
+
+@Suppress("LongMethod")
+@Composable
+private fun PhoneAndPasswordControls(
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
+    onMessage: (String) -> Unit,
+) {
+    var currentPassword by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var savingPassword by remember { mutableStateOf(false) }
+
+    HorizontalDivider()
+    Text("Phone number", fontWeight = FontWeight.SemiBold)
+    Text(
+        "Phone verification is not configured yet. " +
+            "LifeLink will not save or verify a number until an SMS provider is available.",
+        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("phone-verification-unavailable"),
+    )
+    HorizontalDivider()
+    Text("Change password", fontWeight = FontWeight.SemiBold)
+    OutlinedTextField(
+        value = currentPassword,
+        onValueChange = { currentPassword = it },
+        modifier = Modifier.fillMaxWidth().testTag("current-password-field"),
+        label = { Text("Current password") },
+        singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+        ),
+    )
+    OutlinedTextField(
+        value = newPassword,
+        onValueChange = { newPassword = it },
+        modifier = Modifier.fillMaxWidth().testTag("new-password-field"),
+        label = { Text("New password") },
+        supportingText = { Text("Use at least 6 characters.") },
+        singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+        ),
+    )
+    OutlinedTextField(
+        value = confirmPassword,
+        onValueChange = { confirmPassword = it },
+        modifier = Modifier.fillMaxWidth().testTag("confirm-new-password-field"),
+        label = { Text("Confirm new password") },
+        singleLine = true,
+        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+            keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
+        ),
+    )
+    TextButton(
+        onClick = {
+            savingPassword = true
+            onChangePassword(currentPassword, newPassword) { message, success ->
+                savingPassword = false
+                if (success) {
+                    currentPassword = ""
+                    newPassword = ""
+                    confirmPassword = ""
+                }
+                onMessage(message)
+            }
+        },
+        enabled = !savingPassword &&
+            currentPassword.isNotBlank() &&
+            newPassword.length >= 6 &&
+            newPassword != currentPassword &&
+            newPassword == confirmPassword,
+        modifier = Modifier.fillMaxWidth().testTag("account-change-password"),
+    ) {
+        Text(if (savingPassword) "Updating password…" else "Change password")
     }
 }

@@ -6,6 +6,16 @@
 
   const normalizeBaseUrl = value => String(value || "").replace(/\/+$/, "");
 
+  function retryAfterSeconds(headers) {
+    const raw = headers && typeof headers.get === "function" ? headers.get("Retry-After") : null;
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    const value = raw.trim();
+    if (/^\d+$/.test(value)) return Math.min(3600, Math.max(1, Number(value)));
+    const timestamp = Date.parse(value);
+    if (!Number.isFinite(timestamp)) return null;
+    return Math.min(3600, Math.max(1, Math.ceil((timestamp - Date.now()) / 1000)));
+  }
+
   async function authRequest({ baseUrl, publishableKey, accessToken, path, method = "GET", body }) {
     if (!accessToken) throw new Error("An authenticated session is required.");
     if (!publishableKey || !baseUrl || !path || path.startsWith("/") || path.includes("..")) {
@@ -25,6 +35,7 @@
       const error = new Error("Supabase Auth request failed.");
       error.status = response.status;
       error.code = typeof payload.error_code === "string" ? payload.error_code : "";
+      error.retryAfterSeconds = retryAfterSeconds(response.headers);
       throw error;
     }
     return payload;
@@ -127,6 +138,7 @@
         typeof payload.refresh_token !== "string") {
       const error = new Error("The sign-in session could not be refreshed.");
       error.status = response.status;
+      error.retryAfterSeconds = retryAfterSeconds(response.headers);
       throw error;
     }
     return {
@@ -167,6 +179,7 @@
 
   window.LifeLinkAdminMFA = Object.freeze({
     authRequest,
+    retryAfterSeconds,
     listFactors,
     verifiedFactors,
     enrollTotp,

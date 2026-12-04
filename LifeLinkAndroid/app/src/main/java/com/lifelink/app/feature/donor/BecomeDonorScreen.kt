@@ -59,6 +59,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.ui.LifeLinkFeedbackCard
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
@@ -66,7 +67,6 @@ import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfileMe
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -542,27 +542,45 @@ private fun launchGpsCapture(
         )
         onCaptureStateChanged(false)
         try {
-            val location = try {
-                provider.currentLocation()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            if (location == null) {
-                setState(
+            val result = provider.currentLocationResult()
+            when (result) {
+                is LocationCaptureResult.Success -> {
+                    val location = result.location
+                    onLocationCaptured(location.latitude, location.longitude, location.precisionMeters)
+                    onCaptureStateChanged(true)
+                    setState(
+                        readState().copy(
+                            message = "Current GPS captured (about ±${location.precisionMeters} m accuracy).",
+                            messageLevel = LifeLinkFeedbackLevel.Success,
+                        ),
+                    )
+                }
+                LocationCaptureResult.TimedOut -> setState(
                     readState().copy(
-                        message = "No recent GPS fix was available. Move to an open area and try again.",
+                        message = "No recent GPS fix was available before the request timed out. " +
+                            "Move to an open area and try again.",
                         messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
-            } else {
-                onLocationCaptured(location.latitude, location.longitude, location.precisionMeters)
-                onCaptureStateChanged(true)
-                setState(
+                LocationCaptureResult.InvalidFix -> setState(
                     readState().copy(
-                        message = "Current GPS captured (about ±${location.precisionMeters} m accuracy).",
-                        messageLevel = LifeLinkFeedbackLevel.Success,
+                        message = "The device returned an invalid location or accuracy reading. " +
+                            "Try capturing your current location again.",
+                        messageLevel = LifeLinkFeedbackLevel.Error,
+                    ),
+                )
+                LocationCaptureResult.PermissionDenied -> setState(
+                    readState().copy(
+                        message = "Precise location permission was denied or revoked. Grant it in app settings and try again.",
+                        messageLevel = LifeLinkFeedbackLevel.Error,
+                        settingsAction = GpsSettingsAction.APP_PERMISSION,
+                    ),
+                )
+                LocationCaptureResult.Unavailable -> setState(
+                    readState().copy(
+                        message = "The location service could not complete the request. " +
+                            "Check device location settings and try again.",
+                        messageLevel = LifeLinkFeedbackLevel.Error,
                     ),
                 )
             }

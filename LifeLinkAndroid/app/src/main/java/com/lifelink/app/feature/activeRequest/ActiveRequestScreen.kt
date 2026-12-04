@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -22,12 +23,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -47,13 +51,17 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.ActiveRequestSnapshot
 import com.lifelink.app.domain.ActiveRequestStatus
+import com.lifelink.app.domain.BloodType
+import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequesterContact
+import com.lifelink.app.domain.Urgency
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
 
@@ -154,44 +162,101 @@ private fun ActiveRequestContent(
         topBar = {
             TopAppBar(
                 title = { Text("Active request", fontWeight = FontWeight.SemiBold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back")
+                    }
+                },
                 actions = {
-                    IconButton(onClick = {
-                        onAction(EmergencyRequestAction.RefreshStatus)
-                    }, enabled = !state.statusRefreshing) { Icon(Icons.Default.Refresh, "Refresh status") }
+                    IconButton(
+                        onClick = { onAction(EmergencyRequestAction.RefreshStatus) },
+                        enabled = !state.statusRefreshing,
+                    ) {
+                        Icon(Icons.Default.Refresh, "Refresh status")
+                    }
                 },
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            StatusCard(active)
-            requestDetails?.let { RequestDetailsCard(it) }
-            val contactedDonors = when {
-                state.contacts.isNotEmpty() -> state.contacts.size
-                state.contactsRefreshing || state.contactsError != null -> null
-                else -> 0
-            }
-            ProgressCard(active, contactedDonors)
-            ContactActivityCard(state, active, onAction, onReviewContacts)
-            if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-                ManualReviewPendingCard()
-            }
-            if (!active.isTerminal) {
-                ActiveRequestActions(state = state, onAction = onAction)
-            }
-            Text(
-                "Request ${active.requestId.take(12)} \u00b7 Updates automatically while active.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
+        ActiveRequestBody(
+            state = state,
+            active = active,
+            requestDetails = requestDetails,
+            onAction = onAction,
+            onReviewContacts = onReviewContacts,
+            modifier = Modifier.padding(padding),
+        )
+    }
+}
+
+@Composable
+private fun ActiveRequestBody(
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    requestDetails: RequestHistoryItem?,
+    onAction: (EmergencyRequestAction) -> Unit,
+    onReviewContacts: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        StatusCard(active)
+        requestDetails?.let { RequestDetailsCard(it) }
+        val contactedDonors = when {
+            state.contacts.isNotEmpty() -> state.contacts.size
+            state.contactsRefreshing || state.contactsError != null -> null
+            else -> 0
         }
+        ProgressCard(active, contactedDonors)
+        ContactActivityCard(state, active, onAction, onReviewContacts)
+        PendingRequestEditControls(state, active, onAction)
+        if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
+            ManualReviewPendingCard()
+        }
+        if (!active.isTerminal) {
+            ActiveRequestActions(state = state, onAction = onAction)
+        }
+        Text(
+            "Request ${active.requestId.take(12)} · Updates automatically while active.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun PendingRequestEditControls(
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    onAction: (EmergencyRequestAction) -> Unit,
+) {
+    if (active.status in setOf(ActiveRequestStatus.MATCHING, ActiveRequestStatus.AWAITING_RESPONSES)) {
+        OutlinedButton(
+            onClick = { onAction(EmergencyRequestAction.PrepareEditRequest) },
+            enabled = !state.editLoading && !state.editSaving,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(if (state.editLoading) "Loading request…" else "Edit pending request")
+        }
+    }
+    if (state.editDraft == null) {
+        state.editError?.let { error ->
+            Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+    } else {
+        EditPendingRequestDialog(
+            draft = state.editDraft,
+            saving = state.editSaving,
+            error = state.editError,
+            onUpdate = { update -> onAction(EmergencyRequestAction.UpdateEditDraft(update)) },
+            onSave = { onAction(EmergencyRequestAction.SaveEditRequest) },
+            onDismiss = { onAction(EmergencyRequestAction.DismissEditRequest) },
+        )
     }
 }
 
@@ -469,6 +534,186 @@ private fun ContactActivityError(error: String, onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
             )
             TextButton(onClick = onRetry) { Text("Retry") }
+        }
+    }
+}
+
+@Composable
+private fun EditPendingRequestDialog(
+    draft: EmergencyRequestDraft,
+    saving: Boolean,
+    error: String?,
+    onUpdate: ((EmergencyRequestDraft) -> EmergencyRequestDraft) -> Unit,
+    onSave: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var unitsText by remember(draft.id) { mutableStateOf(draft.units.toString()) }
+    var noteText by remember(draft.id) { mutableStateOf(draft.note) }
+    var bloodType by remember(draft.id) { mutableStateOf(if (draft.typeUnknown) null else draft.bloodType) }
+    var urgency by remember(draft.id) { mutableStateOf(draft.urgency) }
+    val units = unitsText.toIntOrNull()
+
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text("Edit pending request") },
+        text = {
+            EditPendingRequestForm(
+                state = EditPendingRequestFormState(
+                    draft = draft,
+                    bloodType = bloodType,
+                    urgency = urgency,
+                    unitsText = unitsText,
+                    noteText = noteText,
+                    units = units,
+                    error = error,
+                    saving = saving,
+                ),
+                actions = EditPendingRequestFormActions(
+                    onBloodTypeChange = { bloodType = it },
+                    onUrgencyChange = { urgency = it },
+                    onUnitsChange = { unitsText = it.filter(Char::isDigit).take(2) },
+                    onNoteChange = { noteText = it.take(180) },
+                ),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !saving && units != null && units in 1..20,
+                onClick = {
+                    onUpdate { current ->
+                        current.copy(
+                            bloodType = bloodType,
+                            typeUnknown = bloodType == null,
+                            units = requireNotNull(units),
+                            urgency = urgency,
+                            note = noteText,
+                        )
+                    }
+                    onSave()
+                },
+            ) {
+                Text(if (saving) "Saving…" else "Save changes")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !saving) { Text("Cancel") }
+        },
+    )
+}
+
+private data class EditPendingRequestFormState(
+    val draft: EmergencyRequestDraft,
+    val bloodType: BloodType?,
+    val urgency: Urgency,
+    val unitsText: String,
+    val noteText: String,
+    val units: Int?,
+    val error: String?,
+    val saving: Boolean,
+)
+
+private data class EditPendingRequestFormActions(
+    val onBloodTypeChange: (BloodType?) -> Unit,
+    val onUrgencyChange: (Urgency) -> Unit,
+    val onUnitsChange: (String) -> Unit,
+    val onNoteChange: (String) -> Unit,
+)
+
+@Composable
+private fun EditPendingRequestForm(
+    state: EditPendingRequestFormState,
+    actions: EditPendingRequestFormActions,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            "Saved location: ${state.draft.facility?.name ?: "Current requester location"}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        EditRequestBloodTypeSelector(state.bloodType, state.saving, actions.onBloodTypeChange)
+        OutlinedTextField(
+            value = state.unitsText,
+            onValueChange = actions.onUnitsChange,
+            label = { Text("Units (1–20)") },
+            singleLine = true,
+            enabled = !state.saving,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        EditRequestUrgencySelector(state.urgency, state.saving, actions.onUrgencyChange)
+        OutlinedTextField(
+            value = state.noteText,
+            onValueChange = actions.onNoteChange,
+            label = { Text("Additional note (optional)") },
+            enabled = !state.saving,
+            maxLines = 3,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            "The saved location, response deadline, contact method, and consent settings remain unchanged.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (state.units != null && state.units !in 1..20) {
+            Text("Enter between 1 and 20 units.", color = MaterialTheme.colorScheme.error)
+        }
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+@Composable
+private fun EditRequestBloodTypeSelector(
+    bloodType: BloodType?,
+    saving: Boolean,
+    onBloodTypeChange: (BloodType?) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = !saving) {
+            Text("Blood type: ${bloodType?.label ?: "Unknown — manual review"}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(
+                text = { Text("Unknown — manual review") },
+                onClick = {
+                    onBloodTypeChange(null)
+                    expanded = false
+                },
+            )
+            BloodType.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        onBloodTypeChange(option)
+                        expanded = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditRequestUrgencySelector(
+    urgency: Urgency,
+    saving: Boolean,
+    onUrgencyChange: (Urgency) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, enabled = !saving) {
+            Text("Urgency: ${urgency.label}")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            Urgency.entries.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option.label) },
+                    onClick = {
+                        onUrgencyChange(option)
+                        expanded = false
+                    },
+                )
+            }
         }
     }
 }

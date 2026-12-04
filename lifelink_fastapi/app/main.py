@@ -111,6 +111,78 @@ class EmergencyRequestIn(BaseModel):
         return value.strip()
 
 
+class EmergencyRequestUpdateIn(BaseModel):
+    """Editable request fields; identity and idempotency remain server-owned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    blood_type: BloodType
+    units: int = Field(ge=1, le=20)
+    urgency: Urgency
+    response_deadline: datetime
+    location: RequestLocation
+    contact_method: ContactMethod
+    note: str = Field(default="", max_length=180)
+    genuine_request_confirmed: bool
+    sharing_consent_confirmed: bool
+    ai_matching_enabled: bool = True
+
+    @field_validator("response_deadline")
+    @classmethod
+    def deadline_must_be_future(cls, value: datetime) -> datetime:
+        normalized = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        if normalized <= datetime.now(timezone.utc):
+            raise ValueError("response_deadline must be in the future")
+        return normalized
+
+    @field_validator("note")
+    @classmethod
+    def note_must_not_contain_obvious_sensitive_data(cls, value: str) -> str:
+        blocked_terms = ("patient name", "diagnosis", "medical record", "dob:")
+        if any(term in value.lower() for term in blocked_terms):
+            raise ValueError("note must not contain patient-identifying or diagnostic information")
+        return value.strip()
+
+
+class EmergencyRequestEditablePayloadOut(BaseModel):
+    """Stored request fields for editing; unlike input, an expired deadline is readable."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    blood_type: BloodType
+    units: int = Field(ge=1, le=20)
+    urgency: Urgency
+    response_deadline: datetime
+    location: RequestLocation
+    contact_method: ContactMethod
+    note: str = Field(default="", max_length=180)
+    genuine_request_confirmed: bool
+    sharing_consent_confirmed: bool
+    ai_matching_enabled: bool = True
+
+
+class EmergencyRequestEditableOut(BaseModel):
+    request_id: str
+    status: RequestStatus
+    payload: EmergencyRequestEditablePayloadOut
+
+
+class EmergencyRequestRepostIn(BaseModel):
+    """Only the new deadline is user supplied; identity and idempotency are generated."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    response_deadline: datetime
+
+    @field_validator("response_deadline")
+    @classmethod
+    def deadline_must_be_future(cls, value: datetime) -> datetime:
+        normalized = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+        if normalized <= datetime.now(timezone.utc):
+            raise ValueError("response_deadline must be in the future")
+        return normalized
+
+
 class Donor(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

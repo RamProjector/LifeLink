@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -11,7 +12,10 @@ from jwt import PyJWKClient
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .audit_context import get_audit_request_context, update_audit_request_context
 from .db import get_db_session
+from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
+from .settings import env_bool
 
 
 @dataclass(frozen=True)
@@ -28,8 +32,28 @@ class Principal:
     assurance_level: str = "aal1"
 
 
-def auth_required(default: bool = False) -> bool:
-    return os.getenv("LIFELINK_AUTH_REQUIRED", str(default).lower()).lower() == "true"
+def device_class(user_agent: str | None) -> str:
+    """Reduce an untrusted user-agent to a coarse OS/device label for audit use.
+
+    Browser/OS versions, model identifiers, and arbitrary header text are not
+    persisted. This is descriptive telemetry, never an authentication signal.
+    """
+    value = (user_agent or "").lower()
+    if "android" in value:
+        return "Android device"
+    if any(token in value for token in ("iphone", "ipad", "ipod")) or re.search(r"(?<![a-z0-9])ios(?![a-z0-9])", value):
+        return "iOS device"
+    if "windows" in value:
+        return "Windows device"
+    if any(token in value for token in ("macintosh", "mac os", "macos")):
+        return "macOS device"
+    if "linux" in value:
+        return "Linux device"
+    return "Unknown device"
+
+
+def auth_required(default: bool = True) -> bool:
+    return env_bool("LIFELINK_AUTH_REQUIRED", default)
 
 
 def _supabase_url() -> str:
@@ -143,7 +167,7 @@ def _get_principal(
 
 
 def get_principal(authorization: str | None = Header(default=None)) -> Principal:
-    """In-memory/demo dependency; anonymous access is allowed unless explicitly enabled."""
+    """Authentication is required by default; anonymous access is allowed only when LIFELINK_AUTH_REQUIRED is explicitly false."""
     return _get_principal(authorization, auth_required())
 
 
@@ -167,6 +191,9 @@ async def get_active_postgres_principal(
     expired. The Supabase session table rejects signed-out sessions, while the application
     registry adds immediate administrator revocation across all protected API routes.
     """
+    device_used = device_class(request.headers.get("user-agent"))
+    peer_ip = request.client.host if request.client else None
+    update_audit_request_context(ip_address=peer_ip, device_used=device_used)
     if principal.subject == "development-user":
         return principal
     if not principal.session_id:
@@ -177,8 +204,6 @@ async def get_active_postgres_principal(
         )
 
     now = datetime.now(timezone.utc)
-    user_agent = request.headers.get("user-agent", "unknown")[:255]
-    peer_ip = request.client.host if request.client else None
     result = await session.execute(
         text(
             "INSERT INTO lifelink_user_sessions "
@@ -201,7 +226,7 @@ async def get_active_postgres_principal(
         {
             "session_id": principal.session_id,
             "user_id": principal.subject,
-            "device_used": user_agent,
+            "device_used": device_used,
             "ip_address": peer_ip,
             "now": now,
             "expires_at": principal.session_expires_at,
@@ -218,6 +243,90 @@ async def get_active_postgres_principal(
     # handler failure must not leave a successfully authenticated session
     # invisible to the administrator's session inventory.
     await session.commit()
+    # IPS containment applies after the Supabase session has been validated and
+    # registered. It covers every authenticated application route, not only Admin.
+    # The restriction is separate from Supabase Auth suspension.
+    block_result = await session.execute(
+        text(
+            "SELECT id, blocked_until FROM lifelink_security_subject_blocks "
+            "WHERE user_id = CAST(:user_id AS uuid) AND revoked_at IS NULL "
+            "AND blocked_until > statement_timestamp() ORDER BY created_at DESC LIMIT 1"
+        ),
+        {"user_id": principal.subject},
+    )
+    active_block = block_result.mappings().first() if block_result is not None else None
+    if active_block is not None:
+        await session.execute(
+            text(
+                "INSERT INTO audit_events "
+                "(id, log_id, actor_id, action, actions, description, session_id, ip_address, "
+                "timestamp, device_used, metadata, created_at, outcome, target_type, target_id, correlation_id) "
+                "VALUES (gen_random_uuid()::varchar, gen_random_uuid(), :actor_id, "
+                "'security.account.blocked_access', 'OTHER', "
+                "'Access denied by temporary application security block', :session_id, :ip_address, "
+                ":event_time, :device_used, CAST(:metadata AS jsonb), :event_time, 'denied', "
+                "'account_access_block', CAST(:block_id AS varchar), :correlation_id)"
+            ),
+            {
+                "actor_id": principal.subject,
+                "session_id": principal.session_id,
+                "ip_address": peer_ip,
+                "event_time": now,
+                "device_used": device_used,
+                "correlation_id": get_audit_request_context().correlation_id,
+                "block_id": str(active_block["id"]),
+                "metadata": __import__("json").dumps({
+                    "block_id": str(active_block["id"]),
+                    "blocked_until": active_block["blocked_until"].isoformat(),
+                    "enforcement": "application_api_access_denied",
+                }),
+            },
+        )
+        ids09_threshold = ids_rule_threshold("IDS-09", 5)
+        ids09_window_minutes = ids_rule_window_minutes("IDS-09", 10)
+        blocked_attempts = await session.scalar(
+            text(
+                "SELECT count(*) FROM audit_events "
+                "WHERE actor_id = :actor_id AND action = 'security.account.blocked_access' "
+                "AND outcome = 'denied' AND timestamp >= :window_start"
+            ),
+            {"actor_id": principal.subject, "window_start": now - __import__("datetime").timedelta(minutes=ids09_window_minutes)},
+        ) or 0
+        if blocked_attempts >= ids09_threshold:
+            correlation = get_audit_request_context().correlation_id
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_security_alerts "
+                    "(rule_id, severity, status, user_id, session_id, summary, evidence, occurrences, correlation_id) "
+                    "VALUES ('IDS-09', 'high', 'open', :user_id, :session_id, "
+                    "'Repeated attempts to access an account under temporary security restriction', "
+                    "CAST(:evidence AS jsonb), :occurrences, :correlation_id) "
+                    "ON CONFLICT (rule_id, user_id) WHERE status IN ('open', 'acknowledged', 'investigating') "
+                    "DO UPDATE SET last_seen_at = now(), "
+                    "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
+                    "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
+                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                ),
+                {
+                    "user_id": principal.subject,
+                    "session_id": principal.session_id,
+                    "evidence": __import__("json").dumps({
+                        "rule_id": "IDS-09",
+                        "window_minutes": ids09_window_minutes,
+                        "blocked_attempts": int(blocked_attempts),
+                        "block_id": str(active_block["id"]),
+                    }),
+                    "occurrences": int(blocked_attempts),
+                    "correlation_id": correlation,
+                },
+            )
+        await session.commit()
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="This account's application access is temporarily restricted. Contact an administrator.",
+        )
+    update_audit_request_context(session_id=principal.session_id)
     return principal
 
 

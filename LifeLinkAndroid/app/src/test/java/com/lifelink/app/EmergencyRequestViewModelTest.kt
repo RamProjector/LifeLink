@@ -7,6 +7,7 @@ import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestHistoryItem
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestViewModel
@@ -118,7 +119,7 @@ class EmergencyRequestViewModelTest {
             EmergencyRequestDraft(
                 requesterLatitude = 14.6466,
                 requesterLongitude = 121.0437,
-                locationSource = "manual_pin",
+                locationSource = RequestLocationSource.MANUAL_PIN,
             ),
             requesterId = "user-1",
         )
@@ -134,12 +135,12 @@ class EmergencyRequestViewModelTest {
                 14.6466,
                 121.0437,
                 35,
-                source = "fused",
+                source = RequestLocationSource.FUSED,
             ),
         )
         advanceUntilIdle()
 
-        assertEquals("fused", viewModel.uiState.value.draft.locationSource)
+        assertEquals(RequestLocationSource.FUSED, viewModel.uiState.value.draft.locationSource)
     }
 
     @Test
@@ -512,7 +513,158 @@ class EmergencyRequestViewModelTest {
         assertEquals("near", viewModel.uiState.value.draft.facility?.id)
         assertEquals(14.61, viewModel.uiState.value.draft.requesterLatitude!!, 0.000001)
         assertEquals(121.04, viewModel.uiState.value.draft.requesterLongitude!!, 0.000001)
-        assertEquals("facility", viewModel.uiState.value.draft.locationSource)
+        assertEquals(RequestLocationSource.FACILITY, viewModel.uiState.value.draft.locationSource)
         assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
+    }
+
+    @Test
+    fun requester_can_load_and_save_an_editable_pending_request() = runTest {
+        val editable = EmergencyRequestDraft(
+            bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+            units = 2,
+            facility = facility,
+            requesterLatitude = 14.6466,
+            requesterLongitude = 121.0437,
+            genuineRequestConfirmed = true,
+            sharingConsentConfirmed = true,
+        )
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "editable-request",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableDraft = editable
+            editResult = SubmitResult.MatchingStarted("editable-request")
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        advanceUntilIdle()
+        assertEquals(editable.units, viewModel.uiState.value.editDraft?.units)
+
+        viewModel.onAction(EmergencyRequestAction.UpdateEditDraft { it.copy(units = 3) })
+        viewModel.onAction(EmergencyRequestAction.SaveEditRequest)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.editCalls)
+        assertEquals("editable-request", repository.lastEditedRequestId)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+        assertEquals(SubmissionState.Matching("editable-request"), viewModel.uiState.value.submission)
+    }
+
+    @Test
+    fun active_request_change_clears_stale_edit_loading_state() = runTest {
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "request-a",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableRequestGate = CompletableDeferred()
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        assertTrue(viewModel.uiState.value.editLoading)
+
+        repository.activeRequest = ActiveRequestSnapshot(
+            "request-b",
+            com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+        )
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.editLoading)
+        assertEquals(null, viewModel.uiState.value.editTargetRequestId)
+
+        repository.editableRequestGate?.complete(
+            EmergencyRequestDraft(bloodType = com.lifelink.app.domain.BloodType.O_NEG),
+        )
+        advanceUntilIdle()
+        assertTrue(!viewModel.uiState.value.editLoading)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+    }
+
+    @Test
+    fun stale_edit_completion_does_not_replace_new_active_request() = runTest {
+        val repository = FakeRepository().apply {
+            activeRequest = ActiveRequestSnapshot(
+                "request-a",
+                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            editableDraft = EmergencyRequestDraft(
+                bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                units = 2,
+            )
+            editGate = CompletableDeferred()
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.PrepareEditRequest)
+        advanceUntilIdle()
+        viewModel.onAction(EmergencyRequestAction.SaveEditRequest)
+        assertTrue(viewModel.uiState.value.editSaving)
+
+        repository.activeRequest = ActiveRequestSnapshot(
+            "request-b",
+            com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+        )
+        advanceUntilIdle()
+        repository.editGate?.complete(SubmitResult.MatchingStarted("request-a"))
+        advanceUntilIdle()
+
+        assertEquals("request-b", viewModel.uiState.value.activeRequest?.requestId)
+        assertEquals(null, repository.lastRefreshedActiveRequestId)
+        assertEquals(null, viewModel.uiState.value.editTargetRequestId)
+        assertEquals(null, viewModel.uiState.value.editDraft)
+    }
+
+    @Test
+    fun cancelled_history_request_can_be_reposted_with_a_fresh_request_id() = runTest {
+        val repository = FakeRepository().apply {
+            history = listOf(
+                RequestHistoryItem(
+                    "cancelled-request",
+                    com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
+                ),
+            )
+            repostResult = SubmitResult.MatchingStarted("reposted-request")
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.RepostRequest("cancelled-request"))
+        advanceUntilIdle()
+
+        assertEquals(1, repository.repostCalls)
+        assertEquals("cancelled-request", repository.lastRepostedRequestId)
+        assertEquals(SubmissionState.Matching("reposted-request"), viewModel.uiState.value.submission)
+        assertTrue(!viewModel.uiState.value.repostInFlight)
+    }
+
+    @Test
+    fun editable_request_payload_preserves_location_and_normalizes_negative_blood_type() {
+        val payload = com.lifelink.app.data.remote.EmergencyRequestUpdateRequest.from(
+            EmergencyRequestDraft(
+                bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                units = 4,
+                responseDeadline = "2026-11-30T12:00:00Z",
+                facility = facility,
+                requesterLatitude = 14.6466,
+                requesterLongitude = 121.0437,
+                locationPrecisionMeters = 35,
+                locationSource = RequestLocationSource.GPS,
+                genuineRequestConfirmed = true,
+                sharingConsentConfirmed = true,
+            ),
+        )
+
+        assertEquals("O-", payload.bloodType)
+        assertEquals(4, payload.units)
+        assertEquals(14.6466, payload.location.latitude, 0.000001)
+        assertEquals(121.0437, payload.location.longitude, 0.000001)
+        assertEquals(35, payload.location.precisionMeters)
+        assertEquals("gps", payload.location.source)
+        assertEquals("2026-11-30T12:00:00Z", payload.responseDeadline)
     }
 }

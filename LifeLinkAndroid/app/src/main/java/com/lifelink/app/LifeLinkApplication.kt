@@ -15,15 +15,18 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.await
 import androidx.work.workDataOf
+import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.SupabaseAuthRepository
+import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
+import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
@@ -40,6 +43,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.util.concurrent.TimeUnit
@@ -175,7 +179,8 @@ class LifeLinkApplication : Application() {
     }
 
     private suspend fun capturePresenceRequest(): DonorPresenceRequest? {
-        val location = LocationProvider(this).currentLocation() ?: return null
+        val location = (LocationProvider(this).currentLocationResult() as? LocationCaptureResult.Success)
+            ?.location ?: return null
         return DonorPresenceRequest(
             latitude = location.latitude,
             longitude = location.longitude,
@@ -194,6 +199,8 @@ class LifeLinkApplication : Application() {
 
     private suspend fun clearLocalAccountData(ownerId: String) = accountData.cleanup {
         WorkManager.getInstance(this).cancelAllWorkByTag("lifelink-account-$ownerId").await()
+        // Remove only this account's tagged lock-screen entries during account replacement.
+        LifeLinkNotifications.cancelForAccount(this, ownerId)
         LifeLinkDatabase.getInstance(this).clearLocalAccountData(ownerId)
     }
 
@@ -206,6 +213,20 @@ class LifeLinkApplication : Application() {
             AuthSessionStore(this) { ownerId ->
                 // Session removal triggers cleanup even when no Activity is composed.
                 applicationScope.launch { clearLocalAccountData(ownerId) }
+            },
+            revokePushRegistration = { activeSession ->
+                // Stop queued registration before revoking the current device token.
+                WorkManager.getInstance(this).cancelAllWorkByTag(
+                    "lifelink-account-${activeSession.userId}",
+                ).await()
+                val deviceToken = FirebaseMessaging.getInstance().token.await()
+                val response = RetrofitProvider.create(
+                    tokenProvider = { activeSession.accessToken },
+                    onUnauthorized = { authRepository.refreshAccessToken() },
+                ).unregisterPushToken(PushTokenRequest(deviceToken))
+                if (!response.isSuccessful) {
+                    throw IOException("Push registration revocation returned HTTP ${response.code()}.")
+                }
             },
         )
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {

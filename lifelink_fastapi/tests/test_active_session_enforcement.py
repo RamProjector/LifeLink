@@ -17,21 +17,35 @@ class _Result:
     def scalar_one_or_none(self):
         return self.value
 
+    def mappings(self):
+        return self
+
+    def first(self):
+        return None
+
 
 class _Session:
     def __init__(self, result_value="session-1"):
         self.result_value = result_value
         self.statement = ""
+        self.statements = []
         self.params = {}
+        self.params_history = []
+        self.execute_count = 0
         self.committed = False
+        self.commit_calls = 0
         self.rolled_back = False
 
     async def execute(self, statement, params):
         self.statement = str(statement)
+        self.statements.append(self.statement)
         self.params = params
-        return _Result(self.result_value)
+        self.params_history.append(params)
+        self.execute_count += 1
+        return _Result(self.result_value if self.execute_count == 1 else None)
 
     async def commit(self):
+        self.commit_calls += 1
         self.committed = True
 
     async def rollback(self):
@@ -58,16 +72,17 @@ def test_active_principal_registers_session_before_request():
     )
 
     assert result is principal
-    assert "INSERT INTO lifelink_user_sessions" in session.statement
-    assert "FROM auth.sessions AS supabase_session" in session.statement
-    assert "supabase_session.id::varchar = CAST(:session_id AS varchar)" in session.statement
-    assert "supabase_session.user_id::varchar = CAST(:user_id AS varchar)" in session.statement
-    assert "supabase_session.not_after IS NULL OR supabase_session.not_after > :now" in session.statement
-    assert "ON CONFLICT (session_id) DO UPDATE" in session.statement
-    assert "lifelink_user_sessions.revoked_at IS NULL" in session.statement
-    assert "lifelink_user_sessions.status <> 'revoked'" in session.statement
-    assert session.params["user_id"] == "user-1"
-    assert session.params["session_id"] == "session-1"
+    registry_sql = session.statements[0]
+    assert "INSERT INTO lifelink_user_sessions" in registry_sql
+    assert "FROM auth.sessions AS supabase_session" in registry_sql
+    assert "supabase_session.id::varchar = CAST(:session_id AS varchar)" in registry_sql
+    assert "supabase_session.user_id::varchar = CAST(:user_id AS varchar)" in registry_sql
+    assert "supabase_session.not_after IS NULL OR supabase_session.not_after > :now" in registry_sql
+    assert "ON CONFLICT (session_id) DO UPDATE" in registry_sql
+    assert "lifelink_user_sessions.revoked_at IS NULL" in registry_sql
+    assert "lifelink_user_sessions.status <> 'revoked'" in registry_sql
+    assert session.params_history[0]["user_id"] == "user-1"
+    assert session.params_history[0]["session_id"] == "session-1"
     assert session.committed is True
     assert session.rolled_back is False
 
@@ -125,3 +140,68 @@ def test_development_principal_bypasses_registry_only_for_local_mode():
     assert result is principal
     assert session.statement == ""
     assert session.committed is False
+
+
+class _BlockedResult:
+    def __init__(self, row):
+        self.row = row
+
+    def mappings(self):
+        return self
+
+    def first(self):
+        return self.row
+
+
+class _BlockedSession(_Session):
+    def __init__(self):
+        super().__init__()
+        self.scalar_calls = 0
+
+    async def execute(self, statement, params):
+        self.statement = str(statement)
+        self.statements.append(self.statement)
+        self.params = params
+        self.params_history.append(params)
+        self.execute_count += 1
+        if self.execute_count == 1:
+            return _Result("session-1")
+        if self.execute_count == 2:
+            return _BlockedResult({
+                "id": "block-1",
+                "blocked_until": datetime(2026, 12, 2, tzinfo=timezone.utc),
+            })
+        return _Result(None)
+
+    async def scalar(self, statement, params=None):
+        self.scalar_calls += 1
+        return 5
+
+
+def test_blocked_access_refresh_preserves_operator_response_history():
+    from app.audit_context import reset_audit_request_context, set_audit_request_context
+
+    session = _BlockedSession()
+    principal = Principal(
+        subject="user-1",
+        session_id="session-1",
+        session_expires_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+    )
+
+    request = _request()
+    request.headers["x-correlation-id"] = "blocked-request-correlation"
+    context_token = set_audit_request_context(correlation_id="blocked-request-correlation")
+    try:
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(get_active_postgres_principal(request, principal, session))
+    finally:
+        reset_audit_request_context(context_token)
+
+    assert error.value.status_code == 403
+    alert_sql = session.statements[-1]
+    assert "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}'" in alert_sql
+    assert "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb)" in alert_sql
+    assert session.params_history[2]["correlation_id"] == "blocked-request-correlation"
+    assert session.params_history[3]["correlation_id"] == "blocked-request-correlation"
+    assert session.committed is True
+    assert session.commit_calls == 2

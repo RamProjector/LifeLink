@@ -218,3 +218,14 @@ The implementation must not add a permanent Info tab back into the shell. It mus
 [6]: https://developer.android.com/training/app-links/create-deeplinks "Android deep linking guidance"
 
 **Author:** Manus AI
+
+## Implementation follow-up — 2026-12-01
+
+The Android FCM receiver now treats message, contact-share, location-share, donor-response, and contact-status previews as private by default. For those event types, both the operating-system notification and the locally persisted Updates item use a generic title and the body “Open LifeLink to view this update.” Provider-supplied message/contact/location content is not copied into the notification preview or local Updates row. Only the reviewed request-status event type retains its concise server copy; unknown or newly introduced event types fail closed to a generic preview until explicitly reviewed.
+
+When the provider does not supply a stable event ID, Android now derives a SHA-256 identifier from event type, request/conversation/message/share identifiers, and provider send time. The fallback no longer hashes notification title or body, so private copy is not incorporated into a local identifier and repeated deliveries with the same event metadata deduplicate consistently. The identifier remains deterministic; a provider-issued event ID or FCM message ID takes precedence.
+
+Regression coverage was added for private-preview redaction, preservation of request-status copy, fail-closed handling of unknown event types, deterministic 64-character fallback IDs, and independence from private title/body text. These tests have been added but not executed in this continuation. This source change does not establish Android notification receipt/display on a physical device.
+### Existing-device privacy migration — 2026-12-01
+
+Room database version 11 adds migration 10→11 to redact previously persisted private notification previews in the local Updates table. Existing MESSAGE, CONTACT_SHARE, LOCATION_SHARE, DONOR_RESPONSE, and CONTACT_STATUS rows receive the same generic title/body policy as newly received events. The migration preserves event IDs, account ownership, read state, timestamps, request IDs, and action keys; public request-status/system rows are unchanged. Database migration regression coverage now seeds a legacy system event and each of the five private event types, verifies the redacted copy, and checks that message metadata and read state are preserved. The migration test has been added but not executed in this continuation.

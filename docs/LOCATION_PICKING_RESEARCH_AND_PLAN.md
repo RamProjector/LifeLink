@@ -65,9 +65,11 @@ Every important map control should be at least 48 dp where practical and have a 
 | 2 | Improve manual-coordinate validation and review-screen location summary. | Provides an accessible non-map route and safer submission. |
 | 3 | Add real-device tests for approximate permission, stale fixes, style failure, process recreation, and GPS arrival during style loading. | Protects the behavior that caused the reported problem. |
 
-## Current implementation change
+## Implementation update — typed location results (2026-12-01)
 
-The no-Manila fallback and stale MapLibre camera behavior are compile-verified locally. The fix is ready to be committed and built into the next APK after the research-backed documentation is synchronized.
+The no-Manila fallback and stale MapLibre camera behavior remain implemented. The shared foreground location provider has now been extended with typed results (`Success`, `TimedOut`, `InvalidFix`, and `Unavailable`) and strict coordinate/accuracy validation. Requester capture, donor onboarding, donor profile location updates, and opportunistic donor-presence refresh use the new result contract. Interactive UI distinguishes timeout, invalid measurements, and location-service failure without exposing platform exception details. A failed background presence capture is skipped safely.
+
+A focused Android unit test suite now covers valid fixes, coordinate bounds, non-finite values, missing or invalid accuracy, precision clamping, and provider normalization. Exact-head CI passed on `9d68bc6fd363937093eea6a6e0ef2447d4ec1bc7`, including Android quality, unit tests, and debug APK assembly. Real-device permission/settings/GPS acceptance remains required; this source update is not yet device-verified.
 
 ## References
 

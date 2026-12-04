@@ -10,13 +10,16 @@ import com.lifelink.app.R
 import com.lifelink.app.core.auth.AuthSession
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.TestSessionCipher
+import com.lifelink.app.data.local.ActiveRequestEntity
 import com.lifelink.app.data.local.DonorRequestEntity
 import com.lifelink.app.data.local.EmergencyRequestDraftEntity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.PendingSubmissionEntity
 import com.lifelink.app.data.local.PendingSubmissionProcessor
+import com.lifelink.app.data.remote.EmergencyRequestUpdateRequest
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.EmergencyRequestDraft
+import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.domain.UpdateType
 import kotlinx.coroutines.CompletableDeferred
@@ -90,19 +93,24 @@ class AccountPersistenceTest {
         db.close()
     }
 
-    @Test fun sameEventIdHasIndependentContentAndReadStatePerAccount() = runBlocking {
+    @Test fun sameEventIdHasIndependentReadStatePerAccountAndPrivatePreview() = runBlocking {
         val alice = UpdatesRepository(db.updateDao(), "alice")
         val bob = UpdatesRepository(db.updateDao(), "bob")
-        alice.record("event", UpdateType.ACCOUNT, "Alice", "Private update")
-        bob.record("event", UpdateType.ACCOUNT, "Bob", "Another update")
+        alice.record("event", UpdateType.ACCOUNT)
+        bob.record("event", UpdateType.ACCOUNT)
         alice.markAllRead()
-        alice.record("event", UpdateType.ACCOUNT, "Alice refreshed", "Still private")
-        assertTrue(alice.observe().first().single().isRead)
-        assertFalse(bob.observe().first().single().isRead)
-        assertEquals("Bob", bob.observe().first().single().title)
+        alice.record("event", UpdateType.ACCOUNT)
+
+        val aliceUpdate = alice.observe().first().single()
+        val bobUpdate = bob.observe().first().single()
+        assertTrue(aliceUpdate.isRead)
+        assertFalse(bobUpdate.isRead)
+        assertEquals("Account update", bobUpdate.title)
+        assertEquals("Open LifeLink to view this update.", bobUpdate.body)
+        assertEquals(1, alice.observe().first().size)
         db.clearLocalAccountData("alice")
         assertTrue(alice.observe().first().isEmpty())
-        assertEquals(1, bob.observe().first().size)
+        assertEquals(bobUpdate, bob.observe().first().single())
     }
 
     @Test fun draftsAndRetryPayloadsAreReadAndDeletedOnlyByTheirOwner() = runBlocking {
@@ -134,6 +142,33 @@ class AccountPersistenceTest {
         assertEquals("alice-old", db.emergencyRequestDraftDao().findLatestUnqueued("alice")?.id)
         db.pendingSubmissionDao().upsert(PendingSubmissionEntity("alice", "alice-old", "queued-payload"))
         assertNull(db.emergencyRequestDraftDao().findLatestUnqueued("alice"))
+    }
+
+    @Test fun staleEditCannotReplaceANewerActiveRequest() = runBlocking {
+        val dao = db.activeRequestDao()
+        dao.upsert(
+            ActiveRequestEntity(
+                requestId = "newer-request",
+                ownerId = "alice",
+                status = "MATCHING",
+                notificationsCreated = 0,
+                matchesResponded = 0,
+                reason = null,
+                lastUpdatedEpochMillis = 2,
+            ),
+        )
+        val staleEdit = ActiveRequestEntity(
+            requestId = "older-request",
+            ownerId = "alice",
+            status = "AWAITING_RESPONSES",
+            notificationsCreated = 1,
+            matchesResponded = 0,
+            reason = null,
+            lastUpdatedEpochMillis = 3,
+        )
+
+        assertFalse(dao.upsertIfLatestRequestMatches(staleEdit, "older-request"))
+        assertEquals("newer-request", dao.findLatest("alice")?.requestId)
     }
 
     @Test fun donorReplacementIsScopedAndPrioritizesCriticalRequests() = runBlocking {
@@ -331,6 +366,31 @@ class AccountPersistenceTest {
         assertNull(db.emergencyRequestDraftDao().findById("alice", "target"))
         assertNotNull(dao.findById("alice", "oldest"))
         assertNotNull(dao.findById("bob", "target"))
+    }
+
+    @Test fun queuedLegacyLocationSourceIsNormalizedBeforeApiRequestMapping() = runBlocking {
+        val legacyDraft = EmergencyRequestDraft(
+            id = "legacy-draft",
+            requesterLatitude = 11.24,
+            requesterLongitude = 125.00,
+            locationSource = RequestLocationSource.MANUAL_PIN,
+        )
+        val legacyPayload = Gson().toJson(legacyDraft)
+            .replace("\"locationSource\":\"MANUAL_PIN\"", "\"locationSource\":\"manual_pin\"")
+        db.pendingSubmissionDao().upsert(
+            PendingSubmissionEntity("alice", legacyDraft.id, legacyPayload),
+        )
+        var submitted = false
+        val processor = PendingSubmissionProcessor(db.pendingSubmissionDao(), { "alice" }) { _, draft ->
+            submitted = true
+            assertEquals(RequestLocationSource.MANUAL_PIN, draft.locationSource)
+            assertEquals("manual_pin", EmergencyRequestUpdateRequest.from(draft).location.source)
+            SubmitResult.ManualFallback("request", "Needs manual broadcast")
+        }
+
+        assertEquals(ListenableWorker.Result.success(), processor.process("alice", legacyDraft.id))
+        assertTrue(submitted)
+        assertNull(db.pendingSubmissionDao().findById("alice", legacyDraft.id))
     }
 
     @Test fun transientRetryFailureRetainsPayloadAndRecordsAttempt() = runBlocking {

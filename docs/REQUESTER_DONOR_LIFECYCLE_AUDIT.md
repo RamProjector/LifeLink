@@ -103,3 +103,42 @@ Mark a checklist item complete only with a source path or test name plus observe
 - Supabase Row Level Security: https://supabase.com/docs/guides/database/postgres/row-level-security
 - Android app architecture: https://developer.android.com/topic/architecture
 - WCAG 2.2: https://www.w3.org/TR/WCAG22/
+
+
+## Implementation evidence update — 2026-11-28
+
+The PostgreSQL request-creation endpoint now enforces one active request per authenticated requester:
+
+- An idempotency-key transaction lock still makes retries of the same create operation safe.
+- A second transaction-scoped advisory lock is keyed by the request owner's ID, serializing different create intents for the same requester across API workers.
+- Under that lock, overdue active requests are transitioned to `expired` and their open matches/contacts are closed before checking for another active request.
+- If a non-expired active request remains (`matching`, `awaiting_responses`, `partially_fulfilled`, or `manual_broadcast`), the API returns HTTP 409 with the `active_request_exists` code.
+- The lock remains held until the new request and its creation audit event commit. A failed/conflicting create rolls back and releases the lock.
+
+Regression evidence added:
+- `test_requester_cannot_create_two_active_requests_concurrently` uses two different idempotency keys and concurrent PostgreSQL-backed API requests; it asserts exactly one create succeeds, the other receives 409, and only one active row exists.
+- `test_overdue_active_request_is_expired_before_replacement` verifies an overdue active request is closed before a replacement is created.
+- Existing lifecycle tests were adjusted to use separate requester accounts or close/expire the prior request when they need multiple simultaneous examples for other test purposes.
+
+**Status:** implemented and automated-PostgreSQL verified on code head `055bc65a1adcf357ac70072c66b57366a84a374c`. The backend/PostgreSQL suite passed **356 tests**, including both new one-active-request regressions and the concurrent two-idempotency-key race. Required lint, Docker/Admin Console, Android quality, Android APK, fake-backend UI APK, Gitleaks, and Python/Java-Kotlin CodeQL workflows also passed on this exact code head (runs are recorded in `docs/IDS_IPS_RELEASE_GATE_2026-11-28.md`, section 15). No production migration or live database change was made for this application-level transaction lock.
+
+This does not yet complete the broader requester lifecycle checklist. Editing a pending request and explicitly reposting an inactive request remain separate feature/acceptance items and must not be marked complete based on the one-active-request guard alone.
+
+## Implementation evidence update — 2026-11-29
+
+The PostgreSQL API now includes the following source-level lifecycle operations on PR #227:
+
+- `PATCH /v1/emergency-requests/{request_id}` edits an authenticated requester's pending request only while the request is active and before any donor has been contacted or responded. It preserves the original request ID and idempotency key, recalculates eligible matches, retains old match rows as history, and writes an audit event in the same transaction.
+- `POST /v1/emergency-requests/{request_id}/repost` accepts only cancelled or expired requests. It creates a new request ID and server-generated idempotency key, preserves the source request as terminal history, uses the requester-scoped advisory lock, and rejects reposting while another active request exists.
+- PostgreSQL regression cases were added for pending edit, post-contact edit rejection, unrelated-user denial, repost identity/key rotation, active-request conflict, and unrelated-user repost denial.
+
+**Verification status:** source implemented; regression tests added but not yet executed on the current PR head. The Android Retrofit/ViewModel/UI flows are not yet wired to these endpoints, and emulator/device acceptance is not verified. Do not mark the requester lifecycle feature complete until backend CI, Android integration, and the UI acceptance checklist pass.
+
+Android source integration has also been added on the same PR branch:
+
+- Retrofit contracts cover owner-only editable details, pending request PATCH, and repost.
+- The repository maps the server-owned editable payload into the request draft, persists the updated active-request snapshot, and uses a 24-hour future deadline for a repost. The backend writes a source-linked repost audit event atomically with the new request and assigns a random server-generated idempotency key; a retry resolves the audit mapping and returns the same new request instead of creating duplicates.
+- The requester ViewModel exposes edit/repost actions and loading/error states. The active-request screen provides a guarded edit dialog for blood type, units, urgency, and note while keeping saved location/deadline/contact/consent unchanged; request history exposes Repost only for cancelled/expired items.
+- Android ViewModel regression tests were added for edit and repost state flows.
+
+These Android changes are source-level only. The latest branch CI is running; Detekt, Spotless, Android Lint, unit tests, and APK assembly must be confirmed on the exact final head, and physical-device acceptance remains outstanding.

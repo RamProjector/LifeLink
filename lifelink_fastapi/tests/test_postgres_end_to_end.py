@@ -13,11 +13,14 @@ import asyncio
 import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi import Depends, HTTPException
 from starlette.requests import Request
+
+ROOT = Path(__file__).resolve().parents[1]
 
 pgserver = pytest.importorskip("pgserver")
 
@@ -63,7 +66,7 @@ def run_scenario(pg_url: str, scenario):
             await conn.execute(text("""
                 CREATE TABLE IF NOT EXISTS auth.mfa_factors (
                     id UUID PRIMARY KEY,
-                    user_id UUID NOT NULL,
+                    user_id VARCHAR(128) NOT NULL,
                     factor_type TEXT NOT NULL,
                     status TEXT NOT NULL
                 )
@@ -83,6 +86,42 @@ def run_scenario(pg_url: str, scenario):
                         CHECK (status IN ('active', 'revoked', 'expired'))
                 )
             """))
+            await conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS lifelink_security_subject_blocks (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    user_id UUID NOT NULL,
+                    blocked_until TIMESTAMPTZ NOT NULL,
+                    reason VARCHAR(500) NOT NULL,
+                    created_by VARCHAR(128) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+                    revoked_at TIMESTAMPTZ,
+                    revoked_by VARCHAR(128),
+                    CHECK (length(btrim(reason)) >= 5),
+                    CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR
+                           (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
+                )
+            """))
+            await conn.execute(text("""
+                CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user
+                    ON lifelink_security_subject_blocks (user_id)
+                    WHERE revoked_at IS NULL
+            """))
+            await conn.execute(text("""
+                CREATE INDEX IF NOT EXISTS ix_lifelink_security_subject_blocks_expiry
+                    ON lifelink_security_subject_blocks (blocked_until)
+                    WHERE revoked_at IS NULL
+            """))
+        import asyncpg
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        migration_connection = await asyncpg.connect(
+            user="postgres", database="postgres", host=host
+        )
+        try:
+            await migration_connection.execute(
+                (ROOT / "sql" / "026_audit_event_contract.sql").read_text(encoding="utf-8")
+            )
+        finally:
+            await migration_connection.close()
         sessions = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
         current = {"id": "nobody", "sessions": sessions, "engine": engine}
 
@@ -174,7 +213,7 @@ def test_admin_requires_two_server_confirmed_totp_factors(pg_url: str, monkeypat
 
 
 def new_user(label: str) -> str:
-    return f"{label}-{uuid.uuid4().hex[:8]}"
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"lifelink-test:{label}:{uuid.uuid4().hex}"))
 
 
 def request_payload(requester_id: str, *, hours: float = 1.0) -> dict:
@@ -285,6 +324,11 @@ def test_submit_does_not_broadcast_but_contact_does(pg_url, monkeypatch):
         assert contacted.status_code == 200, contacted.text
         assert pushes, "contacting a selected donor is the intended broadcast trigger"
         assert pushes[-1]["data"]["type"] == "contact_request"
+        audit_rows = await run_sql(
+            "SELECT action, actor_id, metadata->>'donor_count' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'contact_requested'"
+        )
+        assert audit_rows == [("contact_requested", requester, "1")]
 
     run_scenario(pg_url, scenario)
 
@@ -424,6 +468,16 @@ def test_cancel_stops_the_donor_search_broadcast(pg_url):
         status = await client.get(f"/v1/emergency-requests/{created['request_id']}")
         assert status.status_code == 200, status.text
         assert status.json()["matches"] == [], "cancel must withdraw the donor-search matches"
+        match_rows = await run_sql(
+            "SELECT status::text, responded_at FROM request_matches "
+            f"WHERE request_id = '{created['request_id']}'"
+        )
+        assert match_rows == [("withdrawn", None)], "withdrawal must not fabricate a donor response"
+        audit_rows = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'request_cancelled'"
+        )
+        assert audit_rows == [("request_cancelled", requester)]
 
     run_scenario(pg_url, scenario)
 
@@ -449,8 +503,10 @@ def test_sweeper_expires_requests_and_closes_open_matches_and_contacts(pg_url):
             f"WHERE id = '{created['request_id']}'"
         )
 
-        # A second request that is still inside its deadline must be left alone.
-        still_open = await submit_request(client, current, requester)
+        # A different requester may create a request while the first request is
+        # overdue but has not yet been swept.
+        other_requester = new_user("other-requester")
+        still_open = await submit_request(client, current, other_requester)
 
         from app.repositories import SqlAlchemyRequestStore
 
@@ -484,6 +540,11 @@ def test_sweeper_expires_requests_and_closes_open_matches_and_contacts(pg_url):
         )
         assert match_rows == [("withdrawn",)]
         assert contact_rows == [("cancelled",)]
+        expiry_audit = await run_sql(
+            "SELECT action, actor_id, metadata->>'reason' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'request_expired'"
+        )
+        assert expiry_audit == [("request_expired", "system", "response_deadline_elapsed")]
 
     run_scenario(pg_url, scenario)
 
@@ -539,8 +600,8 @@ def test_sweeper_limit_bounds_a_single_sweep(pg_url):
     """
 
     async def scenario(client, current, run_sql):
-        requester = new_user("requester")
-        created = [await submit_request(client, current, requester) for _ in range(3)]
+        requesters = [new_user("requester") for _ in range(3)]
+        created = [await submit_request(client, current, requester) for requester in requesters]
         ids = ", ".join(f"'{item['request_id']}'" for item in created)
         await run_sql(
             f"UPDATE emergency_requests SET response_deadline = now() - interval '1 hour' "
@@ -726,13 +787,17 @@ def test_blood_type_change_immediately_rematches_active_requests(pg_url):
 
 def test_donor_inbox_excludes_expired_and_closed_requests(pg_url):
     async def scenario(client, current, run_sql):
-        donor, requester = new_user("donor"), new_user("requester")
+        donor = new_user("donor")
+        active_requester = new_user("active-requester")
+        expired_requester = new_user("expired-requester")
+        cancelled_requester = new_user("cancelled-requester")
+        fulfilled_requester = new_user("fulfilled-requester")
         await setup_donor(client, current, donor)
 
-        active = await submit_request(client, current, requester)
-        expired = await submit_request(client, current, requester)
-        cancelled = await submit_request(client, current, requester)
-        fulfilled = await submit_request(client, current, requester)
+        active = await submit_request(client, current, active_requester)
+        expired = await submit_request(client, current, expired_requester)
+        cancelled = await submit_request(client, current, cancelled_requester)
+        fulfilled = await submit_request(client, current, fulfilled_requester)
         await run_sql(
             "UPDATE emergency_requests SET response_deadline = now() - interval '5 minutes' "
             f"WHERE id = '{expired['request_id']}'"
@@ -784,6 +849,230 @@ def test_request_history_survives_the_deadline_passing(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_requester_cannot_create_two_active_requests_concurrently(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        current["id"] = requester
+        first_payload = request_payload(requester)
+        second_payload = request_payload(requester)
+
+        first, second = await asyncio.gather(
+            client.post("/v1/emergency-requests", json=first_payload),
+            client.post("/v1/emergency-requests", json=second_payload),
+        )
+        assert sorted([first.status_code, second.status_code]) == [201, 409]
+        conflict = first if first.status_code == 409 else second
+        assert "active_request_exists" in conflict.json()["detail"]
+
+        rows = await run_sql(
+            "SELECT count(*) FROM emergency_requests "
+            f"WHERE requester_id = '{requester}' "
+            "AND status IN ('matching', 'awaiting_responses', 'partially_fulfilled', 'manual_broadcast') "
+            "AND response_deadline > now()"
+        )
+        assert rows == [(1,)]
+
+        created = first if first.status_code == 201 else second
+        request_id = created.json()["request_id"]
+        cancelled = await client.post(f"/v1/emergency-requests/{request_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        replacement = await submit_request(client, current, requester)
+        assert replacement["request_id"] != request_id
+
+    run_scenario(pg_url, scenario)
+
+
+def test_requester_can_edit_pending_request_before_any_donor_contact(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor)
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+
+        current["id"] = requester
+        editable = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert editable.status_code == 200, editable.text
+        assert editable.json()["payload"]["units"] == 2
+        assert editable.json()["payload"]["location"]["latitude"] == 11.2433
+
+        update_payload = request_payload(requester)
+        update_payload.pop("requester_id")
+        update_payload.pop("idempotency_key")
+        update_payload["units"] = 3
+        update_payload["urgency"] = "planned"
+        update_payload["note"] = "Updated verified blood-bank requirement"
+        current["id"] = requester
+        edited = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["request_id"] == request_id
+        assert edited.json()["notifications_created"] == 0
+
+        update_payload["units"] = 4
+        repeated_edit = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert repeated_edit.status_code == 200, repeated_edit.text
+
+        rows = await run_sql(
+            "SELECT units, urgency, status, idempotency_key FROM emergency_requests "
+            f"WHERE id = '{request_id}'"
+        )
+        assert rows[0][0:3] == (4, "planned", "awaiting_responses")
+        assert rows[0][3]
+        match_rows = await run_sql(
+            "SELECT count(*) FROM request_matches WHERE request_id = '" + request_id + "'"
+        )
+        assert match_rows[0][0] == 1
+
+        history = await client.get("/v1/emergency-requests")
+        item = next(row for row in history.json() if row["request_id"] == request_id)
+        assert item["units"] == 4
+        assert item["urgency"] == "planned"
+
+        contacted = await client.post(
+            f"/v1/emergency-requests/{request_id}/contact",
+            json={"donor_ids": [donor]},
+        )
+        assert contacted.status_code == 200, contacted.text
+        blocked_edit = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert blocked_edit.status_code == 409
+        blocked_details = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert blocked_details.status_code == 409
+
+        current["id"] = new_user("unrelated")
+        denied = await client.patch(f"/v1/emergency-requests/{request_id}", json=update_payload)
+        assert denied.status_code == 403
+        denied_details = await client.get(f"/v1/emergency-requests/{request_id}/editable")
+        assert denied_details.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
+def test_cancelled_request_can_be_reposted_with_fresh_identity_and_idempotency(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        old_key = await run_sql(
+            "SELECT idempotency_key FROM emergency_requests "
+            f"WHERE id = '{old_id}'"
+        )
+        cancelled = await client.post(f"/v1/emergency-requests/{old_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        assert new_id != old_id
+        new_key = await run_sql(
+            "SELECT idempotency_key FROM emergency_requests "
+            f"WHERE id = '{new_id}'"
+        )
+        assert old_key[0][0] != new_key[0][0]
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + old_id + "'"
+        ) == [("cancelled",)]
+
+        retry = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert retry.status_code == 201, retry.text
+        assert retry.json()["request_id"] == new_id
+
+        cancelled_repost = await client.post(f"/v1/emergency-requests/{new_id}/cancel")
+        assert cancelled_repost.status_code == 200, cancelled_repost.text
+        repost_after_terminal = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert repost_after_terminal.status_code == 201, repost_after_terminal.text
+        assert repost_after_terminal.json()["request_id"] != new_id
+        await client.post(f"/v1/emergency-requests/{repost_after_terminal.json()['request_id']}/cancel")
+        second_source = await submit_request(client, current, requester)
+        second_source_id = second_source["request_id"]
+        second_source_cancel = await client.post(f"/v1/emergency-requests/{second_source_id}/cancel")
+        assert second_source_cancel.status_code == 200, second_source_cancel.text
+        active_request = await submit_request(client, current, requester)
+        blocked_repost = await client.post(
+            f"/v1/emergency-requests/{second_source_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert blocked_repost.status_code == 409
+        assert "active_request_exists" in blocked_repost.text
+        assert active_request["request_id"] != second_source_id
+
+        current["id"] = new_user("unrelated")
+        denied = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert denied.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
+def test_critical_request_can_be_reposted_with_a_compliant_deadline(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("critical-reposter")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        await run_sql(
+            "UPDATE emergency_requests SET urgency = 'critical' "
+            f"WHERE id = '{old_id}'"
+        )
+        cancelled = await client.post(f"/v1/emergency-requests/{old_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=12)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        deadline = await run_sql(
+            "SELECT response_deadline > now(), "
+            "response_deadline <= now() + interval '2 hours' "
+            f"FROM emergency_requests WHERE id = '{new_id}'"
+        )
+        assert deadline == [(True, True)]
+
+    run_scenario(pg_url, scenario)
+
+
+def test_overdue_active_request_is_expired_before_replacement(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+
+        await run_sql(
+            "UPDATE emergency_requests SET response_deadline = now() - interval '1 minute' "
+            f"WHERE id = '{request_id}'"
+        )
+        replacement = await submit_request(client, current, requester)
+
+        # Verify the write itself expired the old row; the GET endpoint also
+        # performs expiry maintenance and must not be what makes this pass.
+        async with current["sessions"]() as verify_session:
+            persisted_status = await verify_session.scalar(
+                text("SELECT status::text FROM emergency_requests WHERE id = :request_id"),
+                {"request_id": request_id},
+            )
+        assert persisted_status == "expired"
+
+        old = await client.get(f"/v1/emergency-requests/{request_id}")
+        assert old.status_code == 200, old.text
+        assert old.json()["status"] == "expired"
+        assert replacement["request_id"] != request_id
+
+    run_scenario(pg_url, scenario)
+
+
 def test_cancel_fulfill_and_manual_broadcast_succeed(pg_url):
     async def scenario(client, current, run_sql):
         requester = new_user("requester")
@@ -804,6 +1093,11 @@ def test_cancel_fulfill_and_manual_broadcast_succeed(pg_url):
         fulfilled = await client.post(f"/v1/emergency-requests/{second['request_id']}/fulfill")
         assert fulfilled.status_code == 200, fulfilled.text
         assert fulfilled.json()["status"] == "fulfilled"
+        fulfilled_audit = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{second['request_id']}' AND action = 'request_fulfilled'"
+        )
+        assert fulfilled_audit == [("request_fulfilled", requester)]
         rejected_cancel = await client.post(f"/v1/emergency-requests/{second['request_id']}/cancel")
         assert rejected_cancel.status_code == 409, rejected_cancel.text
         rejected_broadcast = await client.post(f"/v1/emergency-requests/{second['request_id']}/manual-broadcast")
@@ -812,6 +1106,11 @@ def test_cancel_fulfill_and_manual_broadcast_succeed(pg_url):
         third = await submit_request(client, current, requester)
         broadcast = await client.post(f"/v1/emergency-requests/{third['request_id']}/manual-broadcast")
         assert broadcast.status_code == 200, broadcast.text
+        broadcast_audit = await run_sql(
+            "SELECT action, actor_id FROM audit_events "
+            f"WHERE request_id = '{third['request_id']}' AND action = 'request_manual_broadcast'"
+        )
+        assert broadcast_audit == [("request_manual_broadcast", requester)]
 
         history = await client.get("/v1/emergency-requests")
         assert history.status_code == 200, history.text
@@ -923,6 +1222,15 @@ def test_donor_arrival_does_not_block_requester_contact_completion(pg_url):
             f"/v1/donors/{donor}/requests/{created['request_id']}/response", json={"response": "arrived"}
         )
         assert arrived.status_code == 200, arrived.text
+        response_audit = await run_sql(
+            "SELECT action, actor_id, metadata->>'response' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' "
+            "AND action IN ('donor_response_accepted', 'donor_response_arrived') ORDER BY action"
+        )
+        assert response_audit == [
+            ("donor_response_accepted", donor, "accepted"),
+            ("donor_response_arrived", donor, "arrived"),
+        ]
 
         current["id"] = requester
         contacts = await client.get(f"/v1/emergency-requests/{created['request_id']}/contacts")
@@ -1001,6 +1309,9 @@ def test_strict_mode_only_matches_verified_donors(pg_url, monkeypatch):
         assert created["matches"] == []
 
         await run_sql(f"UPDATE donors SET verified = TRUE WHERE id = '{donor}'")
+        current["id"] = requester
+        cancelled = await client.post(f"/v1/emergency-requests/{created['request_id']}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
         created = await submit_request(client, current, requester)
         assert created["notifications_created"] == 0
         assert [m["donor_id"] for m in created["matches"]] == [donor]
@@ -1233,9 +1544,10 @@ def test_admin_session_correlation_filter_matches_revocation_target(pg_url, monk
                 x_correlation_id="list-correlation-pg-test",
             )
 
-        assert [item["session_id"] for item in response["items"]] == [
-            "revoked-session-pg-test"
-        ]
+        assert {item["session_id"] for item in response["items"]} == {
+            "admin-session-pg-test",
+            "revoked-session-pg-test",
+        }
         assert response["items"][0]["last_correlation_id"] == (
             "revoke-correlation-pg-test"
         )
@@ -1310,6 +1622,8 @@ def test_admin_security_alert_correlation_filter_matches_persisted_alert(pg_url,
                 offset=0,
                 alert_status=None,
                 correlation_id="alert-correlation-pg-test",
+                rule_id=None,
+                severity=None,
                 x_correlation_id="list-alerts-correlation-pg-test",
             )
 
@@ -1318,6 +1632,30 @@ def test_admin_security_alert_correlation_filter_matches_persisted_alert(pg_url,
         assert response["items"][0]["correlation_id"] == (
             "alert-correlation-pg-test"
         )
+
+        # Exercise both nullable filter parameters together. This reproduces
+        # the production request shape when the Admin Console opens the alerts
+        # page without a status or correlation filter.
+        async with sessions() as db_session:
+            unfiltered = await admin_api.admin_security_alerts(
+                request=request,
+                session=db_session,
+                principal=Principal(
+                    subject="admin-user",
+                    email="admin@example.com",
+                    session_id="admin-session-pg-test",
+                ),
+                limit=50,
+                offset=0,
+                alert_status=None,
+                correlation_id=None,
+                rule_id=None,
+                severity=None,
+                x_correlation_id="list-alerts-unfiltered-pg-test",
+            )
+
+        assert len(unfiltered["items"]) == 1
+        assert unfiltered["items"][0]["rule_id"] == "AUTH-TEST"
         await engine.dispose()
 
     run_scenario(pg_url, scenario)
@@ -1408,3 +1746,447 @@ def test_security_alert_upsert_refreshes_latest_correlation_id(pg_url, monkeypat
         await engine.dispose()
 
     run_scenario(pg_url, scenario)
+
+
+async def _prepare_three_role_migration_database(pg_url: str, *, legacy_assignment: bool):
+    import asyncpg
+
+    host = parse_qs(urlsplit(pg_url).query)["host"][0]
+    connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+    await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+    await connection.execute("""
+        CREATE TABLE public.lifelink_roles (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            role_key VARCHAR(64) NOT NULL UNIQUE,
+            display_name VARCHAR(100) NOT NULL,
+            description VARCHAR(500) NOT NULL DEFAULT '',
+            is_system BOOLEAN NOT NULL DEFAULT TRUE
+        );
+        CREATE TABLE public.lifelink_permissions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            permission_key VARCHAR(100) NOT NULL UNIQUE
+        );
+        CREATE TABLE public.lifelink_user_roles (
+            user_id UUID NOT NULL,
+            role_id UUID NOT NULL REFERENCES public.lifelink_roles(id) ON DELETE RESTRICT,
+            PRIMARY KEY (user_id, role_id)
+        );
+        CREATE TABLE public.lifelink_role_permissions (
+            role_id UUID NOT NULL REFERENCES public.lifelink_roles(id) ON DELETE CASCADE,
+            permission_id UUID NOT NULL REFERENCES public.lifelink_permissions(id) ON DELETE CASCADE,
+            PRIMARY KEY (role_id, permission_id)
+        );
+    """)
+    await connection.execute("""
+        INSERT INTO public.lifelink_roles (role_key, display_name, description) VALUES
+            ('requester', 'Requester', 'Requester role'),
+            ('donor', 'Donor', 'Donor role'),
+            ('super_admin', 'Super Administrator', 'Legacy administrator role'),
+            ('security_admin', 'Security Administrator', 'Legacy administrator role'),
+            ('operations_admin', 'Operations Administrator', 'Legacy administrator role'),
+            ('user_admin', 'User Administrator', 'Legacy administrator role'),
+            ('auditor', 'Auditor', 'Legacy administrator role');
+        INSERT INTO public.lifelink_permissions (permission_key) VALUES
+            ('dashboard.read'), ('users.read'), ('users.update'), ('users.suspend'),
+            ('requests.read'), ('operations.read'), ('reports.read'), ('roles.read'),
+            ('audit.read'), ('security.alerts.read'), ('security.alerts.manage'),
+            ('security.sessions.read'), ('security.sessions.revoke');
+        INSERT INTO public.lifelink_role_permissions (role_id, permission_id)
+        SELECT r.id, p.id
+        FROM public.lifelink_roles r
+        JOIN public.lifelink_permissions p ON p.permission_key = ANY(
+            CASE r.role_key
+                WHEN 'operations_admin' THEN ARRAY['dashboard.read','users.read','requests.read','operations.read','reports.read']::varchar[]
+                WHEN 'user_admin' THEN ARRAY['dashboard.read','users.read','users.update','users.suspend','roles.read']::varchar[]
+                WHEN 'security_admin' THEN ARRAY['dashboard.read','audit.read','security.alerts.read','security.alerts.manage','security.sessions.read','security.sessions.revoke']::varchar[]
+                WHEN 'auditor' THEN ARRAY['dashboard.read','audit.read','reports.read']::varchar[]
+                ELSE ARRAY[]::varchar[]
+            END
+        );
+    """)
+    await connection.execute("""
+        INSERT INTO public.lifelink_role_permissions (role_id, permission_id)
+        SELECT r.id, p.id
+        FROM public.lifelink_roles r
+        JOIN public.lifelink_permissions p ON p.permission_key = 'security.alerts.read'
+        WHERE r.role_key IN ('requester', 'donor');
+    """)
+    if legacy_assignment:
+        await connection.execute("""
+            INSERT INTO public.lifelink_user_roles (user_id, role_id)
+            SELECT '00000000-0000-0000-0000-000000000001', id
+            FROM public.lifelink_roles WHERE role_key = 'auditor';
+        """)
+    return connection
+
+
+def test_three_product_role_migration_reconciles_real_postgres_registry(pg_url: str):
+    import asyncio
+
+    async def check():
+        connection = await _prepare_three_role_migration_database(pg_url, legacy_assignment=False)
+        try:
+            migration = (ROOT / "sql" / "024_three_product_roles.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            # Reapplying the guarded normalization against its populated result
+            # must remain safe and preserve the exact three-role registry.
+            await connection.execute(migration)
+            roles = await connection.fetch("SELECT role_key FROM public.lifelink_roles ORDER BY role_key")
+            grants = await connection.fetch("""
+                SELECT p.permission_key
+                FROM public.lifelink_role_permissions rp
+                JOIN public.lifelink_roles r ON r.id = rp.role_id
+                JOIN public.lifelink_permissions p ON p.id = rp.permission_id
+                WHERE r.role_key = 'admin'
+                ORDER BY p.permission_key
+            """)
+            non_admin_grants = await connection.fetch("""
+                SELECT r.role_key, count(rp.permission_id) AS count
+                FROM public.lifelink_roles r
+                LEFT JOIN public.lifelink_role_permissions rp ON rp.role_id = r.id
+                WHERE r.role_key IN ('requester', 'donor')
+                GROUP BY r.role_key
+            """)
+            assert [row["role_key"] for row in roles] == ["admin", "donor", "requester"]
+            assert len(grants) == 13
+            assert {row["role_key"]: row["count"] for row in non_admin_grants} == {"requester": 0, "donor": 0}
+            assert {row["permission_key"] for row in grants} == {
+                "dashboard.read", "users.read", "users.update", "users.suspend",
+                "requests.read", "operations.read", "reports.read", "roles.read",
+                "audit.read", "security.alerts.read", "security.alerts.manage",
+                "security.sessions.read", "security.sessions.revoke",
+            }
+        finally:
+            await connection.close()
+
+    asyncio.run(check())
+
+
+def test_three_product_role_migration_refuses_legacy_assignments(pg_url: str):
+    import asyncio
+
+    import asyncpg
+
+    async def check():
+        connection = await _prepare_three_role_migration_database(pg_url, legacy_assignment=True)
+        try:
+            migration = (ROOT / "sql" / "024_three_product_roles.sql").read_text(encoding="utf-8")
+            with pytest.raises(asyncpg.PostgresError, match="legacy role assignments require reviewed mapping"):
+                await connection.execute(migration)
+            await connection.execute("ROLLBACK")
+            roles = await connection.fetch("SELECT role_key FROM public.lifelink_roles ORDER BY role_key")
+            assert "auditor" in {row["role_key"] for row in roles}
+            assignments = await connection.fetch("SELECT count(*) AS count FROM public.lifelink_user_roles")
+            assert assignments[0]["count"] == 1
+        finally:
+            await connection.close()
+
+    asyncio.run(check())
+
+
+def test_admin_web_push_migration_is_backend_only_and_queues_security_events():
+    migration = (ROOT / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+    assert "CREATE TABLE IF NOT EXISTS lifelink_admin_push_subscriptions" in migration
+    assert "CREATE TABLE IF NOT EXISTS lifelink_admin_notification_deliveries" in migration
+    assert "ENABLE ROW LEVEL SECURITY" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_push_subscriptions FROM PUBLIC" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM PUBLIC" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_push_subscriptions FROM authenticated" in migration
+    assert "REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM authenticated" in migration
+    assert "trg_lifelink_alert_admin_push" in migration
+    assert "trg_lifelink_role_finding_admin_push" in migration
+    assert "SECURITY DEFINER" in migration
+    assert "SET search_path = public, pg_temp" in migration
+    assert "REVOKE ALL ON FUNCTION lifelink_enqueue_admin_push_delivery() FROM PUBLIC" in migration
+    assert "ON CONFLICT (source_type, source_id, subscription_id) DO NOTHING" in migration
+    assert "A new security event requires review in the Admin Console." in migration
+
+
+def test_admin_web_push_migration_creates_transactional_outbox_triggers(pg_url: str):
+    import asyncio
+
+    import asyncpg
+
+    async def check():
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+        try:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.execute("""
+                CREATE TABLE public.lifelink_security_alerts (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    rule_id VARCHAR(64) NOT NULL,
+                    severity VARCHAR(16) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+                CREATE TABLE public.lifelink_role_security_findings (
+                    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                    rule_id VARCHAR(64) NOT NULL,
+                    severity VARCHAR(16) NOT NULL,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            """)
+            migration = (ROOT / "sql" / "025_admin_web_push_delivery.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            await connection.execute(migration)
+
+            subscription_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_admin_push_subscriptions
+                    (user_id, endpoint_hash, encrypted_subscription)
+                VALUES ('admin-1', repeat('a', 64), 'encrypted-test-payload')
+                RETURNING id
+            """)
+            alert_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_security_alerts (rule_id, severity)
+                VALUES ('IDS-TEST', 'high') RETURNING id
+            """)
+            finding_id = await connection.fetchval("""
+                INSERT INTO public.lifelink_role_security_findings (rule_id, severity)
+                VALUES ('RBAC-TEST', 'medium') RETURNING id
+            """)
+
+            rows = await connection.fetch("""
+                SELECT source_type, source_id, subscription_id, status, payload->>'body' AS body
+                FROM public.lifelink_admin_notification_deliveries
+                ORDER BY source_type
+            """)
+            assert len(rows) == 2
+            assert {(row["source_type"], row["source_id"]) for row in rows} == {
+                ("security_alert", str(alert_id)),
+                ("role_policy", str(finding_id)),
+            }
+            assert all(row["subscription_id"] == subscription_id for row in rows)
+            assert all(row["status"] == "queued" for row in rows)
+            assert all(
+                row["body"] == "A new security event requires review in the Admin Console."
+                for row in rows
+            )
+            rls = await connection.fetch("""
+                SELECT relname, relrowsecurity
+                FROM pg_class
+                WHERE relname IN (
+                    'lifelink_admin_push_subscriptions',
+                    'lifelink_admin_notification_deliveries'
+                )
+                ORDER BY relname
+            """)
+            assert len(rls) == 2
+            assert all(row["relrowsecurity"] for row in rls)
+            policies = await connection.fetchval("""
+                SELECT count(*) FROM pg_policies
+                WHERE tablename IN (
+                    'lifelink_admin_push_subscriptions',
+                    'lifelink_admin_notification_deliveries'
+                )
+            """)
+            assert policies == 0
+            function = await connection.fetchrow("""
+                SELECT prosecdef, proconfig
+                FROM pg_proc
+                WHERE proname = 'lifelink_enqueue_admin_push_delivery'
+            """)
+            assert function["prosecdef"] is True
+            assert "search_path=public, pg_temp" in function["proconfig"]
+        finally:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.close()
+
+    asyncio.run(check())
+
+
+def test_expired_request_can_be_reposted_without_rewriting_terminal_history(pg_url):
+    async def scenario(client, current, run_sql):
+        requester = new_user("requester")
+        created = await submit_request(client, current, requester)
+        old_id = created["request_id"]
+        await run_sql(
+            "UPDATE emergency_requests SET status = 'expired', "
+            "response_deadline = now() - interval '1 minute' "
+            f"WHERE id = '{old_id}'"
+        )
+        current["id"] = requester
+        reposted = await client.post(
+            f"/v1/emergency-requests/{old_id}/repost",
+            json={"response_deadline": (datetime.now(UTC) + timedelta(hours=2)).isoformat()},
+        )
+        assert reposted.status_code == 201, reposted.text
+        new_id = reposted.json()["request_id"]
+        assert new_id != old_id
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + old_id + "'"
+        ) == [("expired",)]
+        assert await run_sql(
+            "SELECT status FROM emergency_requests WHERE id = '" + new_id + "'"
+        ) == [("awaiting_responses",)]
+        history = await client.get("/v1/emergency-requests")
+        history_ids = {item["request_id"] for item in history.json()}
+        assert {old_id, new_id}.issubset(history_ids)
+
+    run_scenario(pg_url, scenario)
+
+
+def test_requester_opening_chat_commits_contact_and_audit_together(pg_url, monkeypatch):
+    from app import main_postgres
+
+    async def ignore_push(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(main_postgres, "send_push_safely", ignore_push)
+
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor)
+        created = await submit_request(client, current, requester)
+        current["id"] = requester
+        opened = await client.post(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/conversation"
+        )
+        assert opened.status_code == 200, opened.text
+        assert opened.json()["request_id"] == created["request_id"]
+        contact_rows = await run_sql(
+            "SELECT status FROM donor_contact_requests "
+            f"WHERE request_id = '{created['request_id']}' AND donor_id = '{donor}'"
+        )
+        assert contact_rows == [("pending",)]
+        audit_rows = await run_sql(
+            "SELECT action, actor_id, metadata->>'donor_count' FROM audit_events "
+            f"WHERE request_id = '{created['request_id']}' AND action = 'contact_requested'"
+        )
+        assert audit_rows == [("contact_requested", requester, "1")]
+
+    run_scenario(pg_url, scenario)
+
+
+def test_audit_event_contract_migration_backfills_and_protects_existing_rows(pg_url: str):
+    import asyncio
+
+    import asyncpg
+
+    async def check():
+        host = parse_qs(urlsplit(pg_url).query)["host"][0]
+        connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+        try:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.execute("""
+                DO $roles$
+                BEGIN
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
+                        CREATE ROLE anon;
+                    END IF;
+                    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+                        CREATE ROLE authenticated;
+                    END IF;
+                END;
+                $roles$;
+                CREATE TABLE public.audit_events (
+                    id VARCHAR(128) PRIMARY KEY,
+                    actor_id VARCHAR(128) NOT NULL,
+                    action VARCHAR(64) NOT NULL,
+                    request_id VARCHAR(128),
+                    donor_id VARCHAR(128),
+                    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                );
+            """)
+            await connection.execute("""
+                INSERT INTO public.audit_events
+                    (id, actor_id, action, request_id, metadata, created_at)
+                VALUES
+                    ('old-1', 'user-1', 'request_cancelled', 'req-1',
+                     '{"session_id":"session-1","correlation_id":"corr-1"}'::jsonb,
+                     '2026-11-01T10:00:00Z'),
+                    ('old-2', 'user-2', 'session_revoked', NULL, '{}'::jsonb,
+                     '2026-11-02T10:00:00Z'),
+                    ('old-3', 'user-3', 'conversation_messages_viewed', NULL, '{}'::jsonb,
+                     '2026-11-03T10:00:00Z'),
+                    ('old-4', 'user-4', 'role_assigned', NULL, '{}'::jsonb,
+                     '2026-11-04T10:00:00Z'),
+                    ('old-5', 'user-5', 'conversation_saved_messages_viewed', NULL, '{}'::jsonb,
+                     '2026-11-05T10:00:00Z'),
+                    ('old-6', 'user-6', 'message_saved', NULL, '{}'::jsonb,
+                     '2026-11-06T10:00:00Z');
+            """)
+            migration = (ROOT / "sql" / "026_audit_event_contract.sql").read_text(encoding="utf-8")
+            await connection.execute(migration)
+            await connection.execute(migration)
+
+            rows = await connection.fetch("""
+                SELECT id, log_id, actions, description, session_id, ip_address,
+                       "timestamp", created_at, device_used, outcome, target_type, target_id, correlation_id
+                FROM public.audit_events
+                ORDER BY id
+            """)
+            by_id = {row["id"]: row for row in rows}
+            assert by_id["old-1"]["actions"] == "EDIT"
+            assert by_id["old-1"]["description"] == "request cancelled"
+            assert by_id["old-1"]["session_id"] == "session-1"
+            assert by_id["old-1"]["ip_address"] is None
+            assert by_id["old-1"]["device_used"] == "unknown"
+            assert by_id["old-1"]["target_type"] == "request"
+            assert by_id["old-1"]["target_id"] == "req-1"
+            assert by_id["old-1"]["correlation_id"] == "corr-1"
+            assert by_id["old-2"]["actions"] == "DELETE"
+            assert by_id["old-3"]["actions"] == "OTHER"
+            assert by_id["old-4"]["actions"] == "ADD"
+            assert by_id["old-5"]["actions"] == "OTHER"
+            assert by_id["old-6"]["actions"] == "ADD"
+            assert all(row["log_id"] is not None for row in rows)
+            assert len({row["log_id"] for row in rows}) == len(rows)
+            assert all(row["timestamp"] == row["created_at"] for row in rows)
+
+            rls_enabled = await connection.fetchval("""
+                SELECT relrowsecurity FROM pg_class
+                WHERE oid = 'public.audit_events'::regclass
+            """)
+            assert rls_enabled is True
+            policies = await connection.fetchval("""
+                SELECT count(*) FROM pg_policies WHERE tablename = 'audit_events'
+            """)
+            assert policies == 0
+            assert await connection.fetchval(
+                "SELECT has_table_privilege('anon', 'public.audit_events', 'SELECT')"
+            ) is False
+            assert await connection.fetchval(
+                "SELECT has_table_privilege('authenticated', 'public.audit_events', 'SELECT')"
+            ) is False
+
+            inserted_id = await connection.fetchval("""
+                INSERT INTO public.audit_events (id, actor_id, action)
+                VALUES ('new-1', 'user-5', 'request_created')
+                RETURNING log_id
+            """)
+            assert inserted_id is not None
+            defaults = await connection.fetchrow("""
+                SELECT actions, description, device_used, outcome, "timestamp"
+                FROM public.audit_events WHERE id = 'new-1'
+            """)
+            assert defaults["actions"] == "ADD"
+            assert defaults["description"] == "request created"
+            assert defaults["device_used"] == "unknown"
+            assert defaults["outcome"] == "success"
+            assert defaults["timestamp"] is not None
+            await connection.execute("""
+                INSERT INTO public.audit_events (id, actor_id, action)
+                VALUES
+                    ('new-2', 'user-6', 'conversation_saved_messages_viewed'),
+                    ('new-3', 'user-7', 'message_saved')
+            """)
+            trigger_actions = await connection.fetch(
+                "SELECT id, actions FROM public.audit_events WHERE id IN ('new-2', 'new-3')"
+            )
+            assert {row["id"]: row["actions"] for row in trigger_actions} == {
+                "new-2": "OTHER",
+                "new-3": "ADD",
+            }
+            await connection.execute("""
+                INSERT INTO public.audit_events (id, actor_id, action, outcome)
+                VALUES ('new-error', 'system', 'error.api', 'error')
+            """)
+            assert await connection.fetchval(
+                "SELECT outcome FROM public.audit_events WHERE id = 'new-error'"
+            ) == "error"
+        finally:
+            await connection.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+            await connection.close()
+
+    asyncio.run(check())

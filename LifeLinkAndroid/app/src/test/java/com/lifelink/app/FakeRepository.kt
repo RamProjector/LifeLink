@@ -10,6 +10,7 @@ import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.SubmitResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 
 internal class FakeRepository(private val submitResult: SubmitResult = SubmitResult.OfflineQueued("draft-1")) :
@@ -30,10 +31,24 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
     var contactsFailure: Exception? = null
     var contactResult: SubmitResult = SubmitResult.Error("not configured")
     var lastContactedDonors: List<String> = emptyList()
+    private val activeRequestFlow = MutableStateFlow<ActiveRequestSnapshot?>(null)
     var activeRequest: ActiveRequestSnapshot? = null
+        set(value) {
+            field = value
+            activeRequestFlow.value = value
+        }
     var lastRefreshedActiveRequestId: String? = null
     var contacts: List<RequesterContact> = emptyList()
     var nearbyFacilities: List<NearbyFacility> = emptyList()
+    var editableDraft: EmergencyRequestDraft? = null
+    var editableRequestGate: CompletableDeferred<EmergencyRequestDraft?>? = null
+    var editGate: CompletableDeferred<SubmitResult>? = null
+    var editResult: SubmitResult = SubmitResult.Error("edit not configured")
+    var repostResult: SubmitResult = SubmitResult.Error("repost not configured")
+    var editCalls = 0
+    var repostCalls = 0
+    var lastEditedRequestId: String? = null
+    var lastRepostedRequestId: String? = null
 
     override suspend fun saveDraft(draft: EmergencyRequestDraft) {
         savedDrafts++
@@ -73,6 +88,20 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
         }
     }
 
+    override suspend fun loadEditableRequest(requestId: String): EmergencyRequestDraft? = editableRequestGate?.await() ?: editableDraft
+
+    override suspend fun editRequest(requestId: String, draft: EmergencyRequestDraft): SubmitResult {
+        editCalls++
+        lastEditedRequestId = requestId
+        return editGate?.await() ?: editResult
+    }
+
+    override suspend fun repostRequest(requestId: String): SubmitResult {
+        repostCalls++
+        lastRepostedRequestId = requestId
+        return repostResult
+    }
+
     override suspend fun sendManualBroadcast(requestId: String): SubmitResult = SubmitResult.MatchingStarted(requestId)
 
     override suspend fun cancelRequest(requestId: String): SubmitResult = SubmitResult.Cancelled(requestId)
@@ -108,7 +137,7 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
 
     override suspend fun blockContact(requestId: String, donorId: String): String = "blocked"
 
-    override fun observeActiveRequest(): Flow<ActiveRequestSnapshot?> = flowOf(activeRequest)
+    override fun observeActiveRequest(): Flow<ActiveRequestSnapshot?> = activeRequestFlow
 
     override fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>> = flowOf(emptyList())
 

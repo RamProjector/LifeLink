@@ -1,7 +1,6 @@
 package com.lifelink.app.core.auth
 
 import android.net.Uri
-import android.util.Base64
 import com.google.gson.annotations.SerializedName
 import com.lifelink.app.BuildConfig
 import com.lifelink.app.core.legal.LIFELINK_PRIVACY_VERSION
@@ -14,7 +13,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import org.json.JSONObject
 import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
@@ -23,15 +21,16 @@ import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.PUT
-import retrofit2.http.Path
 import retrofit2.http.Query
 
-private const val MAX_MFA_FRIENDLY_NAME_LENGTH = 64
+class PushRegistrationRevocationException(cause: Throwable) :
+    IllegalStateException("You are signed out, but this device notification registration could not be revoked.", cause)
 
 class SupabaseAuthRepository(
     private val sessionStore: AuthSessionStore,
     baseUrl: String = BuildConfig.SUPABASE_URL,
     private val publishableKey: String = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    private val revokePushRegistration: suspend (AuthSession) -> Unit = {},
 ) {
     private val refreshMutex = Mutex()
     private val _sessionExpired = MutableStateFlow(false)
@@ -91,7 +90,7 @@ class SupabaseAuthRepository(
 
     suspend fun completeEmailConfirmation(callback: AuthCallback): Result<AuthSession> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 val response =
                     api?.getUser(
                         publishableKey,
@@ -99,6 +98,13 @@ class SupabaseAuthRepository(
                     ) ?: error("Supabase URL is not configured")
                 if (!response.isSuccessful) error("Email confirmation could not be completed. Please sign in.")
                 val user = response.body() ?: error("Supabase returned an empty account")
+                val existingSession = sessionStore.session.value
+                if (callback.kind == AuthCallbackKind.EMAIL_CHANGE && existingSession != null) {
+                    require(existingSession.userId == user.id) {
+                        "This email confirmation belongs to a different signed-in account. " +
+                            "Sign in to the account that requested the change and retry."
+                    }
+                }
                 AuthSession(
                     accessToken = callback.accessToken,
                     refreshToken = callback.refreshToken.orEmpty(),
@@ -116,8 +122,20 @@ class SupabaseAuthRepository(
             require(uri.scheme == "lifelink" && uri.host == "auth") { "This is not a LifeLink authentication link." }
             val type = uri.getQueryParameter("type") ?: uri.getFragmentParameter("type")
             val accessToken = uri.getQueryParameter("access_token") ?: uri.getFragmentParameter("access_token")
-            require(!accessToken.isNullOrBlank()) { "The authentication link is missing its confirmation token." }
             val path = uri.path.orEmpty().trimEnd('/')
+            if (path == "/email-change") {
+                val message = uri.getQueryParameter("message") ?: uri.getFragmentParameter("message")
+                if (message?.replace("+", " ") == EMAIL_CHANGE_FIRST_CONFIRMATION_MESSAGE) {
+                    return@runCatching AuthCallback(
+                        kind = AuthCallbackKind.EMAIL_CHANGE_PENDING,
+                        email = null,
+                        accessToken = "",
+                        refreshToken = null,
+                    )
+                }
+                require(type == "email_change") { "This link is not an email-change confirmation link." }
+            }
+            require(!accessToken.isNullOrBlank()) { "The authentication link is missing its confirmation token." }
             val kind =
                 when (path) {
                     "/recovery" -> {
@@ -128,6 +146,7 @@ class SupabaseAuthRepository(
                         require(type == "signup" || type == "email") { "This link is not an account-confirmation link." }
                         AuthCallbackKind.CONFIRMATION
                     }
+                    "/email-change" -> AuthCallbackKind.EMAIL_CHANGE
                     else -> error("This LifeLink authentication link is no longer supported.")
                 }
             AuthCallback(
@@ -138,9 +157,96 @@ class SupabaseAuthRepository(
             )
         }
 
+    suspend fun requestEmailChange(userId: String, accessToken: String, email: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            cancellableResult {
+                require(userId.isNotBlank()) { "Sign in again before changing your email." }
+                require(accessToken.isNotBlank()) { "Sign in again before changing your email." }
+                require(EMAIL_PATTERN.matches(email.trim())) { "Enter a valid email address." }
+                if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
+                val currentSession = sessionStore.session.value
+                    ?.takeIf { it.userId == userId }
+                    ?: error("Your signed-in account changed. Please try again.")
+                require(email.trim().lowercase() != currentSession.email.trim().lowercase()) {
+                    "That email address is already on this account."
+                }
+                val authApi = api ?: error("Supabase URL is not configured")
+                var token = currentSession.accessToken.ifBlank { accessToken }
+                var response = authApi.updateEmail(
+                    publishableKey,
+                    "Bearer $token",
+                    EmailUpdateRequest(email.trim()),
+                    EMAIL_CHANGE_REDIRECT_URI,
+                )
+                if (response.code() == 401) {
+                    token = refreshAccessToken()
+                        ?.takeIf { sessionStore.session.value?.userId == userId }
+                        ?: error("Your session expired. Please sign in again and retry.")
+                    response = authApi.updateEmail(
+                        publishableKey,
+                        "Bearer $token",
+                        EmailUpdateRequest(email.trim()),
+                        EMAIL_CHANGE_REDIRECT_URI,
+                    )
+                }
+                require(sessionStore.session.value?.userId == userId) {
+                    "Your signed-in account changed. Please try again."
+                }
+                if (!response.isSuccessful) {
+                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                }
+            }
+        }
+
+    suspend fun changePassword(userId: String, currentPassword: String, newPassword: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            cancellableResult {
+                require(userId.isNotBlank()) { "Sign in again before changing your password." }
+                require(currentPassword.isNotBlank()) { "Enter your current password." }
+                require(newPassword.length >= MIN_PASSWORD_LENGTH) { "Use a password with at least 6 characters." }
+                require(newPassword != currentPassword) { "Choose a new password that differs from your current password." }
+                val currentSession = sessionStore.session.value
+                    ?.takeIf { it.userId == userId }
+                    ?: error("Your signed-in account changed. Please try again.")
+                require(currentSession.email.isNotBlank()) {
+                    "Your account email is unavailable. Sign in again before changing your password."
+                }
+                if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
+                val authApi = api ?: error("Supabase URL is not configured")
+                val verification = authApi.signIn(
+                    publishableKey,
+                    AuthRequest(currentSession.email, currentPassword),
+                )
+                if (!verification.isSuccessful) {
+                    error(readableAuthError(verification.errorBody()?.string().orEmpty(), verification.code()))
+                }
+                val verified = verification.body() ?: error("Supabase returned an empty sign-in response")
+                require(verified.user?.id == userId) {
+                    "The current password did not verify this signed-in account."
+                }
+                val verifiedToken = verified.accessToken?.takeIf { it.isNotBlank() }
+                    ?: error("Supabase did not return a verified session. Please sign in again.")
+                require(sessionStore.session.value?.sessionIdentity == currentSession.sessionIdentity) {
+                    "Your signed-in session changed. Please sign in again."
+                }
+                val response = authApi.updateUser(
+                    publishableKey,
+                    "Bearer $verifiedToken",
+                    PasswordUpdateRequest(newPassword),
+                )
+                if (!response.isSuccessful) {
+                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                }
+                // Supabase has committed the password change at this point. A concurrent
+                // refresh or same-user re-login must not turn that success into failure
+                // or overwrite the newer local session with the reauthentication response.
+                Unit
+            }
+        }
+
     suspend fun updatePassword(accessToken: String, password: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
                 val response =
                     api?.updateUser(
@@ -196,128 +302,61 @@ class SupabaseAuthRepository(
             }
         }
 
-    suspend fun listMfaFactors(session: AuthSession): Result<List<SupabaseMfaFactor>> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val response = api?.getMfaFactors(publishableKey, "Bearer ${session.accessToken}")
-                    ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
-                response.body()?.factors ?: error("Supabase returned an invalid authenticator inventory")
-            }
-        }
-
-    suspend fun enrollMfaTotp(session: AuthSession, friendlyName: String): Result<SupabaseMfaEnrollment> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val name = friendlyName.trim()
-                require(name.isNotEmpty() && name.length <= MAX_MFA_FRIENDLY_NAME_LENGTH) { "Enter a valid authenticator name." }
-                val response = api?.enrollMfaFactor(
-                    publishableKey,
-                    "Bearer ${session.accessToken}",
-                    SupabaseMfaEnrollmentRequest(friendlyName = name),
-                ) ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
-                val body = response.body() ?: error("Supabase returned an incomplete authenticator enrollment")
-                require(body.id.isNotBlank() && !body.totp?.secret.isNullOrBlank()) {
-                    "Supabase returned an incomplete authenticator setup."
-                }
-                body
-            }
-        }
-
-    suspend fun challengeMfa(session: AuthSession, factorId: String): Result<String> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                require(factorId.isNotBlank()) { "Choose an authenticator." }
-                val response = api?.challengeMfaFactor(
-                    publishableKey,
-                    "Bearer ${session.accessToken}",
-                    factorId,
-                    emptyMap(),
-                ) ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
-                response.body()?.id?.takeIf { it.isNotBlank() }
-                    ?: error("Supabase did not return a valid authenticator challenge.")
-            }
-        }
-
-    suspend fun verifyMfaTotp(
-        session: AuthSession,
-        factorId: String,
-        challengeId: String,
-        code: String,
-    ): Result<AuthSession> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                require(code.matches(Regex("^[0-9]{6}$"))) { "Enter the six-digit code from your authenticator." }
-                val response = api?.verifyMfaFactor(
-                    publishableKey,
-                    "Bearer ${session.accessToken}",
-                    factorId,
-                    SupabaseMfaVerifyRequest(factorId, challengeId, code),
-                ) ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
-                val body = response.body() ?: error("Supabase returned an empty MFA verification response")
-                val accessToken = body.accessToken?.takeIf { it.isNotBlank() }
-                    ?: error("Supabase did not return a refreshed access token.")
-                val refreshToken = body.refreshToken?.takeIf { it.isNotBlank() }
-                    ?: error("Supabase did not return a rotated refresh token.")
-                val refreshed = AuthSession(
-                    accessToken = accessToken,
-                    refreshToken = refreshToken,
-                    userId = body.user?.id?.takeIf { it.isNotBlank() } ?: session.userId,
-                    email = body.user?.email ?: session.email,
-                )
-                require(refreshed.userId == session.userId) { "The verified session belongs to a different account." }
-                require(assuranceLevel(refreshed.accessToken) == "aal2") {
-                    "Supabase did not issue the expected AAL2 session. Sign in again."
-                }
-                sessionStore.save(refreshed)
-                _sessionExpired.value = false
-                refreshed
-            }
-        }
-
-    fun assuranceLevel(accessToken: String): String =
-        runCatching {
-            val encoded = accessToken.split(".").getOrNull(1) ?: return@runCatching "unknown"
-            val decoded = Base64.decode(
-                encoded,
-                Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING,
-            )
-            val claims = JSONObject(decoded.toString(Charsets.UTF_8))
-            if (!claims.has("aal")) "aal1" else claims.optString("aal").takeIf { it == "aal1" || it == "aal2" } ?: "unknown"
-        }.getOrDefault("unknown")
-
     @Suppress("TooGenericExceptionCaught")
     suspend fun signOut(): Result<Unit> {
         val activeSession = sessionStore.session.value
-        // Remove credentials from local storage immediately; the captured token is
-        // used only for the best-effort server-side revocation request.
-        sessionStore.clear()
         if (activeSession == null) return Result.success(Unit)
-        return withContext(Dispatchers.IO) {
-            try {
-                val response = api?.signOut(
-                    publishableKey,
-                    "Bearer ${activeSession.accessToken}",
-                    "local",
-                ) ?: error("Supabase URL is not configured")
-                if (!response.isSuccessful) {
-                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+        var sessionForSignOut = activeSession
+        return try {
+            withContext(Dispatchers.IO) {
+                var pushRevocationFailure: Throwable? = null
+                try {
+                    try {
+                        revokePushRegistration(activeSession)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        pushRevocationFailure = error
+                    }
+                } finally {
+                    // Keep the session available during revocation so an expired access
+                    // token can be refreshed. Use its refreshed token for Supabase logout.
+                    sessionForSignOut = sessionStore.session.value
+                        ?.takeIf { it.sessionIdentity == activeSession.sessionIdentity }
+                        ?: activeSession
+                    // Identity survives refreshes but changes on a new sign-in, even
+                    // when the same account signs in again. Never clear that new session.
+                    sessionStore.replace(sessionForSignOut, null)
                 }
-                Result.success(Unit)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Result.failure(error)
+                try {
+                    val response = api?.signOut(
+                        publishableKey,
+                        "Bearer ${sessionForSignOut.accessToken}",
+                        "local",
+                    ) ?: error("Supabase URL is not configured")
+                    if (!response.isSuccessful) {
+                        error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                    }
+                    if (pushRevocationFailure != null) {
+                        Result.failure(PushRegistrationRevocationException(pushRevocationFailure))
+                    } else {
+                        Result.success(Unit)
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Result.failure(error)
+                }
             }
+        } finally {
+            // Also clear on cancellation, but never erase a session saved by a newer sign-in.
+            sessionStore.replace(sessionForSignOut, null)
         }
     }
 
     private suspend fun authenticate(call: suspend () -> Response<SupabaseAuthResponse>): Result<AuthResult> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) {
                     error("Add the Supabase URL and publishable key to the Android build")
                 }
@@ -341,9 +380,19 @@ class SupabaseAuthRepository(
             }
         }
 
+    @Suppress("TooGenericExceptionCaught") // Normalize API and secure-store failures while allowing coroutine cancellation to propagate.
+    private suspend fun <T> cancellableResult(block: suspend () -> T): Result<T> =
+        try {
+            Result.success(block())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
+        }
+
     private suspend fun simpleAuthAction(call: suspend () -> Response<Unit>): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            cancellableResult {
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
                 val response = call()
                 if (!response.isSuccessful) error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
@@ -376,6 +425,11 @@ class SupabaseAuthRepository(
     private companion object {
         const val RECOVERY_REDIRECT_URI = "lifelink://auth/recovery"
         const val SIGNUP_REDIRECT_URI = "lifelink://auth/confirm"
+        const val EMAIL_CHANGE_REDIRECT_URI = "lifelink://auth/email-change"
+        const val EMAIL_CHANGE_FIRST_CONFIRMATION_MESSAGE =
+            "Confirmation link accepted. Please proceed to confirm link sent to the other email"
+        const val MIN_PASSWORD_LENGTH = 6
+        val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
     }
 }
 
@@ -440,34 +494,13 @@ private interface SupabaseAuthApi {
         @Body request: PasswordUpdateRequest,
     ): Response<SupabaseUser>
 
-    @GET("auth/v1/user")
-    suspend fun getMfaFactors(
+    @PUT("auth/v1/user")
+    suspend fun updateEmail(
         @Header("apikey") publishableKey: String,
         @Header("Authorization") authorization: String,
-    ): Response<SupabaseMfaUser>
-
-    @POST("auth/v1/factors")
-    suspend fun enrollMfaFactor(
-        @Header("apikey") publishableKey: String,
-        @Header("Authorization") authorization: String,
-        @Body request: SupabaseMfaEnrollmentRequest,
-    ): Response<SupabaseMfaEnrollment>
-
-    @POST("auth/v1/factors/{factorId}/challenge")
-    suspend fun challengeMfaFactor(
-        @Header("apikey") publishableKey: String,
-        @Header("Authorization") authorization: String,
-        @Path("factorId") factorId: String,
-        @Body request: Map<String, String>,
-    ): Response<SupabaseMfaChallenge>
-
-    @POST("auth/v1/factors/{factorId}/verify")
-    suspend fun verifyMfaFactor(
-        @Header("apikey") publishableKey: String,
-        @Header("Authorization") authorization: String,
-        @Path("factorId") factorId: String,
-        @Body request: SupabaseMfaVerifyRequest,
-    ): Response<SupabaseMfaVerifyResponse>
+        @Body request: EmailUpdateRequest,
+        @Query("redirect_to") redirectTo: String,
+    ): Response<SupabaseUser>
 }
 
 // Every field that crosses the Supabase wire is pinned with an explicit
@@ -489,52 +522,13 @@ data class PasswordRecoveryRequest(@SerializedName("email") val email: String)
 
 data class ResendRequest(@SerializedName("type") val type: String, @SerializedName("email") val email: String)
 
-enum class AuthCallbackKind { RECOVERY, CONFIRMATION }
+enum class AuthCallbackKind { RECOVERY, CONFIRMATION, EMAIL_CHANGE, EMAIL_CHANGE_PENDING }
 
 data class AuthCallback(val kind: AuthCallbackKind, val email: String?, val accessToken: String, val refreshToken: String?)
 
 data class PasswordUpdateRequest(@SerializedName("password") val password: String)
 
-data class SupabaseMfaUser(@SerializedName("factors") val factors: List<SupabaseMfaFactor>?)
-
-data class SupabaseMfaFactor(
-    @SerializedName("id") val id: String,
-    @SerializedName("factor_type") val factorType: String,
-    @SerializedName("status") val status: String,
-    @SerializedName("friendly_name") val friendlyName: String?,
-)
-
-data class SupabaseMfaEnrollmentRequest(
-    @SerializedName("factor_type") val factorType: String = "totp",
-    @SerializedName("friendly_name") val friendlyName: String,
-    @SerializedName("issuer") val issuer: String = "LifeLink",
-)
-
-data class SupabaseMfaEnrollment(
-    @SerializedName("id") val id: String,
-    @SerializedName("friendly_name") val friendlyName: String?,
-    @SerializedName("totp") val totp: SupabaseTotpSetup?,
-)
-
-data class SupabaseTotpSetup(
-    @SerializedName("secret") val secret: String?,
-    @SerializedName("uri") val uri: String?,
-    @SerializedName("qr_code") val qrCode: String?,
-)
-
-data class SupabaseMfaChallenge(@SerializedName("id") val id: String)
-
-data class SupabaseMfaVerifyRequest(
-    @SerializedName("factor_id") val factorId: String,
-    @SerializedName("challenge_id") val challengeId: String,
-    @SerializedName("code") val code: String,
-)
-
-data class SupabaseMfaVerifyResponse(
-    @SerializedName("access_token") val accessToken: String?,
-    @SerializedName("refresh_token") val refreshToken: String?,
-    @SerializedName("user") val user: SupabaseUser?,
-)
+data class EmailUpdateRequest(@SerializedName("email") val email: String)
 
 data class SupabaseAuthResponse(
     @SerializedName("access_token") val accessToken: String?,

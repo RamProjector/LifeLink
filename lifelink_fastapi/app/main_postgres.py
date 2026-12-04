@@ -1,30 +1,55 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict, deque
 import contextlib
+import hashlib
 import os
 import logging
+import math
 import time
 from decimal import Decimal
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import select, text
+from starlette.background import BackgroundTask
+from sqlalchemy import select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from fastapi.responses import HTMLResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .audit_context import get_audit_request_context, reset_audit_request_context, set_audit_request_context
 from .db import AsyncSessionLocal, create_all_tables, get_db_session
-from .db_models import AuditEvent, Conversation, Donor as DonorRow, EmergencyRequest as EmergencyRequestRow, Facility, LifeLinkProfile, LifeLinkRoleEnum, Message
+from .db_models import (
+    AuditEvent,
+    Conversation,
+    Donor as DonorRow,
+    DonorContactRequest,
+    EmergencyRequest as EmergencyRequestRow,
+    RequestMatch as RequestMatchRow,
+    MatchStatusEnum,
+    Facility,
+    LifeLinkProfile,
+    LifeLinkRoleEnum,
+    Message,
+    RequestStatusEnum,
+)
+from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
 from .fcm import send_push_safely
+from . import admin_push
 from .main import (
     EmergencyRequestIn,
+    EmergencyRequestUpdateIn,
+    EmergencyRequestEditableOut,
+    EmergencyRequestEditablePayloadOut,
+    EmergencyRequestRepostIn,
     EmergencyRequestOut,
     EmergencyRequestStatusOut,
     RequestActionOut,
@@ -78,7 +103,13 @@ from .privacy_repositories import (
     SqlAlchemyPrivacyStore,
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
-from .security import Principal, get_active_postgres_principal, get_postgres_principal, require_verified_email
+from .security import (
+    Principal,
+    device_class,
+    get_active_postgres_principal,
+    get_postgres_principal,
+    require_verified_email,
+)
 from .rate_limit import enforce_rate_limit
 from .admin_api import _correlation_id, _write_audit, router as admin_router
 from .audit_api import router as audit_router
@@ -88,7 +119,7 @@ from .facility_api import NearbyFacilitiesOut, nearby_facilities, validate_nearb
 async def lifespan(_: FastAPI):
     """Create tables and run expiry sweepers until application shutdown.
 
-    Cancel and await both background tasks when the lifespan context exits.
+    Cancel and await every background task when the lifespan context exits.
     Table-creation errors and non-cancellation failures from awaited tasks
     propagate to the caller.
     """
@@ -98,6 +129,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(_expire_stale_donor_presence_forever()),
         asyncio.create_task(_expire_timed_out_requests_forever()),
         asyncio.create_task(_scan_rbac_discrepancies_forever()),
+        asyncio.create_task(_deliver_admin_push_forever()),
     ]
     try:
         yield
@@ -107,6 +139,42 @@ async def lifespan(_: FastAPI):
         for sweeper in sweepers:
             with contextlib.suppress(asyncio.CancelledError):
                 await sweeper
+
+
+async def _deliver_admin_push_forever() -> None:
+    """Deliver queued admin Web Push events with durable retry state."""
+    try:
+        configured_interval = float(os.getenv("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS", "15"))
+        if not math.isfinite(configured_interval):
+            raise ValueError("push sweep interval must be finite")
+        interval = min(300.0, max(5.0, configured_interval))
+    except (ValueError, OverflowError):
+        logger.warning("LIFELINK_ADMIN_PUSH_SWEEP_SECONDS is invalid; using 15 seconds")
+        interval = 15.0
+    while True:
+        admin_push.touch_worker_heartbeat()
+        try:
+            async with AsyncSessionLocal() as session:
+                await admin_push.persist_worker_heartbeat(session, state="running")
+                from .admin_api import _configured_admin_ids
+                delivered = await admin_push.deliver_pending(session, _configured_admin_ids())
+                await admin_push.persist_worker_heartbeat(
+                    session, state="healthy", delivered_count=delivered
+                )
+            admin_push.record_worker_heartbeat(delivered_count=delivered)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            admin_push.record_worker_heartbeat(error_code="worker_sweep_failed")
+            logger.exception("Administrator Web Push delivery sweep failed")
+            try:
+                async with AsyncSessionLocal() as health_session:
+                    await admin_push.persist_worker_heartbeat(
+                        health_session, state="degraded", error_code="worker_sweep_failed"
+                    )
+            except Exception:
+                logger.exception("Could not persist administrator Web Push worker failure status")
+        await asyncio.sleep(interval)
 
 
 async def _expire_stale_donor_presence_forever() -> None:
@@ -147,7 +215,7 @@ async def _expire_stale_location_shares_forever() -> None:
 
 
 async def _scan_rbac_discrepancies_forever() -> None:
-    """Run RBAC discrepancy detection independently of administrator page reads.
+    """Run RBAC discrepancy detection independently and persist scanner health.
 
     The transaction-scoped advisory lock prevents duplicate scans when multiple
     API instances are running. Findings use a system actor, never an admin identity.
@@ -156,29 +224,64 @@ async def _scan_rbac_discrepancies_forever() -> None:
     from .admin_api import _scan_rbac_discrepancies
 
     try:
-        interval = max(60.0, float(os.getenv("LIFELINK_RBAC_SCAN_SECONDS", "300")))
-    except ValueError:
+        configured_interval = float(os.getenv("LIFELINK_RBAC_SCAN_SECONDS", "300"))
+        if not math.isfinite(configured_interval):
+            raise ValueError("scan interval must be finite")
+        interval = min(86400.0, max(60.0, configured_interval))
+    except (ValueError, OverflowError):
         logger.warning("LIFELINK_RBAC_SCAN_SECONDS is invalid; using 300 seconds")
         interval = 300.0
 
     system_principal = Principal(subject="system:rbac-scanner", email_verified=True)
     while True:
+        scan_started_at: datetime | None = None
         try:
             async with AsyncSessionLocal() as session:
                 acquired = await session.scalar(
                     text("SELECT pg_try_advisory_xact_lock(728194620114)")
                 )
                 if acquired:
-                    started_at = time.monotonic()
                     await session.execute(text("SET LOCAL statement_timeout = '15000ms'"))
+                    # Publish the running state in its own committed transaction.
+                    # The scan session must retain its transaction-scoped advisory
+                    # lock throughout the scan, so its uncommitted health write is
+                    # invisible to the Admin Console until the scan has finished.
+                    async with AsyncSessionLocal() as health_session:
+                        result = await health_session.execute(text(
+                            "INSERT INTO lifelink_security_scanner_runs "
+                            "(scanner_key, status, last_started_at, last_findings, updated_at) "
+                            "VALUES ('rbac', 'running', clock_timestamp(), 0, clock_timestamp()) "
+                            "ON CONFLICT (scanner_key) DO UPDATE SET "
+                            "status = 'running', last_started_at = EXCLUDED.last_started_at, last_finished_at = NULL, "
+                            "last_error_code = NULL, updated_at = EXCLUDED.updated_at "
+                            "RETURNING last_started_at"
+                        ))
+                        # Use the database-generated timestamp for both completion
+                        # guards and freshness calculations; API host clocks may drift.
+                        scan_started_at = result.scalar_one()
+                        await health_session.commit()
+                    started_at = time.monotonic()
                     findings = await _scan_rbac_discrepancies(
                         session, system_principal, None
                     )
+                    duration_ms = round((time.monotonic() - started_at) * 1000)
+                    await session.execute(text(
+                        "UPDATE lifelink_security_scanner_runs SET status = 'succeeded', "
+                        "last_finished_at = clock_timestamp(), last_succeeded_at = clock_timestamp(), "
+                        "last_findings = :findings, last_duration_ms = :duration_ms, "
+                        "consecutive_failures = 0, last_error_code = NULL, updated_at = clock_timestamp() "
+                        "WHERE scanner_key = 'rbac' AND status = 'running' "
+                        "AND last_started_at = :scan_started_at"
+                    ), {
+                        "findings": max(0, int(findings)),
+                        "duration_ms": duration_ms,
+                        "scan_started_at": scan_started_at,
+                    })
                     await session.commit()
                     logger.info(
                         "RBAC discrepancy scan completed; findings=%s duration_ms=%s",
                         findings,
-                        round((time.monotonic() - started_at) * 1000),
+                        duration_ms,
                     )
                 else:
                     await session.rollback()
@@ -187,6 +290,59 @@ async def _scan_rbac_discrepancies_forever() -> None:
             raise
         except Exception:
             logger.exception("RBAC discrepancy scan failed")
+            # Update only the running record created by this exact scan. The
+            # advisory-lock transaction has been released during exception
+            # handling, so another instance may already have published a newer run.
+            # A timestamp guard prevents this stale failure from overwriting it.
+            try:
+                if scan_started_at is not None:
+                    async with AsyncSessionLocal() as health_session:
+                        failure_result = await health_session.execute(text(
+                            "UPDATE lifelink_security_scanner_runs SET status = 'failed', "
+                            "last_finished_at = clock_timestamp(), last_failed_at = clock_timestamp(), "
+                            "last_error_code = 'scan_failed', "
+                            "consecutive_failures = consecutive_failures + 1, "
+                            "updated_at = clock_timestamp() "
+                            "WHERE scanner_key = 'rbac' AND status = 'running' "
+                            "AND last_started_at = :scan_started_at "
+                            "RETURNING consecutive_failures"
+                        ), {"scan_started_at": scan_started_at})
+                        consecutive_failures = failure_result.scalar_one_or_none()
+                        # Commit the durable failure state before attempting the
+                        # optional IDS-12 alert write. Alert persistence must never
+                        # roll back the scanner health transition.
+                        await health_session.commit()
+                        ids12_threshold = ids_rule_threshold("IDS-12", 3)
+                        if consecutive_failures is not None and int(consecutive_failures) >= ids12_threshold:
+                            try:
+                                await health_session.execute(text(
+                                    "INSERT INTO lifelink_security_alerts "
+                                    "(rule_id, severity, status, user_id, summary, evidence, occurrences) "
+                                    "VALUES ('IDS-12', 'high', 'open', 'system:rbac-scanner', "
+                                    "'RBAC discrepancy scanner has failed repeatedly', "
+                                    "CAST(:evidence AS jsonb), 1) "
+                                    "ON CONFLICT (rule_id, user_id) "
+                                    "WHERE status IN ('open', 'acknowledged', 'investigating') "
+                                    "DO UPDATE SET last_seen_at = now(), "
+                                    "occurrences = lifelink_security_alerts.occurrences + 1, "
+                                    "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true)"
+                                ), {
+                                    "evidence": __import__("json").dumps({
+                                        "scanner": "rbac",
+                                        "consecutive_failures": int(consecutive_failures),
+                                        "threshold": ids12_threshold,
+                                        "error_code": "scan_failed",
+                                    })
+                                })
+                                await health_session.commit()
+                            except Exception:
+                                await health_session.rollback()
+                                logger.exception("Unable to persist IDS-12 scanner failure alert")
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Unable to persist RBAC scanner failure status")
         await asyncio.sleep(interval)
 
 
@@ -242,7 +398,63 @@ app.include_router(audit_router)
 logger = logging.getLogger("lifelink.api")
 
 
-async def _record_api_error(request: Request, exc: Exception, outcome: str = "error") -> None:
+@app.middleware("http")
+async def audit_request_context_middleware(request: Request, call_next):
+    """Capture only the trusted socket peer and a coarse device label for audit rows."""
+    correlation_id = _correlation_id(request.headers.get("x-correlation-id"))
+    request.state.correlation_id = correlation_id
+    token = set_audit_request_context(
+        ip_address=request.client.host if request.client else None,
+        device_used=device_class(request.headers.get("user-agent")),
+        correlation_id=correlation_id,
+    )
+    try:
+        return await call_next(request)
+    finally:
+        reset_audit_request_context(token)
+
+
+_UNAUTH_DENIAL_WINDOWS: OrderedDict[str, deque[float]] = OrderedDict()
+_UNAUTH_DENIAL_MAX_PEERS = 2048
+_UNAUTH_DENIAL_MAX_ATTEMPTS = 1000
+
+
+def _ids11_threshold() -> int:
+    return min(max(ids_rule_threshold("IDS-11", 20), 1), _UNAUTH_DENIAL_MAX_ATTEMPTS)
+
+
+def _record_unauthenticated_denial(peer_ip: str | None) -> tuple[int, str | None]:
+    """Count a peer's 401 burst without retaining raw addresses or unbounded keys."""
+    peer_key = (
+        __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+        if peer_ip else "unknown-peer"
+    )
+    now = time.monotonic()
+    attempts = _UNAUTH_DENIAL_WINDOWS.get(peer_key)
+    if attempts is None:
+        attempts = deque()
+        _UNAUTH_DENIAL_WINDOWS[peer_key] = attempts
+    else:
+        _UNAUTH_DENIAL_WINDOWS.move_to_end(peer_key)
+    window_seconds = ids_rule_window_minutes("IDS-11", 10) * 60
+    while attempts and now - attempts[0] > window_seconds:
+        attempts.popleft()
+    threshold = _ids11_threshold()
+    if len(attempts) < threshold + 1:
+        attempts.append(now)
+    while len(_UNAUTH_DENIAL_WINDOWS) > _UNAUTH_DENIAL_MAX_PEERS:
+        _UNAUTH_DENIAL_WINDOWS.popitem(last=False)
+    return min(len(attempts), threshold + 1), peer_key
+
+
+async def _record_api_error(
+    request: Request,
+    exc: Exception,
+    outcome: str = "error",
+    *,
+    unauthenticated_attempts: int | None = None,
+    write_event: bool = True,
+) -> None:
     """Best-effort operational audit record; never expose exception details to clients."""
     try:
         from .db import AsyncSessionLocal
@@ -250,21 +462,67 @@ async def _record_api_error(request: Request, exc: Exception, outcome: str = "er
         route = request.scope.get("route")
         route_path = getattr(route, "path", "unmatched")
         async with AsyncSessionLocal() as session:
-            await _write_audit(
-                session,
-                "system",
-                "error.api",
-                outcome=outcome,
-                target_type="api_route",
-                target_id=str(route_path)[:128],
-                correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
-                metadata={
-                    "error_type": type(exc).__name__[:120],
-                    "status_code": getattr(exc, "status_code", 500),
-                    "method": request.method,
-                },
-            )
-            await session.commit()
+            if write_event:
+                await _write_audit(
+                    session,
+                    "system",
+                    "error.api",
+                    request=request,
+                    outcome=outcome,
+                    target_type="api_route",
+                    target_id=str(route_path)[:128],
+                    correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
+                    metadata={
+                        "error_type": type(exc).__name__[:120],
+                        "status_code": getattr(exc, "status_code", 500),
+                        "method": request.method,
+                    },
+                )
+                await session.commit()
+            # IDS-11 uses a bounded process-local rolling counter so unauthenticated
+            # floods do not require one database round trip per request. Audit rows
+            # are sampled separately; the threshold event is persisted asynchronously.
+            peer_ip = request.client.host if request.client else None
+            status_code = getattr(exc, "status_code", 500)
+            if outcome == "denied" and status_code in {401, 403} and peer_ip:
+                ids11_threshold = _ids11_threshold()
+                ids11_window_minutes = ids_rule_window_minutes("IDS-11", 10)
+                attempts = unauthenticated_attempts
+                if attempts is None:
+                    attempts = 0
+                peer_key = __import__("hashlib").sha256(peer_ip.encode("utf-8")).hexdigest()[:32]
+                if int(attempts) >= ids11_threshold:
+                    await session.execute(
+                        text(
+                            "INSERT INTO lifelink_security_alerts "
+                            "(rule_id, severity, status, user_id, summary, evidence, occurrences, correlation_id) "
+                            "VALUES ('IDS-11', 'medium', 'open', :user_id, "
+                            "'Repeated unauthenticated API denials from one network peer', "
+                            "CAST(:evidence AS jsonb), :occurrences, :correlation_id) "
+                            "ON CONFLICT (rule_id, user_id) "
+                            "WHERE status IN ('open', 'acknowledged', 'investigating') "
+                            "DO UPDATE SET last_seen_at = now(), "
+                            "occurrences = lifelink_security_alerts.occurrences + 1, "
+                            "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
+                            "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
+                            "correlation_id = EXCLUDED.correlation_id"
+                        ),
+                        {
+                            "user_id": "network:" + peer_key,
+                            "evidence": __import__("json").dumps({
+                                "denied_attempts": int(attempts),
+                                "window_minutes": ids11_window_minutes,
+                                "endpoint": str(route_path)[:128],
+                                "method": request.method,
+                                "network_peer_fingerprint": peer_key,
+                                "response_status": status_code,
+                                "prevention": "alert_only_shared_network_safe",
+                            }),
+                            "occurrences": int(attempts),
+                            "correlation_id": getattr(request.state, "correlation_id", None),
+                        },
+                    )
+                    await session.commit()
     except Exception:
         # Logging failure must not mask the original API response; operational
         # logs still contain the exception class and route without request data.
@@ -289,12 +547,55 @@ def donor_setup_complete(row: DonorRow) -> bool:
 
 @app.middleware("http")
 async def audit_admin_denials(request: Request, call_next):
+    """Defer and sample unauthenticated API denials; retain authenticated admin audit events."""
     response = await call_next(request)
-    if request.url.path.startswith("/v1/admin/") and response.status_code >= 400:
+    path = request.url.path
+    is_admin_route = path.startswith("/v1/admin/")
+    is_application_denial = path.startswith("/v1/") and response.status_code in {401, 403}
+
+    if is_application_denial:
+        # Authenticated denials are recorded with the real actor by route-level
+        # admin checks or audit_authenticated_application_activity. This fallback
+        # is only for missing, malformed, expired, or unverifiable credentials.
+        try:
+            authorization = request.headers.get("authorization")
+            if authorization:
+                principal = get_postgres_principal(authorization)
+                if principal.subject != "development-user":
+                    return response
+        except Exception:
+            pass
+
+        peer_ip = request.client.host if request.client else None
+        attempts, _peer_key = _record_unauthenticated_denial(peer_ip)
+        threshold = _ids11_threshold()
+        # Sample one audit row at the first denial and then every tenth attempt.
+        # Always persist the threshold crossing so IDS-11 remains actionable.
+        should_write_event = (
+            attempts == 1
+            or (attempts < threshold and attempts % 10 == 0)
+            or attempts == threshold
+        )
+        if should_write_event:
+            existing_background = response.background
+
+            async def persist_denial():
+                if existing_background is not None:
+                    await existing_background()
+                await _record_api_error(
+                    request,
+                    HTTPException(status_code=response.status_code),
+                    outcome="denied",
+                    unauthenticated_attempts=attempts,
+                    write_event=True,
+                )
+
+            response.background = BackgroundTask(persist_denial)
+    elif is_admin_route and response.status_code >= 400:
         await _record_api_error(
             request,
             HTTPException(status_code=response.status_code),
-            outcome="denied" if response.status_code in {401, 403} else "error",
+            outcome="error",
         )
     return response
 
@@ -367,7 +668,7 @@ async def audit_authenticated_application_activity(request: Request, call_next):
                 session_id=principal.session_id, session_expires_at=principal.session_expires_at,
                 outcome="success" if response.status_code < 400 else "denied",
                 target_type=resource.replace(" ", "_")[:64],
-                correlation_id=_correlation_id(request.headers.get("x-correlation-id")),
+                correlation_id=getattr(request.state, "correlation_id", None) or get_audit_request_context().correlation_id,
                 metadata={"method": request.method, "route": route_path[:160],
                           "status_code": response.status_code, "actions": action_kind,
                           "description": description},
@@ -409,6 +710,108 @@ async def _push_recipients_for_donors(session: AsyncSession, donor_ids: list[str
         .where(DonorRow.id.in_(donor_ids), LifeLinkProfile.fcm_token.is_not(None))
     )
     return [(owner_id, token) for owner_id, token in result.all() if owner_id and token]
+
+
+async def _clear_unregistered_fcm_tokens(
+    session: AsyncSession,
+    recipients: list[tuple[str, str]],
+    outcomes,
+) -> int:
+    """Clear only exact token values explicitly rejected as UNREGISTERED by FCM."""
+    tokens_by_owner = {owner_id: token for owner_id, token in recipients}
+    invalidated = 0
+    try:
+        for outcome in outcomes:
+            if outcome.state != "invalid_token":
+                continue
+            token = tokens_by_owner.get(outcome.owner_id)
+            if not token:
+                continue
+            result = await session.execute(
+                update(LifeLinkProfile)
+                .where(
+                    LifeLinkProfile.user_id == outcome.owner_id,
+                    LifeLinkProfile.fcm_token == token,
+                )
+                .values(fcm_token=None)
+            )
+            invalidated += max(0, int(result.rowcount or 0))
+        if invalidated:
+            await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Unable to clear a provider-rejected FCM registration")
+        return 0
+    return invalidated
+
+
+async def _persist_fcm_delivery_outcomes(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    event_key: str,
+    outcomes,
+) -> None:
+    """Persist bounded provider outcomes without tokens, payloads, or provider bodies."""
+    if event_type not in {"contact_request", "donor_response", "location_share", "message", "contact_share"} or not event_key or len(event_key) > 160:
+        raise ValueError("invalid_push_delivery_event")
+    if not outcomes:
+        return
+    try:
+        for outcome in outcomes:
+            if not outcome.owner_id or len(outcome.owner_id) > 160:
+                continue
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_push_delivery_outcomes "
+                    "(event_type, event_key, recipient_user_id, state, http_status, error_code, "
+                    "attempt_count, first_attempt_at, last_attempt_at, last_success_at, updated_at) "
+                    "VALUES (:event_type, :event_key, :recipient_user_id, :state, :http_status, "
+                    ":error_code, 1, now(), now(), "
+                    "CASE WHEN :state = 'sent' THEN now() ELSE NULL END, now()) "
+                    "ON CONFLICT (event_type, event_key, recipient_user_id) DO UPDATE SET "
+                    "state = EXCLUDED.state, http_status = EXCLUDED.http_status, "
+                    "error_code = EXCLUDED.error_code, "
+                    "attempt_count = lifelink_push_delivery_outcomes.attempt_count + 1, "
+                    "last_attempt_at = now(), "
+                    "last_success_at = CASE WHEN EXCLUDED.state = 'sent' THEN now() "
+                    "ELSE lifelink_push_delivery_outcomes.last_success_at END, updated_at = now()"
+                ),
+                {
+                    "event_type": event_type,
+                    "event_key": event_key,
+                    "recipient_user_id": outcome.owner_id,
+                    "state": outcome.state,
+                    "http_status": outcome.http_status,
+                    "error_code": outcome.error_code,
+                },
+            )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Unable to persist FCM delivery outcome ledger")
+
+
+async def _send_and_record_fcm(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    event_key: str,
+    recipients: list[tuple[str, str]],
+    title: str,
+    body: str,
+    data: dict[str, str],
+) -> None:
+    """Send one event and persist privacy-safe per-recipient delivery outcomes."""
+    event_key = str(event_key)
+    if len(event_key) > 160:
+        event_key = hashlib.sha256(event_key.encode("utf-8")).hexdigest()
+    outcomes = await send_push_safely(recipients, title, body, data)
+    outcomes = outcomes or []
+    await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
+    await _persist_fcm_delivery_outcomes(
+        session, event_type=event_type, event_key=event_key, outcomes=outcomes
+    )
 
 
 async def _push_recipient_for_user(session: AsyncSession, user_id: str) -> list[tuple[str, str]]:
@@ -602,6 +1005,31 @@ async def register_push_token(
     await session.commit()
 
 
+@app.delete("/v1/push-token", status_code=204)
+async def unregister_push_token(
+    request: Request,
+    payload: PushTokenIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Revoke the authenticated account FCM registration without exposing the token."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    row = await session.get(LifeLinkProfile, principal.subject)
+    if row is None or not row.fcm_token or row.fcm_token != payload.token:
+        return Response(status_code=204)
+    row.fcm_token = None
+    await _write_audit(
+        session,
+        principal.subject,
+        "api.deleted.push_token",
+        request=request,
+        session_id=principal.session_id,
+        metadata={"description": "Push notification token registration revoked"},
+    )
+    await session.commit()
+    return Response(status_code=204)
+
 @app.get("/health")
 async def health() -> dict[str, str]:
     """Liveness probe: the process is up and serving."""
@@ -710,6 +1138,7 @@ async def create_emergency_request_postgres(
     if principal.subject != "development-user" and principal.subject != payload.requester_id:
         raise HTTPException(status_code=403, detail="requester_id must match the authenticated user")
     require_verified_email(principal)
+    requester_id = payload.requester_id
     await enforce_rate_limit(f"request-create:{principal.subject}", 5, 300)
     if idempotency_header and idempotency_header != payload.idempotency_key:
         raise HTTPException(status_code=400, detail="Idempotency-Key header must match payload.idempotency_key.")
@@ -756,7 +1185,56 @@ async def create_emergency_request_postgres(
             notifications_created=0,
         )
 
+    # Idempotency locks protect retries of one key; this separate requester lock
+    # serializes distinct request intents from the same account across API workers.
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+        {"lock_key": f"lifelink:requester-active-request:{requester_id}"},
+    )
     now = datetime.now(timezone.utc)
+
+    # Expire overdue requests under the same transaction and lock before
+    # enforcing the one-active-request rule. Keep the lock until the new request
+    # and its audit event commit, so a concurrent create cannot slip between
+    # expiry and insertion.
+    expired_result = await session.execute(
+        update(EmergencyRequestRow)
+        .where(
+            EmergencyRequestRow.requester_id == requester_id,
+            EmergencyRequestRow.status.in_(
+                [RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]
+            ),
+            EmergencyRequestRow.response_deadline <= now,
+        )
+        .values(status=RequestStatusEnum.EXPIRED, updated_at=now)
+        .returning(EmergencyRequestRow.id)
+    )
+    expired_request_ids = list(expired_result.scalars().all())
+    if expired_request_ids:
+        await store.close_expired_request_children_async(expired_request_ids, now)
+
+    active_request_id = await session.scalar(
+        select(EmergencyRequestRow.id)
+        .where(
+            EmergencyRequestRow.requester_id == requester_id,
+            EmergencyRequestRow.status.in_(
+                [RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]
+            ),
+            EmergencyRequestRow.response_deadline > now,
+        )
+        .order_by(EmergencyRequestRow.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if active_request_id is not None:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "active_request_exists: You already have an active blood request. "
+                "Manage or close it before creating another."
+            ),
+        )
+
     request_id = f"req_{uuid4().hex}"
     donor_repository = SqlAlchemyDonorRepository(session)
     donors = await donor_repository.list_active_donors(excluded_user_id=principal.subject)
@@ -828,22 +1306,22 @@ async def contact_selected_donors_postgres(
         raise HTTPException(status_code=403, detail="You cannot contact your own donor profile")
     await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
     try:
-        _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(request_id, payload.donor_ids)
+        _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(
+            request_id, payload.donor_ids, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if newly_contacted:
-        await store.record_audit_async(
-            principal.subject, "contact_requested", request_id,
-            metadata={"donor_count": len(newly_contacted)},
-        )
     if donors_to_notify:
-        await send_push_safely(
-            await _push_recipients_for_donors(session, donors_to_notify),
-            "LifeLink contact request",
-            "A requester selected you for contact. Open LifeLink to review the request.",
-            {"type": "contact_request", "request_id": request_id},
+        await _send_and_record_fcm(
+            session,
+            event_type="contact_request",
+            event_key=request_id,
+            recipients=await _push_recipients_for_donors(session, donors_to_notify),
+            title="LifeLink contact request",
+            body="A requester selected you for contact. Open LifeLink to review the request.",
+            data={"type": "contact_request", "request_id": request_id},
         )
     return ContactSelectedDonorsOut(request_id=request_id, donor_ids=newly_contacted)
 
@@ -860,7 +1338,16 @@ async def requester_contacts_postgres(
         raise HTTPException(status_code=404, detail="Request not found")
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to view contacts for this request")
-    return [RequesterContactOut(**item) for item in await store.requester_contacts_async(request_id, record.payload.requester_id)]
+    contacts = await store.requester_contacts_async(request_id, record.payload.requester_id)
+    disclosed_email_count = sum(item["contact_email"] is not None for item in contacts)
+    if disclosed_email_count:
+        await store.record_audit_async(
+            principal.subject,
+            "requester_contact_details_viewed",
+            request_id,
+            metadata={"contact_email_count": disclosed_email_count},
+        )
+    return [RequesterContactOut(**item) for item in contacts]
 
 
 @app.patch("/v1/emergency-requests/{request_id}/contacts/{donor_id}", response_model=RequesterContactOut)
@@ -957,13 +1444,11 @@ async def manual_broadcast_postgres(
         raise HTTPException(status_code=403, detail="Not allowed to broadcast this request")
     await enforce_rate_limit(f"manual-broadcast:{principal.subject}", 5, 300)
     try:
-        record = await store.set_manual_broadcast_async(request_id)
+        record = await store.set_manual_broadcast_async(request_id, audit_actor_id=principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await store.record_audit_async(principal.subject, "request_manual_broadcast", request_id)
-
     return ManualFallbackOut(
         request_id=request_id,
         reason="Automatic ranking is unavailable or the request requires manual blood-bank review.",
@@ -1037,6 +1522,439 @@ async def get_emergency_request_status(
     )
 
 
+@app.get("/v1/emergency-requests/{request_id}/editable", response_model=EmergencyRequestEditableOut)
+async def get_editable_emergency_request(
+    request_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return private edit details only to the owner while the request is safely editable."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    store = SqlAlchemyRequestStore(session)
+    record = await store.get_by_id_async(request_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if record.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+    row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if row.response_deadline <= datetime.now(timezone.utc) or row.status not in {
+        RequestStatusEnum.MATCHING,
+        RequestStatusEnum.AWAITING_RESPONSES,
+    }:
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
+    contact_exists = await session.scalar(
+        select(DonorContactRequest.id)
+        .where(DonorContactRequest.request_id == request_id)
+        .limit(1)
+    )
+    response_exists = await session.scalar(
+        select(RequestMatchRow.id)
+        .where(
+            RequestMatchRow.request_id == request_id,
+            RequestMatchRow.status.in_([
+                MatchStatusEnum.NOTIFIED,
+                MatchStatusEnum.CONSIDERING,
+                MatchStatusEnum.CONFIRMED,
+                MatchStatusEnum.DECLINED,
+            ]),
+        )
+        .limit(1)
+    )
+    if contact_exists or response_exists:
+        raise HTTPException(status_code=409, detail="This request can no longer be edited after donor contact or response")
+    # The stored request was validated on creation. Do not re-run the
+    # input-only future-deadline validator while serializing existing data.
+    editable_payload = EmergencyRequestEditablePayloadOut.model_validate(
+        record.payload.model_dump(exclude={"requester_id", "idempotency_key"})
+    )
+    if row.response_deadline <= datetime.now(timezone.utc):
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
+    return EmergencyRequestEditableOut(
+        request_id=request_id,
+        status=record.status,
+        payload=editable_payload,
+    )
+
+
+@app.patch("/v1/emergency-requests/{request_id}", response_model=EmergencyRequestOut | ManualFallbackOut)
+async def edit_pending_emergency_request(
+    request_id: str,
+    payload: EmergencyRequestUpdateIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Edit an owned, still-pending request before any donor has been contacted or responded."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    await enforce_rate_limit(f"request-edit:{principal.subject}", 10, 300)
+
+    store = SqlAlchemyRequestStore(session)
+    existing = await store.get_by_id_async(request_id)
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if existing.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+
+    row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    now = datetime.now(timezone.utc)
+    if row.response_deadline <= now or row.status not in {
+        RequestStatusEnum.MATCHING,
+        RequestStatusEnum.AWAITING_RESPONSES,
+    }:
+        raise HTTPException(status_code=409, detail="Only a pending request can be edited")
+    if row.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+
+    contact_exists = await session.scalar(
+        select(DonorContactRequest.id)
+        .where(DonorContactRequest.request_id == request_id)
+        .limit(1)
+    )
+    response_exists = await session.scalar(
+        select(RequestMatchRow.id)
+        .where(
+            RequestMatchRow.request_id == request_id,
+            RequestMatchRow.status.in_([
+                MatchStatusEnum.NOTIFIED,
+                MatchStatusEnum.CONSIDERING,
+                MatchStatusEnum.CONFIRMED,
+                MatchStatusEnum.DECLINED,
+            ]),
+        )
+        .limit(1)
+    )
+    if contact_exists or response_exists:
+        raise HTTPException(
+            status_code=409,
+            detail="This request can no longer be edited because a donor has been contacted or has responded",
+        )
+
+    try:
+        updated = EmergencyRequestIn(
+            requester_id=principal.subject,
+            **payload.model_dump(),
+            idempotency_key=existing.payload.idempotency_key,
+        )
+        validate_business_rules(updated)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+    if updated.location.facility_id:
+        facility = await session.scalar(select(Facility).where(Facility.id == updated.location.facility_id))
+        if facility is None:
+            updated = updated.model_copy(update={
+                "location": updated.location.model_copy(update={"facility_id": None, "verified": False})
+            })
+
+    donors = await SqlAlchemyDonorRepository(session).list_active_donors(excluded_user_id=principal.subject)
+    matches = [
+        scored for donor in donors
+        if (scored := score_donor(updated, donor, now)) is not None
+    ]
+    if updated.ai_matching_enabled:
+        matches.sort(key=lambda item: (-item.score, item.estimated_travel_minutes, item.distance_km))
+    else:
+        matches.sort(key=lambda item: (item.distance_km, item.estimated_travel_minutes, -item.score))
+    matches = matches[:10]
+
+    row.facility_id = updated.location.facility_id
+    row.requester_latitude = Decimal(str(updated.location.latitude))
+    row.requester_longitude = Decimal(str(updated.location.longitude))
+    row.location_precision_meters = updated.location.precision_meters
+    row.requester_location_source = updated.location.source
+    row.blood_type = updated.blood_type.value
+    row.units = updated.units
+    row.urgency = updated.urgency.value
+    row.response_deadline = updated.response_deadline
+    row.contact_method = updated.contact_method.value
+    row.note = updated.note
+    row.genuine_request_confirmed = updated.genuine_request_confirmed
+    row.sharing_consent_confirmed = updated.sharing_consent_confirmed
+    row.matching_version = "v1-explainable-weighted" if updated.ai_matching_enabled else "v1-distance-only"
+    row.status = (
+        RequestStatusEnum.MANUAL_BROADCAST
+        if updated.blood_type.value == "UNKNOWN"
+        else RequestStatusEnum.AWAITING_RESPONSES
+    )
+
+    old_matches_result = await session.scalars(
+        select(RequestMatchRow).where(RequestMatchRow.request_id == request_id)
+    )
+    old_matches = old_matches_result.all()
+    old_by_donor = {match.donor_id: match for match in old_matches}
+    for old_match in old_matches:
+        old_match.status = MatchStatusEnum.WITHDRAWN
+    if updated.blood_type.value != "UNKNOWN":
+        for rank, match in enumerate(matches, start=1):
+            prior = old_by_donor.get(match.donor_id)
+            if prior is not None:
+                # The request/donor pair is unique even for withdrawn history.
+                # Reuse its uncontacted ranked row instead of inserting a duplicate.
+                prior.rank = rank
+                prior.score = Decimal(str(match.score))
+                prior.distance_km = Decimal(str(match.distance_km))
+                prior.estimated_travel_minutes = match.estimated_travel_minutes
+                prior.status = MatchStatusEnum.RANKED
+                prior.responded_at = None
+                prior.notified_at = None
+                prior.explanation = match.explanation.model_dump(mode="json")
+                continue
+            session.add(RequestMatchRow(
+                id=f"match_{uuid4().hex}",
+                request_id=request_id,
+                donor_id=match.donor_id,
+                rank=rank,
+                score=Decimal(str(match.score)),
+                distance_km=Decimal(str(match.distance_km)),
+                estimated_travel_minutes=match.estimated_travel_minutes,
+                status=MatchStatusEnum.RANKED,
+                explanation=match.explanation.model_dump(mode="json"),
+            ))
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="emergency_request_updated",
+        request_id=request_id,
+        event_metadata={"changed_fields": [
+            "blood_type", "units", "urgency", "response_deadline", "location",
+            "contact_method", "note", "genuine_request_confirmed",
+            "sharing_consent_confirmed", "ai_matching_enabled",
+        ]},
+    ))
+    await session.commit()
+    record = await store.get_by_id_async(request_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if updated.blood_type.value == "UNKNOWN":
+        return ManualFallbackOut(
+            request_id=request_id,
+            reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+            eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+        )
+    return EmergencyRequestOut(
+        request_id=record.request_id,
+        status=record.status,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        matches=record.matches,
+        matching_version=row.matching_version,
+        notifications_created=0,
+    )
+
+
+def _repost_deadline_for_urgency(
+    urgency_value: str,
+    requested_deadline: datetime,
+    now: datetime,
+) -> datetime:
+    """Keep critical reposts within the two-hour business-rule window."""
+    normalized_deadline = (
+        requested_deadline
+        if requested_deadline.tzinfo is not None
+        else requested_deadline.replace(tzinfo=timezone.utc)
+    )
+    if urgency_value.lower() != "critical":
+        return normalized_deadline
+    critical_deadline = now + timedelta(hours=2)
+    return (
+        min(normalized_deadline, critical_deadline)
+        if normalized_deadline > now
+        else critical_deadline
+    )
+
+
+@app.post("/v1/emergency-requests/{request_id}/repost", response_model=EmergencyRequestOut | ManualFallbackOut, status_code=201)
+async def repost_inactive_emergency_request(
+    request_id: str,
+    payload: EmergencyRequestRepostIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Create a fresh request from a cancelled/expired request with a new server-generated idempotency key."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    require_verified_email(principal)
+    await enforce_rate_limit(f"request-repost:{principal.subject}", 5, 300)
+
+    store = SqlAlchemyRequestStore(session)
+    previous = await store.get_by_id_async(request_id)
+    if previous is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if previous.payload.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to repost this request")
+    async def find_existing_repost():
+        existing_request_id = await session.scalar(
+            text(
+                "SELECT request_row.id FROM audit_events repost_event "
+                "JOIN emergency_requests request_row ON request_row.id::text = repost_event.request_id::text "
+                "WHERE repost_event.actor_id = :actor_id "
+                "AND repost_event.action = 'emergency_request_reposted' "
+                "AND repost_event.metadata->>'source_request_id' = :source_request_id "
+                "AND request_row.status::text = ANY(CAST(:active_statuses AS text[])) "
+                "ORDER BY request_row.created_at DESC, repost_event.timestamp DESC LIMIT 1"
+            ),
+            {
+                "actor_id": principal.subject,
+                "source_request_id": request_id,
+                "active_statuses": sorted(ACTIVE_REQUEST_STATUSES),
+            },
+        )
+        if not existing_request_id:
+            return None
+        existing_record = await store.get_by_id_async(existing_request_id)
+        if existing_record is None or existing_record.status.value not in ACTIVE_REQUEST_STATUSES:
+            return None
+        return existing_record
+
+    async def repost_response(existing_record):
+        if existing_record.payload.blood_type.value == "UNKNOWN":
+            return ManualFallbackOut(
+                request_id=existing_record.request_id,
+                reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+                eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+            )
+        return EmergencyRequestOut(
+            request_id=existing_record.request_id,
+            status=existing_record.status,
+            created_at=existing_record.created_at,
+            expires_at=existing_record.expires_at,
+            matches=existing_record.matches,
+            matching_version="v1-explainable-weighted" if existing_record.payload.ai_matching_enabled else "v1-distance-only",
+            notifications_created=0,
+        )
+
+    existing_repost = await find_existing_repost()
+    if existing_repost is not None:
+        return await repost_response(existing_repost)
+    old_row = await session.scalar(
+        select(EmergencyRequestRow)
+        .where(EmergencyRequestRow.id == request_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if old_row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if old_row.requester_id != principal.subject:
+        raise HTTPException(status_code=403, detail="Not allowed to repost this request")
+    if old_row.status not in {RequestStatusEnum.CANCELLED, RequestStatusEnum.EXPIRED}:
+        raise HTTPException(status_code=409, detail="Only a cancelled or expired request can be reposted")
+
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+        {"lock_key": f"lifelink:requester-active-request:{principal.subject}"},
+    )
+    existing_repost = await find_existing_repost()
+    if existing_repost is not None:
+        return await repost_response(existing_repost)
+    now = datetime.now(timezone.utc)
+    expired_result = await session.execute(
+        update(EmergencyRequestRow)
+        .where(
+            EmergencyRequestRow.requester_id == principal.subject,
+            EmergencyRequestRow.status.in_([RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]),
+            EmergencyRequestRow.response_deadline <= now,
+        )
+        .values(status=RequestStatusEnum.EXPIRED, updated_at=now)
+        .returning(EmergencyRequestRow.id)
+    )
+    expired_ids = list(expired_result.scalars().all())
+    if expired_ids:
+        await store.close_expired_request_children_async(expired_ids, now)
+    active_id = await session.scalar(
+        select(EmergencyRequestRow.id)
+        .where(
+            EmergencyRequestRow.requester_id == principal.subject,
+            EmergencyRequestRow.status.in_([RequestStatusEnum(value) for value in ACTIVE_REQUEST_STATUSES]),
+            EmergencyRequestRow.response_deadline > now,
+        )
+        .limit(1)
+        .with_for_update()
+    )
+    if active_id is not None:
+        raise HTTPException(status_code=409, detail="active_request_exists: Close your active request before reposting")
+
+    copied = previous.payload.model_dump(mode="json")
+    requested_deadline = _repost_deadline_for_urgency(
+        previous.payload.urgency.value,
+        payload.response_deadline,
+        now,
+    )
+    copied["response_deadline"] = requested_deadline.isoformat()
+    copied["idempotency_key"] = uuid4().hex
+    try:
+        reposted = EmergencyRequestIn.model_validate(copied)
+        validate_business_rules(reposted)
+    except ValidationError as exc:
+        raise HTTPException(status_code=422, detail=jsonable_encoder(exc.errors())) from exc
+    if reposted.location.facility_id:
+        facility = await session.scalar(select(Facility).where(Facility.id == reposted.location.facility_id))
+        if facility is None:
+            reposted = reposted.model_copy(update={
+                "location": reposted.location.model_copy(update={"facility_id": None, "verified": False})
+            })
+    donors = await SqlAlchemyDonorRepository(session).list_active_donors(excluded_user_id=principal.subject)
+    matches = [
+        scored for donor in donors
+        if (scored := score_donor(reposted, donor, now)) is not None
+    ]
+    if reposted.ai_matching_enabled:
+        matches.sort(key=lambda item: (-item.score, item.estimated_travel_minutes, item.distance_km))
+    else:
+        matches.sort(key=lambda item: (item.distance_km, item.estimated_travel_minutes, -item.score))
+    matches = matches[:10]
+    new_id = f"req_{uuid4().hex}"
+    new_status = (
+        RequestStatus.MANUAL_BROADCAST
+        if reposted.blood_type.value == "UNKNOWN"
+        else RequestStatus.AWAITING_RESPONSES
+    )
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="emergency_request_reposted",
+        request_id=new_id,
+        event_metadata={"source_request_id": request_id, "source_status": old_row.status.value},
+    ))
+    record = await create_request_record(
+        session=session,
+        payload=reposted,
+        matches=[] if reposted.blood_type.value == "UNKNOWN" else matches,
+        request_id=new_id,
+        status=new_status,
+        audit_actor_id=principal.subject,
+    )
+    if reposted.blood_type.value == "UNKNOWN":
+        return ManualFallbackOut(
+            request_id=new_id,
+            reason="Blood type must be verified by a blood-bank professional before automatic eligibility matching.",
+            eligible_audience_filter={"verification": "verified", "status": "manual_review"},
+        )
+    return EmergencyRequestOut(
+        request_id=record.request_id,
+        status=record.status,
+        created_at=record.created_at,
+        expires_at=record.expires_at,
+        matches=record.matches,
+        matching_version="v1-explainable-weighted" if reposted.ai_matching_enabled else "v1-distance-only",
+        notifications_created=0,
+    )
+
+
 @app.post("/v1/emergency-requests/{request_id}/cancel", response_model=RequestActionOut)
 async def cancel_emergency_request(
     request_id: str,
@@ -1050,13 +1968,11 @@ async def cancel_emergency_request(
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to cancel this request")
     try:
-        record = await store.set_cancelled_async(request_id)
+        record = await store.set_cancelled_async(request_id, audit_actor_id=principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Request not found") from None
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await SqlAlchemyPrivacyStore(session).expire_shares_for_request(request_id)
-    await store.record_audit_async(principal.subject, "request_cancelled", request_id)
     return RequestActionOut(
         request_id=record.request_id,
         status=record.status,
@@ -1077,11 +1993,9 @@ async def fulfill_emergency_request(
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to fulfill this request")
     try:
-        record = await store.set_fulfilled_async(request_id)
+        record = await store.set_fulfilled_async(request_id, audit_actor_id=principal.subject)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    await SqlAlchemyPrivacyStore(session).expire_shares_for_request(request_id)
-    await store.record_audit_async(principal.subject, "request_fulfilled", request_id)
     return RequestActionOut(request_id=record.request_id, status=record.status, reason="Marked fulfilled by requester")
 
 
@@ -1235,10 +2149,46 @@ async def register_donor_postgres(
     if payload.blood_type.value == "UNKNOWN":
         raise HTTPException(status_code=400, detail="Select a confirmed blood type before completing donor setup")
     try:
+        store = SqlAlchemyDonorStore(session)
+        previous = await store.get_by_identity(donor_id)
+        previous_values = {
+            "display_name": previous.display_name if previous is not None else None,
+            "blood_type": enum_value(previous.blood_type) if previous is not None else None,
+            "service_radius_km": previous.service_radius_km if previous is not None else None,
+            "donor_note": previous.donor_note if previous is not None else None,
+            "preferred_contact_method": previous.preferred_contact_method if previous is not None else None,
+            "pause_reason": previous.pause_reason if previous is not None else None,
+            "profile_visible": previous.profile_visible if previous is not None else None,
+        }
         profile = await session.get(LifeLinkProfile, donor_id)
+        previous_can_donate = bool(profile.can_donate) if profile is not None else False
         if profile is not None:
             profile.can_donate = True
-        row = await SqlAlchemyDonorStore(session).upsert_profile(donor_id, payload)
+        row = await store.upsert_profile(donor_id, payload, commit=False)
+        changed_fields = [
+            field
+            for field, previous_value, current_value in (
+                ("display_name", previous_values["display_name"], payload.display_name),
+                ("blood_type", previous_values["blood_type"], payload.blood_type.value),
+                ("service_radius_km", previous_values["service_radius_km"], Decimal(str(payload.service_radius_km))),
+                ("donor_note", previous_values["donor_note"], payload.donor_note),
+                ("preferred_contact_method", previous_values["preferred_contact_method"], payload.preferred_contact_method),
+                ("pause_reason", previous_values["pause_reason"], payload.pause_reason),
+                ("profile_visible", previous_values["profile_visible"], payload.profile_visible),
+            )
+            if previous is None or previous_value != current_value
+        ]
+        if profile is not None and not previous_can_donate:
+            changed_fields.append("can_donate")
+        if previous is None or changed_fields:
+            session.add(AuditEvent(
+                id=f"audit_{uuid4().hex}",
+                actor_id=principal.subject,
+                action="donor_profile_created" if previous is None else "donor_profile_updated",
+                donor_id=row.id,
+                event_metadata={"changed_fields": sorted(set(changed_fields))},
+            ))
+        await session.commit()
         donor = Donor(
             donor_id=row.id,
             display_name=row.display_name,
@@ -1256,11 +2206,10 @@ async def register_donor_postgres(
             profile_visible=row.profile_visible,
         )
         out = profile_to_out(donor, DonorAvailability.AVAILABLE if row.available else DonorAvailability.OFFLINE)
-        # A blood-type (or location/radius) change must re-evaluate matching
-        # immediately, not only when the next request is submitted. Best-effort:
-        # a recompute failure must not fail the profile save itself.
+        # A blood-type or radius change must refresh matching after the profile
+        # and its audit event have committed together.
         try:
-            await SqlAlchemyDonorStore(session).recompute_matches_for_donor(donor_id)
+            await store.recompute_matches_for_donor(donor_id)
         except Exception:
             await session.rollback()
             logger.exception("Donor match recompute failed after profile save for donor_id=%s", donor_id)
@@ -1356,7 +2305,9 @@ async def update_donor_availability_postgres(
     if donor_row is None or not donor_setup_complete(donor_row):
         raise HTTPException(status_code=409, detail="Complete donor setup before choosing availability")
     try:
-        row = await SqlAlchemyDonorStore(session).set_availability(donor_id, payload.availability)
+        row = await SqlAlchemyDonorStore(session).set_availability(
+            donor_id, payload.availability, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=404, detail="Donor not found") from None
     donor = Donor(
@@ -1414,21 +2365,29 @@ async def donor_response_postgres(
         donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
         if donor_row is None:
             raise KeyError(donor_id)
-        match = await SqlAlchemyDonorStore(session).respond(donor_row.id, request_id, payload)
+        match = await SqlAlchemyDonorStore(session).respond(
+            donor_row.id, request_id, payload, audit_actor_id=principal.subject
+        )
     except KeyError:
         raise HTTPException(status_code=403, detail="Donor is not eligible for this request") from None
     except ValueError as exc:
         message = str(exc)
         conflict = "request is no longer accepting" in message.lower() or "request has expired" in message.lower()
         raise HTTPException(status_code=409 if conflict else 400, detail=message) from exc
-    await SqlAlchemyRequestStore(session).record_audit_async(principal.subject, f"donor_response_{payload.response}", request_id, donor_id)
     request = await session.get(EmergencyRequestRow, request_id)
     if request is not None:
-        await send_push_safely(
-            await _push_recipient_for_user(session, request.requester_id),
-            "LifeLink donor response",
-            f"A donor has {payload.response}ed your request. Open LifeLink to view the update.",
-            {"type": "donor_response", "request_id": request_id},
+        await _send_and_record_fcm(
+            session,
+            event_type="donor_response",
+            event_key=f"{request_id}:{donor_id}",
+            recipients=await _push_recipient_for_user(session, request.requester_id),
+            title="LifeLink donor response",
+            body={
+                "accepted": "A donor accepted your request. Open LifeLink to view the update.",
+                "declined": "A donor declined your request. Open LifeLink to view the update.",
+                "arrived": "A donor has arrived for your request. Open LifeLink to view the update.",
+            }[payload.response.value if hasattr(payload.response, "value") else payload.response],
+            data={"type": "donor_response", "request_id": request_id},
         )
     return DonorResponseOut(
         request_id=request_id,
@@ -1558,11 +2517,14 @@ async def activate_location_share(
         raise HTTPException(status_code=404, detail="Request or donor profile not found") from None
     # Tell the donor their exact location is now visible to the matched requester,
     # so the disclosure is never silent and they can revoke it.
-    await send_push_safely(
-        await _push_recipient_for_user(session, donor.user_id or donor.id),
-        "Exact location shared",
-        "A matched requester can now see your exact location for this request. You can revoke it at any time.",
-        {"type": "location_share", "request_id": request_id},
+    await _send_and_record_fcm(
+        session,
+        event_type="location_share",
+        event_key=f"{request_id}:{donor.id}",
+        recipients=await _push_recipient_for_user(session, donor.user_id or donor.id),
+        title="Exact location shared",
+        body="A matched requester can now see your exact location for this request. You can revoke it at any time.",
+        data={"type": "location_share", "request_id": request_id},
     )
     return LocationShareOut(
         request_id=request_id,
@@ -1675,25 +2637,20 @@ async def open_conversation(
         await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
         request_store = SqlAlchemyRequestStore(session)
         try:
-            _, newly_contacted, donors_to_notify = await request_store.contact_selected_donors_async(
-                request_id, [donor.id]
+            _, _newly_contacted, donors_to_notify = await request_store.contact_selected_donors_async(
+                request_id, [donor.id], audit_actor_id=principal.subject
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
-        if newly_contacted:
-            await request_store.record_audit_async(
-                principal.subject,
-                "contact_requested",
-                request_id,
-                donor_id=donor.id,
-                metadata={"donor_count": len(newly_contacted), "source": "request_chat"},
-            )
         if donors_to_notify:
-            await send_push_safely(
-                await _push_recipients_for_donors(session, donors_to_notify),
-                "LifeLink contact request",
-                "A requester selected you for contact. Open LifeLink to review the request.",
-                {"type": "contact_request", "request_id": request_id},
+            await _send_and_record_fcm(
+                session,
+                event_type="contact_request",
+                event_key=request_id,
+                recipients=await _push_recipients_for_donors(session, donors_to_notify),
+                title="LifeLink contact request",
+                body="A requester selected you for contact. Open LifeLink to review the request.",
+                data={"type": "contact_request", "request_id": request_id},
             )
     try:
         conversation = await store.get_or_create_conversation(request_id, donor.id, request.requester_id)
@@ -1739,12 +2696,20 @@ async def list_conversation_messages(
     """List the messages of a conversation the caller participates in."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
     saved_ids = await store.saved_message_ids(principal.subject, conversation_id)
+    messages = await store.list_messages(conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "conversation_messages_viewed",
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "message_count": len(messages)},
+    )
     return [
         MessageOut(
             message_id=message.id,
@@ -1754,7 +2719,7 @@ async def list_conversation_messages(
             created_at=message.created_at,
             saved_by_me=message.id in saved_ids,
         )
-        for message in await store.list_messages(conversation_id)
+        for message in messages
     ]
 
 
@@ -1767,11 +2732,19 @@ async def list_saved_conversation_messages(
     """List only the authenticated participant's saved messages in this conversation."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    saved_messages = await store.list_saved_messages(principal.subject, conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "conversation_saved_messages_viewed",
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "message_count": len(saved_messages)},
+    )
     return [
         SavedMessageOut(
             message_id=message.id,
@@ -1781,7 +2754,7 @@ async def list_saved_conversation_messages(
             created_at=message.created_at,
             saved_at=saved.saved_at,
         )
-        for saved, message in await store.list_saved_messages(principal.subject, conversation_id)
+        for saved, message in saved_messages
     ]
 
 
@@ -1895,11 +2868,14 @@ async def send_conversation_message(
             status_code=503,
             detail="The message could not be sent because its audit record could not be saved. Please retry.",
         ) from None
-    await send_push_safely(
-        await _conversation_recipient(session, conversation, principal.subject),
-        "New message",
-        "You have a new message in your LifeLink conversation.",
-        {"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
+    await _send_and_record_fcm(
+        session,
+        event_type="message",
+        event_key=message.id,
+        recipients=await _conversation_recipient(session, conversation, principal.subject),
+        title="New message",
+        body="You have a new message in your LifeLink conversation.",
+        data={"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
     )
     return MessageOut(
         message_id=message.id,
@@ -1919,11 +2895,19 @@ async def list_contact_shares(
     """List the contact disclosures made in a conversation the caller is in."""
     store = SqlAlchemyPrivacyStore(session)
     try:
-        await store.conversation_for_participant(conversation_id, principal.subject)
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
     except KeyError:
         raise HTTPException(status_code=404, detail="Conversation not found") from None
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    shares = await store.list_contact_shares(conversation_id)
+    await store.record_audit_async(
+        principal.subject,
+        "contact_shares_viewed",
+        conversation.request_id,
+        conversation.donor_id,
+        {"conversation_id": conversation.id, "share_count": len(shares)},
+    )
     return [
         ContactShareOut(
             share_id=share.id,
@@ -1933,7 +2917,7 @@ async def list_contact_shares(
             value=share.value,
             created_at=share.created_at,
         )
-        for share in await store.list_contact_shares(conversation_id)
+        for share in shares
     ]
 
 
@@ -1985,11 +2969,14 @@ async def share_contact_details(
     except Exception:
         await session.rollback()
         raise
-    await send_push_safely(
-        await _conversation_recipient(session, conversation, principal.subject),
-        "Contact details shared",
-        f"The other person shared their {payload.field} with you.",
-        {"type": "contact_share", "request_id": conversation.request_id, "conversation_id": conversation.id},
+    await _send_and_record_fcm(
+        session,
+        event_type="contact_share",
+        event_key=str(share.id),
+        recipients=await _conversation_recipient(session, conversation, principal.subject),
+        title="Contact details shared",
+        body=f"The other person shared their {payload.field} with you.",
+        data={"type": "contact_share", "request_id": conversation.request_id, "conversation_id": conversation.id},
     )
     return ContactShareOut(
         share_id=share.id,

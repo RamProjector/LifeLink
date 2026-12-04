@@ -84,6 +84,12 @@ class DatabaseMigrationTest {
 
     private fun insertLegacyRows(old: SQLiteDatabase, version: Int, ownedLegacyRows: Boolean) {
         insertLegacyRequestDraft(old)
+        insertLegacySubmissionAndUpdates(old)
+        insertLegacyRequestRows(old, version)
+        if (ownedLegacyRows) assignLegacyOwnership(old)
+    }
+
+    private fun insertLegacySubmissionAndUpdates(old: SQLiteDatabase) {
         old.execSQL(
             """
             INSERT INTO pending_submissions
@@ -96,6 +102,32 @@ class DatabaseMigrationTest {
             VALUES ('legacy-event', 'SYSTEM', 'Private title', 'Private body', 1, NULL, NULL, 0)
             """.trimIndent(),
         )
+        old.execSQL(
+            """
+            INSERT INTO updates
+            VALUES ('legacy-private-event', 'MESSAGE', 'Private sender', 'Sensitive chat content', 2, 'request-1', 'request', 1)
+            """.trimIndent(),
+        )
+        old.execSQL(
+            """
+            INSERT INTO updates
+            VALUES ('legacy-request-status', 'REQUEST_STATUS', 'Private facility details', 'Patient and location details', 7, 'request-status-1', 'request', 1)
+            """.trimIndent(),
+        )
+        listOf(
+            "CONTACT_SHARE" to "Contact details shared",
+            "LOCATION_SHARE" to "Location shared",
+            "DONOR_RESPONSE" to "A donor responded",
+            "CONTACT_STATUS" to "Contact request updated",
+        ).forEachIndexed { index, (type, _) ->
+            old.execSQL(
+                "INSERT INTO updates VALUES (?, ?, ?, ?, ?, NULL, NULL, 0)",
+                arrayOf("legacy-private-$index", type, "Private title", "Sensitive payload", index + 3),
+            )
+        }
+    }
+
+    private fun insertLegacyRequestRows(old: SQLiteDatabase, version: Int) {
         val ownerColumn = if (version >= 7) "ownerId," else ""
         val ownerValue =
             when (version) {
@@ -125,20 +157,21 @@ class DatabaseMigrationTest {
             )
             """.trimIndent(),
         )
-        if (ownedLegacyRows) {
-            val ownedTables = listOf("emergency_request_drafts", "pending_submissions", "updates")
-            for (table in ownedTables) {
-                old.execSQL("ALTER TABLE `$table` ADD COLUMN ownerId TEXT")
-                old.execSQL("UPDATE `$table` SET ownerId = 'alice'")
-            }
-            old.execSQL(
-                """
-                INSERT INTO pending_submissions (
-                    id, payloadJson, attempts, createdAtEpochMillis
-                ) VALUES ('legacy-null-owner', '{}', 0, 1)
-                """.trimIndent(),
-            )
+    }
+
+    private fun assignLegacyOwnership(old: SQLiteDatabase) {
+        val ownedTables = listOf("emergency_request_drafts", "pending_submissions", "updates")
+        for (table in ownedTables) {
+            old.execSQL("ALTER TABLE `$table` ADD COLUMN ownerId TEXT")
+            old.execSQL("UPDATE `$table` SET ownerId = 'alice'")
         }
+        old.execSQL(
+            """
+            INSERT INTO pending_submissions (
+                id, payloadJson, attempts, createdAtEpochMillis
+            ) VALUES ('legacy-null-owner', '{}', 0, 1)
+            """.trimIndent(),
+        )
     }
 
     private fun openMigratedDatabase(context: Context, name: String): LifeLinkDatabase =
@@ -148,6 +181,8 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration7To8,
                 LifeLinkDatabase.migration8To9,
                 LifeLinkDatabase.migration9To10,
+                LifeLinkDatabase.migration10To11,
+                LifeLinkDatabase.migration11To12,
             )
             .allowMainThreadQueries()
             .build()
@@ -175,10 +210,37 @@ class DatabaseMigrationTest {
             2,
             migrated.pendingSubmissionDao().findById(legacyOwner, "legacy-draft")?.attempts,
         )
-        assertEquals(
-            "Private body",
-            migrated.updateDao().findById(legacyOwner, "legacy-event")?.body,
+        val legacySystemUpdate = migrated.updateDao().findById(legacyOwner, "legacy-event")
+        assertEquals("LifeLink update", legacySystemUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", legacySystemUpdate?.body)
+        assertEquals(1L, legacySystemUpdate?.createdAtEpochMillis)
+        assertEquals(false, legacySystemUpdate?.isRead)
+        val redactedPrivateUpdate = migrated.updateDao().findById(legacyOwner, "legacy-private-event")
+        assertNotNull(redactedPrivateUpdate)
+        assertEquals("New LifeLink message", redactedPrivateUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", redactedPrivateUpdate?.body)
+        assertEquals(2L, redactedPrivateUpdate?.createdAtEpochMillis)
+        assertEquals("request-1", redactedPrivateUpdate?.requestId)
+        assertEquals("request", redactedPrivateUpdate?.actionKey)
+        assertEquals(true, redactedPrivateUpdate?.isRead)
+        val requestStatusUpdate = migrated.updateDao().findById(legacyOwner, "legacy-request-status")
+        assertEquals("Request status updated", requestStatusUpdate?.title)
+        assertEquals("Open LifeLink to view this update.", requestStatusUpdate?.body)
+        assertEquals(7L, requestStatusUpdate?.createdAtEpochMillis)
+        assertEquals("request-status-1", requestStatusUpdate?.requestId)
+        assertEquals("request", requestStatusUpdate?.actionKey)
+        assertEquals(true, requestStatusUpdate?.isRead)
+        val expectedRedactedTitles = mapOf(
+            "legacy-private-0" to "Contact details shared",
+            "legacy-private-1" to "Location shared",
+            "legacy-private-2" to "A donor responded",
+            "legacy-private-3" to "Contact request updated",
         )
+        expectedRedactedTitles.forEach { (id, title) ->
+            val update = migrated.updateDao().findById(legacyOwner, id)
+            assertEquals(title, update?.title)
+            assertEquals("Open LifeLink to view this update.", update?.body)
+        }
         assertNull(migrated.activeRequestDao().observeLatest("bob").first())
         assertTrue(migrated.donorDao().observeRequests("bob").first().isEmpty())
         val expectedOwner = if (version == 8) "alice" else ""
