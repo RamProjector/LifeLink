@@ -235,7 +235,7 @@ class SupabasePasswordRecoveryTest {
             ?: error("Timed out waiting for concurrent token refresh")
         assertEquals("/auth/v1/token", refreshRequest.requestUrl?.encodedPath)
         assertEquals("refresh_token", refreshRequest.requestUrl?.queryParameter("grant_type"))
-        assertEquals("rotated-refresh", refresh.await())
+        assertEquals("refreshed-token", refresh.await())
 
         val result = passwordChange.await()
         assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
