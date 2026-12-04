@@ -203,7 +203,9 @@ class SupabasePasswordRecoveryTest {
         )
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
+                """
+                    {"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
             ),
         )
         // Hold the password-update response while a parallel refresh replaces the
@@ -230,7 +232,9 @@ class SupabasePasswordRecoveryTest {
 
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"access_token":"refreshed-token","refresh_token":"rotated-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
+                """
+                    {"access_token":"refreshed-token","refresh_token":"rotated-refresh","user":{"id":"alice","email":"alice@example.test"}}
+                """.trimIndent(),
             ),
         )
         val refresh = async(Dispatchers.IO) { repository.refreshAccessToken() }
