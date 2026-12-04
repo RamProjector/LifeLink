@@ -3,7 +3,9 @@ package com.lifelink.app.core.auth
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.gson.JsonParser
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -182,6 +184,63 @@ class SupabasePasswordRecoveryTest {
         assertEquals(1, server.requestCount)
         assertEquals("alice", store.session.value?.userId)
         assertEquals("stale-token", store.session.value?.accessToken)
+        store.clear()
+    }
+
+
+    @Test
+    fun passwordChangeSucceedsWhenTheActiveSessionRefreshesDuringTheUpdate() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(AuthSession("expired-token", "refresh-token", "alice", "alice@example.test"))
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"verified-token","refresh_token":"verified-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
+            ),
+        )
+        // Hold the password-update response while a parallel refresh replaces the
+        // active session. The successful password update must still be reported.
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"id":"alice","email":"alice@example.test"}""")
+                .setBodyDelay(2, TimeUnit.SECONDS),
+        )
+
+        val passwordChange = async {
+            repository.changePassword("alice", "current-password", "new-password")
+        }
+        val verification = server.takeRequest(5, TimeUnit.SECONDS)
+            ?: error("Timed out waiting for password verification")
+        assertEquals("/auth/v1/token", verification.requestUrl?.encodedPath)
+        val update = server.takeRequest(5, TimeUnit.SECONDS)
+            ?: error("Timed out waiting for password update")
+        assertEquals("/auth/v1/user", update.requestUrl?.encodedPath)
+        assertEquals("Bearer verified-token", update.getHeader("Authorization"))
+
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"refreshed-token","refresh_token":"rotated-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
+            ),
+        )
+        val refresh = async { repository.refreshAccessToken() }
+        val refreshRequest = server.takeRequest(5, TimeUnit.SECONDS)
+            ?: error("Timed out waiting for concurrent token refresh")
+        assertEquals("/auth/v1/token", refreshRequest.requestUrl?.encodedPath)
+        assertEquals("refresh_token", refreshRequest.requestUrl?.queryParameter("grant_type"))
+        assertEquals("rotated-refresh", refresh.await())
+
+        val result = passwordChange.await()
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        assertEquals("refreshed-token", store.session.value?.accessToken)
+        assertEquals("rotated-refresh", store.session.value?.refreshToken)
         store.clear()
     }
 
