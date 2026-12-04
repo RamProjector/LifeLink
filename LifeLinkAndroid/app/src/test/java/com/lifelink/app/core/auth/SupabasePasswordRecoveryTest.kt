@@ -6,7 +6,6 @@ import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
-import java.util.concurrent.TimeUnit
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -17,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = android.app.Application::class)
@@ -187,7 +187,6 @@ class SupabasePasswordRecoveryTest {
         assertEquals("stale-token", store.session.value?.accessToken)
         store.clear()
     }
-
 
     @Test
     fun passwordChangeSucceedsWhenTheActiveSessionRefreshesDuringTheUpdate() = runBlocking {
