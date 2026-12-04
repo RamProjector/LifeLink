@@ -226,8 +226,6 @@ class SupabaseAuthRepository(
                 }
                 val verifiedToken = verified.accessToken?.takeIf { it.isNotBlank() }
                     ?: error("Supabase did not return a verified session. Please sign in again.")
-                val verifiedRefreshToken = verified.refreshToken?.takeIf { it.isNotBlank() }
-                    ?: error("Supabase did not return a complete verified session. Please sign in again.")
                 require(sessionStore.session.value?.sessionIdentity == currentSession.sessionIdentity) {
                     "Your signed-in session changed. Please sign in again."
                 }
