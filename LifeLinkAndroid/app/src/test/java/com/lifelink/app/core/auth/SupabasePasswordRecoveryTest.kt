@@ -117,7 +117,7 @@ class SupabasePasswordRecoveryTest {
     }
 
     @Test
-    fun passwordChangeReauthenticatesAndUsesTheVerifiedAccountToken() = runBlocking {
+    fun passwordChangeReauthenticatesWithoutReplacingTheActiveSession() = runBlocking {
         val store = AuthSessionStore(
             ApplicationProvider.getApplicationContext<Context>(),
             TestSessionCipher(),
@@ -153,8 +153,8 @@ class SupabasePasswordRecoveryTest {
         assertEquals("/auth/v1/user", update.requestUrl?.encodedPath)
         assertEquals("Bearer verified-token", update.getHeader("Authorization"))
         assertEquals("new-password", JsonParser.parseString(update.body.readUtf8()).asJsonObject.get("password").asString)
-        assertEquals("verified-token", store.session.value?.accessToken)
-        assertEquals("verified-refresh", store.session.value?.refreshToken)
+        assertEquals("stale-token", store.session.value?.accessToken)
+        assertEquals("old-refresh", store.session.value?.refreshToken)
         store.clear()
     }
 
