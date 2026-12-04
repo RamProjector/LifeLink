@@ -3,6 +3,7 @@ package com.lifelink.app.core.auth
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import java.util.concurrent.TimeUnit
@@ -214,14 +215,16 @@ class SupabasePasswordRecoveryTest {
                 .setBodyDelay(2, TimeUnit.SECONDS),
         )
 
-        val passwordChange = async {
+        val passwordChange = async(Dispatchers.IO) {
             repository.changePassword("alice", "current-password", "new-password")
         }
-        val verification = server.takeRequest(5, TimeUnit.SECONDS)
-            ?: error("Timed out waiting for password verification")
+        val verification =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for password verification")
         assertEquals("/auth/v1/token", verification.requestUrl?.encodedPath)
-        val update = server.takeRequest(5, TimeUnit.SECONDS)
-            ?: error("Timed out waiting for password update")
+        val update =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for password update")
         assertEquals("/auth/v1/user", update.requestUrl?.encodedPath)
         assertEquals("Bearer verified-token", update.getHeader("Authorization"))
 
@@ -230,9 +233,10 @@ class SupabasePasswordRecoveryTest {
                 """{"access_token":"refreshed-token","refresh_token":"rotated-refresh","user":{"id":"alice","email":"alice@example.test"}}""",
             ),
         )
-        val refresh = async { repository.refreshAccessToken() }
-        val refreshRequest = server.takeRequest(5, TimeUnit.SECONDS)
-            ?: error("Timed out waiting for concurrent token refresh")
+        val refresh = async(Dispatchers.IO) { repository.refreshAccessToken() }
+        val refreshRequest =
+            server.takeRequest(10, TimeUnit.SECONDS)
+                ?: error("Timed out waiting for concurrent token refresh")
         assertEquals("/auth/v1/token", refreshRequest.requestUrl?.encodedPath)
         assertEquals("refresh_token", refreshRequest.requestUrl?.queryParameter("grant_type"))
         assertEquals("refreshed-token", refresh.await())
