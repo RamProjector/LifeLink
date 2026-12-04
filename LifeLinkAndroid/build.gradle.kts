@@ -1,5 +1,5 @@
 plugins {
-    id("com.android.application") version "9.5.1" apply false
+    id("com.android.application") version "9.5.3" apply false
     // AGP 9 has built-in Kotlin support: the org.jetbrains.kotlin.android
     // plugin must NOT be applied. Keep the Compose compiler plugin aligned with
     // the Kotlin compiler bundled by AGP (2.2.10).
