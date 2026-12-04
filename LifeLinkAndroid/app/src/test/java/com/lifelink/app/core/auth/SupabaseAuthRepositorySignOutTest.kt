@@ -93,6 +93,38 @@ class SupabaseAuthRepositorySignOutTest {
     }
 
     @Test
+    fun sameUserReLoginDuringPushRevocationIsNotSignedOutByPreviousOperation() = runBlocking {
+        val store = newSessionStore()
+        val originalSession = AuthSession(
+            accessToken = "old-access-token",
+            refreshToken = "old-refresh-token",
+            userId = "same-user",
+            email = "user@example.invalid",
+        )
+        store.save(originalSession)
+        val newSession = AuthSession(
+            accessToken = "new-access-token",
+            refreshToken = "new-refresh-token",
+            userId = "same-user",
+            email = "user@example.invalid",
+        )
+        val repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = "",
+            publishableKey = "",
+            revokePushRegistration = {
+                store.save(newSession)
+            },
+        )
+
+        val result = repository.signOut()
+
+        assertFalse(result.isSuccess)
+        assertEquals(newSession, store.session.value)
+        assertEquals("new-access-token", store.accessToken())
+    }
+
+    @Test
     fun remoteSignOutUsesTheAccessTokenRefreshedDuringPushRevocation() = runBlocking {
         val store = newSessionStore()
         val activeSession = AuthSession(
