@@ -228,7 +228,7 @@ class SupabaseAuthRepository(
                     ?: error("Supabase did not return a verified session. Please sign in again.")
                 val verifiedRefreshToken = verified.refreshToken?.takeIf { it.isNotBlank() }
                     ?: error("Supabase did not return a complete verified session. Please sign in again.")
-                require(sessionStore.session.value == currentSession) {
+                require(sessionStore.session.value?.sessionIdentity == currentSession.sessionIdentity) {
                     "Your signed-in session changed. Please sign in again."
                 }
                 val response = authApi.updateUser(
@@ -236,21 +236,12 @@ class SupabaseAuthRepository(
                     "Bearer $verifiedToken",
                     PasswordUpdateRequest(newPassword),
                 )
-                require(sessionStore.session.value == currentSession) {
-                    "Your signed-in session changed. Please sign in again."
-                }
                 if (!response.isSuccessful) {
                     error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
                 }
-                val verifiedSession = AuthSession(
-                    accessToken = verifiedToken,
-                    refreshToken = verifiedRefreshToken,
-                    userId = userId,
-                    email = verified.user?.email ?: currentSession.email,
-                )
-                if (!sessionStore.replace(currentSession, verifiedSession)) {
-                    error("Your session changed during the password update. Please sign in again.")
-                }
+                // Supabase has committed the password change at this point. A concurrent
+                // refresh or same-user re-login must not turn that success into failure
+                // or overwrite the newer local session with the reauthentication response.
                 Unit
             }
         }
@@ -333,10 +324,10 @@ class SupabaseAuthRepository(
                     // Keep the session available during revocation so an expired access
                     // token can be refreshed. Use its refreshed token for Supabase logout.
                     sessionForSignOut = sessionStore.session.value
-                        ?.takeIf { it.userId == activeSession.userId }
+                        ?.takeIf { it.sessionIdentity == activeSession.sessionIdentity }
                         ?: activeSession
-                    // Atomically clear only the session used for this logout. A newer
-                    // sign-in may have replaced it while push revocation was in flight.
+                    // Identity survives refreshes but changes on a new sign-in, even
+                    // when the same account signs in again. Never clear that new session.
                     sessionStore.replace(sessionForSignOut, null)
                 }
                 try {
