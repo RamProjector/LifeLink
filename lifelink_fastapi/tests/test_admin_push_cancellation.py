@@ -48,6 +48,9 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         def first(self):
             return self.values[0] if self.values else None
 
+        def scalars(self):
+            return self
+
     class FakeSession:
         def __init__(self):
             self.calls = []
@@ -66,11 +69,16 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
                     "subscription_id": "subscription-1",
                     "encrypted_subscription": encrypted_subscription,
                 }])
-            if "SELECT delivery.id, subscription.encrypted_subscription" in sql:
+            if "SELECT delivery.id, subscription.user_id, subscription.encrypted_subscription" in sql:
                 return FakeRows([{
                     "id": "delivery-cancelled",
+                    "user_id": "admin-1",
                     "encrypted_subscription": encrypted_subscription,
                 }])
+            if "SELECT user_role.id FROM lifelink_user_roles" in sql:
+                return FakeRows(["role-assignment-1"])
+            if "SELECT mfa_factor.id FROM auth.mfa_factors" in sql:
+                return FakeRows(["factor-1", "factor-2"])
             return FakeRows([])
 
         async def commit(self):
@@ -136,7 +144,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         # final locked ownership check must enforce the same two-factor rule.
         eligibility_queries = [
             sql for sql, _ in session.calls
-            if "auth.mfa_factors AS mfa_factor" in sql
+            if "auth.mfa_factors AS mfa_factor" in sql and "HAVING count(*) >= 2" in sql
         ]
         assert len(eligibility_queries) == 4
         for sql in eligibility_queries:
