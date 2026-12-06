@@ -174,6 +174,15 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             # All thirteen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
+            # Named subject-block constraints are part of the security contract.
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_constraint
+                WHERE conrelid = 'public.lifelink_security_subject_blocks'::regclass
+                  AND conname IN (
+                    'ck_lifelink_security_subject_block_reason',
+                    'ck_lifelink_security_subject_block_revocation_pair'
+                  )
+            """) == 2
 
             # Explicit service_role grants must survive revoked default privileges.
             runtime_tables = (

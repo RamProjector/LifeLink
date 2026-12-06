@@ -357,3 +357,16 @@ def test_preflight_detects_missing_backend_runtime_grants():
     assert "service_role_table:lifelink_security_scanner_runs.UPDATE" in report["migrations"]["022"]["missing"]
     assert report["migrations"]["025"]["status"] == "PARTIAL"
     assert "service_role_table:lifelink_admin_notification_deliveries.INSERT" in report["migrations"]["025"]["missing"]
+
+
+def test_preflight_detects_missing_subject_block_integrity_constraints():
+    report = classify(snapshot(missing={
+        "constraint:ck_lifelink_security_subject_block_reason",
+        "constraint:ck_lifelink_security_subject_block_revocation_pair",
+    }))
+
+    assert report["migrations"]["029"]["status"] == "PARTIAL"
+    assert report["migrations"]["029"]["missing"] == [
+        "constraint:ck_lifelink_security_subject_block_reason",
+        "constraint:ck_lifelink_security_subject_block_revocation_pair",
+    ]

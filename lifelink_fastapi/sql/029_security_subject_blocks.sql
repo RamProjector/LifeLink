@@ -11,9 +11,11 @@ CREATE TABLE IF NOT EXISTS public.lifelink_security_subject_blocks (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     revoked_at TIMESTAMPTZ,
     revoked_by VARCHAR(128),
-    CHECK (length(btrim(reason)) >= 5),
-    CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR
-           (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
+    CONSTRAINT ck_lifelink_security_subject_block_reason
+        CHECK (length(btrim(reason)) >= 5),
+    CONSTRAINT ck_lifelink_security_subject_block_revocation_pair
+        CHECK ((revoked_at IS NULL AND revoked_by IS NULL) OR
+               (revoked_at IS NOT NULL AND revoked_by IS NOT NULL))
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS ux_lifelink_security_subject_blocks_unrevoked_user
