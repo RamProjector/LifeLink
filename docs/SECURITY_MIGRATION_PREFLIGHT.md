@@ -173,7 +173,7 @@ The read-only preflight now classifies migration 031 independently and reports e
 
 ### Migration 031 catalog validity
 
-The 031 preflight does not treat an index name alone as proof of readiness. It separately checks PostgreSQL's `pg_index.indisvalid` and `pg_index.indisready` flags for both IDS indexes. A named but invalid or not-ready index is reported as a partial migration, not as present. The isolated PostgreSQL migration fixture also checks both flags in its source assertions.
+The 031 preflight does not treat an index name alone as proof of readiness. It separately checks PostgreSQL's `pg_index.indisvalid` and `pg_index.indisready` flags for both IDS indexes. Migration 031 also rejects an existing same-name index unless its table, B-tree access method, uniqueness, ordered key columns, ASC/DESC and NULLS FIRST/LAST flags, INCLUDE columns, and normalized partial predicate match the expected definition. This prevents `CREATE INDEX IF NOT EXISTS` from silently accepting a same-name index with an incorrect sort order. The isolated PostgreSQL migration fixture covers both an incorrect index definition and an incorrect sort direction.
 
 ## Migration 030 — sensitive IDS/IPS state access closure
 
