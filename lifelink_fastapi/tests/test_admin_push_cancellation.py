@@ -226,6 +226,7 @@ def test_worker_heartbeat_persists_only_fixed_error_codes_and_bounded_counts():
             error_code="secret provider response with endpoint",
         )
         assert "lifelink_admin_push_worker_heartbeats" in session.statement
+        assert session.statement.count("CAST(:state AS varchar)") == 3
         assert session.parameters["state"] == "degraded"
         assert session.parameters["error_code"] == "worker_sweep_failed"
         assert session.parameters["delivered_count"] == 1000
