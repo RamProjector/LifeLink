@@ -1,7 +1,7 @@
 services:
   # Public API. Keep this aligned with the existing Render Python service.
   - type: web
-    name: lifelink-api
+    name: LifeLink-API
     runtime: python
     rootDir: lifelink_fastapi
     buildCommand: pip install -r requirements.txt
@@ -34,7 +34,7 @@ services:
   # Static administrator console. No Node build is needed: admin-web is plain
   # HTML/CSS/JavaScript and is published directly by Render's static-site CDN.
   - type: web
-    name: lifelink-admin-console
+    name: LifeLink-Admin-Console
     runtime: static
     buildCommand: "true"
     staticPublishPath: admin-web
