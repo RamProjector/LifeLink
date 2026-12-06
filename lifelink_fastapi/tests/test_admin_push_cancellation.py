@@ -75,7 +75,7 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
                     "user_id": "admin-1",
                     "encrypted_subscription": encrypted_subscription,
                 }])
-            if "SELECT user_role.id FROM lifelink_user_roles" in sql:
+            if "SELECT user_role.user_id, user_role.role_id FROM lifelink_user_roles" in sql:
                 return FakeRows(["role-assignment-1"])
             if "SELECT mfa_factor.id FROM auth.mfa_factors" in sql:
                 return FakeRows(["factor-1", "factor-2"])
