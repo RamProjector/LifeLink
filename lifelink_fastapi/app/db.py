@@ -114,7 +114,45 @@ async def verify_production_schema() -> None:
         },
         # Request create/update paths require this migration-owned column.
         "emergency_requests": {"requester_location_source"},
-        "lifelink_security_subject_blocks": {"user_id"},
+        "lifelink_role_security_findings": {
+            "id", "rule_id", "role_key", "severity", "status", "summary",
+            "evidence", "occurrences", "created_at", "last_seen_at",
+            "resolved_at", "correlation_id",
+        },
+        "lifelink_security_scanner_runs": {
+            "scanner_key", "status", "last_started_at", "last_finished_at",
+            "last_succeeded_at", "last_failed_at", "last_findings",
+            "last_duration_ms", "consecutive_failures", "last_error_code",
+            "updated_at",
+        },
+        "lifelink_admin_push_subscriptions": {
+            "id", "user_id", "endpoint_hash", "encrypted_subscription",
+            "encryption_key_version", "created_at", "last_seen_at", "revoked_at",
+        },
+        "lifelink_admin_notification_deliveries": {
+            "id", "source_type", "source_id", "subscription_id", "payload",
+            "status", "attempt_count", "next_attempt_at", "created_at",
+            "updated_at", "sent_at", "last_error_code",
+        },
+        "lifelink_admin_mfa_recovery_approvals": {
+            "id", "ticket_reference", "target_user_id", "operator_user_id",
+            "approved_at", "expires_at", "consumed_at",
+        },
+        "lifelink_security_subject_blocks": {
+            "id", "user_id", "blocked_until", "reason", "created_by",
+            "created_at", "revoked_at", "revoked_by",
+        },
+        "lifelink_admin_push_worker_heartbeats": {
+            "worker_id", "state", "started_at", "last_heartbeat_at",
+            "last_success_at", "consecutive_failures", "last_error_code",
+            "last_delivered_count", "updated_at",
+        },
+        "lifelink_push_delivery_outcomes": {
+            "delivery_id", "event_type", "event_key", "recipient_user_id",
+            "state", "http_status", "error_code", "attempt_count",
+            "first_attempt_at", "last_attempt_at", "last_success_at",
+            "updated_at",
+        },
     }
     required_triggers = {
         ("audit_events", "trg_lifelink_normalize_audit_event"),
