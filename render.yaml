@@ -1,10 +1,12 @@
 services:
+  # Public API. Keep this aligned with the existing Render Python service.
   - type: web
     name: lifelink-api
-    runtime: docker
+    runtime: python
     rootDir: lifelink_fastapi
-    dockerfilePath: ./Dockerfile
-    healthCheckPath: /health/ready
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main_postgres:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: LIFELINK_DATABASE_URL
         sync: false
@@ -16,15 +18,23 @@ services:
         value: "authenticated"
       - key: SUPABASE_JWT_ISSUER
         sync: false
+      - key: LIFELINK_CORS_ORIGINS
+        value: "https://lifelink-admin-console.onrender.com"
       - key: LIFELINK_REQUIRE_VERIFIED_DONORS
         value: "false"
       - key: DB_POOL_SIZE
         value: "3"
       - key: DB_MAX_OVERFLOW
         value: "5"
-      # Push notifications stay disabled until this is set: app/fcm.py enables FCM
-      # only when FIREBASE_SERVICE_ACCOUNT_JSON is present. Paste the Firebase
-      # service-account JSON as the value in the Render dashboard; it is a secret
-      # and must never be committed to the repository.
+      # Push notifications stay disabled until this is set. Never commit the
+      # Firebase service-account JSON; configure it as a Render secret.
       - key: FIREBASE_SERVICE_ACCOUNT_JSON
         sync: false
+
+  # Static administrator console. No Node build is needed: admin-web is plain
+  # HTML/CSS/JavaScript and is published directly by Render's static-site CDN.
+  - type: web
+    name: lifelink-admin-console
+    runtime: static
+    buildCommand: "true"
+    staticPublishPath: admin-web
