@@ -121,6 +121,38 @@ def test_031_rejects_an_existing_index_with_the_wrong_definition(pg_url):
     asyncio.run(scenario())
 
 
+
+def test_031_rejects_an_existing_index_with_wrong_sort_direction(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            for filename in (
+                "021_role_policy_integrity_findings.sql",
+                "022_security_scanner_health.sql",
+                "023_rbac_assigned_by_index.sql",
+                "024_three_product_roles.sql",
+                "025_admin_web_push_delivery.sql",
+                "026_audit_event_contract.sql",
+                "027_admin_mfa_two_operator_recovery.sql",
+                "028_admin_mfa_recovery_permission.sql",
+                "029_security_subject_blocks.sql",
+                "030_security_alerts_and_sessions_rls.sql",
+            ):
+                await apply(conn, filename)
+            await conn.execute(
+                "CREATE INDEX ix_audit_events_denied_peer_time "
+                'ON public.audit_events (ip_address ASC, "timestamp" ASC) '
+                "INCLUDE (actor_id, action) "
+                "WHERE outcome = 'denied' AND ip_address IS NOT NULL"
+            )
+            with pytest.raises(asyncpg.RaiseError, match="sort direction"):
+                await apply(conn, "031_ids_ips_audit_correlation_indexes.sql")
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
 def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
     async def scenario():
         conn = await connect(pg_url)
