@@ -143,9 +143,30 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
             assert "mfa_factor.factor_type = 'totp'" in sql
             assert "mfa_factor.status = 'verified'" in sql
             assert "HAVING count(*) >= 2" in sql
-        ownership = next(sql for sql in eligibility_queries if "FOR UPDATE OF subscription, delivery" in sql)
-        assert "subscription.revoked_at IS NULL" in ownership
-        assert "user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp()" in ownership
+            assert "assigned_role.role_key = 'admin'" in sql
+            assert "user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp()" in sql
+
+        cleanup_queries = [
+            sql for sql in eligibility_queries
+            if sql.lstrip().startswith("UPDATE lifelink_admin_")
+        ]
+        assert len(cleanup_queries) == 2
+        for sql in cleanup_queries:
+            assert "subscription.user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))" in sql
+            assert "OR NOT EXISTS (" in sql
+
+        delivery_gates = [
+            sql for sql in eligibility_queries
+            if sql.lstrip().startswith("SELECT delivery.id")
+        ]
+        assert len(delivery_gates) == 2
+        for sql in delivery_gates:
+            assert "subscription.revoked_at IS NULL" in sql
+            assert "subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[]))" in sql
+
+        ownership = next(sql for sql in delivery_gates if "FOR UPDATE OF subscription, delivery" in sql)
+        assert "subscription.id = :subscription_id" in ownership
+        assert "delivery.attempt_count = :attempt" in ownership
 
     asyncio.run(run())
 
