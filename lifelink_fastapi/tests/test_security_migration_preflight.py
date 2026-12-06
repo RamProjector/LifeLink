@@ -58,6 +58,9 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
             for item in present
             if item.startswith("service_role_sequence:")
         ],
+        "audit_duplicate_log_ids": 0,
+        "audit_invalid_actions": 0,
+        "audit_invalid_outcomes": 0,
         "rbac": {
             "legacy_role_assignments": legacy_assignments,
             "target_roles_present": 3,
@@ -370,3 +373,18 @@ def test_preflight_detects_missing_subject_block_integrity_constraints():
         "constraint:ck_lifelink_security_subject_block_reason",
         "constraint:ck_lifelink_security_subject_block_revocation_pair",
     ]
+
+
+def test_026_blocks_duplicate_audit_ids_and_invalid_legacy_contract_values():
+    duplicate_data = snapshot()
+    duplicate_data["audit_duplicate_log_ids"] = 2
+    duplicate_report = classify(duplicate_data)
+    assert duplicate_report["migrations"]["026"]["status"] == "BLOCKED_AUDIT_DATA_CONFLICTS"
+    assert "audit_data_guard:clean" in duplicate_report["migrations"]["026"]["missing"]
+
+    invalid_data = snapshot()
+    invalid_data["audit_invalid_actions"] = 1
+    invalid_data["audit_invalid_outcomes"] = 1
+    invalid_report = classify(invalid_data)
+    assert invalid_report["migrations"]["026"]["status"] == "BLOCKED_AUDIT_DATA_CONFLICTS"
+    assert "audit_data_guard:clean" in invalid_report["migrations"]["026"]["missing"]
