@@ -28,6 +28,16 @@ SELECT
   COALESCE((SELECT array_agg(table_name || '.' || column_name || '.' || data_type
       ORDER BY table_name, column_name)
     FROM information_schema.columns WHERE table_schema = 'public'), ARRAY[]::text[]) AS column_types,
+  COALESCE((SELECT count(*)::bigint FROM (
+      SELECT log_id FROM public.audit_events
+      WHERE log_id IS NOT NULL GROUP BY log_id HAVING count(*) > 1
+    ) duplicate_ids), 0) AS audit_duplicate_log_ids,
+  COALESCE((SELECT count(*)::bigint FROM public.audit_events
+    WHERE actions IS NOT NULL AND actions NOT IN ('ADD', 'EDIT', 'DELETE', 'OTHER')),
+    0) AS audit_invalid_actions,
+  COALESCE((SELECT count(*)::bigint FROM public.audit_events
+    WHERE outcome IS NOT NULL AND outcome NOT IN ('success', 'denied', 'failed', 'error')),
+    0) AS audit_invalid_outcomes,
   COALESCE((SELECT array_agg(indexname::text ORDER BY indexname)
     FROM pg_indexes WHERE schemaname = 'public'), ARRAY[]::text[]) AS indexes,
   COALESCE((SELECT array_agg(idx.relname::text ORDER BY idx.relname)
@@ -276,6 +286,7 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "column:audit_events.device_used", "column:audit_events.outcome",
             "column:audit_events.target_type", "column:audit_events.target_id",
             "column:audit_events.correlation_id", "index:ux_audit_events_log_id",
+            "valid_index:ux_audit_events_log_id", "audit_data_guard:clean",
             "index:ix_audit_events_actions_timestamp",
             "index:ix_audit_events_session_id", "index:ix_audit_events_correlation_id",
             "constraint:ck_audit_events_actions", "constraint:ck_audit_events_outcome",
@@ -392,6 +403,11 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
+    found["audit_data_guard:clean"] = (
+        snapshot.get("audit_duplicate_log_ids", 0) == 0
+        and snapshot.get("audit_invalid_actions", 0) == 0
+        and snapshot.get("audit_invalid_outcomes", 0) == 0
+    )
     found["role_registry:requester,donor,admin"] = (
         rbac["target_roles_present"] == 3 and rbac["total_roles"] == 3
     )
@@ -429,6 +445,8 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         missing = [item for item in requirements if not found.get(item, False)]
         if migration == "024" and rbac["legacy_role_assignments"] > 0:
             status = "BLOCKED_LEGACY_ASSIGNMENTS"
+        elif migration == "026" and not found["audit_data_guard:clean"]:
+            status = "BLOCKED_AUDIT_DATA_CONFLICTS"
         elif not missing:
             status = "PRESENT"
         elif len(missing) == len(requirements):
