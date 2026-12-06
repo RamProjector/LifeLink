@@ -46,7 +46,7 @@ SET
             WHEN regexp_split_to_array(lower(action), '[^a-z]+') && ARRAY[
                 'add','added','create','created','insert','inserted','request','requested','share','shared',
                 'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
-                'enroll','enrolled'
+                'enroll','enrolled','enrollment'
             ]::text[] THEN 'ADD'
             ELSE 'OTHER'
         END
@@ -180,7 +180,7 @@ BEGIN
         ELSIF tokens && ARRAY[
             'add','added','create','created','insert','inserted','request','requested','share','shared',
             'send','sent','save','saved','block','blocked','report','reported','assign','assigned',
-            'enroll','enrolled'
+            'enroll','enrolled','enrollment'
         ] THEN
             NEW.actions := 'ADD';
         ELSE

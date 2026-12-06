@@ -117,6 +117,7 @@ async def verify_production_schema() -> None:
         "lifelink_security_subject_blocks": {"user_id"},
     }
     required_triggers = {
+        ("audit_events", "trg_lifelink_normalize_audit_event"),
         ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
         ("lifelink_role_security_findings", "trg_lifelink_role_finding_admin_push"),
     }
@@ -148,6 +149,30 @@ async def verify_production_schema() -> None:
         "lifelink_user_roles",
         "lifelink_admin_mfa_recovery_approvals",
         "lifelink_security_subject_blocks",
+    }
+    required_indexes = {
+        "ux_audit_events_log_id",
+        "ix_audit_events_actions_timestamp",
+        "ix_audit_events_session_id",
+        "ix_audit_events_correlation_id",
+        "ix_audit_events_denied_peer_time",
+        "ix_audit_events_denied_actor_action_time",
+        "ix_lifelink_user_roles_assigned_by",
+        "ix_lifelink_recovery_active_approvals",
+        "ix_lifelink_security_subject_blocks_expiry",
+        "ix_lifelink_admin_push_worker_heartbeat",
+        "ix_lifelink_push_delivery_outcomes_recent",
+        "ix_lifelink_push_delivery_outcomes_retry",
+        "ix_lifelink_security_scanner_runs_status",
+        "ix_lifelink_admin_push_subscriptions_user_active",
+        "ix_lifelink_admin_notification_delivery_due",
+    }
+    required_constraints = {
+        ("audit_events", "ck_audit_events_actions"),
+        ("audit_events", "ck_audit_events_outcome"),
+        ("lifelink_admin_mfa_recovery_approvals", "ck_lifelink_recovery_expiry"),
+        ("lifelink_admin_mfa_recovery_approvals", "ck_lifelink_recovery_operator_not_target"),
+        ("lifelink_admin_mfa_recovery_approvals", "uq_lifelink_recovery_operator_ticket"),
     }
     required_rls_tables = {
         "audit_events",
@@ -231,6 +256,43 @@ async def verify_production_schema() -> None:
         ))
         if not restriction_index:
             missing.append("index:lifelink_security_subject_blocks(user_id) WHERE revoked_at IS NULL")
+        missing_indexes = await connection.execute(
+            text(
+                "SELECT required.index_name FROM unnest(CAST(:index_names AS text[])) "
+                "AS required(index_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_class index_row "
+                "JOIN pg_namespace namespace ON namespace.oid = index_row.relnamespace "
+                "JOIN pg_index index_definition ON index_definition.indexrelid = index_row.oid "
+                "WHERE namespace.nspname = 'public' AND index_row.relname = required.index_name "
+                "AND index_definition.indisvalid AND index_definition.indisready"
+                ") ORDER BY required.index_name"
+            ),
+            {"index_names": sorted(required_indexes)},
+        )
+        missing.extend(f"index:{row[0]}" for row in missing_indexes.fetchall())
+        missing_constraints = await connection.execute(
+            text(
+                "SELECT required.table_name, required.constraint_name "
+                "FROM unnest(CAST(:table_names AS text[]), CAST(:constraint_names AS text[])) "
+                "AS required(table_name, constraint_name) "
+                "WHERE NOT EXISTS ("
+                "SELECT 1 FROM pg_constraint constraint_row "
+                "JOIN pg_class relation ON relation.oid = constraint_row.conrelid "
+                "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
+                "WHERE namespace.nspname = 'public' AND relation.relname = required.table_name "
+                "AND constraint_row.conname = required.constraint_name "
+                "AND constraint_row.convalidated"
+                ") ORDER BY required.table_name, required.constraint_name"
+            ),
+            {
+                "table_names": [item[0] for item in sorted(required_constraints)],
+                "constraint_names": [item[1] for item in sorted(required_constraints)],
+            },
+        )
+        missing.extend(
+            f"constraint:{row[0]}.{row[1]}" for row in missing_constraints.fetchall()
+        )
         backend_rls_access = await connection.execute(
             text(
                 "WITH required(table_name, privileges) AS (VALUES "
