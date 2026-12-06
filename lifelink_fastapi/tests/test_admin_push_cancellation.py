@@ -132,6 +132,21 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         claim = next(sql for sql, _ in session.calls if "ORDER BY delivery.next_attempt_at" in sql)
         assert "delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown'" in claim
 
+        # Both stale-subscription cleanup queries, delivery claiming, and the
+        # final locked ownership check must enforce the same two-factor rule.
+        eligibility_queries = [
+            sql for sql, _ in session.calls
+            if "auth.mfa_factors AS mfa_factor" in sql
+        ]
+        assert len(eligibility_queries) == 4
+        for sql in eligibility_queries:
+            assert "mfa_factor.factor_type = 'totp'" in sql
+            assert "mfa_factor.status = 'verified'" in sql
+            assert "HAVING count(*) >= 2" in sql
+        ownership = next(sql for sql in eligibility_queries if "FOR UPDATE OF subscription, delivery" in sql)
+        assert "subscription.revoked_at IS NULL" in ownership
+        assert "user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp()" in ownership
+
     asyncio.run(run())
 
 
