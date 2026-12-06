@@ -118,46 +118,53 @@ preflight to print user identifiers or commit live catalog output.
 
 ## Backup creation and restore verification
 
-The repository includes a PostgreSQL custom-format backup utility. From
-`lifelink_fastapi/`, run it only in an approved environment with the trusted
-connection supplied through the environment (never as a command-line
-argument):
+**Do not use `scripts/backup_postgres.py` to back up a Supabase-managed
+production database.** That helper uses raw `pg_dump` and is intended for
+ordinary PostgreSQL instances. Supabase documents its CLI wrapper because it
+applies platform-specific filtering to exclude internal schemas and reserved
+roles; raw `pg_dump` can include Supabase internals and cause restore errors.
+
+For the hosted Supabase project, use the Supabase CLI in an approved secure
+environment with Docker available and the project linked/authenticated. Keep
+all output on approved encrypted storage with restricted access; never put
+production exports in the repository, CI artifacts, chat, or an unencrypted
+workspace.
+
+Export the hosted database in three platform-filtered files:
 
 ```sh
-LIFELINK_DATABASE_URL='postgresql://…' \
-  python scripts/backup_postgres.py --output-dir /secure/encrypted-volume/lifelink
+supabase link --project-ref "$SUPABASE_PROJECT_REF"
+supabase db dump --linked -f /secure/encrypted-volume/lifelink/roles.sql --role-only
+supabase db dump --linked -f /secure/encrypted-volume/lifelink/schema.sql
+supabase db dump --linked -f /secure/encrypted-volume/lifelink/data.sql --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 ```
 
-The utility uses `pg_dump` without owner metadata and preserves ACLs by default
-so grants and revocations survive restore. An explicit `--no-acl` option is
-available only when the operator has a separate, verified grant-reconstruction
-plan. It validates the archive
-table of contents with `pg_restore --list`, and writes a SHA-256 checksum and
-JSON manifest. It creates a private output directory (mode 0700) and private
-archive/metadata files (mode 0600), refuses timestamp collisions, and removes
-partial temporary output on failure. The manifest explicitly records
-`restore_rehearsal_completed: false`; archive-list validation is not a restore
-test.
+The CLI requires Docker because it runs the PostgreSQL dump tooling in a
+Supabase Postgres container. Use the linked-project flow so database passwords
+and connection strings are not embedded in committed scripts or command
+history. Protect the directory and exported files (directory mode 0700, files
+mode 0600), and create SHA-256 checksums and a manifest alongside the exports.
 
-**Important:** the utility does not encrypt the dump. The output path must
-already be on approved encrypted storage with controlled access and retention.
-Do not write a production dump to a repository workspace, CI artifact, chat,
-or ordinary unencrypted disk. Keep the checksum and manifest alongside the
-archive in the same protected evidence store.
+A database dump includes database schema and rows, including Auth database
+records, but it does **not** include the binary objects stored through the
+Supabase Storage API. Back up Storage objects separately if any exist. Auth
+provider settings, API/JWT secrets, Edge Functions, SMTP configuration, and
+other project-level settings also need separate inventory and protected
+backup; do not assume the SQL exports cover them.
 
-The disposable PostgreSQL integration test
-`tests/test_backup_postgres_integration.py` creates a synthetic source
-database, dumps it, restores it into a separate empty database, and compares
-the restored probe rows. The migration-rehearsal workflow runs this test with
-the backup unit tests. This proves the utility's isolated test path only; it
-does not prove that a production backup exists, that every production object
-and row is restorable, or that the restored application is operational.
+Before production migration approval, restore the roles, schema, and data
+exports into an isolated production-shaped non-production Supabase project.
+Verify the restore completes without SQL errors, compare schema fingerprints,
+check approved row-count/data-integrity controls (including Auth identities
+and audit events), and record restore duration and outcome. Never test a
+restore over the live production project.
 
-Before production migration approval, obtain a separately verified full
-logical backup, validate its checksum, restore it into an isolated
-production-shaped non-production database, compare schema fingerprints and
-approved row-count/data-integrity checks, and record the restore duration and
-result. Do not run a production restore over the live database as a test.
+The repository's `tests/test_backup_postgres_integration.py` creates a
+synthetic ordinary PostgreSQL source, dumps it, restores it into a separate
+empty database, and compares probe rows and ACLs. This validates the generic
+helper only. It is not evidence that a Supabase production backup exists or
+that Supabase platform-specific schemas, Auth settings, or Storage objects
+have been backed up or restored.
 
 
 Migration 029 adds the backend-only `lifelink_security_subject_blocks` ledger for temporary application-level account restrictions. The marker preflight checks the table, active-user unique index, expiry index, and RLS flag. The SQL migration explicitly grants the trusted `service_role` SELECT/INSERT/UPDATE while leaving client roles without direct access. Review the definition-level fingerprint's grant rows as part of the normal privilege review. The control blocks authenticated LifeLink API access only; it does not disable the Supabase Auth identity or revoke refresh tokens.
