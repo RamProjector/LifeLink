@@ -324,3 +324,13 @@ def test_preflight_failure_preserves_only_a_safe_database_sqlstate(monkeypatch, 
     assert report["error_code"] == "08001"
     assert "db.internal" not in json.dumps(report)
     assert "secret" not in json.dumps(report)
+
+def test_027_detects_a_partially_created_recovery_approval_table():
+    report = classify(snapshot(missing={
+        "column:lifelink_admin_mfa_recovery_approvals.operator_user_id"
+    }))
+
+    assert report["migrations"]["027"]["status"] == "PARTIAL"
+    assert report["migrations"]["027"]["missing"] == [
+        "column:lifelink_admin_mfa_recovery_approvals.operator_user_id"
+    ]
