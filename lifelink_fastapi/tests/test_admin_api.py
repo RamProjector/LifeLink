@@ -2569,7 +2569,13 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
                 return Result([("audit_events", "ck_audit_events_actions")])
             if "has_table_privilege" in sql:
                 return Result([])
-            return Result([("log_id",)])
+            if "information_schema.columns" in sql:
+                table_name = parameters["table_name"]
+                if table_name == "audit_events":
+                    return Result([("log_id",)])
+                if table_name == "lifelink_admin_mfa_recovery_approvals":
+                    return Result([("operator_user_id",)])
+                return Result([])
 
     class ConnectionContext:
         async def __aenter__(self):
@@ -2590,6 +2596,7 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
     assert "table:messages" in str(error.value)
     assert "trigger:lifelink_security_alerts.trg_lifelink_alert_admin_push" in str(error.value)
     assert "column:audit_events.log_id" in str(error.value)
+    assert "column:lifelink_admin_mfa_recovery_approvals.operator_user_id" in str(error.value)
 
 
 def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(monkeypatch):
