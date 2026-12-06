@@ -2576,6 +2576,7 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
                 if table_name == "lifelink_admin_mfa_recovery_approvals":
                     return Result([("operator_user_id",)])
                 return Result([])
+            return Result([])
 
     class ConnectionContext:
         async def __aenter__(self):
