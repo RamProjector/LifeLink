@@ -450,7 +450,7 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
         user_id = str(owned["user_id"])
         role_locks = await session.execute(
             text(
-                "SELECT user_role.id FROM lifelink_user_roles AS user_role "
+                "SELECT user_role.user_id, user_role.role_id FROM lifelink_user_roles AS user_role "
                 "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
                 "WHERE user_role.user_id::text = :user_id "
                 "AND assigned_role.role_key = 'admin' "
