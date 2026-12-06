@@ -345,3 +345,15 @@ def test_preflight_detects_missing_integrity_constraints_in_delivery_tables():
     assert "constraint:lifelink_admin_notification_deliveries_status_check" in report["migrations"]["025"]["missing"]
     assert report["migrations"]["033"]["status"] == "PARTIAL"
     assert "constraint:uq_lifelink_push_delivery_event_recipient" in report["migrations"]["033"]["missing"]
+
+
+def test_preflight_detects_missing_backend_runtime_grants():
+    report = classify(snapshot(missing={
+        "service_role_table:lifelink_security_scanner_runs.UPDATE",
+        "service_role_table:lifelink_admin_notification_deliveries.INSERT",
+    }))
+
+    assert report["migrations"]["022"]["status"] == "PARTIAL"
+    assert "service_role_table:lifelink_security_scanner_runs.UPDATE" in report["migrations"]["022"]["missing"]
+    assert report["migrations"]["025"]["status"] == "PARTIAL"
+    assert "service_role_table:lifelink_admin_notification_deliveries.INSERT" in report["migrations"]["025"]["missing"]

@@ -175,6 +175,31 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             for filename in migrations:
                 await apply(conn, filename)
 
+            # Explicit service_role grants must survive revoked default privileges.
+            runtime_tables = (
+                "lifelink_role_security_findings",
+                "lifelink_security_scanner_runs",
+                "lifelink_admin_push_subscriptions",
+                "lifelink_admin_notification_deliveries",
+            )
+            for table in runtime_tables:
+                await conn.execute(
+                    f"REVOKE SELECT, INSERT, UPDATE ON TABLE public.{table} FROM service_role"
+                )
+            for filename in (
+                "021_role_policy_integrity_findings.sql",
+                "022_security_scanner_health.sql",
+                "025_admin_web_push_delivery.sql",
+            ):
+                await apply(conn, filename)
+            for table in runtime_tables:
+                for privilege in ("SELECT", "INSERT", "UPDATE"):
+                    assert await conn.fetchval(
+                        "SELECT has_table_privilege('service_role', $1, $2)",
+                        f"public.{table}",
+                        privilege,
+                    ) is True
+
             role_keys = await conn.fetch(
                 "SELECT role_key FROM public.lifelink_roles ORDER BY role_key"
             )

@@ -51,6 +51,9 @@ BEGIN
         REVOKE ALL ON TABLE lifelink_admin_push_subscriptions FROM authenticated;
         REVOKE ALL ON TABLE lifelink_admin_notification_deliveries FROM authenticated;
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.lifelink_admin_push_subscriptions, public.lifelink_admin_notification_deliveries TO service_role;
+    END IF;
 END;
 $role_guard$;
 

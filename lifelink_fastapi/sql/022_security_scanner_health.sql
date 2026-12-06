@@ -30,6 +30,9 @@ BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
         REVOKE ALL ON TABLE lifelink_security_scanner_runs FROM authenticated;
     END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'service_role') THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.lifelink_security_scanner_runs TO service_role;
+    END IF;
 END;
 $role_guard$;
 
