@@ -113,7 +113,7 @@ def test_031_rejects_an_existing_index_with_the_wrong_definition(pg_url):
                 "CREATE INDEX ix_audit_events_denied_peer_time "
                 "ON public.audit_events (actor_id) WHERE outcome = 'denied'"
             )
-            with pytest.raises(asyncpg.RaiseError, match="unexpected table, key, INCLUDE, or predicate"):
+            with pytest.raises(asyncpg.RaiseError, match="unexpected table, access method"):
                 await apply(conn, "031_ids_ips_audit_correlation_indexes.sql")
         finally:
             await conn.close()
