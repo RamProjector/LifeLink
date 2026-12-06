@@ -400,12 +400,12 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
         delivery_id = row["id"]
         subscription_id = row["subscription_id"]
         attempt = int(row["attempt"])
-        # Lock both rows through the provider call. This prevents a concurrent
-        # unsubscribe/revocation from committing before a send that has not yet
-        # started, and prevents another worker from reclaiming this attempt.
+        # Hold subscription/delivery locks and authorization-row share locks
+        # through the provider call. This closes the race where an admin role
+        # or verified TOTP factor is revoked after the eligibility query.
         ownership = await session.execute(
             text(
-                "SELECT delivery.id, subscription.encrypted_subscription "
+                "SELECT delivery.id, subscription.user_id, subscription.encrypted_subscription "
                 "FROM lifelink_admin_notification_deliveries AS delivery "
                 "JOIN lifelink_admin_push_subscriptions AS subscription "
                 "ON subscription.id = delivery.subscription_id "
@@ -418,10 +418,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 "WHERE user_role.user_id::text = subscription.user_id "
                 "AND assigned_role.role_key = 'admin' "
                 "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())) "
-            "AND EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
-            "WHERE mfa_factor.user_id::text = subscription.user_id "
-            "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
-            "GROUP BY mfa_factor.user_id HAVING count(*) >= 2) "
+                "AND EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
+                "WHERE mfa_factor.user_id::text = subscription.user_id "
+                "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+                "GROUP BY mfa_factor.user_id HAVING count(*) >= 2) "
                 "FOR UPDATE OF subscription, delivery"
             ),
             {
@@ -438,6 +438,42 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                     "UPDATE lifelink_admin_notification_deliveries "
                     "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
                     "last_error_code = 'subscription_revoked' "
+                    "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
+                ),
+                {"delivery_id": delivery_id, "attempt": attempt},
+            )
+            await session.commit()
+            continue
+
+        # FOR SHARE blocks concurrent updates/deletes of the authorization rows
+        # until this transaction commits after the provider attempt.
+        user_id = str(owned["user_id"])
+        role_locks = await session.execute(
+            text(
+                "SELECT user_role.id FROM lifelink_user_roles AS user_role "
+                "JOIN lifelink_roles AS assigned_role ON assigned_role.id = user_role.role_id "
+                "WHERE user_role.user_id::text = :user_id "
+                "AND assigned_role.role_key = 'admin' "
+                "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp()) "
+                "FOR SHARE OF user_role"
+            ),
+            {"user_id": user_id},
+        )
+        factor_locks = await session.execute(
+            text(
+                "SELECT mfa_factor.id FROM auth.mfa_factors AS mfa_factor "
+                "WHERE mfa_factor.user_id::text = :user_id "
+                "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+                "FOR SHARE OF mfa_factor"
+            ),
+            {"user_id": user_id},
+        )
+        if not role_locks.scalars().all() or len(factor_locks.scalars().all()) < 2:
+            await session.execute(
+                text(
+                    "UPDATE lifelink_admin_notification_deliveries "
+                    "SET status = 'failed', next_attempt_at = now(), updated_at = now(), "
+                    "last_error_code = 'admin_access_revoked' "
                     "WHERE id = :delivery_id AND status = 'sending' AND attempt_count = :attempt"
                 ),
                 {"delivery_id": delivery_id, "attempt": attempt},
