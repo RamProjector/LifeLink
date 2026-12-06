@@ -2,10 +2,32 @@ name: Isolated PostgreSQL migration rehearsal
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "lifelink_fastapi/sql/**"
+      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
+      - "lifelink_fastapi/tests/test_security_migration_preflight.py"
+      - "lifelink_fastapi/scripts/security_migration_preflight.py"
+      - "lifelink_fastapi/scripts/security_schema_fingerprint.py"
+      - "lifelink_fastapi/tests/test_security_schema_fingerprint.py"
+      - "lifelink_fastapi/scripts/backup_postgres.py"
+      - "lifelink_fastapi/tests/test_backup_postgres.py"
+      - "lifelink_fastapi/tests/test_backup_postgres_integration.py"
+      - ".github/workflows/postgres-migration-rehearsal.yml"
   pull_request:
     branches: [main]
     paths:
       - "lifelink_fastapi/sql/**"
+      - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
+      - "lifelink_fastapi/tests/test_security_migration_preflight.py"
+      - "lifelink_fastapi/scripts/security_migration_preflight.py"
+      - "lifelink_fastapi/scripts/security_schema_fingerprint.py"
+      - "lifelink_fastapi/tests/test_security_schema_fingerprint.py"
+      - "lifelink_fastapi/scripts/backup_postgres.py"
+      - "lifelink_fastapi/tests/test_backup_postgres.py"
+      - "lifelink_fastapi/tests/test_backup_postgres_integration.py"
+      - ".github/workflows/postgres-migration-rehearsal.yml"      - "lifelink_fastapi/sql/**"
       - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
       - "lifelink_fastapi/tests/test_security_migration_preflight.py"
       - "lifelink_fastapi/scripts/security_migration_preflight.py"
