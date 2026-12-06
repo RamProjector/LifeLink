@@ -2565,6 +2565,8 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
                 return Result([("messages",)])
             if "pg_trigger" in sql:
                 return Result([("lifelink_security_alerts", "trg_lifelink_alert_admin_push")])
+            if "pg_constraint" in sql:
+                return Result([("audit_events", "ck_audit_events_actions")])
             if "has_table_privilege" in sql:
                 return Result([])
             return Result([("log_id",)])
