@@ -273,7 +273,7 @@ def _send_web_push(
 
 
 async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) -> int:
-    """Deliver only to currently allowlisted admins with an active, non-expired admin role; persist retries and revocations."""
+    """Deliver only to allowlisted admins with an active admin role and two verified TOTP factors."""
     allowed_ids = sorted({str(item).strip() for item in allowed_admin_ids if str(item).strip()})
     if not allowed_ids:
         # Fail closed without mutating subscriptions if the server allowlist is absent.
@@ -310,7 +310,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "WHERE user_role.user_id::text = subscription.user_id "
             "AND assigned_role.role_key = 'admin' "
             "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())"
-            "))"
+            ") OR NOT EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
+            "WHERE mfa_factor.user_id::text = subscription.user_id "
+            "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+            "GROUP BY mfa_factor.user_id HAVING count(*) >= 2))"
             ")"
         ),
         {"allowed_admin_ids": allowed_ids},
@@ -325,7 +328,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "WHERE user_role.user_id::text = subscription.user_id "
             "AND assigned_role.role_key = 'admin' "
             "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())"
-            "))"
+            ") OR NOT EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
+            "WHERE mfa_factor.user_id::text = subscription.user_id "
+            "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+            "GROUP BY mfa_factor.user_id HAVING count(*) >= 2))"
         ),
         {"allowed_admin_ids": allowed_ids},
     )
@@ -361,6 +367,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
             "WHERE user_role.user_id::text = subscription.user_id "
             "AND assigned_role.role_key = 'admin' "
             "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())) "
+            "AND EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
+            "WHERE mfa_factor.user_id::text = subscription.user_id "
+            "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+            "GROUP BY mfa_factor.user_id HAVING count(*) >= 2) "
             "ORDER BY delivery.next_attempt_at, delivery.created_at "
             "LIMIT :batch_size FOR UPDATE OF delivery SKIP LOCKED"
         ),
@@ -408,6 +418,10 @@ async def deliver_pending(session: AsyncSession, allowed_admin_ids: set[str]) ->
                 "WHERE user_role.user_id::text = subscription.user_id "
                 "AND assigned_role.role_key = 'admin' "
                 "AND (user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp())) "
+            "AND EXISTS (SELECT 1 FROM auth.mfa_factors AS mfa_factor "
+            "WHERE mfa_factor.user_id::text = subscription.user_id "
+            "AND mfa_factor.factor_type = 'totp' AND mfa_factor.status = 'verified' "
+            "GROUP BY mfa_factor.user_id HAVING count(*) >= 2) "
                 "FOR UPDATE OF subscription, delivery"
             ),
             {
