@@ -334,3 +334,14 @@ def test_027_detects_a_partially_created_recovery_approval_table():
     assert report["migrations"]["027"]["missing"] == [
         "column:lifelink_admin_mfa_recovery_approvals.operator_user_id"
     ]
+
+def test_preflight_detects_missing_integrity_constraints_in_delivery_tables():
+    report = classify(snapshot(missing={
+        "constraint:lifelink_admin_notification_deliveries_status_check",
+        "constraint:uq_lifelink_push_delivery_event_recipient",
+    }))
+
+    assert report["migrations"]["025"]["status"] == "PARTIAL"
+    assert "constraint:lifelink_admin_notification_deliveries_status_check" in report["migrations"]["025"]["missing"]
+    assert report["migrations"]["033"]["status"] == "PARTIAL"
+    assert "constraint:uq_lifelink_push_delivery_event_recipient" in report["migrations"]["033"]["missing"]
