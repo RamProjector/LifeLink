@@ -379,10 +379,7 @@ async def _record_denied_admin_attempt(
                     "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
                     "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
                      "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
-                    "correlation_id = CASE WHEN "
-        "lifelink_security_alerts.evidence->'role_mismatches'->>:role_key IS DISTINCT FROM :reason "
-        "OR lifelink_security_alerts.correlation_id IS NULL THEN EXCLUDED.correlation_id "
-        "ELSE lifelink_security_alerts.correlation_id END"
+                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
                 ),
                 {
                     "user_id": "network:" + peer_key,
@@ -2693,7 +2690,10 @@ async def _record_rbac_mismatch(
         "COALESCE(lifelink_security_alerts.evidence->'role_mismatches', jsonb_build_object(lifelink_security_alerts.evidence->>'role_key', lifelink_security_alerts.evidence->>'mismatch_reason'), '{}'::jsonb) "
         "|| jsonb_build_object(:role_key, :reason), true), "
         "'{response_history}', COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
-        "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+        "correlation_id = CASE WHEN "
+         "lifelink_security_alerts.evidence->'role_mismatches'->>:role_key IS DISTINCT FROM :reason "
+         "OR lifelink_security_alerts.correlation_id IS NULL THEN EXCLUDED.correlation_id "
+         "ELSE lifelink_security_alerts.correlation_id END"
     ), {
         "user_id": user_id, "role_key": role_key, "reason": reason,
         "session_id": principal.session_id, "evidence": evidence_json,
