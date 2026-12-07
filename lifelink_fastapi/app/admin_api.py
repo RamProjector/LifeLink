@@ -31,7 +31,13 @@ def _configured_admin_ids() -> set[str]:
     """Server-managed allowlist; never derive administrative access from user_metadata."""
     return {
         item.strip()
-        for setting in ("LIFELINK_ADMIN_USER_IDS", "LIFELINK_ADDITIONAL_ADMIN_USER_IDS")
+        for setting in (
+            "LIFELINK_ADMIN_USER_IDS",
+            "LIFELINK_ADDITIONAL_ADMIN_USER_IDS",
+            # A separate additive key lets an initial administrator be enabled
+            # without replacing existing production allowlist entries.
+            "LIFELINK_ADMIN_USER_IDS_EXTRA",
+        )
         for item in os.getenv(setting, "").split(",")
         if item.strip()
     }
