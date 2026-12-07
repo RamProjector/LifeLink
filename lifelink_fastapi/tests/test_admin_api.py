@@ -2899,7 +2899,6 @@ def test_incident_timeline_hides_role_policy_evidence_without_audit_read():
 
 def test_role_integrity_findings_filter_and_return_correlation_id():
     import asyncio
-    from types import SimpleNamespace
 
     from app.admin_api import admin_role_integrity_findings
 
