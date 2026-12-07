@@ -1409,6 +1409,9 @@ def test_role_policy_integrity_detects_missing_admin_role_definition():
             self.statements.append((str(statement), params or {}))
             return Rows()
 
+        async def scalar(self, statement, params=None):
+            return None
+
     session = Session()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
     findings = asyncio.run(_scan_rbac_role_policy_integrity(session, principal, None))
@@ -1442,6 +1445,9 @@ def test_role_policy_integrity_detects_unapproved_role_definition():
         async def execute(self, statement, params=None):
             self.statements.append((str(statement), params or {}))
             return Rows()
+
+        async def scalar(self, statement, params=None):
+            return None
 
     session = Session()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
@@ -2069,6 +2075,9 @@ def test_rbac_role_policy_integrity_flags_unapproved_unassigned_role():
             if "SELECT role_key FROM lifelink_role_security_findings" in sql:
                 return Rows([])
             return Rows([])
+
+        async def scalar(self, statement, params=None):
+            return None
 
     session = CaptureSession()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
