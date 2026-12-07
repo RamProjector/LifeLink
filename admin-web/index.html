@@ -2043,7 +2043,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div id="alerts-table" class="tablewrap" aria-live="polite"><div class="empty">Select Security alerts to load incidents.</div></div>
   <div class="actions alerts-pagination"><button id="alerts-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="alerts-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="alerts-page" class="muted small" aria-live="polite"></span></div>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS scanner health</h2><p class="muted small">Last persisted outcome of the independent RBAC policy scanner. A clean scan is not the same as a scanner that has never run.</p></div><span class="snapshot-kind">Operational status</span></div><div id="scanner-health" class="tablewrap" aria-live="polite"><div class="empty">Loading scanner health…</div></div></div>
-  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Role policy integrity</h2><p class="muted small">Independent checks of reviewed role-permission policies, including roles with no assigned users. Unconfigured roles are not treated as violations.</p></div><span class="snapshot-kind">RBAC-03 · Finding lifecycle</span></div><div class="table-toolbar"><label class="small" for="role-integrity-status-filter">Finding status</label><select id="role-integrity-status-filter" aria-label="Filter role policy findings by status"><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option><option value="">All statuses</option></select></div><div id="role-integrity-table" class="tablewrap" aria-live="polite"><div class="empty">Loading role policy findings…</div></div><div class="table-pagination"><button id="role-integrity-prev" class="secondary" type="button" disabled>Previous</button><span id="role-integrity-page" class="muted small" aria-live="polite">Latest findings</span><button id="role-integrity-next" class="secondary" type="button" disabled>Next</button></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Role policy integrity</h2><p class="muted small">Independent checks of reviewed role-permission policies, including roles with no assigned users. Unconfigured roles are not treated as violations.</p></div><span class="snapshot-kind">RBAC-03 · Finding lifecycle</span></div><div class="table-toolbar"><label class="small" for="role-integrity-status-filter">Finding status</label><select id="role-integrity-status-filter" aria-label="Filter role policy findings by status"><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option><option value="">All statuses</option></select><label class="small" for="role-integrity-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="role-integrity-correlation-filter" type="search" maxlength="80" placeholder="Filter findings by scan correlation" autocomplete="off"></div><button id="role-integrity-filter-apply" class="secondary" type="button">Apply</button><button id="role-integrity-filter-clear" class="secondary" type="button">Clear</button></div><div id="role-integrity-table" class="tablewrap" aria-live="polite"><div class="empty">Loading role policy findings…</div></div><div class="table-pagination"><button id="role-integrity-prev" class="secondary" type="button" disabled>Previous</button><span id="role-integrity-page" class="muted small" aria-live="polite">Latest findings</span><button id="role-integrity-next" class="secondary" type="button" disabled>Next</button></div></div>
  </section>
  <section id="page-errors" aria-labelledby="page-title" class="panel hidden">
   <div class="errors-heading"><div><p class="muted small">Review recorded application errors and denied events. Use correlation IDs to follow related activity across diagnostic records.</p></div><span class="snapshot-kind">Read only</span></div>
@@ -2062,7 +2062,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
  const SUPABASE_URL = "https://nphbhlxnujmylhubzmne.supabase.co";
  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_0BnXY2k96nRr0k0zaZvMgQ_IQYSlyQu";
  const API_BASE_URL = "https://lifelink-api-uzje.onrender.com";
- let accessToken = null, recoveryAccessToken = null, activePage = "overview", recoveryMode = false, alertStatus = "", alertRuleId = "", alertSeverity = "", sessionCorrelation = "", alertCorrelation = "", incidentUserFilter = "", incidentSessionFilter = "", incidentOffset = 0, roleIntegrityOffset = 0, roleIntegrityStatus = "open", pageLoadToken = 0; let securityAlertBadgeTimer = null;
+ let accessToken = null, recoveryAccessToken = null, activePage = "overview", recoveryMode = false, alertStatus = "", alertRuleId = "", alertSeverity = "", sessionCorrelation = "", alertCorrelation = "", incidentUserFilter = "", incidentSessionFilter = "", incidentOffset = 0, roleIntegrityOffset = 0, roleIntegrityStatus = "open", roleIntegrityCorrelation = "", pageLoadToken = 0; let securityAlertBadgeTimer = null;
  let incidentTimelineLoadToken = 0;
  let refreshToken = null, accessTokenExpiresAt = 0, refreshInFlight = null, mfaFactors = [], pendingMfaFactor = null, mfaMode = "", adminEmail = "", mfaFlowGeneration = 0, mfaReturnToManage = false, pendingMfaEnrollmentCompletion = false;
  const ADMIN_REDIRECT_URL = "https://lifelink-admin-console.onrender.com/";
@@ -3035,7 +3035,7 @@ async function loadUsers() {
     const token=pageLoadToken,tableEl=$("role-integrity-table");
     setLoadingState("role-integrity-table","Checking role policy findings","Retrieving independent RBAC-03 findings…");
     try {
-      const data=await api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):""));
+      const data=await api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):"")+(roleIntegrityCorrelation?"&correlation_id="+encodeURIComponent(roleIntegrityCorrelation):""));
       if(token!==pageLoadToken||activePage!=="alerts")return;
       if(!data||!Array.isArray(data.items))throw new Error("Unexpected role integrity response");
       $("role-integrity-prev").disabled=roleIntegrityOffset===0;
@@ -3048,10 +3048,19 @@ async function loadUsers() {
         {label:"Role",render:f=>'<strong>'+esc(f.role_key||"Unknown role")+'</strong><span class="muted small">'+esc(f.rule_id||"RBAC-03")+'</span>'},
         {label:"Policy difference",render:f=>'<div class="alert-incident"><strong>'+esc(f.summary||"Role policy differs")+'</strong><details class="cell-detail"><summary>View permission differences</summary><pre>'+esc(JSON.stringify(f.evidence||{},null,2))+'</pre></details></div>'},
         {label:"Severity",render:f=>'<span class="tag severity-'+String(f.severity||"high").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(f.severity||"Unknown")+'</span>'},
+        {label:"Correlation",render:f=>f.correlation_id?'<div class="event-trace"><code title="'+esc(f.correlation_id)+'">'+esc(f.correlation_id)+'</code><button class="secondary" type="button" data-trace-finding="'+esc(f.id)+'">Trace</button></div>':'<span class="muted small">Not recorded</span>'},
         {label:"Occurrences",render:f=>'<strong>'+esc(f.occurrences??"—")+'</strong><span class="muted small">Last observed '+esc(f.last_seen_at?new Date(f.last_seen_at).toLocaleString():"—")+'</span>'},
         {label:"Investigation actions",render:f=>f.status==="resolved"||f.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="acknowledged">Acknowledge</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="investigating">Investigate</button><button class="secondary" data-role-finding="'+esc(f.id)+'" data-status="false_positive">False positive</button><button data-role-finding="'+esc(f.id)+'" data-status="resolved">Resolve</button></div>'}
       ]);
       wireTableTools(tableEl);
+      tableEl.querySelectorAll("button[data-trace-finding]").forEach(btn=>btn.addEventListener("click",()=>{
+        const finding=data.items.find(item=>String(item.id)===btn.dataset.traceFinding);
+        if(!finding?.correlation_id)return;
+        auditCorrelation=String(finding.correlation_id);
+        $("audit-correlation-filter").value=auditCorrelation;
+        offsets.audit=0;
+        loadPage("audit");
+      }));
       tableEl.querySelectorAll("button[data-role-finding]").forEach(btn=>btn.addEventListener("click",async()=>{
         const finding=data.items.find(item=>String(item.id)===btn.dataset.roleFinding);if(!finding)return;
         const nextStatus=btn.dataset.status;
@@ -3157,6 +3166,9 @@ async function loadUsers() {
  $("role-integrity-prev").addEventListener("click",()=>{roleIntegrityOffset=Math.max(0,roleIntegrityOffset-50);loadPage("alerts");});
  $("role-integrity-next").addEventListener("click",()=>{roleIntegrityOffset+=50;loadPage("alerts");});
  $("role-integrity-status-filter").addEventListener("change",e=>{roleIntegrityStatus=e.target.value;roleIntegrityOffset=0;loadPage("alerts");});
+  $("role-integrity-filter-apply").addEventListener("click",()=>{roleIntegrityCorrelation=$("role-integrity-correlation-filter").value.trim().slice(0,80);roleIntegrityOffset=0;loadPage("alerts");});
+  $("role-integrity-filter-clear").addEventListener("click",()=>{$("role-integrity-correlation-filter").value="";roleIntegrityCorrelation="";roleIntegrityOffset=0;loadPage("alerts");});
+  $("role-integrity-correlation-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("role-integrity-filter-apply").click();});
  $("audit-filter-apply").addEventListener("click",()=>{auditAction=$("audit-action-filter").value.trim().slice(0,64);auditActor=$("audit-actor-filter").value.trim().slice(0,128);auditCorrelation=$("audit-correlation-filter").value.trim().slice(0,128);auditLogId=$("audit-log-id-filter").value.trim().slice(0,36);auditSessionId=$("audit-session-filter").value.trim().slice(0,128);auditIpAddress=$("audit-ip-filter").value.trim().slice(0,64);offsets.audit=0;loadPage("audit");});
  $("audit-filter-clear").addEventListener("click",()=>{$("audit-action-filter").value="";$("audit-actor-filter").value="";$("audit-correlation-filter").value="";$("audit-log-id-filter").value="";$("audit-session-filter").value="";$("audit-ip-filter").value="";auditAction="";auditActor="";auditCorrelation="";auditLogId="";auditSessionId="";auditIpAddress="";offsets.audit=0;loadPage("audit");});
  $("audit-actor-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("audit-filter-apply").click();});
