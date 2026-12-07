@@ -136,12 +136,14 @@ def main() -> None:
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
         fail("admin console must prevent referrer leakage and search indexing")
 
+    auth_css = re.sub(r"\\s+", "", css_without_comments).lower()
     if (
-        "body:has(#login-view:not(.hidden))" not in html
-        or "body:has(#mfa-view:not(.hidden))" not in html
-        or " > .top { display: none; }" not in html
-        or "width: min(100%, 480px)" not in html
-        or "width: min(100%, 520px)" not in html
+        "body:has(#login-view:not(.hidden))" not in auth_css
+        or "body:has(#mfa-view:not(.hidden))" not in auth_css
+        or "body:has(#login-view:not(.hidden))>.top" not in auth_css
+        or "body:has(#mfa-view:not(.hidden))>.top" not in auth_css
+        or ".login{width:min(calc(100%-32px),480px)" not in auth_css
+        or "#mfa-view{width:min(calc(100%-32px),520px)" not in auth_css
     ):
         fail("login, recovery, and MFA verification must use centered authentication surfaces without workspace navigation")
 
