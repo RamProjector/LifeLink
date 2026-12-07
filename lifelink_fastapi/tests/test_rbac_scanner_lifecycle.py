@@ -253,7 +253,10 @@ def test_rbac_scan_prunes_each_role_and_keeps_only_current_allowlist_provisionin
             self.statements.append((str(statement), params or {}))
             return Rows()
 
-    async def no_role_policy_findings(_session, _principal, _request):
+    async def no_role_policy_findings(_session, _principal, _request, correlation_id=None):
+        from uuid import UUID
+        assert correlation_id is not None
+        UUID(correlation_id)
         return 0
 
     async def scenario():
