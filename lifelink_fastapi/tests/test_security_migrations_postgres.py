@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-034.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-035.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -1503,3 +1503,97 @@ def test_034_rejects_non_uuid_subject_block_ids_without_rewriting_rows(pg_url):
 
     asyncio.run(scenario())
 
+
+
+
+def test_035_widens_rate_limit_window_and_adds_cleanup_index(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("""
+                CREATE TABLE public.rate_limit_counters (
+                    bucket_key varchar(256) NOT NULL,
+                    window_start integer NOT NULL,
+                    hits integer NOT NULL DEFAULT 0,
+                    PRIMARY KEY (bucket_key, window_start)
+                )
+            """)
+            await conn.execute("""
+                INSERT INTO public.rate_limit_counters (bucket_key, window_start, hits)
+                VALUES ('synthetic:login', 1796647200, 7)
+            """)
+
+            await apply(conn, "035_rate_limit_counter_bigint_index.sql")
+            # Replaying the migration is safe once the type and index are correct.
+            await apply(conn, "035_rate_limit_counter_bigint_index.sql")
+
+            actual_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'rate_limit_counters'
+                  AND column_name = 'window_start'
+            """)
+            preserved = await conn.fetchrow("""
+                SELECT bucket_key, window_start, hits
+                FROM public.rate_limit_counters
+                WHERE bucket_key = 'synthetic:login'
+            """)
+            index = await conn.fetchrow("""
+                SELECT i.indisvalid, i.indisready, pg_get_indexdef(i.indexrelid) AS definition
+                FROM pg_index i
+                JOIN pg_class idx ON idx.oid = i.indexrelid
+                WHERE idx.relname = 'ix_rate_limit_counters_window_start'
+            """)
+            assert actual_type == "bigint"
+            assert tuple(preserved) == ("synthetic:login", 1796647200, 7)
+            assert index["indisvalid"] is True
+            assert index["indisready"] is True
+            assert "USING btree (window_start)" in index["definition"]
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_035_rejects_unexpected_window_type_without_rewriting_data(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("""
+                CREATE TABLE public.rate_limit_counters (
+                    bucket_key varchar(256) NOT NULL,
+                    window_start text NOT NULL,
+                    hits integer NOT NULL DEFAULT 0,
+                    PRIMARY KEY (bucket_key, window_start)
+                )
+            """)
+            await conn.execute("""
+                INSERT INTO public.rate_limit_counters (bucket_key, window_start, hits)
+                VALUES ('synthetic:login', 'legacy-window', 3)
+            """)
+
+            with pytest.raises(asyncpg.exceptions.RaiseError, match="Unexpected rate_limit_counters.window_start type"):
+                await apply(conn, "035_rate_limit_counter_bigint_index.sql")
+            await conn.execute("ROLLBACK")
+
+            actual_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'rate_limit_counters'
+                  AND column_name = 'window_start'
+            """)
+            preserved = await conn.fetchrow("""
+                SELECT window_start, hits FROM public.rate_limit_counters
+                WHERE bucket_key = 'synthetic:login'
+            """)
+            assert actual_type == "text"
+            assert tuple(preserved) == ("legacy-window", 3)
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_indexes
+                WHERE schemaname = 'public'
+                  AND indexname = 'ix_rate_limit_counters_window_start'
+            """) == 0
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
