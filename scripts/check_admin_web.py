@@ -15,6 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 HTML_PATH = ROOT / "admin-web" / "index.html"
+MATERIAL_CSS_PATH = ROOT / "admin-web" / "material3.css"
 ICONS_PATH = ROOT / "admin-web" / "icons.js"
 MFA_JS_PATH = ROOT / "admin-web" / "mfa.js"
 MFA_TEST_PATH = ROOT / "scripts" / "test_admin_mfa.js"
@@ -53,11 +54,12 @@ def fail(message: str) -> None:
 
 
 def main() -> None:
-    if not all(path.is_file() for path in (HTML_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH, ANDROID_NOTIFICATIONS_PATH)):
+    if not all(path.is_file() for path in (HTML_PATH, MATERIAL_CSS_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH, ANDROID_NOTIFICATIONS_PATH)):
         fail("admin website entry point, SVG icon library, or MFA module/tests are missing")
 
     html = HTML_PATH.read_text(encoding="utf-8")
     icons = ICONS_PATH.read_text(encoding="utf-8")
+    material_css = MATERIAL_CSS_PATH.read_text(encoding="utf-8")
     admin_api = ADMIN_API_PATH.read_text(encoding="utf-8")
     android_main = ANDROID_MAIN_PATH.read_text(encoding="utf-8")
     android_api = ANDROID_API_PATH.read_text(encoding="utf-8")
@@ -65,6 +67,24 @@ def main() -> None:
     parser = DocumentCheck()
     parser.feed(html)
     parser.close()
+
+    if '<link rel="stylesheet" href="./material3.css">' not in html:
+        fail("admin console must load its same-origin Material 3 stylesheet")
+    if not material_css.strip():
+        fail("Material 3 stylesheet must not be empty")
+    css_without_comments = re.sub(r"/\\*.*?\\*/", "", material_css, flags=re.DOTALL)
+    css_depth = 0
+    for character in css_without_comments:
+        if character == "{":
+            css_depth += 1
+        elif character == "}":
+            css_depth -= 1
+        if css_depth < 0:
+            fail("Material 3 stylesheet has an unmatched closing brace")
+    if css_depth != 0:
+        fail("Material 3 stylesheet has unclosed CSS blocks")
+    if "@import url(http" in css_without_comments.lower() or "@import url(https" in css_without_comments.lower():
+        fail("Material 3 stylesheet must not import third-party stylesheets")
 
     if not shutil.which("node"):
         fail("Node.js is required to syntax-check the inline admin script")
