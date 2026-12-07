@@ -1572,7 +1572,7 @@ def test_035_rejects_unexpected_window_type_without_rewriting_data(pg_url):
                 VALUES ('synthetic:login', 'legacy-window', 3)
             """)
 
-            with pytest.raises(asyncpg.exceptions.RaiseError, match="Unexpected rate_limit_counters.window_start type"):
+            with pytest.raises(asyncpg.exceptions.RaiseError, match=r"Unexpected rate_limit_counters\\.window_start type"):
                 await apply(conn, "035_rate_limit_counter_bigint_index.sql")
             await conn.execute("ROLLBACK")
 
