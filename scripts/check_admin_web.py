@@ -240,8 +240,10 @@ def main() -> None:
     if (
         '@router.get("/preflight")' not in admin_api
         or '"admin.identity.preflight"' not in admin_api
-        or 'return {"authorized": True}' not in admin_api
-        or 'await api("/v1/admin/preflight")' not in html
+        or '"authorized": True' not in admin_api
+        or '"mfa_required": principal.subject not in _bootstrap_admin_ids()' not in admin_api
+        or 'api("/v1/admin/preflight")' not in html
+        or "adminMfaRequired=preflight?.mfa_required!==false" not in html
     ):
         fail("admin MFA preflight must audit identity eligibility and return no operational data")
 
@@ -256,8 +258,9 @@ def main() -> None:
         or '"security.admin_mfa.assurance_denied"' not in admin_api
         or '"security.admin_mfa.factor_count_denied"' not in admin_api
         or "Two verified TOTP authenticators are required for administrator access." not in admin_api
+        or "if principal.subject in _bootstrap_admin_ids():" not in admin_api
     ):
-        fail("operational admin routes must enforce AAL2 and two server-confirmed TOTP factors; only MFA audit receipts may use the AAL2 enrollment gate")
+        fail("operational admin routes must enforce AAL2 and two server-confirmed TOTP factors except for the explicitly configured bootstrap owner")
 
     if "audit-correlation-filter" not in html or "errors-correlation-filter" not in html or "correlation_id" not in admin_api:
         fail("audit and error history must support server-side correlation ID tracing")
@@ -406,7 +409,7 @@ def main() -> None:
     if sign_in_start < 0 or sign_in_end < 0:
         fail("admin sign-in flow is missing")
     sign_in_flow = html[sign_in_start:sign_in_end]
-    admin_check = sign_in_flow.find('await api("/v1/admin/preflight")')
+    admin_check = sign_in_flow.find('api("/v1/admin/preflight")')
     factor_discovery = sign_in_flow.find("mfaFactors=await")
     if admin_check < 0 or factor_discovery < 0 or admin_check > factor_discovery:
         fail("identity-only server-side admin preflight must run before MFA enrollment")
