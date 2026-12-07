@@ -82,7 +82,7 @@ def test_admin_identity_preflight_returns_no_operational_data_and_audits():
             principal=Principal(subject="admin-1", email_verified=True, session_id="session-1"),
             x_correlation_id="mfa-enrollment-check",
         )
-        assert result == {"authorized": True}
+        assert result == {"authorized": True, "mfa_required": True}
         assert len(session.statements) == 2
         assert all("INSERT INTO" in statement for statement in session.statements)
 
