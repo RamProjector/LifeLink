@@ -37,6 +37,8 @@ def _configured_admin_ids() -> set[str]:
             # A separate additive key lets an initial administrator be enabled
             # without replacing existing production allowlist entries.
             "LIFELINK_ADMIN_USER_IDS_EXTRA",
+            # One-time bootstrap allowlist; kept separate so existing entries are untouched.
+            "LIFELINK_BOOTSTRAP_ADMIN_USER_IDS",
         )
         for item in os.getenv(setting, "").split(",")
         if item.strip()
