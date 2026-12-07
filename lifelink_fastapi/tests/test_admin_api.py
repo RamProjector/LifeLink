@@ -2317,6 +2317,19 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         def first(self):
             return self.values[0] if self.values else None
 
+        def scalars(self):
+            return ScalarRows([
+                next(iter(value.values())) if isinstance(value, dict) else value
+                for value in self.values
+            ])
+
+    class ScalarRows:
+        def __init__(self, values):
+            self.values = values
+
+        def all(self):
+            return self.values
+
     class CaptureSession:
         def __init__(self):
             self.calls = []
@@ -2326,6 +2339,12 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
             sql = str(statement)
             values = params or {}
             self.calls.append((sql, values))
+            if "SELECT delivery.id, subscription.user_id" in sql:
+                return Rows([{
+                    "id": "delivery-1",
+                    "user_id": "admin-1",
+                    "encrypted_subscription": encrypted,
+                }])
             if "FROM lifelink_admin_notification_deliveries AS delivery" in sql:
                 return Rows([{
                     "id": "delivery-1",
@@ -2338,6 +2357,10 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
                     "subscription_id": "subscription-1",
                     "encrypted_subscription": encrypted,
                 }])
+            if "FROM lifelink_user_roles AS user_role" in sql:
+                return Rows([{"user_id": "admin-1", "role_id": "admin"}])
+            if "FROM auth.mfa_factors AS mfa_factor" in sql:
+                return Rows([{"id": "factor-1"}, {"id": "factor-2"}])
             return Rows([])
 
         async def commit(self):
