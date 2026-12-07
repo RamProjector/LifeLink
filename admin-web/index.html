@@ -75,15 +75,10 @@
    <div class="overview-footnote"><span class="ll-icon" data-icon="clock" aria-hidden="true"></span><span class="small muted" id="overview-chart-caption">Waiting for the latest dashboard response.</span></div>
    <p id="generated" class="small muted overview-trace" aria-live="polite"></p>
   </div>
-  <div class="panel overview-controls">
-   <h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="shieldCheck" aria-hidden="true"></span>Administrative safeguards</h2>
-   <div class="control-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Protected administration</strong><p class="muted small">Admin access is verified by the API on protected requests.</p></div></div>
-   <div class="control-note"><span class="ll-icon" data-icon="audit" aria-hidden="true"></span><div><strong>Accountability</strong><p class="muted small">Capability changes are audited, and audit records are read-only.</p></div></div>
-  </div>
  </section>
  <section id="page-analytics" aria-labelledby="page-title" class="panel hidden">
-  <div class="analytics-heading"><div><p class="muted small">A compact view of the latest audit sample. Use Audit activity for searchable records and complete paginated review.</p></div><span class="snapshot-kind">Sample-based</span></div>
-  <div class="analytics-notice"><span class="ll-icon" data-icon="info" aria-hidden="true"></span><div><strong class="small">Reporting scope</strong><p class="muted small">This view requests at most 100 recent audit events. Counts and charts describe only those returned records, not all platform activity or a guaranteed seven-day history.</p></div></div>
+  <div class="analytics-heading"><span class="snapshot-kind">Latest audit sample</span></div>
+  <p class="analytics-scope muted small">Based on up to 100 recent audit events; this is a sample, not a complete activity history.</p>
   <div id="analytics-summary" class="grid analytics-metrics" aria-label="Audit sample summary"></div><p id="analytics-generated" class="muted small analytics-generated" aria-live="polite">Sample retrieval time will appear after loading.</p>
   <div class="panel analytics-chart-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="calendar" aria-hidden="true"></span>Events by day</h2><p class="muted small">Last 7 local calendar days within the latest returned sample. Older sampled events are excluded from this chart.</p></div></div><div id="analytics-chart" role="img" aria-label="Audit event counts by day within the latest returned sample"><div class="empty">Loading analytics…</div></div></div>
   <div class="panel analytics-actions-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="chart" aria-hidden="true"></span>Most frequent actions</h2><p class="muted small">Top action names in the same sample, ranked by count.</p></div></div><div id="analytics-actions"><div class="empty">Loading action summary…</div></div></div>
