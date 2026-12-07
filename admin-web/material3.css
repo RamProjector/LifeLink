@@ -320,3 +320,10 @@ tbody tr:last-child td { border-bottom:0; }
 #page-settings .settings-facts p { margin:0; font-size:12px; }
 #page-settings .role-integrity-section { margin-top:22px; }
 @media(max-width:760px) { #page-settings .settings-facts { grid-template-columns:1fr; } #page-settings .browser-notifications-toolbar { align-items:flex-start; } }
+
+/* Compatibility tokens used by the existing admin markup. */
+:root {
+  --accent-strong: #80602e;
+  --ink-muted: var(--muted);
+  --md-shape-full: 999px;
+}
