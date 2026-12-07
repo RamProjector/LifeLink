@@ -235,6 +235,7 @@ async def _scan_rbac_discrepancies_forever() -> None:
     system_principal = Principal(subject="system:rbac-scanner", email_verified=True)
     while True:
         scan_started_at: datetime | None = None
+        scan_correlation_id = str(uuid4())
         try:
             async with AsyncSessionLocal() as session:
                 acquired = await session.scalar(
@@ -261,9 +262,15 @@ async def _scan_rbac_discrepancies_forever() -> None:
                         scan_started_at = result.scalar_one()
                         await health_session.commit()
                     started_at = time.monotonic()
-                    findings = await _scan_rbac_discrepancies(
-                        session, system_principal, None
+                    correlation_token = set_audit_request_context(
+                        correlation_id=scan_correlation_id
                     )
+                    try:
+                        findings = await _scan_rbac_discrepancies(
+                            session, system_principal, None
+                        )
+                    finally:
+                        reset_audit_request_context(correlation_token)
                     duration_ms = round((time.monotonic() - started_at) * 1000)
                     await session.execute(text(
                         "UPDATE lifelink_security_scanner_runs SET status = 'succeeded', "
@@ -317,23 +324,26 @@ async def _scan_rbac_discrepancies_forever() -> None:
                             try:
                                 await health_session.execute(text(
                                     "INSERT INTO lifelink_security_alerts "
-                                    "(rule_id, severity, status, user_id, summary, evidence, occurrences) "
+                                    "(rule_id, severity, status, user_id, summary, evidence, occurrences, correlation_id) "
                                     "VALUES ('IDS-12', 'high', 'open', 'system:rbac-scanner', "
                                     "'RBAC discrepancy scanner has failed repeatedly', "
-                                    "CAST(:evidence AS jsonb), 1) "
+                                    "CAST(:evidence AS jsonb), 1, :correlation_id) "
                                     "ON CONFLICT (rule_id, user_id) "
                                     "WHERE status IN ('open', 'acknowledged', 'investigating') "
                                     "DO UPDATE SET last_seen_at = now(), "
                                     "occurrences = lifelink_security_alerts.occurrences + 1, "
                                     "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
-                                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true)"
+                                    "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
+                                    "correlation_id = EXCLUDED.correlation_id"
                                 ), {
                                     "evidence": __import__("json").dumps({
                                         "scanner": "rbac",
                                         "consecutive_failures": int(consecutive_failures),
                                         "threshold": ids12_threshold,
                                         "error_code": "scan_failed",
-                                    })
+                                        "correlation_id": scan_correlation_id,
+                                    }),
+                                    "correlation_id": scan_correlation_id,
                                 })
                                 await health_session.commit()
                             except Exception:
