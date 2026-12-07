@@ -287,7 +287,10 @@ async def _record_denied_admin_attempt(
     cooldown_seconds = ids_admin_cooldown_seconds() if rule_id in {"IDS-03", "IDS-06", "IDS-07", "IDS-08"} else 0
     window_seconds = cooldown_seconds or ids_rule_window_minutes(rule_id, 10) * 60
     window_minutes = (window_seconds + 59) // 60
-    correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
+    correlation_id = _correlation_id(
+        request.headers.get("x-correlation-id")
+        if request else get_audit_request_context().correlation_id
+    )
     await _write_audit(
         session,
         principal.subject,
@@ -1117,7 +1120,10 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         "ORDER BY ur.user_id::text, r.role_key LIMIT :batch_size"
     )
     count = 0
-    correlation_id = _correlation_id(request.headers.get("x-correlation-id")) if request else None
+    correlation_id = _correlation_id(
+        request.headers.get("x-correlation-id")
+        if request else get_audit_request_context().correlation_id
+    )
 
     # A server-allowlisted identity is not fully provisioned merely because it
     # passes the outer identity gate. Require a live admin role assignment as
