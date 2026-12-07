@@ -1510,6 +1510,7 @@ def test_035_widens_rate_limit_window_and_adds_cleanup_index(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
+            await conn.execute("DROP TABLE IF EXISTS public.rate_limit_counters")
             await conn.execute("""
                 CREATE TABLE public.rate_limit_counters (
                     bucket_key varchar(256) NOT NULL,
@@ -1559,6 +1560,7 @@ def test_035_rejects_unexpected_window_type_without_rewriting_data(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
+            await conn.execute("DROP TABLE IF EXISTS public.rate_limit_counters")
             await conn.execute("""
                 CREATE TABLE public.rate_limit_counters (
                     bucket_key varchar(256) NOT NULL,
