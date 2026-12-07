@@ -1431,28 +1431,32 @@ async def admin_role_integrity_findings(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     finding_status: str | None = Query(default=None, alias="status", pattern="^(open|acknowledged|investigating|resolved|false_positive)$"),
+    correlation_id: str | None = Query(default=None, max_length=80),
 ):
+    correlation_filter = correlation_id.strip() if correlation_id and correlation_id.strip() else None
     result = await session.execute(text(
         "SELECT id, rule_id, role_key, severity, status, summary, evidence, occurrences, "
         "created_at, last_seen_at, resolved_at, correlation_id "
         "FROM lifelink_role_security_findings "
         "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar)) "
+        "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "
         "ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END, "
         "last_seen_at DESC LIMIT :limit OFFSET :offset"
-    ), {"status": finding_status, "limit": limit, "offset": offset})
+    ), {"status": finding_status, "correlation_id": correlation_filter, "limit": limit, "offset": offset})
     rows = result.mappings().all()
     total = int(await session.scalar(
         text(
             "SELECT count(*) FROM lifelink_role_security_findings "
-            "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar))"
+            "WHERE (CAST(:status AS varchar) IS NULL OR status = CAST(:status AS varchar)) "
+            "AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar))"
         ),
-        {"status": finding_status},
+        {"status": finding_status, "correlation_id": correlation_filter},
     ) or 0)
     await _write_audit(
         session, principal.subject, "admin.security.role_integrity.read", request=request,
         session_id=principal.session_id, session_expires_at=principal.session_expires_at,
         target_type="role_security_findings",
-        metadata={"limit": limit, "offset": offset, "status": finding_status},
+        metadata={"limit": limit, "offset": offset, "status": finding_status, "correlation_id": correlation_filter},
     )
     await session.commit()
     return {
