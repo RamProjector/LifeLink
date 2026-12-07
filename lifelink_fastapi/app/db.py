@@ -112,6 +112,7 @@ async def verify_production_schema() -> None:
             "timestamp", "device_used", "outcome", "target_type", "target_id",
             "correlation_id",
         },
+        "rate_limit_counters": {"bucket_key", "window_start", "hits"},
         # Request create/update paths require this migration-owned column.
         "emergency_requests": {"requester_location_source"},
         "lifelink_role_security_findings": {
@@ -170,6 +171,7 @@ async def verify_production_schema() -> None:
         "donor_location_shares",
         "conversations",
         "messages",
+        "rate_limit_counters",
         "saved_messages",
         "contact_shares",
         "conversation_blocks",
@@ -189,6 +191,7 @@ async def verify_production_schema() -> None:
         "lifelink_security_subject_blocks",
     }
     required_indexes = {
+        "ix_rate_limit_counters_window_start",
         "ux_audit_events_log_id",
         "ix_audit_events_actions_timestamp",
         "ix_audit_events_session_id",
@@ -214,6 +217,7 @@ async def verify_production_schema() -> None:
     }
     required_rls_tables = {
         "audit_events",
+        "rate_limit_counters",
         "lifelink_admin_push_worker_heartbeats",
         "lifelink_push_delivery_outcomes",
         "lifelink_admin_mfa_recovery_approvals",
@@ -335,6 +339,7 @@ async def verify_production_schema() -> None:
             text(
                 "WITH required(table_name, privileges) AS (VALUES "
                 "('audit_events', ARRAY['SELECT', 'INSERT']::text[]), "
+                "('rate_limit_counters', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[]), "
                 "('lifelink_admin_push_worker_heartbeats', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
                 "('lifelink_push_delivery_outcomes', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
                 "('lifelink_admin_mfa_recovery_approvals', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
@@ -409,6 +414,13 @@ async def verify_production_schema() -> None:
         ))
         if restriction_identity_type != "uuid":
             missing.append("column_type:lifelink_security_subject_blocks.user_id=uuid")
+        rate_limit_window_type = await connection.scalar(text(
+            "SELECT data_type FROM information_schema.columns "
+            "WHERE table_schema = 'public' "
+            "AND table_name = 'rate_limit_counters' AND column_name = 'window_start'"
+        ))
+        if rate_limit_window_type != "bigint":
+            missing.append("column_type:rate_limit_counters.window_start=bigint")
     if missing:
         details = ", ".join(missing)
         raise RuntimeError(
