@@ -44,6 +44,15 @@ def _configured_admin_ids() -> set[str]:
         if item.strip()
     }
 
+def _bootstrap_admin_ids() -> set[str]:
+    """Explicit owner bootstrap identities temporarily exempt from mandatory MFA."""
+    return {
+        item.strip()
+        for item in os.getenv("LIFELINK_BOOTSTRAP_ADMIN_USER_IDS", "").split(",")
+        if item.strip()
+    }
+
+
 
 async def _enforce_admin_surface_cooldown(session: AsyncSession, principal: Principal) -> None:
     cooldown_seconds = ids_admin_cooldown_seconds()
@@ -180,8 +189,10 @@ async def require_admin(
     principal: Principal = Depends(get_active_postgres_principal),
     session: AsyncSession = Depends(get_db_session),
 ) -> Principal:
-    """Require allowlisted identity, active AAL2 session, and two verified TOTP factors."""
+    """Require an allowlisted identity and active session; bootstrap owner may configure MFA first."""
     principal = await require_admin_identity(request, principal, session)
+    if principal.subject in _bootstrap_admin_ids():
+        return principal
     principal = await _require_admin_aal2(request, principal, session)
     verified_totp_count = await session.scalar(
         text(
@@ -620,7 +631,12 @@ async def admin_identity_preflight(
         metadata={"purpose": "mfa_enrollment"},
     )
     await session.commit()
-    return {"authorized": True}
+    return {
+        "authorized": True,
+        # Only identities explicitly placed in the separate bootstrap allowlist
+        # may enter the console at AAL1 to configure the MFA policy.
+        "mfa_required": principal.subject not in _bootstrap_admin_ids(),
+    }
 
 
 @router.post("/mfa/recovery-approvals")
