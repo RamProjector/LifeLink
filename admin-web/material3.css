@@ -522,3 +522,172 @@ body { background:#f2f3ed; }
   #app-view > .headrow::after,
   #page-overview .overview-snapshot::after { box-shadow:none; }
 }
+
+/* UIWorld-inspired interaction pass: expressive but restrained component
+   feedback, compact tab treatment, tactile controls, and useful loading states.
+   Implemented in the existing vanilla HTML/CSS surface; no React/Tailwind runtime. */
+:root {
+  --ll-motion-fast:140ms;
+  --ll-motion-standard:220ms;
+  --ll-motion-emphasis:320ms;
+  --ll-ease-standard:cubic-bezier(.2,0,0,1);
+  --ll-ease-emphasized:cubic-bezier(.2,.8,.2,1);
+}
+button, .tab, input, select, textarea, .tablewrap, .stat, .settings-facts > div {
+  transition:
+    background-color var(--ll-motion-fast) var(--ll-ease-standard),
+    border-color var(--ll-motion-fast) var(--ll-ease-standard),
+    box-shadow var(--ll-motion-standard) var(--ll-ease-standard),
+    color var(--ll-motion-fast) var(--ll-ease-standard),
+    transform var(--ll-motion-fast) var(--ll-ease-standard);
+}
+button:not(:disabled):active { transform:translateY(1px) scale(.985); }
+button:focus-visible, .tab:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline:3px solid rgba(164,122,61,.56);
+  outline-offset:3px;
+}
+.sidebar .tab {
+  position:relative;
+  isolation:isolate;
+  overflow:hidden;
+  min-height:46px;
+  transition:
+    background-color var(--ll-motion-standard) var(--ll-ease-standard),
+    color var(--ll-motion-fast) var(--ll-ease-standard),
+    border-color var(--ll-motion-fast) var(--ll-ease-standard),
+    transform var(--ll-motion-fast) var(--ll-ease-standard);
+}
+.sidebar .tab::after {
+  position:absolute;inset:7px auto 7px 0;width:3px;
+  border-radius:0 4px 4px 0;background:#b58a43;
+  content:"";opacity:0;transform:scaleY(.35);
+  transition:opacity var(--ll-motion-fast) var(--ll-ease-standard),
+    transform var(--ll-motion-standard) var(--ll-ease-emphasized);
+}
+.sidebar .tab.active::after { opacity:1;transform:scaleY(1); }
+.sidebar .tab:not(.active):hover { transform:translateX(2px); }
+.sidebar .tab .ll-icon { transition:transform var(--ll-motion-standard) var(--ll-ease-emphasized); }
+.sidebar .tab:not(.active):hover .ll-icon { transform:scale(1.08); }
+#nav-collapse:checked ~ .tabs .tab.active::after { inset-inline-start:0; }
+#page-overview .stat,
+#page-settings .settings-facts > div {
+  transition:transform var(--ll-motion-standard) var(--ll-ease-emphasized),
+    box-shadow var(--ll-motion-standard) var(--ll-ease-standard),
+    border-color var(--ll-motion-fast) var(--ll-ease-standard);
+}
+#page-overview .stat:hover,
+#page-settings .settings-facts > div:hover {
+  transform:translateY(-2px);
+  border-color:#b8c9b5;
+  box-shadow:0 9px 22px rgba(24,43,29,.09);
+}
+#page-overview .overview-snapshot {
+  transition:box-shadow var(--ll-motion-emphasis) var(--ll-ease-standard),
+    transform var(--ll-motion-emphasis) var(--ll-ease-standard);
+}
+#page-overview .overview-snapshot:hover {
+  transform:translateY(-1px);
+  box-shadow:0 18px 38px rgba(24,43,29,.2);
+}
+.content-area .tablewrap {
+  overflow-x:auto;
+  scrollbar-width:thin;
+  scrollbar-color:#aab9a7 transparent;
+}
+.content-area .tablewrap table { border-collapse:separate;border-spacing:0; }
+.content-area .tablewrap thead th {
+  position:sticky;top:0;z-index:1;
+  backdrop-filter:blur(10px);
+}
+.content-area .tablewrap tbody tr { transition:background-color var(--ll-motion-fast) var(--ll-ease-standard); }
+.content-area .tablewrap tbody tr:focus-within { background:#e5eddf; }
+.content-area .table-toolbar input,
+.content-area .table-toolbar select,
+.content-area input,
+.content-area select,
+.content-area textarea {
+  min-height:42px;
+  border-radius:11px;
+}
+.content-area .table-toolbar input:focus,
+.content-area input:focus,
+.content-area select:focus,
+.content-area textarea:focus {
+  border-color:#68876a;
+  box-shadow:0 0 0 3px rgba(75,117,80,.14);
+}
+.content-area .table-actions .table-count {
+  font-variant-numeric:tabular-nums;
+  letter-spacing:.01em;
+}
+.content-area .actions button,
+.content-area .table-actions button {
+  min-height:40px;
+  border-radius:11px;
+}
+.content-area .tag,
+.content-area .snapshot-kind {
+  transition:background-color var(--ll-motion-fast) var(--ll-ease-standard),
+    border-color var(--ll-motion-fast) var(--ll-ease-standard);
+}
+.content-area .empty {
+  position:relative;
+  border-radius:13px;
+}
+.content-area [aria-busy="true"] .empty {
+  overflow:hidden;
+  border:1px solid #dbe3d8;
+  background:linear-gradient(110deg,#f0f3ed 8%,#f9faf6 18%,#f0f3ed 33%);
+  background-size:200% 100%;
+  animation:ll-loading-sheen 1.6s linear infinite;
+}
+@keyframes ll-loading-sheen {
+  to { background-position-x:-200%; }
+}
+#app-message:not(.hidden) {
+  animation:ll-message-enter var(--ll-motion-emphasis) var(--ll-ease-emphasized) both;
+}
+@keyframes ll-message-enter {
+  from { opacity:0;transform:translateY(7px); }
+  to { opacity:1;transform:translateY(0); }
+}
+#page-overview #overview-chart svg rect,
+#page-analytics #analytics-chart svg rect {
+  transform-box:fill-box;
+  transform-origin:left center;
+  animation:ll-chart-reveal 620ms var(--ll-ease-emphasized) both;
+}
+@keyframes ll-chart-reveal {
+  from { transform:scaleX(.04);opacity:.35; }
+  to { transform:scaleX(1);opacity:1; }
+}
+#page-overview #overview-chart svg rect:first-of-type,
+#page-analytics #analytics-chart svg rect:first-of-type { animation-delay:45ms; }
+#page-analytics .analytics-actions-table tbody tr:hover td:first-child code {
+  color:#315b3e;
+}
+@media(hover:none) {
+  #page-overview .stat:hover,
+  #page-overview .overview-snapshot:hover,
+  #page-settings .settings-facts > div:hover { transform:none;box-shadow:inherit; }
+  .sidebar .tab:not(.active):hover { transform:none; }
+}
+@media(max-width:760px) {
+  .sidebar .tab { min-height:44px; }
+  .content-area .tablewrap { overscroll-behavior-x:contain; }
+  .content-area .tablewrap thead th { position:static; }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after {
+    scroll-behavior:auto !important;
+    animation-duration:.01ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;
+  }
+  button:not(:disabled):active,
+  .sidebar .tab:not(.active):hover,
+  #page-overview .stat:hover,
+  #page-overview .overview-snapshot:hover,
+  #page-settings .settings-facts > div:hover { transform:none; }
+}
