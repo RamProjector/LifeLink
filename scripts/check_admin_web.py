@@ -72,7 +72,7 @@ def main() -> None:
         fail("admin console must load its same-origin Material 3 stylesheet")
     if not material_css.strip():
         fail("Material 3 stylesheet must not be empty")
-    css_without_comments = re.sub(r"/\\*.*?\\*/", "", material_css, flags=re.DOTALL)
+    css_without_comments = re.sub(r"/\*.*?\*/", "", material_css, flags=re.DOTALL)
     css_depth = 0
     for character in css_without_comments:
         if character == "{":
