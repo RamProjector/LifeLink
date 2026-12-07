@@ -2895,3 +2895,83 @@ def test_incident_timeline_hides_role_policy_evidence_without_audit_read():
         assert session.commit_calls == 1
 
     asyncio.run(check())
+
+
+def test_role_integrity_findings_filter_and_return_correlation_id():
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.admin_api import admin_role_integrity_findings
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class Session:
+        def __init__(self):
+            self.executions = []
+            self.scalar_queries = []
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.executions.append((sql, values))
+            if "SELECT id, rule_id, role_key" in sql:
+                return Rows([{
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "rule_id": "RBAC-03",
+                    "role_key": "admin",
+                    "severity": "high",
+                    "status": "open",
+                    "summary": "Role permission mapping differs",
+                    "evidence": {"missing_permission_keys": ["audit.read"]},
+                    "occurrences": 1,
+                    "created_at": None,
+                    "last_seen_at": None,
+                    "resolved_at": None,
+                    "correlation_id": "scan-correlation-1",
+                }])
+            return Rows([])
+
+        async def scalar(self, statement, params=None):
+            self.scalar_queries.append((str(statement), params or {}))
+            return 1
+
+        async def commit(self):
+            return None
+
+    async def check():
+        session = Session()
+        result = await admin_role_integrity_findings(
+            request=_request_context(),
+            session=session,
+            principal=Principal(
+                subject="admin-1",
+                email_verified=True,
+                session_id="session-1",
+                assurance_level="aal2",
+            ),
+            limit=50,
+            offset=0,
+            finding_status="open",
+            correlation_id="scan-correlation-1",
+        )
+        assert result["total"] == 1
+        assert result["items"][0]["correlation_id"] == "scan-correlation-1"
+        select_sql, select_params = next(
+            (sql, params) for sql, params in session.executions
+            if "SELECT id, rule_id, role_key" in sql
+        )
+        assert "correlation_id = CAST(:correlation_id AS varchar)" in select_sql
+        assert select_params["correlation_id"] == "scan-correlation-1"
+        count_sql, count_params = session.scalar_queries[0]
+        assert "correlation_id = CAST(:correlation_id AS varchar)" in count_sql
+        assert count_params["correlation_id"] == "scan-correlation-1"
+
+    asyncio.run(check())
