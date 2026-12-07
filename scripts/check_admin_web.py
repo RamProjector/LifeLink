@@ -215,7 +215,7 @@ def main() -> None:
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
     if (
-        len(re.findall(r"^    [A-Za-z][A-Za-z0-9]*: \\[\\[", icons, re.MULTILINE)) < 40
+        len(icons.split(": [[")) < 41
         or "heartPulse" not in icons
         or "droplet" not in icons
         or "mapPin" not in icons
