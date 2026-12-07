@@ -167,7 +167,7 @@ def main() -> None:
         fail("index.html does not load the reusable ./icons.js module")
     if not parser.mfa_script_found:
         fail("index.html does not load the admin MFA transport module")
-    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
+    for javascript_path in (ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
         result = subprocess.run(
             ["node", "--check", str(javascript_path)],
             capture_output=True,
@@ -214,6 +214,14 @@ def main() -> None:
 
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
+    if (
+        len(re.findall(r"^    [A-Za-z][A-Za-z0-9]*: \\[\\[", icons, re.MULTILINE)) < 40
+        or "heartPulse" not in icons
+        or "droplet" not in icons
+        or "mapPin" not in icons
+        or 'host.dataset.iconLabel || ""' not in icons
+    ):
+        fail("LifeLink SVG icon library must include the expanded domain icon set and optional accessible labels")
     if "innerHTML" in icons or "eval(" in icons:
         fail("SVG icon library must not inject HTML or evaluate code")
 
