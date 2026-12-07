@@ -313,3 +313,10 @@ button .ll-icon-svg{width:18px;height:18px}
 .section-title-icon .ll-icon-svg{width:18px;height:18px;stroke-width:1.9}
 .analytics-section-heading .section-title-icon{background:#f1f5ef}
 @media(max-width:520px){.section-title-icon{width:30px;height:30px;flex-basis:30px}}
+
+
+/* Lean page composition: avoid repeating security assurances already available in Security Center. */
+.overview-controls{display:none!important}
+.analytics-heading{display:flex;justify-content:flex-end;align-items:center;margin:0 0 10px}
+.analytics-scope{margin:0 0 14px;padding:9px 12px;border-left:3px solid #b7cdb8;background:var(--md-surface-low);font-size:11px}
+#page-analytics .analytics-generated{margin:8px 0 14px}
