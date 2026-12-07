@@ -327,3 +327,198 @@ tbody tr:last-child td { border-bottom:0; }
   --ink-muted: var(--muted);
   --md-shape-full: 999px;
 }
+
+/* Distinctive LifeLink control-room direction.
+   This final layer deliberately replaces the generic light-dashboard appearance:
+   deep botanical navigation, warm mineral canvas, editorial page header, and a
+   high-contrast operational snapshot. */
+:root {
+  --md-primary:#315b3e;
+  --md-primary-container:#e5eddf;
+  --md-on-primary-container:#1d3826;
+  --md-background:#f2f3ed;
+  --md-surface:#fbfcf8;
+  --md-surface-container-low:#e9eee7;
+  --md-surface-container:#e1e8df;
+  --md-outline-variant:#cbd4c8;
+  --md-on-surface:#202a22;
+  --md-on-surface-variant:#526054;
+  --md-tertiary:#a47a3d;
+  --md-tertiary-container:#f2e6ce;
+}
+body { background:#f2f3ed; }
+.top {
+  min-height:68px;
+  padding-inline:clamp(18px,3vw,46px);
+  background:#17271d;
+  border-bottom:1px solid #34483a;
+  box-shadow:0 5px 18px rgba(20,37,26,.12);
+}
+.brand-mark {
+  width:38px;height:38px;border-radius:11px;
+  background:#2d4935;border-color:#54715a;color:#f0e4c9;
+}
+#app-view.wrap { min-height:calc(100svh - 68px); }
+#app-view > .headrow {
+  position:relative;
+  isolation:isolate;
+  min-height:142px;
+  display:flex;
+  align-items:center;
+  padding:28px clamp(22px,4vw,58px) 26px;
+  overflow:hidden;
+  border-bottom:1px solid #d5ddd2;
+  background:
+    radial-gradient(ellipse at 88% 18%,rgba(184,202,177,.42),transparent 31%),
+    linear-gradient(110deg,#f8f9f4 0%,#e8eee5 100%);
+}
+#app-view > .headrow::after {
+  position:absolute;z-index:-1;right:7%;top:-78px;
+  width:260px;height:260px;border:1px solid rgba(74,105,78,.13);
+  border-radius:50%;box-shadow:0 0 0 26px rgba(74,105,78,.035),0 0 0 54px rgba(74,105,78,.025);
+  content:"";
+}
+#page-eyebrow {
+  display:flex;align-items:center;gap:9px;
+  color:#647765;font-size:10px;font-weight:850;letter-spacing:1.45px;
+}
+#page-eyebrow::before {
+  width:22px;height:2px;background:#a47a3d;content:"";
+}
+.headrow h1 {
+  margin:8px 0 3px;
+  color:#1c2b20;
+  font-size:clamp(27px,3vw,38px);
+  font-weight:760;letter-spacing:-1.35px;
+}
+#identity { color:#68766a;font-size:11px; }
+#app-view > .headrow .actions button {
+  min-height:42px;padding-inline:17px;
+  border:1px solid #c2cec0;border-radius:12px;
+  background:#fbfcf8;color:#294a32;
+}
+.sidebar {
+  background:#1c2b21;
+  border-right:1px solid #304536;
+  scrollbar-color:#526b56 transparent;
+}
+.sidebar::-webkit-scrollbar-thumb { background:#526b56;background-clip:padding-box; }
+.sidebar .nav-group { color:#a7b7a5;letter-spacing:1.25px; }
+.sidebar .nav-toggle {
+  border-color:#405744;background:#26392b;color:#e7eee5;
+}
+.sidebar .nav-toggle:hover { background:#314936;border-color:#718872; }
+.sidebar .tab { color:#d2ddd0;border-radius:12px; }
+.sidebar .tab .ll-icon { color:#aebfaa; }
+.sidebar .tab:hover { background:#2b4030;color:#fff; }
+.sidebar .tab.active {
+  background:#e5eddf;color:#1d3826;
+  box-shadow:inset 3px 0 0 #a47a3d;
+}
+.sidebar .tab.active .ll-icon { color:#315b3e; }
+.sidebar .tab .nav-count { background:#b94d3e;color:#fff; }
+.content-area { padding:30px clamp(22px,4vw,58px) 42px; }
+.content-area > section.panel { max-width:1480px; }
+#page-overview .overview-metrics { gap:13px; }
+#page-overview .stat {
+  min-height:142px;padding:19px 20px;
+  border:1px solid #d5ddd2;border-radius:15px;
+  background:#fbfcf8;box-shadow:0 3px 12px rgba(34,52,37,.045);
+}
+#page-overview .stat:first-child { border-top:3px solid #527b59; }
+#page-overview .stat:nth-child(2) { border-top:3px solid #b08a4d; }
+#page-overview .stat-security {
+  border:1px solid #c8d9c5;border-top:3px solid #527b59;
+  background:linear-gradient(135deg,#e7f0e4,#f6f8f2);
+}
+#page-overview .stat strong { font-size:36px;letter-spacing:-1.2px; }
+#page-overview .stat-security .stat-status { font-size:24px; }
+#page-overview .overview-snapshot {
+  position:relative;isolation:isolate;overflow:hidden;
+  margin-top:18px;padding:25px 27px 18px;
+  border:1px solid #2b4633;border-radius:18px;
+  background:
+    radial-gradient(ellipse at 92% 12%,rgba(125,157,119,.22),transparent 34%),
+    linear-gradient(128deg,#20392a 0%,#17291e 72%,#243d2b 100%);
+  box-shadow:0 14px 34px rgba(24,43,29,.16);
+}
+#page-overview .overview-snapshot::after {
+  position:absolute;z-index:-1;right:-70px;bottom:-155px;
+  width:360px;height:360px;border:1px solid rgba(231,239,224,.12);
+  border-radius:50%;box-shadow:0 0 0 30px rgba(231,239,224,.035),0 0 0 66px rgba(231,239,224,.025);
+  content:"";
+}
+#page-overview .overview-snapshot h2 { color:#f1f5ed;font-size:20px; }
+#page-overview .overview-snapshot p,
+#page-overview .overview-snapshot .muted,
+#page-overview .overview-snapshot .small { color:#c2d0c0; }
+#page-overview .overview-snapshot .snapshot-kind {
+  border:1px solid #526b54;background:#2c4732;color:#e8eddf;
+}
+#page-overview .overview-snapshot #overview-chart { padding:19px 0 12px; }
+#page-overview #overview-chart svg text { fill:#edf2e9 !important; }
+#page-overview #overview-chart svg rect[fill="#eeece5"] { fill:#3a5540 !important; }
+#page-overview #overview-chart svg rect[fill="#b58a43"] { fill:#d7b578 !important; }
+#page-overview .overview-footnote { border-color:rgba(226,237,221,.2); }
+#page-overview .overview-trace { color:#aebead !important; }
+#page-overview .overview-controls {
+  margin-top:24px;padding:0;border:0;background:transparent;box-shadow:none;
+}
+#page-overview .overview-controls h2 { font-size:16px; }
+#page-overview .overview-controls .control-note {
+  display:inline-flex;vertical-align:top;width:calc(50% - 8px);
+  min-height:76px;gap:12px;margin:0 10px 8px 0;padding:14px 16px;
+  border:1px solid #d5ddd2;border-radius:13px;background:#fbfcf8;
+}
+#page-overview .overview-controls .control-note .ll-icon {
+  flex:0 0 auto;width:34px;height:34px;display:grid;place-items:center;
+  border-radius:10px;background:#e5eddf;color:#315b3e;
+}
+#page-overview .overview-controls .control-note + .control-note { border-top:1px solid #d5ddd2; }
+#page-overview .overview-controls .control-note p { margin:3px 0 0; }
+#page-analytics .analytics-notice,
+#page-users .users-guide,
+#page-alerts .alerts-scope-note,
+#page-sessions .sessions-guidance,
+#page-errors .errors-guidance {
+  border-radius:12px;background:#e9eee7;
+}
+.content-area .tablewrap {
+  border:1px solid #d2dbd0;border-radius:13px;
+  background:#fbfcf8;box-shadow:0 3px 12px rgba(34,52,37,.045);
+}
+.content-area .tablewrap th { background:#e9eee7;color:#4c5d4f; }
+.content-area .tablewrap tbody tr:nth-child(even) { background:#f5f7f2; }
+.content-area .tablewrap tbody tr:hover { background:#eaf1e7; }
+.content-area .table-toolbar {
+  border:1px solid #d2dbd0;border-radius:13px;background:#e9eee7;
+}
+#page-settings .settings-security-card,
+#page-settings .browser-notifications-toolbar {
+  border-radius:15px;background:#fbfcf8;box-shadow:0 3px 12px rgba(34,52,37,.045);
+}
+#page-settings .settings-facts > div { border:1px solid #dbe3d8;border-radius:12px;background:#eef2eb; }
+#page-settings .role-integrity-section { padding-top:8px; }
+@media(max-width:760px) {
+  #app-view > .headrow { min-height:116px;padding:20px 16px 17px; }
+  #app-view > .headrow::after { right:-130px; }
+  .sidebar { background:#1c2b21; }
+  .sidebar .tabs { scrollbar-color:#718773 transparent; }
+  .sidebar .tab { border:1px solid #3a5140; }
+  .sidebar .tab.active { border-color:#dbe7d5; }
+  .content-area { padding:21px 16px 28px; }
+  #page-overview .overview-snapshot { padding:20px 17px 15px; }
+  #page-overview .overview-controls .control-note { width:100%;margin-right:0; }
+}
+@media(max-width:520px) {
+  #app-view > .headrow { align-items:center; }
+  #app-view > .headrow .actions { width:auto; }
+  #app-view > .headrow .actions button { min-height:40px;flex:0 0 auto;padding-inline:12px;font-size:11px; }
+  #page-overview .stat { min-height:118px;padding:15px; }
+  #page-overview .stat strong { font-size:31px; }
+  #page-overview .overview-snapshot { border-radius:14px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  #app-view > .headrow::after,
+  #page-overview .overview-snapshot::after { box-shadow:none; }
+}
