@@ -401,10 +401,20 @@ def main() -> None:
     ):
         fail("sessions and security alerts must expose and filter related correlation identifiers")
 
-    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-roles"}
+    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-roles", "page-settings"}
     missing_ids = sorted(required_ids - set(parser.ids))
     if missing_ids:
         fail("required admin page containers are missing: " + ", ".join(missing_ids))
+
+    if (
+        'data-page="settings"' not in html
+        or 'id="settings-mfa-state"' not in html
+        or 'id="security-rule-config"' not in html
+        or 'id="browser-notifications-toggle"' not in html
+        or 'if(page==="settings")' not in html
+        or 'activePage!=="settings"' not in html
+    ):
+        fail("administrator Settings must expose server-reported MFA state, read-only IDS policy, and the existing browser notification control")
 
     if (
         'id="mfa-view"' not in html
