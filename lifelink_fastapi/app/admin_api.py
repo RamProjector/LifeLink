@@ -1361,6 +1361,27 @@ async def _scan_rbac_role_policy_integrity(
             "unexpected_permission_keys": unexpected,
         }
         if role_missing or missing or unexpected:
+            evidence_json = __import__("json").dumps(evidence)
+            prior_evidence_changed = await session.scalar(text(
+                "SELECT (evidence - 'response_history') IS DISTINCT FROM CAST(:evidence AS jsonb) "
+                "OR correlation_id IS NULL FROM lifelink_role_security_findings "
+                "WHERE rule_id = 'RBAC-03' AND role_key = :role_key "
+                "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
+            ), {"role_key": role_key, "evidence": evidence_json})
+            if prior_evidence_changed is None or prior_evidence_changed:
+                await _write_audit(
+                    session, principal.subject, "security.rbac.role_policy_mismatch",
+                    request=request, session_id=principal.session_id,
+                    outcome="denied", target_type="role", target_id=role_key,
+                    correlation_id=correlation_id,
+                    metadata={
+                        "rule_id": "RBAC-03",
+                        "role_key": role_key,
+                        "role_definition_missing": role_missing,
+                        "missing_permission_keys": missing,
+                        "unexpected_permission_keys": unexpected,
+                    },
+                )
             await session.execute(text(
                 "INSERT INTO lifelink_role_security_findings "
                 "(rule_id, role_key, severity, status, summary, evidence, occurrences, correlation_id) "
@@ -1374,8 +1395,12 @@ async def _scan_rbac_role_policy_integrity(
                 "IS DISTINCT FROM (EXCLUDED.evidence - 'response_history') THEN 1 ELSE 0 END, "
                 "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
                 "COALESCE(lifelink_role_security_findings.evidence->'response_history', '[]'::jsonb), true), "
-                "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_role_security_findings.correlation_id)"
-            ), {"role_key": role_key, "evidence": __import__("json").dumps(evidence),
+                "correlation_id = CASE WHEN "
+                "(lifelink_role_security_findings.evidence - 'response_history') "
+                "IS DISTINCT FROM (EXCLUDED.evidence - 'response_history') "
+                "OR lifelink_role_security_findings.correlation_id IS NULL "
+                "THEN EXCLUDED.correlation_id ELSE lifelink_role_security_findings.correlation_id END"
+            ), {"role_key": role_key, "evidence": evidence_json,
                 "correlation_id": correlation_id})
             count += 1
         else:
@@ -1395,6 +1420,26 @@ async def _scan_rbac_role_policy_integrity(
             "role_definition_unapproved": True,
             "actual_permission_keys": sorted(actual_by_role[role_key]),
         }
+        evidence_json = __import__("json").dumps(evidence)
+        prior_evidence_changed = await session.scalar(text(
+            "SELECT (evidence - 'response_history') IS DISTINCT FROM CAST(:evidence AS jsonb) "
+            "OR correlation_id IS NULL FROM lifelink_role_security_findings "
+            "WHERE rule_id = 'RBAC-03' AND role_key = :role_key "
+            "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
+        ), {"role_key": role_key, "evidence": evidence_json})
+        if prior_evidence_changed is None or prior_evidence_changed:
+            await _write_audit(
+                session, principal.subject, "security.rbac.role_policy_mismatch",
+                request=request, session_id=principal.session_id,
+                outcome="denied", target_type="role", target_id=role_key,
+                correlation_id=correlation_id,
+                metadata={
+                    "rule_id": "RBAC-03",
+                    "role_key": role_key,
+                    "role_definition_unapproved": True,
+                    "actual_permission_keys": sorted(actual_by_role[role_key]),
+                },
+            )
         await session.execute(text(
             "INSERT INTO lifelink_role_security_findings "
             "(rule_id, role_key, severity, status, summary, evidence, occurrences, correlation_id) "
@@ -1408,8 +1453,12 @@ async def _scan_rbac_role_policy_integrity(
             "IS DISTINCT FROM (EXCLUDED.evidence - 'response_history') THEN 1 ELSE 0 END, "
             "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
             "COALESCE(lifelink_role_security_findings.evidence->'response_history', '[]'::jsonb), true), "
-            "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_role_security_findings.correlation_id)"
-        ), {"role_key": role_key, "evidence": __import__("json").dumps(evidence),
+            "correlation_id = CASE WHEN "
+            "(lifelink_role_security_findings.evidence - 'response_history') "
+            "IS DISTINCT FROM (EXCLUDED.evidence - 'response_history') "
+            "OR lifelink_role_security_findings.correlation_id IS NULL "
+            "THEN EXCLUDED.correlation_id ELSE lifelink_role_security_findings.correlation_id END"
+        ), {"role_key": role_key, "evidence": evidence_json,
             "correlation_id": correlation_id})
         count += 1
 
