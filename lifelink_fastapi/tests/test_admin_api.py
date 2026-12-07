@@ -2975,3 +2975,68 @@ def test_role_integrity_findings_filter_and_return_correlation_id():
         assert count_params["correlation_id"] == "scan-correlation-1"
 
     asyncio.run(check())
+
+
+def test_role_policy_findings_emit_a_correlated_audit_event():
+    import asyncio
+
+    from app.admin_api import (
+        RBAC_APPROVED_PERMISSION_MATRIX,
+        _scan_rbac_role_policy_integrity,
+    )
+
+    role_key = "admin"
+    expected = set(RBAC_APPROVED_PERMISSION_MATRIX[role_key])
+    actual_permissions = sorted(expected - {sorted(expected)[0]})
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class Session:
+        def __init__(self):
+            self.executions = []
+            self.scalar_queries = []
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.executions.append((sql, values))
+            if "SELECT r.role_key" in sql:
+                return Rows([{"role_key": role_key, "permissions": actual_permissions}])
+            return Rows([])
+
+        async def scalar(self, statement, params=None):
+            self.scalar_queries.append((str(statement), params or {}))
+            return None
+
+    async def check():
+        session = Session()
+        correlation_id = "scan-correlation-42"
+        count = await _scan_rbac_role_policy_integrity(
+            session,
+            Principal(subject="system:rbac-scanner", email_verified=True),
+            None,
+            correlation_id=correlation_id,
+        )
+        assert count == 1
+        audit_write = next(
+            (sql, params) for sql, params in session.executions
+            if "INSERT INTO audit_events" in sql
+        )
+        assert audit_write[1]["action"] == "security.rbac.role_policy_mismatch"
+        assert audit_write[1]["correlation_id"] == correlation_id
+        finding_write = next(
+            (sql, params) for sql, params in session.executions
+            if "INSERT INTO lifelink_role_security_findings" in sql
+        )
+        assert finding_write[1]["correlation_id"] == correlation_id
+        assert "correlation_id IS NULL" in session.scalar_queries[0][0]
+
+    asyncio.run(check())
