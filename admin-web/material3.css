@@ -305,3 +305,11 @@ button .ll-icon-svg{width:18px;height:18px}
  .sidebar .tab .ll-icon{width:30px;height:30px;border-radius:10px}
  .sidebar .tab .ll-icon-svg{width:17px;height:17px}
 }
+
+
+/* Section heading iconography — consistent with the custom SVG navigation set. */
+.section-title{display:flex;align-items:center;gap:10px}
+.section-title-icon{display:inline-grid;width:34px;height:34px;place-items:center;flex:0 0 34px;border:1px solid #d8e5d9;border-radius:11px;background:#edf5ee;color:#315b45}
+.section-title-icon .ll-icon-svg{width:18px;height:18px;stroke-width:1.9}
+.analytics-section-heading .section-title-icon{background:#f1f5ef}
+@media(max-width:520px){.section-title-icon{width:30px;height:30px;flex-basis:30px}}
