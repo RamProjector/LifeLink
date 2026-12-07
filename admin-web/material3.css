@@ -188,7 +188,7 @@ label{display:block;margin:15px 0 6px;color:var(--ink-soft);font-size:12px;font-
 .login a.link{display:inline-flex;min-height:42px;align-items:center;margin-top:10px;font-weight:700;text-decoration:none}
 .login a.link:hover{text-decoration:underline}
 #recovery-view{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
-#mfa-view{width:min(calc(100% - 32px),560px);margin:36px auto}
+#mfa-view{width:min(calc(100% - 32px),520px);margin:36px auto}
 #mfa-view .mfa-section{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
 #mfa-view .mfa-section h2{margin:0 0 8px;font-family:var(--display);font-size:17px}
 #mfa-view .mfa-help{margin:0 0 14px;color:var(--muted);font-size:12px;line-height:1.55}
