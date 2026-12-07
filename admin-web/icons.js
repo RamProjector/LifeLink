@@ -51,10 +51,7 @@
     chevronDown: [["path",{d:"m6 9 6 6 6-6"}]],
     settings: [["path",{d:"M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"}],["path",{d:"m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.8 7.8 0 0 1-1.6.9l-.2 1.5h-2.2l-.3-1.5a7.8 7.8 0 0 1-1.7-.9l-1.4.5-1.1-1.9 1.1-.9a7.5 7.5 0 0 1 0-1.9l-1.1-.9 1.1-1.9 1.4.5a7.8 7.8 0 0 1 1.7-.9l.3-1.5h2.2l.2 1.5a7.8 7.8 0 0 1 1.6.9l1.4-.5 1.1 1.9-1.1.9a7.5 7.5 0 0 1 0 1.9Z"}]]
   };
-  function hostLabel(className) {
-    return className && className.startsWith("a11y:") ? className.slice(5) : "";
-  }
-  function create(name, size = 18, className = "") {
+  function create(name, size = 18, className = "", label = "") {
     const svg = document.createElementNS(NS, "svg");
     svg.setAttribute("viewBox", "0 0 24 24");
     svg.setAttribute("width", String(size));
@@ -64,7 +61,6 @@
     svg.setAttribute("stroke-width", "1.8");
     svg.setAttribute("stroke-linecap", "round");
     svg.setAttribute("stroke-linejoin", "round");
-    const label = hostLabel(className);
     if (label) {
       svg.setAttribute("role", "img");
       svg.setAttribute("aria-label", label);
@@ -86,7 +82,7 @@
       if (host.dataset.iconReady === "true") return;
       const name = host.dataset.icon;
       const size = Number(host.dataset.iconSize || 18);
-      host.replaceChildren(create(name, Number.isFinite(size) ? size : 18, "ll-icon-svg"));
+      host.replaceChildren(create(name, Number.isFinite(size) ? size : 18, "ll-icon-svg", host.dataset.iconLabel || ""));
       host.dataset.iconReady = "true";
     });
   }
