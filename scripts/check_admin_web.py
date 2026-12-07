@@ -136,7 +136,7 @@ def main() -> None:
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
         fail("admin console must prevent referrer leakage and search indexing")
 
-    auth_css = re.sub(r"\\s+", "", css_without_comments).lower()
+    auth_css = re.sub(r"\s+", "", css_without_comments).lower()
     if (
         "body:has(#login-view:not(.hidden))" not in auth_css
         or "body:has(#mfa-view:not(.hidden))" not in auth_css
