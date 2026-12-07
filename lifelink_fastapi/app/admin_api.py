@@ -1305,12 +1305,15 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
         "resolved_at = CASE WHEN reconciled.remaining = '{}'::jsonb THEN statement_timestamp() ELSE finding.resolved_at END "
         "FROM reconciled WHERE finding.id = reconciled.id"
     ))
-    count += await _scan_rbac_role_policy_integrity(session, principal, request)
+    count += await _scan_rbac_role_policy_integrity(
+        session, principal, request, correlation_id=correlation_id
+    )
     return count
 
 
 async def _scan_rbac_role_policy_integrity(
-    session: AsyncSession, principal: Principal, request: Request | None
+    session: AsyncSession, principal: Principal, request: Request | None,
+    correlation_id: str | None = None,
 ) -> int:
     """Check the exact approved role registry, including missing and unapproved roles."""
     result = await session.execute(text(
@@ -1326,7 +1329,7 @@ async def _scan_rbac_role_policy_integrity(
         for row in result.mappings().all()
     }
     approved_role_keys = set(RBAC_APPROVED_PERMISSION_MATRIX)
-    correlation_id = _correlation_id(
+    correlation_id = correlation_id or _correlation_id(
         request.headers.get("x-correlation-id")
         if request else get_audit_request_context().correlation_id
     )
@@ -2593,6 +2596,10 @@ async def _record_rbac_mismatch(
     reason: str, correlation_id: str | None = None,
 ) -> None:
     """Aggregate role-specific mismatches per user without overwriting sibling roles."""
+    correlation_id = correlation_id or _correlation_id(
+        request.headers.get("x-correlation-id")
+        if request else get_audit_request_context().correlation_id
+    )
     evidence_json = __import__("json").dumps({
         "role_key": role_key,
         "mismatch_reason": reason,
