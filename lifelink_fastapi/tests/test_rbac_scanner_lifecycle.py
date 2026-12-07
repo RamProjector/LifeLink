@@ -64,7 +64,11 @@ def test_background_rbac_scanner_respects_advisory_lock_and_cancels_cleanly(
     calls = []
 
     async def scan(session_arg, principal, request):
-        calls.append((session_arg, principal.subject, request))
+        from app.audit_context import get_audit_request_context
+        calls.append((
+            session_arg, principal.subject, request,
+            get_audit_request_context().correlation_id,
+        ))
         return 2
 
     monkeypatch.setattr(admin_api, "_scan_rbac_discrepancies", scan)
@@ -82,7 +86,10 @@ def test_background_rbac_scanner_respects_advisory_lock_and_cancels_cleanly(
     if lock_acquired:
         assert len(calls) == 1
         assert calls[0][0] is session
-        assert calls[0][1:] == ("system:rbac-scanner", None)
+        assert calls[0][1:3] == ("system:rbac-scanner", None)
+        assert calls[0][3] is not None
+        from uuid import UUID
+        UUID(calls[0][3])
         assert "SET LOCAL statement_timeout = '15000ms'" in session.statements
         scan_started_at_values = [
             params["scan_started_at"]
@@ -117,10 +124,18 @@ def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
 
     monkeypatch.setattr(db, "AsyncSessionLocal", SessionFactory())
 
+    captured_correlation_ids = []
+
     async def fail_scan(session_arg, principal, request):
+        from app.audit_context import get_audit_request_context
+        captured_correlation_ids.append(get_audit_request_context().correlation_id)
         raise RuntimeError("synthetic scanner failure")
 
     monkeypatch.setattr(admin_api, "_scan_rbac_discrepancies", fail_scan)
+    monkeypatch.setattr(
+        main_postgres, "ids_rule_threshold",
+        lambda rule_id, default: 1 if rule_id == "IDS-12" else default,
+    )
 
     async def cancel_on_interval(_delay):
         raise asyncio.CancelledError
@@ -151,6 +166,20 @@ def test_background_rbac_scanner_failure_only_updates_its_own_run(monkeypatch):
     assert "AND status = 'running'" in statement
     assert "AND last_started_at = :scan_started_at" in statement
     assert parameters["scan_started_at"] == SCANNER_STARTED_AT
+    assert len(captured_correlation_ids) == 1
+    from uuid import UUID
+    UUID(captured_correlation_ids[0])
+    alert_write = next(
+        (statement, params)
+        for statement, params in zip(
+            failure_health_session.statements,
+            failure_health_session.parameters,
+            strict=True,
+        )
+        if "INSERT INTO lifelink_security_alerts" in statement
+    )
+    assert "correlation_id" in alert_write[0]
+    assert alert_write[1]["correlation_id"] == captured_correlation_ids[0]
     assert failure_health_session.committed is True
 
 
@@ -224,7 +253,10 @@ def test_rbac_scan_prunes_each_role_and_keeps_only_current_allowlist_provisionin
             self.statements.append((str(statement), params or {}))
             return Rows()
 
-    async def no_role_policy_findings(_session, _principal, _request):
+    async def no_role_policy_findings(_session, _principal, _request, correlation_id=None):
+        from uuid import UUID
+        assert correlation_id is not None
+        UUID(correlation_id)
         return 0
 
     async def scenario():

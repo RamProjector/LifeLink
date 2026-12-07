@@ -48,6 +48,9 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         def first(self):
             return self.values[0] if self.values else None
 
+        def scalars(self):
+            return self
+
     class FakeSession:
         def __init__(self):
             self.calls = []
@@ -66,11 +69,16 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
                     "subscription_id": "subscription-1",
                     "encrypted_subscription": encrypted_subscription,
                 }])
-            if "SELECT delivery.id, subscription.encrypted_subscription" in sql:
+            if "SELECT delivery.id, subscription.user_id, subscription.encrypted_subscription" in sql:
                 return FakeRows([{
                     "id": "delivery-cancelled",
+                    "user_id": "admin-1",
                     "encrypted_subscription": encrypted_subscription,
                 }])
+            if "SELECT user_role.user_id, user_role.role_id FROM lifelink_user_roles" in sql:
+                return FakeRows(["role-assignment-1"])
+            if "SELECT mfa_factor.id FROM auth.mfa_factors" in sql:
+                return FakeRows(["factor-1", "factor-2"])
             return FakeRows([])
 
         async def commit(self):
@@ -132,6 +140,42 @@ def test_cancelled_provider_call_is_terminal_and_not_retried(monkeypatch, tmp_pa
         claim = next(sql for sql, _ in session.calls if "ORDER BY delivery.next_attempt_at" in sql)
         assert "delivery.last_error_code IS DISTINCT FROM 'delivery_outcome_unknown'" in claim
 
+        # Both stale-subscription cleanup queries, delivery claiming, and the
+        # final locked ownership check must enforce the same two-factor rule.
+        eligibility_queries = [
+            sql for sql, _ in session.calls
+            if "auth.mfa_factors AS mfa_factor" in sql and "HAVING count(*) >= 2" in sql
+        ]
+        assert len(eligibility_queries) == 4
+        for sql in eligibility_queries:
+            assert "mfa_factor.factor_type = 'totp'" in sql
+            assert "mfa_factor.status = 'verified'" in sql
+            assert "HAVING count(*) >= 2" in sql
+            assert "assigned_role.role_key = 'admin'" in sql
+            assert "user_role.expires_at IS NULL OR user_role.expires_at > statement_timestamp()" in sql
+
+        cleanup_queries = [
+            sql for sql in eligibility_queries
+            if sql.lstrip().startswith("UPDATE lifelink_admin_")
+        ]
+        assert len(cleanup_queries) == 2
+        for sql in cleanup_queries:
+            assert "subscription.user_id <> ALL(CAST(:allowed_admin_ids AS varchar[]))" in sql
+            assert "OR NOT EXISTS (" in sql
+
+        delivery_gates = [
+            sql for sql in eligibility_queries
+            if sql.lstrip().startswith("SELECT delivery.id")
+        ]
+        assert len(delivery_gates) == 2
+        for sql in delivery_gates:
+            assert "subscription.revoked_at IS NULL" in sql
+            assert "subscription.user_id = ANY(CAST(:allowed_admin_ids AS varchar[]))" in sql
+
+        ownership = next(sql for sql in delivery_gates if "FOR UPDATE OF subscription, delivery" in sql)
+        assert "subscription.id = :subscription_id" in ownership
+        assert "delivery.attempt_count = :attempt" in ownership
+
     asyncio.run(run())
 
 
@@ -182,6 +226,7 @@ def test_worker_heartbeat_persists_only_fixed_error_codes_and_bounded_counts():
             error_code="secret provider response with endpoint",
         )
         assert "lifelink_admin_push_worker_heartbeats" in session.statement
+        assert session.statement.count("CAST(:state AS varchar)") == 3
         assert session.parameters["state"] == "degraded"
         assert session.parameters["error_code"] == "worker_sweep_failed"
         assert session.parameters["delivered_count"] == 1000

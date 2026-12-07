@@ -1409,6 +1409,9 @@ def test_role_policy_integrity_detects_missing_admin_role_definition():
             self.statements.append((str(statement), params or {}))
             return Rows()
 
+        async def scalar(self, statement, params=None):
+            return None
+
     session = Session()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
     findings = asyncio.run(_scan_rbac_role_policy_integrity(session, principal, None))
@@ -1442,6 +1445,9 @@ def test_role_policy_integrity_detects_unapproved_role_definition():
         async def execute(self, statement, params=None):
             self.statements.append((str(statement), params or {}))
             return Rows()
+
+        async def scalar(self, statement, params=None):
+            return None
 
     session = Session()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
@@ -2070,6 +2076,9 @@ def test_rbac_role_policy_integrity_flags_unapproved_unassigned_role():
                 return Rows([])
             return Rows([])
 
+        async def scalar(self, statement, params=None):
+            return None
+
     session = CaptureSession()
     principal = Principal(subject="system:rbac-scanner", email_verified=True)
 
@@ -2317,6 +2326,19 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
         def first(self):
             return self.values[0] if self.values else None
 
+        def scalars(self):
+            return ScalarRows([
+                next(iter(value.values())) if isinstance(value, dict) else value
+                for value in self.values
+            ])
+
+    class ScalarRows:
+        def __init__(self, values):
+            self.values = values
+
+        def all(self):
+            return self.values
+
     class CaptureSession:
         def __init__(self):
             self.calls = []
@@ -2326,6 +2348,12 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
             sql = str(statement)
             values = params or {}
             self.calls.append((sql, values))
+            if "SELECT delivery.id, subscription.user_id" in sql:
+                return Rows([{
+                    "id": "delivery-1",
+                    "user_id": "admin-1",
+                    "encrypted_subscription": encrypted,
+                }])
             if "FROM lifelink_admin_notification_deliveries AS delivery" in sql:
                 return Rows([{
                     "id": "delivery-1",
@@ -2338,6 +2366,10 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
                     "subscription_id": "subscription-1",
                     "encrypted_subscription": encrypted,
                 }])
+            if "FROM lifelink_user_roles AS user_role" in sql:
+                return Rows([{"user_id": "admin-1", "role_id": "admin"}])
+            if "FROM auth.mfa_factors AS mfa_factor" in sql:
+                return Rows([{"id": "factor-1"}, {"id": "factor-2"}])
             return Rows([])
 
         async def commit(self):
@@ -2870,5 +2902,158 @@ def test_incident_timeline_hides_role_policy_evidence_without_audit_read():
         assert "FROM lifelink_security_alerts alert" in timeline_sql
         assert "FROM lifelink_role_security_findings finding WHERE :role_findings_allowed" in timeline_sql
         assert session.commit_calls == 1
+
+    asyncio.run(check())
+
+
+def test_role_integrity_findings_filter_and_return_correlation_id():
+    import asyncio
+
+    from app.admin_api import admin_role_integrity_findings
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class Session:
+        def __init__(self):
+            self.executions = []
+            self.scalar_queries = []
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.executions.append((sql, values))
+            if "SELECT id, rule_id, role_key" in sql:
+                return Rows([{
+                    "id": "00000000-0000-4000-8000-000000000001",
+                    "rule_id": "RBAC-03",
+                    "role_key": "admin",
+                    "severity": "high",
+                    "status": "open",
+                    "summary": "Role permission mapping differs",
+                    "evidence": {"missing_permission_keys": ["audit.read"]},
+                    "occurrences": 1,
+                    "created_at": None,
+                    "last_seen_at": None,
+                    "resolved_at": None,
+                    "correlation_id": "scan-correlation-1",
+                }])
+            return Rows([])
+
+        async def scalar(self, statement, params=None):
+            self.scalar_queries.append((str(statement), params or {}))
+            return 1
+
+        async def commit(self):
+            return None
+
+    async def check():
+        session = Session()
+        result = await admin_role_integrity_findings(
+            request=_request_context(),
+            session=session,
+            principal=Principal(
+                subject="admin-1",
+                email_verified=True,
+                session_id="session-1",
+                assurance_level="aal2",
+            ),
+            limit=50,
+            offset=0,
+            finding_status="open",
+            correlation_id="scan-correlation-1",
+        )
+        assert result["total"] == 1
+        assert result["items"][0]["correlation_id"] == "scan-correlation-1"
+        select_sql, select_params = next(
+            (sql, params) for sql, params in session.executions
+            if "SELECT id, rule_id, role_key" in sql
+        )
+        assert "correlation_id = CAST(:correlation_id AS varchar)" in select_sql
+        assert select_params["correlation_id"] == "scan-correlation-1"
+        count_sql, count_params = session.scalar_queries[0]
+        assert "correlation_id = CAST(:correlation_id AS varchar)" in count_sql
+        assert count_params["correlation_id"] == "scan-correlation-1"
+
+    asyncio.run(check())
+
+
+def test_role_policy_findings_emit_a_correlated_audit_event():
+    import asyncio
+
+    from app.admin_api import (
+        RBAC_APPROVED_PERMISSION_MATRIX,
+        _scan_rbac_role_policy_integrity,
+    )
+
+    role_key = "admin"
+    expected = set(RBAC_APPROVED_PERMISSION_MATRIX[role_key])
+    actual_permissions = sorted(expected - {sorted(expected)[0]})
+
+    class Rows:
+        def __init__(self, values):
+            self.values = values
+
+        def mappings(self):
+            return self
+
+        def all(self):
+            return self.values
+
+    class Session:
+        def __init__(self):
+            self.executions = []
+            self.scalar_queries = []
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            values = params or {}
+            self.executions.append((sql, values))
+            if "SELECT r.role_key" in sql:
+                return Rows([
+                    {
+                        "role_key": configured_role,
+                        "permissions": (
+                            actual_permissions if configured_role == role_key
+                            else sorted(RBAC_APPROVED_PERMISSION_MATRIX[configured_role])
+                        ),
+                    }
+                    for configured_role in RBAC_APPROVED_PERMISSION_MATRIX
+                ])
+            return Rows([])
+
+        async def scalar(self, statement, params=None):
+            self.scalar_queries.append((str(statement), params or {}))
+            return None
+
+    async def check():
+        session = Session()
+        correlation_id = "scan-correlation-42"
+        count = await _scan_rbac_role_policy_integrity(
+            session,
+            Principal(subject="system:rbac-scanner", email_verified=True),
+            None,
+            correlation_id=correlation_id,
+        )
+        assert count == 1
+        audit_write = next(
+            (sql, params) for sql, params in session.executions
+            if "INSERT INTO audit_events" in sql
+        )
+        assert audit_write[1]["action"] == "security.rbac.role_policy_mismatch"
+        assert audit_write[1]["correlation_id"] == correlation_id
+        finding_write = next(
+            (sql, params) for sql, params in session.executions
+            if "INSERT INTO lifelink_role_security_findings" in sql
+        )
+        assert finding_write[1]["correlation_id"] == correlation_id
+        assert "correlation_id IS NULL" in session.scalar_queries[0][0]
 
     asyncio.run(check())

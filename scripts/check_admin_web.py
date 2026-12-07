@@ -271,7 +271,11 @@ def main() -> None:
         'id="role-integrity-table"' not in html
         or 'roleIntegrityStatus = "open"' not in html
         or 'async function loadRoleIntegrity()' not in html
-        or 'api("/v1/admin/security/role-integrity?limit=50&offset="+roleIntegrityOffset+(roleIntegrityStatus?"&status="+encodeURIComponent(roleIntegrityStatus):""))' not in html
+        or 'roleIntegrityCorrelation?"&correlation_id="+encodeURIComponent(roleIntegrityCorrelation):""' not in html
+        or 'id="role-integrity-correlation-filter"' not in html
+        or "data-trace-finding" not in html
+        or 'correlation_id: str | None = Query(default=None, max_length=80)' not in admin_api
+        or '"AND (CAST(:correlation_id AS varchar) IS NULL OR correlation_id = CAST(:correlation_id AS varchar)) "' not in admin_api
         or '@router.get("/security/role-integrity")' not in admin_api
     ):
         fail("security center must display role-level RBAC-03 findings through its paginated, server-filtered endpoint")
