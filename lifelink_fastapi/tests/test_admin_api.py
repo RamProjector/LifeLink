@@ -2591,6 +2591,8 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
 
     class Connection:
         async def scalar(self, statement, parameters=None):
+            if "rate_limit_counters" in str(statement):
+                return "integer"
             return "uuid"
 
         async def execute(self, statement, parameters=None):
@@ -2632,6 +2634,7 @@ def test_production_schema_verification_reports_missing_tables_and_columns(monke
     assert "trigger:lifelink_security_alerts.trg_lifelink_alert_admin_push" in str(error.value)
     assert "column:audit_events.log_id" in str(error.value)
     assert "column:lifelink_admin_mfa_recovery_approvals.operator_user_id" in str(error.value)
+    assert "column_type:rate_limit_counters.window_start=bigint" in str(error.value)
 
 
 def test_mfa_recovery_requires_two_distinct_operators_and_consumes_approvals(monkeypatch):
