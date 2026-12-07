@@ -91,7 +91,9 @@ def test_admin_identity_preflight_returns_no_operational_data_and_audits():
 
 def test_admin_allowlist_is_server_configured_not_user_claim(monkeypatch):
     monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS", "admin-1, admin-2")
-    assert _configured_admin_ids() == {"admin-1", "admin-2"}
+    monkeypatch.setenv("LIFELINK_ADDITIONAL_ADMIN_USER_IDS", "admin-3")
+    monkeypatch.setenv("LIFELINK_ADMIN_USER_IDS_EXTRA", "admin-4, admin-1")
+    assert _configured_admin_ids() == {"admin-1", "admin-2", "admin-3", "admin-4"}
 
     async def check():
         with pytest.raises(HTTPException) as error:
