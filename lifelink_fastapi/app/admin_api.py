@@ -379,7 +379,10 @@ async def _record_denied_admin_attempt(
                     "occurrences = GREATEST(lifelink_security_alerts.occurrences, EXCLUDED.occurrences), "
                     "evidence = jsonb_set(EXCLUDED.evidence, '{response_history}', "
                      "COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
-                    "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                    "correlation_id = CASE WHEN "
+        "lifelink_security_alerts.evidence->'role_mismatches'->>:role_key IS DISTINCT FROM :reason "
+        "OR lifelink_security_alerts.correlation_id IS NULL THEN EXCLUDED.correlation_id "
+        "ELSE lifelink_security_alerts.correlation_id END"
                 ),
                 {
                     "user_id": "network:" + peer_key,
@@ -1209,8 +1212,8 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                         }},
                     })
                     prior_evidence_changed = await session.scalar(text(
-                        "SELECT evidence->'permission_mismatches'->:role_key "
-                        "IS DISTINCT FROM CAST(:mismatch AS jsonb) "
+                        "SELECT (evidence->'permission_mismatches'->:role_key "
+                        "IS DISTINCT FROM CAST(:mismatch AS jsonb)) OR correlation_id IS NULL "
                         "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-02' AND user_id = :user_id "
                         "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
                     ), {"user_id": user_id, "role_key": role_key, "mismatch": mismatch_json})
@@ -1234,7 +1237,10 @@ async def _scan_rbac_discrepancies(session: AsyncSession, principal: Principal, 
                         "COALESCE(lifelink_security_alerts.evidence->'permission_mismatches', jsonb_build_object(lifelink_security_alerts.evidence->>'role_key', jsonb_build_object('missing_permission_keys', lifelink_security_alerts.evidence->'missing_permission_keys', 'unexpected_permission_keys', lifelink_security_alerts.evidence->'unexpected_permission_keys')), '{}'::jsonb) "
                         "|| jsonb_build_object(:role_key, CAST(:mismatch AS jsonb)), true), "
                         "'{response_history}', COALESCE(lifelink_security_alerts.evidence->'response_history', '[]'::jsonb), true), "
-                        "correlation_id = COALESCE(EXCLUDED.correlation_id, lifelink_security_alerts.correlation_id)"
+                        "correlation_id = CASE WHEN "
+                        "lifelink_security_alerts.evidence->'permission_mismatches'->:role_key "
+                        "IS DISTINCT FROM CAST(:mismatch AS jsonb) OR lifelink_security_alerts.correlation_id IS NULL "
+                        "THEN EXCLUDED.correlation_id ELSE lifelink_security_alerts.correlation_id END"
                     ), {"user_id": user_id, "role_key": role_key, "mismatch": mismatch_json,
                         "session_id": principal.session_id,
                         "evidence": evidence_json, "correlation_id": correlation_id})
@@ -2610,7 +2616,8 @@ async def _record_rbac_mismatch(
         "role_mismatches": {role_key: reason},
     })
     prior_evidence_changed = await session.scalar(text(
-        "SELECT evidence->'role_mismatches'->>:role_key IS DISTINCT FROM :reason "
+        "SELECT (evidence->'role_mismatches'->>:role_key IS DISTINCT FROM :reason) "
+        "OR correlation_id IS NULL "
         "FROM lifelink_security_alerts WHERE rule_id = 'RBAC-01' AND user_id = :user_id "
         "AND status IN ('open', 'acknowledged', 'investigating') LIMIT 1"
     ), {"user_id": user_id, "role_key": role_key, "reason": reason})
