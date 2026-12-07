@@ -931,6 +931,7 @@ async def admin_list_users(
         item = {
             **dict(row),
             "created_at": row["created_at"].isoformat() if row["created_at"] else None,
+            "is_self": str(row["user_id"]) == principal.subject,
         }
         if not can_read_roles:
             item.pop("rbac_roles", None)
@@ -1074,6 +1075,8 @@ async def admin_restore_user_access(
         target_id = str(UUID(user_id))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="A valid user ID is required") from exc
+    if target_id == principal.subject:
+        raise HTTPException(status_code=409, detail="Administrators cannot restore or modify their own account from user management")
     result = await session.execute(
         text(
             "UPDATE lifelink_security_subject_blocks SET revoked_at = statement_timestamp(), "
