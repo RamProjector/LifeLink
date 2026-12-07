@@ -3008,7 +3008,16 @@ def test_role_policy_findings_emit_a_correlated_audit_event():
             values = params or {}
             self.executions.append((sql, values))
             if "SELECT r.role_key" in sql:
-                return Rows([{"role_key": role_key, "permissions": actual_permissions}])
+                return Rows([
+                    {
+                        "role_key": configured_role,
+                        "permissions": (
+                            actual_permissions if configured_role == role_key
+                            else sorted(RBAC_APPROVED_PERMISSION_MATRIX[configured_role])
+                        ),
+                    }
+                    for configured_role in RBAC_APPROVED_PERMISSION_MATRIX
+                ])
             return Rows([])
 
         async def scalar(self, statement, params=None):
