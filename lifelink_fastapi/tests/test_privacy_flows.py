@@ -1349,6 +1349,15 @@ def test_map_visibility_read_returns_saved_consent_only_to_its_owner(pg_url):
         forbidden = await client.get(f"/v1/donors/{donor}/map-visibility")
         assert forbidden.status_code == 403, forbidden.text
 
+        current["id"] = "development-user"
+        anonymous_read = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert anonymous_read.status_code == 401, anonymous_read.text
+        anonymous_write = await client.put(
+            f"/v1/donors/{donor}/map-visibility",
+            json={"map_visible": False, "exact_location_sharing_enabled": False},
+        )
+        assert anonymous_write.status_code == 401, anonymous_write.text
+
     run_scenario(pg_url, scenario)
 
 
