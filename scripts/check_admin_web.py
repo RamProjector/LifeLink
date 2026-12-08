@@ -55,6 +55,8 @@ def fail(message: str) -> None:
 
 def contrast_ratio(foreground: str, background: str) -> float:
     def luminance(color: str) -> float:
+        if len(color) == 4:
+            color = "#" + "".join(channel * 2 for channel in color[1:])
         channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
         linear = [
             channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
@@ -152,7 +154,7 @@ def main() -> None:
     auth_css = re.sub(r"\s+", "", css_without_comments).lower()
     palette = {
         "workspace background": re.search(r"--md-bg:\s*(#[0-9a-fA-F]{6})", material_css),
-        "surface": re.search(r"--md-surface:(#[0-9a-fA-F]{6})", material_css),
+        "surface": re.search(r"--md-surface:(#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?)", material_css),
         "low surface": re.search(r"--md-surface-low:(#[0-9a-fA-F]{6})", material_css),
         "primary": re.search(r"--md-primary:(#[0-9a-fA-F]{6})", material_css),
         "main text": re.search(r"--ink:(#[0-9a-fA-F]{6})", material_css),
