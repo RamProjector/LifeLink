@@ -89,6 +89,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
     private var conversationsGeneration = 0
     private var mapLoadGeneration = 0
+    private var matchedLocationGeneration = 0
 
     fun onAction(action: PrivacyAction) {
         when (action) {
@@ -190,12 +191,18 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     }
 
     private fun loadMatchedLocation(requestId: String, donorId: String) {
+        // A later request or revocation invalidates any earlier in-flight exact-location read.
+        val generation = ++matchedLocationGeneration
+        _state.value = _state.value.copy(matchedLocation = null, locationLoading = true)
         viewModelScope.launch {
-            _state.value = _state.value.copy(locationLoading = true)
             repository
                 .matchedDonorLocation(requestId, donorId)
-                .onSuccess { _state.value = _state.value.copy(matchedLocation = it, locationLoading = false) }
+                .onSuccess {
+                    if (generation != matchedLocationGeneration) return@onSuccess
+                    _state.value = _state.value.copy(matchedLocation = it, locationLoading = false)
+                }
                 .onFailure { error ->
+                    if (generation != matchedLocationGeneration) return@onFailure
                     // Never keep a previously loaded pin on screen after a failed
                     // refresh: the share may have been revoked or expired.
                     _state.value =
@@ -223,6 +230,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
 
     /** Revokes the location share and clears the displayed location on success, or reports an error. */
     private fun revokeShare(requestId: String, donorId: String) {
+        // Invalidate an in-flight read immediately so it cannot restore a revoked pin.
+        matchedLocationGeneration++
+        _state.value = _state.value.copy(matchedLocation = null, locationLoading = false)
         viewModelScope.launch {
             repository
                 .revokeLocationShare(requestId, donorId)
