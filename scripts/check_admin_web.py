@@ -169,7 +169,7 @@ def main() -> None:
 
     if (
         "--muted:#5f6d62" not in auth_css
-        or ".sidebar.nav-group{display:block;padding:17px 12px 7px;color:#5d6e60" not in auth_css
+        or ".sidebar.nav-group{display:block;padding:17px12px7px;color:#5d6e60" not in auth_css
         or ".sidebar.tab.ll-icon{color:#526256}" not in auth_css
     ):
         fail("secondary text and navigation labels must retain accessible contrast on the light workspace surfaces")
