@@ -295,11 +295,13 @@ open class LifeLinkWorkflowVisualTest {
                 "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
         ).assertIsDisplayed()
         composeRule.onNodeWithText(
-            "A requester matched to one of your active requests may request your exact location. " +
-                "It is shared only for that request and can be revoked or expires when the request ends.",
+            "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled.",
         ).assertIsDisplayed()
         composeRule.onNodeWithTag("donor-visibility-map-row")
             .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("donor-visibility-exact-row")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
     }
 
     @Test
