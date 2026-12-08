@@ -196,6 +196,8 @@ class Donor(BaseModel):
     availability_updated_at: datetime
     verified: bool
     service_radius_km: float = Field(gt=0, le=500)
+    # GPS uncertainty is distinct from the donor's willingness-to-travel radius.
+    last_location_precision_meters: int = Field(default=1000, ge=1, le=100000)
     estimated_response_probability: float = Field(ge=0, le=1)
     donor_note: str = ""
     preferred_contact_method: str = "in_app"
@@ -842,7 +844,7 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
                 area_label="Approximate donor area",
                 latitude=coarsen_map_coordinate(donor.latitude),
                 longitude=coarsen_map_coordinate(donor.longitude),
-                radius_meters=max(1000, int(donor.service_radius_km * 1000)),
+                radius_meters=max(1000, donor.last_location_precision_meters),
                 blood_type=donor.blood_type,
                 availability="available",
                 freshness_at=freshness_at,
