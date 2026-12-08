@@ -380,7 +380,7 @@ class SqlAlchemyPrivacyStore:
             reason = "The request is no longer active"
         elif not await self.donor_matched_to_request(request_id, donor.id):
             reason = "The donor is not matched to this request"
-        elif not donor.exact_location_sharing_enabled:
+        elif not donor.map_visible or not donor.exact_location_sharing_enabled:
             reason = "The donor disabled exact location sharing"
         elif freshness_age_minutes > donor_location_max_age_minutes():
             reason = "The donor's location is no longer fresh"
