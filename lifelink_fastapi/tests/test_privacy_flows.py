@@ -1348,13 +1348,16 @@ def test_map_visibility_off_revokes_live_share(pg_url):
             await client.get(f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location")
         ).json()["shared"] is True
 
-        # The donor keeps the map pin but turns OFF exact-location sharing.
+        # Hiding the approximate map pin also disables exact-location sharing,
+        # even if a stale client submits the old exact-sharing preference as true.
         current["id"] = donor
         updated = await client.put(
             f"/v1/donors/{donor}/map-visibility",
-            json={"map_visible": True, "exact_location_sharing_enabled": False},
+            json={"map_visible": False, "exact_location_sharing_enabled": True},
         )
         assert updated.status_code == 200, updated.text
+        assert updated.json()["map_visible"] is False
+        assert updated.json()["exact_location_sharing_enabled"] is False
 
         current["id"] = requester
         after = await client.get(
