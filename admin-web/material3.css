@@ -358,3 +358,10 @@ button .ll-icon-svg{width:18px;height:18px}
  .top{min-height:60px}
  .sidebar{top:60px}
 }
+
+/* Mobile navigation is always a labeled horizontal tab strip. The desktop
+   collapsed-rail state must not leak into the mobile breakpoint. */
+@media(max-width:760px){
+ #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab>span:not(.ll-icon){display:inline}
+ #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab{justify-content:flex-start;padding:8px 12px}
+}
