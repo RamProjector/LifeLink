@@ -63,7 +63,10 @@ class DonorMapCameraIntegrationTest {
         }
 
         assertTrue("MapLibre did not provide its camera position", cameraReady.await(5, TimeUnit.SECONDS))
-        assertEquals(expectedLatitude, camera.get().target.latitude, 0.0001)
-        assertEquals(expectedLongitude, camera.get().target.longitude, 0.0001)
+        val target = requireNotNull(camera.get().target) {
+            "MapLibre camera should have a target after the map is rendered"
+        }
+        assertEquals(expectedLatitude, target.latitude, 0.0001)
+        assertEquals(expectedLongitude, target.longitude, 0.0001)
     }
 }
