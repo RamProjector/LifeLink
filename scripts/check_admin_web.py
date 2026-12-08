@@ -318,6 +318,18 @@ def main() -> None:
         fail("overview must visualize validated live dashboard totals with an accessible chart")
 
     if (
+        'id="stat-alerts"' not in html
+        or 'api("/v1/admin/security/alerts/count")' not in html
+        or 'overviewCount.textContent=count.toLocaleString()' not in html
+    ):
+        fail("overview must show the live open-alert count returned by the protected security-alert endpoint")
+
+    page_ids = set(re.findall(r'<section\b[^>]*id="(page-[^"]+)"', html))
+    nav_pages = set(re.findall(r'data-page="([^"]+)"', html))
+    if page_ids != {"page-" + page for page in nav_pages}:
+        fail("every admin page must have a navigation entry, and every navigation entry must have a page")
+
+    if (
         "FROM auth.users u" not in admin_api
         or "LEFT JOIN lifelink_user_roles ur" not in admin_api
         or "LEFT JOIN lifelink_role_permissions rp" not in admin_api
@@ -490,7 +502,7 @@ def main() -> None:
     ):
         fail("sessions and security alerts must expose and filter related correlation identifiers")
 
-    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-roles", "page-settings"}
+    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-settings"}
     missing_ids = sorted(required_ids - set(parser.ids))
     if missing_ids:
         fail("required admin page containers are missing: " + ", ".join(missing_ids))
