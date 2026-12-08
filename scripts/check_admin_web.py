@@ -139,7 +139,7 @@ def main() -> None:
     if any(re.search(r'<[^>]+\\bid="'+element_id+r'"[^>]*\\bstyle=', html) for element_id in ("signin", "recovery-title", "recovery-submit", "recovery-cancel", "mfa-enroll-start", "mfa-audit-retry", "mfa-cancel")) or 'class="actions" style="margin-top:12px"' in html:
         fail("authentication and recovery layouts must use the shared stylesheet rather than inline presentation styles")
 
-    if any(rule not in auth_css for rule in ("#signin{width:100%;margin-top:20px}", "#recovery-title{margin:22px0 6px;font-size:19px}", "#recovery-submit{width:100%;margin-top:14px}", "#recovery-cancel{width:100%;margin-top:8px}", "#mfa-enroll-start{width:100%;margin-top:12px}", "#mfa-audit-retry{width:100%;margin-top:12px}", "#mfa-cancel{width:100%;margin-top:16px}", ".recovery-approval-actions{margin-top:12px}")):
+    if any(rule not in auth_css for rule in ("#signin{width:100%;margin-top:20px}", "#recovery-title{margin:22px06px;font-size:19px}", "#recovery-submit{width:100%;margin-top:14px}", "#recovery-cancel{width:100%;margin-top:8px}", "#mfa-enroll-start{width:100%;margin-top:12px}", "#mfa-audit-retry{width:100%;margin-top:12px}", "#mfa-cancel{width:100%;margin-top:16px}", ".recovery-approval-actions{margin-top:12px}")):
         fail("authentication and recovery controls must retain their responsive shared-style layout")
 
     auth_css = re.sub(r"\s+", "", css_without_comments).lower()
