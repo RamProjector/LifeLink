@@ -25,7 +25,8 @@ internal fun resolveDonorMapCenter(
     requestLongitude: Double?,
     donorAreas: List<DonorMapArea>,
 ): DonorMapCenter {
-    if (requestLatitude != null && requestLongitude != null &&
+    if (requestLatitude != null &&
+        requestLongitude != null &&
         isValidMapCoordinate(requestLatitude, requestLongitude)
     ) {
         return DonorMapCenter(
