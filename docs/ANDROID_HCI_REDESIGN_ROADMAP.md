@@ -193,3 +193,47 @@ These are design and engineering references, not a claim that LifeLink is certif
 ## Change log
 
 - 2026-10-24: initial evidence-backed audit and staged redesign checklist. No application behavior or backend contract changed in this document-only step.
+
+## PR #247 review addendum — 2026-12-09
+
+This addendum records a source-level review of the current Android map implementation, its server response, the shared shell, and current Android / privacy guidance. These are findings and acceptance requirements, not claims of completed device or legal verification.
+
+### Confirmed implementation details
+
+- The Android donor map receives DonorMapArea records with approximate latitude/longitude, a radius, availability, blood type, and freshness metadata. The client displays a marker per returned area and a textual list alternative.
+- The PostgreSQL privacy repository filters donor-map records by explicit map opt-in, donor availability, profile visibility, and a recent non-null presence timestamp. It omits donor IDs from the map entry model.
+- The map endpoint requires an authenticated principal and returns approximate_only=true; exact-location data is represented separately in the Android domain model.
+- The Android manifest declares coarse and fine location but does not declare background location. This is consistent with LifeLink's documented foreground, one-shot location model; do not add background tracking without a separate, justified product requirement.
+- The shared shell currently selects a bottom navigation bar or navigation rail using a calculated window-width class. It uses the app's Material 3 theme tokens and explicit navigation labels.
+
+### Review findings requiring resolution before treating the donor map as privacy-complete
+
+1. **Per-donor approximate entries are still individual map records.** The server currently loops through eligible donors and emits one coordinate pair per donor. Omitting IDs and rounding coordinates does not make those records an aggregate. Repeated or overlapping pins, refreshes, and changes in availability can reveal sparse-area presence or density. The endpoint docstring's statement that it does not return individual pins to unmatched users is stronger than what the implementation demonstrates: the response is per-donor approximate entries for any authenticated caller, not a matched-only cohort. Before public release, decide whether the product needs aggregated cells, a minimum cohort threshold, broad density bands, and/or query-rate limits. Preserve utility for low-density communities; do not invent an arbitrary threshold without privacy and product review.
+2. **The 0.01-degree coordinate lattice is not a uniform metric grid.** Latitude and longitude degrees have different ground distances, and longitude distance changes with latitude. MAP_GRID_METERS is used as a radius floor, but the rounded coordinate lattice does not itself guarantee a minimum 1 km privacy radius worldwide. Treat the displayed radius as a conservative claim only after validating the actual geometry and rounding behavior at supported latitudes. Prefer a metric/geodesic cell strategy or a privacy-reviewed coarsening method with tests at multiple latitudes.
+3. **Map-center text describes the initial camera, not the user's live position.** The current label is derived from the initial center source. A user can pan the map while that label remains visible. Prefer wording such as “Map opens near your saved request location” / “Map opens near an approximate donor area” so it cannot be read as a live camera-center or device-location claim.
+4. **The new partial-coordinate UI test verifies the label, not the actual camera target.** It covers one case (latitude present, longitude absent, no donor areas) and checks the displayed text. Add pure unit tests for the center-selection policy covering: both saved coordinates; latitude-only; longitude-only; donor-area fallback; no donor areas; and invalid/non-finite/out-of-range coordinates where those can enter the model. Add a map-level test or test seam that confirms the camera receives the selected pair, rather than relying only on a label assertion.
+5. **Freshness and map privacy are separate safeguards.** The repository query excludes stale donor presence, and the client shows freshness age. Continue to test the exact boundary, UTC handling, clock skew, stale cached responses, and visibility revocation. Do not let a stale client cache make an opted-out donor appear visible after refresh failure or account switching.
+6. **Navigation is adaptive but still hand-assembled.** The current shell uses a width-class threshold and manually switches NavigationBar / NavigationRail. Android's current Material 3 Adaptive guidance provides NavigationSuiteScaffold, which handles window-size and posture changes and avoids maintaining separate switching logic. Evaluate migration against the existing role-aware navigation and tests; do not replace it blindly or regress the five visible destinations.
+7. **Large-screen adaptation should go beyond a rail.** Evaluate canonical list-detail / supporting-pane layouts for donor results, active requests, and conversations on expanded windows. Keep a single-pane flow on compact devices, preserve navigation/back-stack continuity on resize and fold/unfold, and do not show sensitive details in a second pane without the same authorization checks.
+8. **Accessibility and visual tests need complementary evidence.** The current Compose tests are valuable regression coverage, but screenshot assertions do not prove TalkBack reading order, switch access, text scaling, touch-target size, contrast in both themes, or non-map discoverability. Include semantic-action assertions and manual assistive-technology checks on representative devices.
+
+### Updated research references
+
+- Android adaptive do's and don'ts, including current window-size APIs: https://developer.android.com/develop/adaptive-apps/guides/adaptive-dos-and-donts
+- Material 3 adaptive navigation and NavigationSuiteScaffold: https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation
+- Adaptive list-detail and supporting-pane layouts: https://developer.android.com/develop/adaptive-apps/guides/get-started-with-adaptive-apps
+- Current Compose Material 3 Adaptive release notes: https://developer.android.com/jetpack/androidx/releases/compose-material3-adaptive
+- Android foreground / approximate / precise location permission guidance: https://developer.android.com/develop/sensors-and-location/location/permissions
+- Google Play background-location minimization guidance: https://support.google.com/googleplay/android-developer/answer/9799150
+- OWASP MASVS overview: https://mas.owasp.org/MASVS/03-Using_the_MASVS/
+- OWASP MASVS privacy controls: https://mas.owasp.org/MASVS/12-MASVS-PRIVACY/
+- OWASP MASVS storage controls: https://mas.owasp.org/MASVS/05-MASVS-STORAGE/
+- Philippine NPC right to be informed: https://privacy.gov.ph/the-right-to-be-informed/
+- Philippine NPC data-subject rights: https://privacy.gov.ph/data-subject-rights/
+- TACResQ mobile GPS map reference (interaction clarity only): https://github.com/RamProjector/TACResQ-School-Project/blob/main/docs/MOBILE_GPS_MAP_UI_RECOMMENDATION.md
+
+### Review decision
+
+- **Safe to continue:** Android map-center wording and pure policy tests; navigation semantics and adaptive-layout evaluation; map/list accessibility; stale-cache and refresh-state tests.
+- **Needs privacy/product decision before implementation:** per-donor marker aggregation, minimum cohort suppression, density display, and the precise geographic coarsening guarantee.
+- **Not verified in this review:** physical-device behavior, TalkBack / Switch Access, live production database policies, deployed API configuration, legal sufficiency of the privacy notice, and CI for the latest PR head.
