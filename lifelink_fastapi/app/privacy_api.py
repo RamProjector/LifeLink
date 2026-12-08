@@ -23,9 +23,10 @@ from .main import BloodType
 class DonorMapEntry(BaseModel):
     """One approximate donor area on the map.
 
-    Deliberately excludes donor identity and exact coordinates. ``latitude`` and
-    ``longitude`` are coarsened to a grid of at least one kilometre so the map
-    cannot be used to pinpoint a donor.
+    Deliberately excludes donor identity and exact coordinates. Coordinates
+    are snapped to a fixed 0.01-degree latitude/longitude grid. Its physical
+    dimensions vary with latitude, and the response is still one entry per
+    eligible donor rather than an aggregate or a minimum-size cohort.
     """
 
     area_label: str
