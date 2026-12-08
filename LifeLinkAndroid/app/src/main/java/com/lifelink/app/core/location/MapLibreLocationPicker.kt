@@ -59,6 +59,12 @@ private const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/li
 // so the picker does not spin forever.
 private const val MAP_LOAD_TIMEOUT_MS = 30_000L
 private const val MAP_RENDER_TIMEOUT_MS = 25_000L
+private const val MIN_MAP_LATITUDE = -90.0
+private const val MAX_MAP_LATITUDE = 90.0
+private const val MIN_MAP_LONGITUDE = -180.0
+private const val MAX_MAP_LONGITUDE = 180.0
+
+internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view"
 
 /**
  * Optional observation hooks for a privacy-safe donor map. Tile callbacks expose
@@ -159,6 +165,7 @@ fun MapLibreLocationPicker(
             },
             factory = {
                 mapView.apply {
+                    tag = MAPLIBRE_DONOR_MAP_VIEW_TAG
                     addOnDidFailLoadingMapListener {
                         styleReady = false
                         mapRendered = false
@@ -332,6 +339,12 @@ private fun RowLoading() {
     }
 }
 
+private fun hasValidDonorAreaCoordinates(area: DonorMapArea): Boolean =
+    area.latitude.isFinite() &&
+        area.longitude.isFinite() &&
+        area.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+        area.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
+
 private fun addAreaMarkers(
     map: MapLibreMap,
     areas: List<DonorMapArea>,
@@ -339,7 +352,7 @@ private fun addAreaMarkers(
 ) {
     map.clear()
     markerAreas.clear()
-    areas.forEach { area ->
+    areas.filter(::hasValidDonorAreaCoordinates).forEach { area ->
         val marker = map.addMarker(
             MarkerOptions()
                 .position(LatLng(area.latitude, area.longitude))
@@ -483,6 +496,10 @@ fun MapLibrePrivacySafeDonorMap(
                             mapError = false
                             addAreaMarkers(map, areas, markerAreas)
                             appliedAreas = areas.toList()
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(center)
+                                .zoom(12.0)
+                                .build()
                             appliedCenter = center
                             appliedRecenterRequest = recenterRequest
                             map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
