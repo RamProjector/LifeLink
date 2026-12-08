@@ -3,6 +3,8 @@ package com.lifelink.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -134,6 +136,5 @@ class DonorMapPrivacyUiTest {
         }
         composeRule.onNodeWithTag("donor-map-privacy-panel").assertDoesNotExist()
     }
-
 
 }
