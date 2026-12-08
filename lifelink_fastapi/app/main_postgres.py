@@ -2466,7 +2466,9 @@ async def set_donor_map_visibility(
 
     Hiding from the map also revokes any live exact-location share.
     """
-    if principal.subject != "development-user" and principal.subject != donor_id:
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    if principal.subject != donor_id:
         raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
     store = SqlAlchemyPrivacyStore(session)
     try:
