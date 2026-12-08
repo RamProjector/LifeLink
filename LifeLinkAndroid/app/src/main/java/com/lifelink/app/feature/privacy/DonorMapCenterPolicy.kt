@@ -4,11 +4,7 @@ package com.lifelink.app.feature.privacy
 
 import com.lifelink.app.domain.DonorMapArea
 
-internal data class DonorMapCenter(
-    val latitude: Double,
-    val longitude: Double,
-    val description: String,
-)
+internal data class DonorMapCenter(val latitude: Double, val longitude: Double, val description: String)
 
 internal const val DEFAULT_MAP_LATITUDE = 14.5995
 internal const val DEFAULT_MAP_LONGITUDE = 120.9842
