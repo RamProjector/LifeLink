@@ -21,6 +21,9 @@ data class PrivacyUiState(
     val mapLoading: Boolean = false,
     val mapError: String? = null,
     val visibility: DonorMapVisibility? = null,
+    val visibilityAvailable: Boolean? = null,
+    val visibilityLoading: Boolean = false,
+    val visibilityError: String? = null,
     val visibilitySaving: Boolean = false,
     val matchedLocation: MatchedDonorLocation? = null,
     val locationLoading: Boolean = false,
@@ -42,6 +45,8 @@ data class PrivacyUiState(
 
 sealed interface PrivacyAction {
     data object LoadMap : PrivacyAction
+
+    data object LoadMapVisibility : PrivacyAction
 
     data class SetMapVisibility(val mapVisible: Boolean, val exactLocationSharingEnabled: Boolean) : PrivacyAction
 
@@ -89,11 +94,13 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
     private var conversationsGeneration = 0
     private var mapLoadGeneration = 0
+    private var visibilityLoadGeneration = 0
     private var matchedLocationGeneration = 0
 
     fun onAction(action: PrivacyAction) {
         when (action) {
             PrivacyAction.LoadMap -> loadMap()
+            PrivacyAction.LoadMapVisibility -> loadMapVisibility()
             is PrivacyAction.SetMapVisibility -> setVisibility(action.mapVisible, action.exactLocationSharingEnabled)
             is PrivacyAction.LoadMatchedLocation -> loadMatchedLocation(action.requestId, action.donorId)
             is PrivacyAction.ActivateLocationShare -> activateShare(action.requestId, action.donorId)
@@ -164,6 +171,32 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         }
     }
 
+    private fun loadMapVisibility() {
+        val generation = ++visibilityLoadGeneration
+        _state.value = _state.value.copy(visibilityLoading = true, visibilityError = null)
+        viewModelScope.launch {
+            repository
+                .donorMapVisibility()
+                .onSuccess { visibility ->
+                    if (generation != visibilityLoadGeneration) return@onSuccess
+                    _state.value = _state.value.copy(
+                        visibility = visibility,
+                        visibilityAvailable = visibility != null,
+                        visibilityLoading = false,
+                        visibilityError = null,
+                    )
+                }
+                .onFailure { error ->
+                    if (generation != visibilityLoadGeneration) return@onFailure
+                    _state.value = _state.value.copy(
+                        visibilityLoading = false,
+                        visibilityAvailable = null,
+                        visibilityError = userFacingError(error, "Your donor visibility settings could not be loaded."),
+                    )
+                }
+        }
+    }
+
     private fun setVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean) {
         viewModelScope.launch {
             _state.value = _state.value.copy(visibilitySaving = true, message = null)
@@ -173,6 +206,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     _state.value =
                         _state.value.copy(
                             visibility = it,
+                            visibilityAvailable = true,
+                            visibilityError = null,
                             visibilitySaving = false,
                             message = if (mapVisible) "You are visible on the donor map." else "You are hidden from the donor map.",
                         )
