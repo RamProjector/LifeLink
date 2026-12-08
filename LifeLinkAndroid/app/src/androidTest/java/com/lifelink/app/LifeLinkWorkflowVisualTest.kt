@@ -647,7 +647,7 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("nav-MAP").assertIsSelected()
 
         composeRule.onNodeWithTag("nav-UPDATES")
-            .assert(hasText("Updates", substring = false))
+            .assert(hasText("Chats", substring = false))
             .performClick()
         composeRule.onNodeWithTag("nav-UPDATES").assertIsSelected()
         capture("navigation-updates-selected")
