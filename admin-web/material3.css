@@ -328,3 +328,19 @@ button .ll-icon-svg{width:18px;height:18px}
 #page-analytics>.analytics-chart-panel,#page-analytics>.analytics-actions-panel{margin:0}
 #page-alerts>.panel,#page-settings>.panel{margin:0}
 #page-alerts>.panel+.panel,#page-settings>.panel+.panel{margin-top:0}
+
+
+/* Alert actions: keep the common acknowledgement visible and group rarer actions. */
+#page-alerts .alert-actions{display:flex;align-items:center;gap:7px;min-width:0;flex-wrap:nowrap}
+#page-alerts .alert-primary-action{flex:0 0 auto}
+#page-alerts .alert-action-menu{position:relative;flex:0 0 auto}
+#page-alerts .alert-action-menu>summary{display:inline-flex;min-height:36px;align-items:center;justify-content:center;gap:6px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:var(--md-surface);color:var(--ink-soft);font-size:11px;font-weight:750;cursor:pointer;list-style:none}
+#page-alerts .alert-action-menu>summary::-webkit-details-marker{display:none}
+#page-alerts .alert-action-menu>summary:after{content:"⌄";font-size:13px}
+#page-alerts .alert-action-menu[open]>summary{border-color:var(--md-outline);background:var(--md-surface-low)}
+#page-alerts .alert-action-options{position:absolute;z-index:8;top:calc(100% + 6px);right:0;display:grid;min-width:178px;gap:4px;padding:7px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--md-surface);box-shadow:var(--shadow-3)}
+#page-alerts .alert-action-options button{width:100%;justify-content:flex-start;min-height:36px;padding:7px 10px;border-radius:var(--r-sm);font-size:11px}
+@media(max-width:520px){
+ #page-alerts .alert-actions{justify-content:flex-start;flex-wrap:wrap}
+ #page-alerts .alert-action-options{right:auto;left:0}
+}
