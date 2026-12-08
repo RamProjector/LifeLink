@@ -439,6 +439,10 @@ open class LifeLinkWorkflowVisualTest {
                             state = emptyMapState,
                             onAction = { actions += it },
                             onBack = {},
+                            // A single coordinate is not a valid location pair and
+                            // must not be combined with the default map fallback.
+                            centerLatitude = 11.25,
+                            centerLongitude = null,
                         )
                     }
                 }
@@ -451,6 +455,9 @@ open class LifeLinkWorkflowVisualTest {
 
         composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
         composeRule.onNodeWithTag("donor-map-native-view").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-map-center-context")
+            .assertIsDisplayed()
+            .assert(hasText("General map view · not your current location", substring = false))
         composeRule.onNodeWithTag("donor-map-screen-empty-state").assertIsDisplayed()
         composeRule.onNodeWithTag("donor-map-empty-state").assertDoesNotExist()
         composeRule.onNodeWithText("No donor areas to show").assertDoesNotExist()
