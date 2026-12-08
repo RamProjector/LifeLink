@@ -628,7 +628,8 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
             Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             VisibilitySwitchRow(
                 title = "Show me on the donor map",
-                subtitle = "Your approximate area and a freshness timestamp are shown. You can hide at any time.",
+                subtitle = "Any signed-in user can see your approximate area and location freshness. " +
+                    "Your exact coordinates are not shown on the donor map; you can hide your area at any time.",
                 checked = visibility?.mapVisible == true,
                 enabled = !state.visibilitySaving,
                 onCheckedChange = { checked ->
@@ -637,8 +638,8 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
             )
             VisibilitySwitchRow(
                 title = "Show my exact location to matched requesters",
-                subtitle = "Only a requester whose active request has matched you can see your exact " +
-                    "location, and it expires when the request ends.",
+                subtitle = "A requester matched to one of your active requests may request your exact location. " +
+                    "It is shared only for that request and can be revoked or expires when the request ends.",
                 checked = visibility?.exactLocationSharingEnabled == true,
                 enabled = !state.visibilitySaving,
                 onCheckedChange = { checked ->
