@@ -184,6 +184,11 @@ interface LifeLinkApi {
     @GET("v1/donor-map")
     suspend fun donorMap(): Response<DonorMapResponse>
 
+    @GET("v1/donors/{donorId}/map-visibility")
+    suspend fun getDonorMapVisibility(
+        @Path("donorId") donorId: String,
+    ): Response<DonorMapVisibilityResponse>
+
     @PUT("v1/donors/{donorId}/map-visibility")
     suspend fun setDonorMapVisibility(
         @Path("donorId") donorId: String,
