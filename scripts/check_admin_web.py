@@ -34,6 +34,7 @@ class DocumentCheck(HTMLParser):
         self.icon_script_found = False
         self.mfa_script_found = False
         self.inline_handlers: list[str] = []
+        self.buttons_without_type: list[int] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -42,6 +43,8 @@ class DocumentCheck(HTMLParser):
         if values.get("data-icon"):
             self.icon_names.append(values["data-icon"] or "")
         self.inline_handlers.extend(name for name, _ in attrs if name.lower().startswith("on"))
+        if tag == "button" and values.get("type") != "button":
+            self.buttons_without_type.append(len(self.buttons_without_type) + 1)
         if tag == "script" and values.get("src") == "./icons.js":
             self.icon_script_found = True
         if tag == "script" and values.get("src") == "./mfa.js":
@@ -138,6 +141,8 @@ def main() -> None:
         fail("service workers must be restricted to the same origin")
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
+    if parser.buttons_without_type:
+        fail("static admin buttons must declare type=\"button\" explicitly")
     storage_calls = re.findall(
         r"(?:localStorage|sessionStorage)[.](?:getItem|setItem|removeItem)[(]([^)]*)[)]",
         html,
