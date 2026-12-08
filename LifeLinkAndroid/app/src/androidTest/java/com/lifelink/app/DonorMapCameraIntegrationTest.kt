@@ -11,7 +11,6 @@ import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +27,7 @@ class DonorMapCameraIntegrationTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
-    fun initialCameraTargetsTheCenterProvidedByTheDonorMapScreen() {
+    fun initialCameraTargetsTheCenterPassedToTheMap() {
         val expectedLatitude = 10.3157
         val expectedLongitude = 123.8854
 
@@ -52,8 +51,9 @@ class DonorMapCameraIntegrationTest {
         }
 
         val content = composeRule.activity.findViewById<ViewGroup>(android.R.id.content)
-        val mapView = content.findViewWithTag<MapView>(MAPLIBRE_DONOR_MAP_VIEW_TAG)
-        assertNotNull("The native MapLibre view should be attached", mapView)
+        val mapView = requireNotNull(content.findViewWithTag<MapView>(MAPLIBRE_DONOR_MAP_VIEW_TAG)) {
+            "The native MapLibre view should be attached"
+        }
 
         val camera = AtomicReference<CameraPosition>()
         val cameraReady = CountDownLatch(1)
