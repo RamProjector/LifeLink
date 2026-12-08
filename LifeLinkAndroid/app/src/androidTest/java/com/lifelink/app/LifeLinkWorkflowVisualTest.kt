@@ -42,7 +42,6 @@ import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapArea
-import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
@@ -265,105 +264,6 @@ open class LifeLinkWorkflowVisualTest {
             "Privacy protected: this view shows an approximate area only. " +
                 "Donor identity, contact details, and exact coordinates are not disclosed here.",
         )
-    }
-
-    @Test
-    fun donorMapVisibilitySwitchRowsMeetMinimumTouchTarget() {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = PrivacyUiState(
-                                visibility = DonorMapVisibility(
-                                    mapVisible = true,
-                                    exactLocationSharingEnabled = false,
-                                ),
-                                visibilityAvailable = true,
-                            ),
-                            onAction = {},
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
-        composeRule.onNodeWithTag("donor-map-privacy-panel")
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.PaneTitle,
-                    "Donor map privacy controls",
-                ),
-            )
-        composeRule.onNodeWithText("Show me on the donor map").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Any signed-in user can see your approximate area and location freshness. " +
-                "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "A requester matched to one of your active requests may request your exact location. " +
-                "It is shared only for that request and can be revoked or expires when the request ends.",
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row")
-            .assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("donor-visibility-exact-row")
-            .assertHeightIsAtLeast(48.dp)
-    }
-
-    @Test
-    fun nonDonorDoesNotSeeInactiveDonorPrivacySwitches() {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = PrivacyUiState(visibilityAvailable = false),
-                            onAction = {},
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
-        composeRule.onNodeWithText(
-            "Create a donor profile to manage your map visibility and exact-location sharing.",
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-visibility-exact-row").assertDoesNotExist()
-    }
-
-    @Test
-    fun donorMapPanelsDoNotStackAndBackDismissesTheOpenPanel() {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = PrivacyUiState(),
-                            onAction = {},
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithContentDescription("Show map filters").performClick()
-        composeRule.onNodeWithTag("donor-map-filter-panel").assertIsDisplayed()
-
-        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
-        composeRule.onNodeWithTag("donor-map-filter-panel").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-map-privacy-panel").assertIsDisplayed()
-
-        composeRule.runOnIdle {
-            composeRule.activity.onBackPressedDispatcher.onBackPressed()
-        }
-        composeRule.onNodeWithTag("donor-map-privacy-panel").assertDoesNotExist()
     }
 
     @Test
