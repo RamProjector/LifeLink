@@ -152,18 +152,32 @@ def main() -> None:
     auth_css = re.sub(r"\s+", "", css_without_comments).lower()
     palette = {
         "workspace background": re.search(r"--md-bg:\s*(#[0-9a-fA-F]{6})", material_css),
-        "muted text": re.search(r"--muted:\s*(#[0-9a-fA-F]{6})", material_css),
+        "surface": re.search(r"--md-surface:(#[0-9a-fA-F]{6})", material_css),
+        "low surface": re.search(r"--md-surface-low:(#[0-9a-fA-F]{6})", material_css),
+        "primary": re.search(r"--md-primary:(#[0-9a-fA-F]{6})", material_css),
+        "main text": re.search(r"--ink:(#[0-9a-fA-F]{6})", material_css),
+        "secondary text": re.search(r"--ink-soft:(#[0-9a-fA-F]{6})", material_css),
+        "muted text": re.search(r"--muted:(#[0-9a-fA-F]{6})", material_css),
         "sidebar background": re.search(r"\.sidebar\{[^}]*background:(#[0-9a-fA-F]{6})", material_css),
         "navigation group text": re.search(r"\.sidebar \.nav-group\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
         "navigation label text": re.search(r"\.sidebar \.tab\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+        "active navigation background": re.search(r"\.sidebar \.tab\.active\{[^}]*background:(#[0-9a-fA-F]{6})", material_css),
+        "active navigation text": re.search(r"\.sidebar \.tab\.active\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
     }
     if any(match is None for match in palette.values()):
         fail("Material 3 palette must expose measurable text and surface colors for contrast validation")
     colors = {name: match.group(1) for name, match in palette.items() if match is not None}
     for foreground, background, label in (
+        (colors["main text"], colors["workspace background"], "main workspace text"),
+        (colors["main text"], colors["surface"], "main surface text"),
+        (colors["secondary text"], colors["surface"], "secondary surface text"),
         (colors["muted text"], colors["workspace background"], "muted workspace text"),
+        (colors["muted text"], colors["surface"], "muted surface text"),
+        (colors["muted text"], colors["low surface"], "muted low-surface text"),
+        ("#ffffff", colors["primary"], "primary button text"),
         (colors["navigation group text"], colors["sidebar background"], "sidebar section labels"),
         (colors["navigation label text"], colors["sidebar background"], "sidebar navigation labels"),
+        (colors["active navigation text"], colors["active navigation background"], "active navigation text"),
     ):
         if contrast_ratio(foreground, background) < 4.5:
             fail(f"{label} must meet WCAG AA's 4.5:1 normal-text contrast ratio")
