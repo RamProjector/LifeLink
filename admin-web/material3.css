@@ -189,6 +189,14 @@ label{display:block;margin:15px 0 6px;color:var(--ink-soft);font-size:12px;font-
 .login a.link{display:inline-flex;min-height:42px;align-items:center;margin-top:10px;font-weight:700;text-decoration:none}
 .login a.link:hover{text-decoration:underline}
 #recovery-view{margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+#signin{width:100%;margin-top:20px}
+#recovery-title{margin:22px 0 6px;font-size:19px}
+#recovery-submit{width:100%;margin-top:14px}
+#recovery-cancel{width:100%;margin-top:8px}
+#mfa-enroll-start{width:100%;margin-top:12px}
+#mfa-audit-retry{width:100%;margin-top:12px}
+#mfa-cancel{width:100%;margin-top:16px}
+.recovery-approval-actions{margin-top:12px}
 #mfa-view{width:min(calc(100% - 32px),520px);margin:36px auto}
 #mfa-view .mfa-section{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
 #mfa-view .mfa-section h2{margin:0 0 8px;font-family:var(--display);font-size:17px}
