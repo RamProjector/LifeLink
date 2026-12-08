@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package com.lifelink.app.feature.privacy
 
 import com.lifelink.app.domain.DonorMapArea
@@ -11,11 +13,16 @@ internal data class DonorMapCenter(
 internal const val DEFAULT_MAP_LATITUDE = 14.5995
 internal const val DEFAULT_MAP_LONGITUDE = 120.9842
 
+private const val MIN_MAP_LATITUDE = -90.0
+private const val MAX_MAP_LATITUDE = 90.0
+private const val MIN_MAP_LONGITUDE = -180.0
+private const val MAX_MAP_LONGITUDE = 180.0
+
 private fun isValidMapCoordinate(latitude: Double, longitude: Double): Boolean =
     latitude.isFinite() &&
         longitude.isFinite() &&
-        latitude in -90.0..90.0 &&
-        longitude in -180.0..180.0
+        latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+        longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
 
 internal fun resolveDonorMapCenter(
     requestLatitude: Double?,
