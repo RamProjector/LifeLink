@@ -165,7 +165,6 @@ fun MapLibreLocationPicker(
             },
             factory = {
                 mapView.apply {
-                    tag = MAPLIBRE_DONOR_MAP_VIEW_TAG
                     addOnDidFailLoadingMapListener {
                         styleReady = false
                         mapRendered = false
@@ -451,6 +450,7 @@ fun MapLibrePrivacySafeDonorMap(
             },
             factory = {
                 mapView.apply {
+                    tag = MAPLIBRE_DONOR_MAP_VIEW_TAG
                     addOnDidFailLoadingMapListener {
                         styleReady = false
                         mapLoading = false
