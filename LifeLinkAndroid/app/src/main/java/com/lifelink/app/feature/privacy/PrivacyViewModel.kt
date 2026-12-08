@@ -212,6 +212,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     }
 
     private fun setVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean) {
+        // A visibility read started before this save must not overwrite the saved result.
+        visibilityLoadGeneration++
         viewModelScope.launch {
             _state.value = _state.value.copy(visibilitySaving = true, message = null)
             repository
