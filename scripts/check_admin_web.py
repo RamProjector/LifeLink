@@ -53,6 +53,19 @@ def fail(message: str) -> None:
     raise SystemExit(1)
 
 
+def contrast_ratio(foreground: str, background: str) -> float:
+    def luminance(color: str) -> float:
+        channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+        linear = [
+            channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in channels
+        ]
+        return sum(channel * weight for channel, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
 def main() -> None:
     if not all(path.is_file() for path in (HTML_PATH, MATERIAL_CSS_PATH, ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH, ADMIN_API_PATH, ANDROID_MAIN_PATH, ANDROID_API_PATH, ANDROID_NOTIFICATIONS_PATH)):
         fail("admin website entry point, SVG icon library, or MFA module/tests are missing")
@@ -137,6 +150,23 @@ def main() -> None:
         fail("admin console must prevent referrer leakage and search indexing")
 
     auth_css = re.sub(r"\s+", "", css_without_comments).lower()
+    palette = {
+        "workspace background": re.search(r"--md-bg:\s*(#[0-9a-fA-F]{6})", material_css),
+        "muted text": re.search(r"--muted:\s*(#[0-9a-fA-F]{6})", material_css),
+        "sidebar background": re.search(r"\.sidebar\{[^}]*background:(#[0-9a-fA-F]{6})", material_css),
+        "navigation group text": re.search(r"\.sidebar \.nav-group\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+        "navigation label text": re.search(r"\.sidebar \.tab\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+    }
+    if any(match is None for match in palette.values()):
+        fail("Material 3 palette must expose measurable text and surface colors for contrast validation")
+    colors = {name: match.group(1) for name, match in palette.items() if match is not None}
+    for foreground, background, label in (
+        (colors["muted text"], colors["workspace background"], "muted workspace text"),
+        (colors["navigation group text"], colors["sidebar background"], "sidebar section labels"),
+        (colors["navigation label text"], colors["sidebar background"], "sidebar navigation labels"),
+    ):
+        if contrast_ratio(foreground, background) < 4.5:
+            fail(f"{label} must meet WCAG AA's 4.5:1 normal-text contrast ratio")
     if any(re.search(r'<[^>]+\bid="'+element_id+r'"[^>]*\bstyle=', html) for element_id in ("signin", "recovery-title", "recovery-submit", "recovery-cancel", "mfa-enroll-start", "mfa-audit-retry", "mfa-cancel")) or re.search(r'<[^>]+class="[^"]*\bactions\b[^"]*"[^>]*\bstyle=', html):
         fail("authentication and recovery layouts must use the shared stylesheet rather than inline presentation styles")
 
