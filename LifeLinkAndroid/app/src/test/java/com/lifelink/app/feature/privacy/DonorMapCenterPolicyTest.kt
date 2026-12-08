@@ -41,6 +41,19 @@ class DonorMapCenterPolicyTest {
     }
 
     @Test
+    fun choosesTheSameInitialCenterRegardlessOfBackendRowOrdering() {
+        val northern = donorArea(latitude = 11.0, longitude = 125.0)
+        val southern = donorArea(latitude = 10.5, longitude = 124.8)
+
+        val forward = resolveDonorMapCenter(null, null, listOf(northern, southern))
+        val reversed = resolveDonorMapCenter(null, null, listOf(southern, northern))
+
+        assertEquals(forward, reversed)
+        assertEquals(10.5, forward.latitude, 0.0)
+        assertEquals(124.8, forward.longitude, 0.0)
+    }
+
+    @Test
     fun rejectsNonFiniteRequestCoordinates() {
         val center = resolveDonorMapCenter(
             requestLatitude = Double.NaN,
