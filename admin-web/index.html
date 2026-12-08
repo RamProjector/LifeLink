@@ -7,7 +7,7 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-c/+JjfMmr6rEuAWgsYl/6hpbht3DWVk46hPhKHnD4zI='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-c/+JjfMmr6rEuAWgsYl/6hpbht3DWVk46hPhKHnD4zI='; style-src 'self'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
 <link rel="stylesheet" href="./material3.css">
 </head>
@@ -585,7 +585,7 @@
    const filterKey=options.disableLocalStatusFilter?null:items.some(x=>x.status!=null)?'status':items.some(x=>x.outcome!=null)?'outcome':null;
    const values=filterKey?[...new Set(items.map(x=>String(x[filterKey]??'')).filter(Boolean))].sort():[];
    const plural=filterKey==='status'?'statuses':filterKey==='outcome'?'outcomes':filterKey+'s';
-   const select=values.length?'<label class="small muted">Filter <select data-table-filter aria-label="Filter table rows" style="width:auto;padding:8px;border:1px solid var(--line);border-radius:8px;background:white"><option value="">All '+esc(plural)+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select></label>':'';
+   const select=values.length?'<label class="small muted">Filter <select data-table-filter aria-label="Filter table rows" class="table-filter-select"><option value="">All '+esc(plural)+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select></label>':'';
    const rows=items.map(item=>'<tr data-filter-value="'+esc(filterKey?item[filterKey]??'':'')+'">'+cols.map(col=>'<td data-label="'+esc(col.label)+'">'+col.render(item)+'</td>').join('')+'</tr>').join('');
    const tableNames={users:"User management records",audit:"Audit activity records",alerts:"Security alert records",sessions:"User session records",errors:"Application error records",roles:"Configured roles and permissions"};
    const tableName=tableNames[activePage]||"Administration records";
@@ -758,7 +758,7 @@ async function loadUsers() {
      const fcmStates=["sent","invalid_token","transient_failure","permanent_failure"];
      const fcmSummary=fcmStates.map(state=>state.replaceAll("_"," ")+": "+Number(fcmCounts[state]||0).toLocaleString()).join(" · ");
      const fcmLastAttempt=fcm.last_attempt_at?" · last attempt "+new Date(fcm.last_attempt_at).toLocaleString():"";
-     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails+(instanceDetails?" · "+instanceDetails:""))+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span><div class="small muted" style="flex-basis:100%">Mobile FCM · '+esc(fcmSummary)+' · attempts: '+esc(Number(fcm.attempts||0).toLocaleString())+' · delivery records in last 24h: '+esc(Number(fcm.last_24h||0).toLocaleString())+esc(fcmLastAttempt)+'</div>';
+     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails+(instanceDetails?" · "+instanceDetails:""))+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span><div class="small muted" class="fcm-summary-line">Mobile FCM · '+esc(fcmSummary)+' · attempts: '+esc(Number(fcm.attempts||0).toLocaleString())+' · delivery records in last 24h: '+esc(Number(fcm.last_24h||0).toLocaleString())+esc(fcmLastAttempt)+'</div>';
      const items=Array.isArray(data?.items)?data.items:[];
      target.innerHTML='<div class="actions" aria-label="Push delivery totals">'+summary+'</div>'+table(items,[
        {label:"Source",render:item=>esc(item.source_type||"—")},
