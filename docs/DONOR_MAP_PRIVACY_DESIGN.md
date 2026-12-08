@@ -13,15 +13,32 @@ base. Every disclosure is explicit, bounded in time, and revocable.
 
 | Concern | Default | Who can see it | When it ends |
 | --- | --- | --- | --- |
-| Donor on the map | Hidden (opt-in) | Any authenticated user, as an approximate area only | Donor hides, or goes unavailable |
+| Donor on the map | Hidden (opt-in) | Any authenticated user, as one coarsened entry per eligible donor | Donor hides, or goes unavailable |
 | Donor exact location | Not shared | The requester of the matched request only | Donor revokes, request ends, or the share window expires |
 | Conversation | Does not exist | The requester and donor of one request | Never deleted by the app; access stays scoped |
 | Phone / email | Hidden | The two conversation participants, after an explicit share | Not automatic; each share is a deliberate act |
 
-The map never returns donor identity or exact coordinates. Exact coordinates are
-returned only by `GET /v1/emergency-requests/{request_id}/donors/{donor_id}/location`,
-and only while an active, unexpired `donor_location_shares` row exists for that
-exact (request, donor) pair.
+The map never returns donor identity or exact coordinates. It currently returns
+one anonymous approximate entry for each eligible donor; it does **not** aggregate
+entries, suppress small cohorts, or guarantee that repeated/overlapping entries
+cannot reveal donor density. Exact coordinates are returned only by
+`GET /v1/emergency-requests/{request_id}/donors/{donor_id}/location`, and only
+while an active, unexpired `donor_location_shares` row exists for that exact
+(request, donor) pair.
+
+### Coordinate coarsening limitations
+
+Both API backends now use the same fixed 0.01-degree lower-bound coordinate grid.
+The latitude span is approximately 1.1 km, while the longitude span varies with
+latitude; this is not a globally uniform metric grid. The disclosed radius is a
+separate uncertainty/coverage value and must not be described as proof of
+aggregation or a minimum cohort size.
+
+A privacy/product decision is still required before changing the public map to
+aggregated cells, minimum-cohort suppression, or broad density bands. That
+decision must balance sparse-community utility against re-identification risk.
+Until approved, the API contract remains per-donor approximate entries and the
+client must not label the map as aggregated or anonymous density.
 
 ## Backend
 
