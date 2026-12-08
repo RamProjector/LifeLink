@@ -2432,6 +2432,29 @@ async def donor_map(
     )
 
 
+@app.get("/v1/donors/{donor_id}/map-visibility", response_model=DonorMapVisibilityOut)
+async def get_donor_map_visibility(
+    donor_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return the signed-in donor's persisted map and exact-location consent."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    if principal.subject != donor_id:
+        raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    row = await SqlAlchemyPrivacyStore(session).donor_row(donor_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Donor profile not found")
+    return DonorMapVisibilityOut(
+        donor_id=row.id,
+        map_visible=row.map_visible,
+        exact_location_sharing_enabled=row.exact_location_sharing_enabled,
+        map_visibility_updated_at=row.map_visibility_updated_at,
+        freshness_at=row.last_presence_at,
+    )
+
+
 @app.put("/v1/donors/{donor_id}/map-visibility", response_model=DonorMapVisibilityOut)
 async def set_donor_map_visibility(
     donor_id: str,
