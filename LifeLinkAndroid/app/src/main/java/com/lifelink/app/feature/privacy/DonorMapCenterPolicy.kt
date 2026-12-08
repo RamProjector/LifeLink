@@ -36,9 +36,12 @@ internal fun resolveDonorMapCenter(
         )
     }
 
-    val validDonorArea = donorAreas.firstOrNull {
-        isValidMapCoordinate(it.latitude, it.longitude)
-    }
+    // The backend does not promise row ordering. Pick a stable valid area so
+    // refreshing the same result set cannot move the initial camera randomly.
+    val validDonorArea = donorAreas
+        .asSequence()
+        .filter { isValidMapCoordinate(it.latitude, it.longitude) }
+        .minWithOrNull(compareBy<DonorMapArea> { it.latitude }.thenBy { it.longitude })
     if (validDonorArea != null) {
         return DonorMapCenter(
             latitude = validDonorArea.latitude,
