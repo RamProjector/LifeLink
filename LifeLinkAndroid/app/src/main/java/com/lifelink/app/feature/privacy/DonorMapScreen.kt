@@ -628,6 +628,7 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
             Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
             VisibilitySwitchRow(
                 title = "Show me on the donor map",
+                testTag = "donor-visibility-map-row",
                 subtitle = "Any signed-in user can see your approximate area and location freshness. " +
                     "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
                 checked = visibility?.mapVisible == true,
@@ -643,6 +644,7 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
             )
             VisibilitySwitchRow(
                 title = "Show my exact location to matched requesters",
+                testTag = "donor-visibility-exact-row",
                 subtitle = if (visibility?.mapVisible == true) {
                     "A requester matched to one of your active requests may request your exact location. " +
                         "It is shared only for that request and can be revoked or expires when the request ends."
@@ -681,6 +683,7 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
 @Composable
 private fun VisibilitySwitchRow(
     title: String,
+    testTag: String,
     subtitle: String,
     checked: Boolean,
     enabled: Boolean,
@@ -695,7 +698,7 @@ private fun VisibilitySwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .testTag("donor-visibility-map-row"),
+            .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
