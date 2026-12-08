@@ -313,6 +313,30 @@ open class LifeLinkWorkflowVisualTest {
     }
 
     @Test
+    fun nonDonorDoesNotSeeInactiveDonorPrivacySwitches() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
+                        DonorMapScreen(
+                            state = PrivacyUiState(visibilityAvailable = false),
+                            onAction = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
+        composeRule.onNodeWithText(
+            "Create a donor profile to manage your map visibility and exact-location sharing.",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-visibility-map-row").assertDoesNotExist()
+        composeRule.onNodeWithTag("donor-visibility-exact-row").assertDoesNotExist()
+    }
+
+    @Test
     fun donorMapPanelsDoNotStackAndBackDismissesTheOpenPanel() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
