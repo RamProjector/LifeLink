@@ -1333,6 +1333,25 @@ def test_conversation_row_lock_serializes_against_block_changes(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_map_visibility_read_returns_saved_consent_only_to_its_owner(pg_url):
+    async def scenario(client, current, run_sql):
+        donor = new_user("donor")
+        await setup_donor(client, current, donor, map_visible=True, exact_sharing=True)
+
+        current["id"] = donor
+        response = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert response.status_code == 200, response.text
+        assert response.json()["map_visible"] is True
+        assert response.json()["exact_location_sharing_enabled"] is True
+        assert response.json()["freshness_at"] is not None
+
+        current["id"] = new_user("other-viewer")
+        forbidden = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert forbidden.status_code == 403, forbidden.text
+
+    run_scenario(pg_url, scenario)
+
+
 def test_map_visibility_off_revokes_live_share(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
