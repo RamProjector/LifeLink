@@ -432,7 +432,7 @@ open class LifeLinkWorkflowVisualTest {
             .assert(hasText("General map view · not your current location", substring = false))
         composeRule.onNodeWithTag("donor-map-screen-empty-state").assertIsDisplayed()
         composeRule.onAllNodesWithTag("donor-map-empty-state").assertCountEquals(0)
-        composeRule.onNodeWithText("No donor areas to show").assertDoesNotExist()
+        composeRule.onAllNodesWithText("No donor areas to show").assertCountEquals(0)
         composeRule.onNodeWithText("No donor areas available").assertIsDisplayed()
         composeRule.onNodeWithText("Refresh areas").assertIsDisplayed()
         capture("donor-map-empty")
@@ -524,7 +524,7 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithText("Clear filters").performClick()
         composeRule.onNodeWithTag("donor-map-filter-count")
             .assert(hasText("2 matching areas", substring = false))
-        composeRule.onNodeWithText("Clear filters").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Clear filters").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Hide map filters").performClick()
     }
 
