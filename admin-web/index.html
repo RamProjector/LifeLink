@@ -7,7 +7,7 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-naj4p3sKAHBc0kUyqbhDz8yY4zRzQn0ZUhEiIhnMIlU='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-c/+JjfMmr6rEuAWgsYl/6hpbht3DWVk46hPhKHnD4zI='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
 <link rel="stylesheet" href="./material3.css">
 </head>
@@ -67,7 +67,7 @@
   <div class="grid overview-metrics" aria-label="Platform summary">
    <div class="stat"><small><span class="stat-icon ll-icon" data-icon="usersRound" aria-hidden="true"></span>Registered profiles</small><strong id="stat-users" aria-live="polite">—</strong><span class="stat-meta">Current account total</span></div>
    <div class="stat"><small><span class="stat-icon ll-icon" data-icon="inbox" aria-hidden="true"></span>Requests</small><strong id="stat-requests" aria-live="polite">—</strong><span class="stat-meta">Current request total</span></div>
-   <div class="stat stat-security"><small><span class="stat-icon ll-icon" data-icon="shieldCheck" aria-hidden="true"></span>API authorization</small><strong class="stat-status">Verified</strong><span class="stat-meta">Protected dashboard request accepted</span></div>
+   <div class="stat"><small><span class="stat-icon ll-icon" data-icon="securityAlerts" aria-hidden="true"></span>Open security alerts</small><strong id="stat-alerts" aria-live="polite">—</strong><span class="stat-meta">Alerts awaiting investigation</span></div>
   </div>
   <div class="panel overview-snapshot">
    <div class="overview-panel-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="activity" aria-hidden="true"></span>Platform snapshot</h2><p class="muted small">Current totals returned by the admin API. This is a point-in-time snapshot, not a historical trend or activity chart.</p></div><span class="snapshot-kind">Current totals</span></div>
@@ -82,11 +82,6 @@
   <div id="analytics-summary" class="grid analytics-metrics" aria-label="Audit sample summary"></div><p id="analytics-generated" class="muted small analytics-generated" aria-live="polite">Sample retrieval time will appear after loading.</p>
   <div class="panel analytics-chart-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="calendar" aria-hidden="true"></span>Events by day</h2><p class="muted small">Last 7 local calendar days within the latest returned sample. Older sampled events are excluded from this chart.</p></div></div><div id="analytics-chart" role="img" aria-label="Audit event counts by day within the latest returned sample"><div class="empty">Loading analytics…</div></div></div>
   <div class="panel analytics-actions-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="chart" aria-hidden="true"></span>Most frequent actions</h2><p class="muted small">Top action names in the same sample, ranked by count.</p></div></div><div id="analytics-actions"><div class="empty">Loading action summary…</div></div></div>
- </section>
- <section id="page-roles" aria-labelledby="page-title" class="panel hidden">
-  <div class="roles-heading"><div><p class="muted small">Review role definitions and their permission mappings. This catalog is read-only; it does not show user assignments or change access.</p></div><span class="snapshot-kind">Definitions only</span></div>
-  <div class="roles-guidance"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Role definitions do not grant Admin console access.</strong> The catalog includes app-level and administrative permission templates, but it does not show which accounts hold them. Protected console access is independently checked against the server-managed Admin allowlist; elevated role assignment is separately restricted.</div></div>
-  <div id="roles-table" class="tablewrap" aria-live="polite"><div class="empty">Select Role registry to load configured roles and permissions.</div></div>
  </section>
  <section id="page-users" aria-labelledby="page-title" class="panel hidden"><div class="users-intro"><div><p class="muted small">Review account identity, profile role, and app access. Requester and Donor capabilities are managed here; administrator access is verified separately by the server and cannot be granted from this screen.</p></div><div class="users-legend" aria-label="Capability status legend"><span class="tag success">Enabled</span><span class="tag">Disabled</span></div></div><div class="users-guide"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Capability changes are audited.</strong> The profile role is separate from the Requester and Donor capability switches. Search and CSV export apply to the records on the current page.</div></div><div id="users-table" class="tablewrap"><div class="empty">Loading users…</div></div><div class="actions users-pagination"><button id="users-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="users-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="users-page" class="muted small" aria-live="polite"></span></div></section>
  <section id="page-audit" aria-labelledby="page-title" class="panel hidden">
@@ -822,13 +817,13 @@ async function loadUsers() {
      const data=await api("/v1/admin/security/alerts/count");
      if(!adminConsoleReady||sessionToken!==accessToken)return;
      const count=Number.isFinite(data?.open_count)?Math.max(0,Math.floor(data.open_count)):0;
-     badge.textContent=count>99?"99+":String(count);
+     badge.textContent=count>99?"99+":String(count);const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent=count.toLocaleString();
      badge.classList.toggle("hidden",count===0);
      tab.setAttribute("aria-label",count?"Security alerts, "+count+" open":"Security alerts");
      tab.title=count?"Security alerts · "+count+" open":"Security alerts";
    } catch {
      if(!adminConsoleReady||sessionToken!==accessToken)return;
-     badge.classList.add("hidden");
+     badge.classList.add("hidden");const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent="—";
      tab.setAttribute("aria-label","Security alerts");
      tab.title="Security alerts";
    }
@@ -844,7 +839,7 @@ async function loadUsers() {
  function stopSecurityAlertBadgePolling(){
    if(securityAlertBadgeTimer!==null){window.clearInterval(securityAlertBadgeTimer);securityAlertBadgeTimer=null;}
    const badge=$("security-alert-count"),tab=document.querySelector('.tab[data-page="alerts"]');
-   if(badge)badge.classList.add("hidden");
+   if(badge)badge.classList.add("hidden");const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent="—";
    if(tab){tab.setAttribute("aria-label","Security alerts");tab.title="Security alerts";}
  }
 
@@ -974,22 +969,6 @@ async function loadUsers() {
    }
  }
 
- async function loadRoles() {
-    const token=pageLoadToken,tableEl=$("roles-table");
-    setLoadingState("roles-table","Loading configured roles","Retrieving the server-defined role and permission records…");
-    try {
-      const data=await api("/v1/admin/roles");
-      if(token!==pageLoadToken||activePage!=="roles")return;
-      if(!data||!Array.isArray(data.items))throw new Error("Unexpected role registry response");
-      tableEl.innerHTML=table(data.items,[{label:"Role",render:r=>'<strong>'+esc(r.display_name)+'</strong><br><code>'+esc(r.role_key)+'</code>'},{label:"Description",render:r=>esc(r.description||"—")},{label:"Permissions",render:r=>'<span class="tag">'+(r.permissions||[]).length+' permissions</span><details class="cell-detail"><summary>View permissions</summary><pre>'+esc((r.permissions||[]).join("\\n")||"No permissions mapped")+'</pre></details>'}]);
-      renderIcons(tableEl);wireTableTools(tableEl);
-    } catch(e) {
-      if(token!==pageLoadToken||activePage!=="roles")return;
-      setErrorState("roles-table","Role registry could not be loaded",safeError(e,"The role registry could not be retrieved."),()=>loadPage("roles"));
-    } finally {
-      if(token===pageLoadToken)tableEl.removeAttribute("aria-busy");
-    }
-  }
   function renderOverviewBars(data) {
    const series=[
      {label:"Registered profiles",value:Number(data.users)},
@@ -1191,10 +1170,10 @@ async function loadUsers() {
     const token=++pageLoadToken;
     renderIcons();
     activePage=page; void refreshSecurityAlertBadge(); const contentArea=document.querySelector(".content-area");contentArea?.setAttribute("aria-busy","true");document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.page===page;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
-    const pageTitles={analytics:["Reporting","Activity analytics"],roles:["Access control","Role registry"],overview:["Operations overview","Admin dashboard"],users:["Workspace","User management"],alerts:["Security center","Security alerts"],sessions:["Security center","User sessions"],audit:["Security center","Audit activity"],errors:["Security center","Application errors"],settings:["Preferences","Settings"]};
+    const pageTitles={analytics:["Reporting","Activity analytics"],overview:["Operations overview","Admin dashboard"],users:["Workspace","User management"],alerts:["Security center","Security alerts"],sessions:["Security center","User sessions"],audit:["Security center","Audit activity"],errors:["Security center","Application errors"],settings:["Preferences","Settings"]};
     const title=pageTitles[page]||["Admin","Admin console"];$("page-eyebrow").textContent=title[0];$("page-title").textContent=title[1];
     if(previousPage!==page){$("page-title").focus({preventScroll:true});window.scrollTo(0,0);}
-    ["overview","users","analytics","roles","audit","sessions","alerts","errors","settings"].forEach(p=>$("page-"+p).classList.toggle("hidden",p!==page));
+    ["overview","users","analytics","audit","sessions","alerts","errors","settings"].forEach(p=>$("page-"+p).classList.toggle("hidden",p!==page));
     message("app-message","");
     try {
       if(page==="overview"){
@@ -1208,7 +1187,6 @@ async function loadUsers() {
       }
       if(page==="users") await loadUsers();
       if(page==="analytics") await loadAnalytics();
-      if(page==="roles") await loadRoles();
       if(page==="audit") await loadEvents("audit");
       if(page==="sessions") await loadSessions();
       if(page==="alerts"){ await Promise.all([loadAlerts(), loadIpsIncidentTimeline(), loadRoleIntegrity(), loadScannerHealth(), loadPushDeliveryHealth()]); }
