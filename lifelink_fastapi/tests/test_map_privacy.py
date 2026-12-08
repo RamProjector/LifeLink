@@ -9,7 +9,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import main as memory_main
-from app.main import BloodType, Donor, app as memory_app
+from app.main import BloodType, Donor
+from app.main import app as memory_app
 from app.map_privacy import MAP_COORDINATE_GRID_DEGREES, coarsen_map_coordinate
 from app.security import Principal, get_principal
 
