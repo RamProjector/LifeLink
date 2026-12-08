@@ -51,6 +51,22 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
             }
         }
 
+    override suspend fun donorMapVisibility(): Result<DonorMapVisibility?> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val response = api.getDonorMapVisibility(donorId())
+                if (response.code() == 404) return@runCatching null
+                check(response.isSuccessful) { "Map visibility could not be loaded (${response.code()})." }
+                val body = checkNotNull(response.body()) { "The server returned an empty visibility response." }
+                DonorMapVisibility(
+                    mapVisible = body.mapVisible,
+                    exactLocationSharingEnabled = body.exactLocationSharingEnabled,
+                    updatedAt = body.mapVisibilityUpdatedAt,
+                    freshnessAt = body.freshnessAt,
+                )
+            }
+        }
+
     override suspend fun setMapVisibility(
         mapVisible: Boolean,
         exactLocationSharingEnabled: Boolean,
