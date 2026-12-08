@@ -1,7 +1,5 @@
 package com.lifelink.app.data.repository
 
-private const val HTTP_NOT_FOUND = 404
-
 import com.lifelink.app.data.remote.ContactShareRequest
 import com.lifelink.app.data.remote.ConversationModerationRequest
 import com.lifelink.app.data.remote.DonorMapVisibilityRequest
@@ -17,6 +15,8 @@ import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+private const val HTTP_NOT_FOUND = 404
 
 /**
  * Remote-only repository for the privacy features. Nothing here caches exact
