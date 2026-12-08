@@ -344,3 +344,17 @@ button .ll-icon-svg{width:18px;height:18px}
  #page-alerts .alert-actions{justify-content:flex-start;flex-wrap:wrap}
  #page-alerts .alert-action-options{right:auto;left:0}
 }
+
+
+/* Keep the workspace frame anchored while content scrolls. The header and
+   sidebar share one predictable sticky stack instead of a full-viewport
+   sidebar beginning below the header and extending past the viewport. */
+.top{position:sticky;top:0;z-index:10}
+.sidebar{top:68px;height:calc(100svh - 68px);min-height:calc(100svh - 68px)}
+@media(max-width:760px){
+ .sidebar{top:68px;height:auto;min-height:0}
+}
+@media(max-width:520px){
+ .top{min-height:60px}
+ .sidebar{top:60px}
+}
