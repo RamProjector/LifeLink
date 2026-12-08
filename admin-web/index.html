@@ -1247,7 +1247,6 @@ async function loadUsers() {
  }
  $("password").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.page)));
- $("nav-collapse").addEventListener("change",e=>{e.currentTarget.setAttribute("aria-expanded",String(e.currentTarget.checked));e.currentTarget.setAttribute("aria-label",e.currentTarget.checked?"Collapse navigation labels":"Expand navigation labels");});
  $("refresh").addEventListener("click",()=>loadPage(activePage));
  $("recovery-approval-submit").addEventListener("click",submitMfaRecoveryApproval);
  $("alert-status-filter").addEventListener("change",e=>{alertStatus=e.target.value;offsets.alerts=0;loadPage("alerts");});
