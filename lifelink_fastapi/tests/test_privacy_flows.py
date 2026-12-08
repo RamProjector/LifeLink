@@ -367,16 +367,19 @@ async def submit_request(client, current, requester_id: str, **kwargs) -> dict:
 
 def test_donor_map_shows_approximate_areas_only(pg_url):
     async def scenario(client, current, run_sql):
-        hidden, shown = new_user("donor"), new_user("donor")
+        hidden, shown, second_shown = new_user("donor"), new_user("donor"), new_user("donor")
         await setup_donor(client, current, hidden, map_visible=False)
         await setup_donor(client, current, shown, map_visible=True)
+        await setup_donor(client, current, second_shown, map_visible=True)
 
         current["id"] = new_user("viewer")
         response = await client.get("/v1/donor-map")
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["approximate_only"] is True
-        assert len(body["entries"]) == 1
+        # The current API returns one anonymous approximate entry per eligible
+        # donor; it does not aggregate or suppress small cohorts.
+        assert len(body["entries"]) == 2
         entry = body["entries"][0]
         # Treat the public map response as an allowlisted privacy contract:
         # adding an identity, contact, or exact-location field must fail this test.
@@ -394,7 +397,7 @@ def test_donor_map_shows_approximate_areas_only(pg_url):
         assert -90 <= entry["latitude"] <= 90
         assert -180 <= entry["longitude"] <= 180
         assert entry["radius_meters"] >= 1000
-        # Coarsened to a ~1 km grid, never the exact stored coordinate.
+        # Coarsened to the shared fixed 0.01-degree lower-bound grid.
         assert entry["latitude"] == 11.24
         assert entry["longitude"] == 125.0
         assert entry["latitude"] != 11.2440
