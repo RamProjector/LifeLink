@@ -6,16 +6,17 @@
 
 ## Why this redesign is needed
 
-The current shell has four primary destinations — Home, Requests, Chat, Profile — and a map action that is a centered, icon-only floating button on compact layouts. On wider layouts, Map is a separate navigation-rail item. This creates inconsistent navigation affordance across sizes, and the compact map destination has no visible text label.
+The current shell has five primary destinations — Home, Requests, Donors, Chats, and Settings. Compact windows use a labelled bottom navigation bar with a visually emphasized, center-docked Donors destination; wider windows use a labelled navigation rail. The donor map is a first-class discovery destination, not a GPS or emergency action. Keep labels and selected-state semantics consistent across both navigation layouts.
 
-The donor map has important protections already: its documented intent is to show opt-in, approximate donor areas, not donor identities or exact coordinates; visibility and exact-location sharing are separate controls. The screen also includes filter, privacy, refresh, loading, error, and empty states. These should be retained and tested, not removed for a cleaner screenshot.
+The donor map has important protections already: its documented intent is to show opt-in, approximate donor areas, not donor identities or exact coordinates; visibility and exact-location sharing are separate controls. The screen also includes filter, privacy, refresh, loading, error, and empty states. These should be retained and tested, not removed for a cleaner screenshot. The map center can come from a saved request coordinate pair, an approximate donor area, or a neutral fallback; the UI must state which context is active and must never imply that a fallback is the user's current location.
 
 The map is not equivalent to TACResQ's GPS map. TACResQ's centered “GPS Map” is for a confirmed incident / device location and explicitly distinguishes a one-time device fix from uploaded or continuous tracking. LifeLink's current map is a **donor-area discovery map**. Do not label it “GPS” or imply that it locates the current user unless a fresh location fix is actually obtained, permission is granted, and the UI says what is local versus shared.
 
 ## Evidence base and design constraints
 
-1. **Android navigation patterns:** use familiar top-level navigation, keep destinations at the same hierarchy level, and adapt navigation for compact versus expanded windows. The Android guidance recommends 3–5 top-level destinations for a navigation bar and a rail on larger layouts.  
-   - https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns
+1. **Material 3 adaptive navigation:** keep top-level destinations at one hierarchy level and adapt navigation to the app window. Android's Compose guidance describes a navigation bar for compact windows and a navigation rail for expanded windows; `NavigationSuiteScaffold` can switch between them as the window changes.  
+   - https://developer.android.com/develop/adaptive-apps/guides/build-adaptive-navigation  
+   - https://developer.android.com/develop/adaptive-apps/guides/get-started-with-adaptive-apps
 2. **Android accessibility:** ensure controls have at least 48 dp touch targets; provide meaningful labels, readable contrast, scalable text, and non-gesture alternatives. Test with accessibility tools and real assistive technology.  
    - https://developer.android.com/guide/topics/ui/accessibility  
    - https://developer.android.com/guide/topics/ui/accessibility/apps
@@ -65,8 +66,9 @@ These are design and engineering references, not a claim that LifeLink is certif
 
 ### Phase 2 — Donor map and location trust
 
-- [ ] Separate **map center**, **device location**, **donor approximate areas**, and **exact-location share** in state and wording. Never infer one from another.
-- [ ] Do not display a default city center as if it were the user's current location. If no user/device/request location exists, explicitly label the fallback region or ask the user to choose an area.
+- [x] Separate **map center**, **device location**, **donor approximate areas**, and **exact-location share** in state and wording. Never infer one from another. The Android map header now identifies a saved request center, an approximate donor-area center, or a neutral fallback.
+- [x] Do not display a default city center as if it were the user's current location. The neutral fallback is explicitly labelled “General map view · not your current location.”
+- [x] Treat a saved request location as a complete latitude/longitude pair; never combine one coordinate with a fallback coordinate.
 - [ ] Provide a just-in-time “Locate me” action only if a real device-location flow is implemented; explain the purpose before permission, request the minimum scope, and handle approximate-only, denied, permanently denied, location-services-off, stale, timeout, and unavailable states.
 - [ ] Keep donor pins coarsened, opt-in, non-identifying, and time-bounded; never make the map reveal exact donor coordinates through pin details, accessibility text, logs, analytics, or map camera precision.
 - [ ] Make filter state visible and reversible; show a clear “no results for these filters” state and a one-tap reset. Do not show a generic empty state while data is actually loading or failed.
