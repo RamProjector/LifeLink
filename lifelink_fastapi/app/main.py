@@ -854,15 +854,19 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
 
 
 @app.get("/v1/donor-map", response_model=DonorMapOut)
-def donor_map() -> DonorMapOut:
-    """Approximate donor areas with a freshness timestamp.
+def donor_map(principal: Principal = Depends(get_principal)) -> DonorMapOut:
+    """Approximate donor areas with a freshness timestamp for signed-in users.
 
     The in-memory/demo counterpart of the PostgreSQL ``/v1/donor-map`` route.
     Without it the map screen received a 404 whenever the service ran without a
-    database, which is the default local/demo deployment. Only opted-in,
-    available donors appear, with coordinates coarsened by the shared fixed
-    0.01-degree grid helper. Entries are per donor, not an aggregate.
+    database, which is the default local/demo deployment. Keep its access
+    boundary aligned with the PostgreSQL route: an authenticated principal is
+    required, and the anonymous development principal is not sufficient.
+    Only opted-in, available donors appear, with coordinates coarsened by the
+    shared fixed 0.01-degree grid helper. Entries are per donor, not an aggregate.
     """
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="An authenticated user is required")
     return DonorMapOut(
         generated_at=datetime.now(timezone.utc),
         approximate_only=True,
