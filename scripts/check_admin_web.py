@@ -164,6 +164,8 @@ def main() -> None:
         or 'title="Toggle navigation labels"' not in html
         or ".nav-collapse-control:focus-visible+.nav-toggle" not in auth_css
         or "@media(max-width:520px){.top{min-height:60px;padding:9px14px}.sidebar{top:60px}" not in auth_css
+        or "@media(max-width:760px){#app-view:has(#nav-collapse:not(:checked)){grid-template-columns:minmax(0,1fr)}" not in auth_css
+        or "#app-view:has(#nav-collapse:not(:checked)).sidebar.tab>span:not(.ll-icon){display:inline}" not in auth_css
     ):
         fail("responsive navigation must expose an accurate toggle name, visible keyboard focus, and align below the compact mobile header")
 
