@@ -42,6 +42,7 @@ import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
@@ -273,7 +274,13 @@ open class LifeLinkWorkflowVisualTest {
                 LifeLinkTheme(themeMode = testTheme) {
                     CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
                         DonorMapScreen(
-                            state = PrivacyUiState(),
+                            state = PrivacyUiState(
+                                visibility = DonorMapVisibility(
+                                    mapVisible = true,
+                                    exactLocationSharingEnabled = false,
+                                ),
+                                visibilityAvailable = true,
+                            ),
                             onAction = {},
                             onBack = {},
                         )
@@ -296,13 +303,13 @@ open class LifeLinkWorkflowVisualTest {
                 "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
         ).assertIsDisplayed()
         composeRule.onNodeWithText(
-            "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled.",
+            "A requester matched to one of your active requests may request your exact location. " +
+                "It is shared only for that request and can be revoked or expires when the request ends.",
         ).assertIsDisplayed()
         composeRule.onNodeWithTag("donor-visibility-map-row")
             .assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithTag("donor-visibility-exact-row")
             .assertHeightIsAtLeast(48.dp)
-            .assertIsNotEnabled()
     }
 
     @Test
