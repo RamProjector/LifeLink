@@ -155,7 +155,10 @@ fun DonorMapScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
-    LaunchedEffect(Unit) { onAction(PrivacyAction.LoadMap) }
+    LaunchedEffect(Unit) {
+        onAction(PrivacyAction.LoadMap)
+        onAction(PrivacyAction.LoadMapVisibility)
+    }
     val mapStyleJson = LocalMapLibreStyleJson.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     var showList by rememberSaveable { mutableStateOf(false) }
@@ -644,50 +647,75 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
     Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            VisibilitySwitchRow(
-                title = "Show me on the donor map",
-                testTag = "donor-visibility-map-row",
-                subtitle = "Any signed-in user can see your approximate area and location freshness. " +
-                    "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
-                checked = visibility?.mapVisible == true,
-                enabled = !state.visibilitySaving,
-                onCheckedChange = { checked ->
-                    onAction(
-                        PrivacyAction.SetMapVisibility(
-                            mapVisible = checked,
-                            exactLocationSharingEnabled = checked && visibility?.exactLocationSharingEnabled == true,
-                        ),
-                    )
-                },
-            )
-            VisibilitySwitchRow(
-                title = "Show my exact location to matched requesters",
-                testTag = "donor-visibility-exact-row",
-                subtitle = if (visibility?.mapVisible == true) {
-                    "A requester matched to one of your active requests may request your exact location. " +
-                        "It is shared only for that request and can be revoked or expires when the request ends."
-                } else {
-                    "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled."
-                },
-                checked = visibility?.exactLocationSharingEnabled == true,
-                enabled = !state.visibilitySaving && visibility?.mapVisible == true,
-                onCheckedChange = { checked ->
-                    onAction(PrivacyAction.SetMapVisibility(visibility?.mapVisible == true, checked))
-                },
-            )
-            visibility?.freshnessAt?.let {
-                Text(
-                    "Location last updated: $it",
-                    style = MaterialTheme.typography.bodySmall,
+            when {
+                state.visibilityLoading -> LifeLinkLoadingIndicator(
+                    label = "Loading donor visibility settings…",
+                )
+                state.visibilityError != null -> LifeLinkFeedbackCard(
+                    title = "Couldn’t load privacy settings",
+                    message = state.visibilityError,
+                    level = LifeLinkFeedbackLevel.Error,
+                    actionLabel = "Retry",
+                    onAction = { onAction(PrivacyAction.LoadMapVisibility) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                state.visibilityAvailable == false -> Text(
+                    "Create a donor profile to manage your map visibility and exact-location sharing.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            state.message?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.primary,
+                visibility != null -> {
+                    VisibilitySwitchRow(
+                        title = "Show me on the donor map",
+                        testTag = "donor-visibility-map-row",
+                        subtitle = "Any signed-in user can see your approximate area and location freshness. " +
+                            "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
+                        checked = visibility.mapVisible,
+                        enabled = !state.visibilitySaving,
+                        onCheckedChange = { checked ->
+                            onAction(
+                                PrivacyAction.SetMapVisibility(
+                                    mapVisible = checked,
+                                    exactLocationSharingEnabled = checked && visibility.exactLocationSharingEnabled,
+                                ),
+                            )
+                        },
+                    )
+                    VisibilitySwitchRow(
+                        title = "Show my exact location to matched requesters",
+                        testTag = "donor-visibility-exact-row",
+                        subtitle = if (visibility.mapVisible) {
+                            "A requester matched to one of your active requests may request your exact location. " +
+                                "It is shared only for that request and can be revoked or expires when the request ends."
+                        } else {
+                            "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled."
+                        },
+                        checked = visibility.exactLocationSharingEnabled,
+                        enabled = !state.visibilitySaving && visibility.mapVisible,
+                        onCheckedChange = { checked ->
+                            onAction(PrivacyAction.SetMapVisibility(visibility.mapVisible, checked))
+                        },
+                    )
+                    visibility.freshnessAt?.let {
+                        Text(
+                            "Location last updated: $it",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    state.message?.let {
+                        Text(
+                            it,
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                        )
+                    }
+                }
+                else -> Text(
+                    "Donor visibility settings are not available yet.",
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
