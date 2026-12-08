@@ -5,12 +5,14 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assertDoesNotExist
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -103,8 +105,8 @@ class DonorMapPrivacyUiTest {
         composeRule.onNodeWithText(
             "Create a donor profile to manage your map visibility and exact-location sharing.",
         ).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-visibility-exact-row").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-visibility-exact-row").assertCountEquals(0)
     }
 
     @Test
@@ -128,13 +130,13 @@ class DonorMapPrivacyUiTest {
         composeRule.onNodeWithTag("donor-map-filter-panel").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
-        composeRule.onNodeWithTag("donor-map-filter-panel").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("donor-map-filter-panel").assertCountEquals(0)
         composeRule.onNodeWithTag("donor-map-privacy-panel").assertIsDisplayed()
 
         composeRule.runOnIdle {
             composeRule.activity.onBackPressedDispatcher.onBackPressed()
         }
-        composeRule.onNodeWithTag("donor-map-privacy-panel").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("donor-map-privacy-panel").assertCountEquals(0)
     }
 
 }
