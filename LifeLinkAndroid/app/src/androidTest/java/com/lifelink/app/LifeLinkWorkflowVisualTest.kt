@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -302,6 +303,36 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("donor-visibility-exact-row")
             .assertHeightIsAtLeast(48.dp)
             .assertIsNotEnabled()
+    }
+
+    @Test
+    fun donorMapPanelsDoNotStackAndBackDismissesTheOpenPanel() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
+                        DonorMapScreen(
+                            state = PrivacyUiState(),
+                            onAction = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Show map filters").performClick()
+        composeRule.onNodeWithTag("donor-map-filter-panel").assertIsDisplayed()
+
+        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
+        composeRule.onNodeWithTag("donor-map-filter-panel").assertDoesNotExist()
+        composeRule.onNodeWithTag("donor-map-privacy-panel").assertIsDisplayed()
+
+        composeRule.runOnIdle {
+            composeRule.activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.onNodeWithTag("donor-map-privacy-panel").assertDoesNotExist()
     }
 
     @Test
