@@ -194,20 +194,12 @@ fun DonorMapScreen(
     // Keep the viewport anchored to the overall result set. Filtering should change pins,
     // not unexpectedly jump the user's map to whichever blood type happens to sort first.
     val mapArea = areas.firstOrNull()
-    // A request location is a coordinate pair. Never combine one saved coordinate
-    // with a fallback coordinate and present the result as a meaningful center.
-    val savedRequestCenter = if (centerLatitude != null && centerLongitude != null) {
-        centerLatitude to centerLongitude
-    } else {
-        null
-    }
-    val mapLatitude = savedRequestCenter?.first ?: mapArea?.latitude ?: DEFAULT_MAP_LATITUDE
-    val mapLongitude = savedRequestCenter?.second ?: mapArea?.longitude ?: DEFAULT_MAP_LONGITUDE
-    val mapCenterDescription = when {
-        savedRequestCenter != null -> "Centered on your saved request location"
-        mapArea != null -> "Centered on an approximate donor area"
-        else -> "General map view · not your current location"
-    }
+    // Resolve the initial viewport from a complete, geographically valid coordinate pair.
+    // The label describes the initial position, not the live camera after the user pans.
+    val mapCenter = resolveDonorMapCenter(centerLatitude, centerLongitude, areas)
+    val mapLatitude = mapCenter.latitude
+    val mapLongitude = mapCenter.longitude
+    val mapCenterDescription = mapCenter.description
 
     Box(Modifier.fillMaxSize().testTag("donor-map-fullscreen")) {
         if (showList) {
