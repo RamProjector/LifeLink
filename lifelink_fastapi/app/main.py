@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from .map_privacy import coarsen_map_coordinate
 from .security import Principal, get_principal, require_owner
 
 
@@ -820,9 +821,10 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
 
     Mirrors the PostgreSQL store: only donors who opted in (``map_visible``),
     are currently available, and are profile-visible appear, and only while
-    their availability snapshot is fresh. Coordinates are coarsened to a
-    one-kilometre grid and no donor identity is returned, so the demo surface
-    cannot be used to pinpoint a donor either.
+    their availability snapshot is fresh. Coordinates use the same fixed
+    0.01-degree lower-bound grid as the PostgreSQL path. This is coarse
+    coordinate output, not metric-uniform coarsening or donor aggregation;
+    each eligible donor still contributes one anonymous map entry.
     """
     now = datetime.now(timezone.utc)
     entries: list[DonorMapEntry] = []
@@ -838,8 +840,8 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
         entries.append(
             DonorMapEntry(
                 area_label="Approximate donor area",
-                latitude=round(donor.latitude, 2),
-                longitude=round(donor.longitude, 2),
+                latitude=coarsen_map_coordinate(donor.latitude),
+                longitude=coarsen_map_coordinate(donor.longitude),
                 radius_meters=max(1000, int(donor.service_radius_km * 1000)),
                 blood_type=donor.blood_type,
                 availability="available",
@@ -858,7 +860,8 @@ def donor_map() -> DonorMapOut:
     The in-memory/demo counterpart of the PostgreSQL ``/v1/donor-map`` route.
     Without it the map screen received a 404 whenever the service ran without a
     database, which is the default local/demo deployment. Only opted-in,
-    available donors appear, and never with an exact pin.
+    available donors appear, with coordinates coarsened by the shared fixed
+    0.01-degree grid helper. Entries are per donor, not an aggregate.
     """
     return DonorMapOut(
         generated_at=datetime.now(timezone.utc),
