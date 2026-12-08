@@ -144,10 +144,14 @@ class SqlAlchemyPrivacyStore:
         if row is None:
             raise KeyError(donor_id)
         now = datetime.now(UTC)
+        # Exact-location sharing is a stricter capability layered on top of
+        # donor-map consent. Keep the persisted state internally consistent:
+        # hiding the approximate map pin also disables exact-location sharing.
+        exact_sharing_enabled = payload.map_visible and payload.exact_location_sharing_enabled
         row.map_visible = payload.map_visible
-        row.exact_location_sharing_enabled = payload.exact_location_sharing_enabled
+        row.exact_location_sharing_enabled = exact_sharing_enabled
         row.map_visibility_updated_at = now
-        if not payload.map_visible or not payload.exact_location_sharing_enabled:
+        if not payload.map_visible or not exact_sharing_enabled:
             # Hiding from the map, or turning off exact-location sharing, must
             # withdraw any live exact-location share immediately.
             await self._revoke_all_shares_for_donor(row.id, now)
@@ -160,7 +164,7 @@ class SqlAlchemyPrivacyStore:
             donor_id=row.id,
             event_metadata={
                 "map_visible": payload.map_visible,
-                "exact_location_sharing_enabled": payload.exact_location_sharing_enabled,
+                "exact_location_sharing_enabled": exact_sharing_enabled,
             },
         ))
         await self.session.commit()
