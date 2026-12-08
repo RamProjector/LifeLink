@@ -101,6 +101,40 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.conversationsError)
     }
 
+    @Test
+    fun load_map_visibility_restores_the_saved_donor_consent() = runTest {
+        repository.visibilityRead = {
+            Result.success(
+                DonorMapVisibility(
+                    mapVisible = true,
+                    exactLocationSharingEnabled = true,
+                    updatedAt = "2026-12-08T10:00:00Z",
+                    freshnessAt = "2026-12-08T10:05:00Z",
+                ),
+            )
+        }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+
+        assertEquals(true, viewModel.state.value.visibilityAvailable)
+        assertEquals(true, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(true, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
+        assertNull(viewModel.state.value.visibilityError)
+    }
+
+    @Test
+    fun missing_donor_profile_marks_privacy_controls_unavailable() = runTest {
+        repository.visibilityRead = { Result.success(null) }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+
+        assertEquals(false, viewModel.state.value.visibilityAvailable)
+        assertNull(viewModel.state.value.visibility)
+        assertFalse(viewModel.state.value.visibilityLoading)
+        assertNull(viewModel.state.value.visibilityError)
+    }
+
     /** Prevents an older, slower map refresh from overwriting the latest successful result. */
     @Test
     fun stale_map_refresh_result_cannot_overwrite_newer_result() = runTest {
@@ -517,6 +551,7 @@ private class ConversationRepositoryFake : PrivacyRepository {
     var revoke: suspend (String, String) -> Result<Unit> = { _, _ ->
         error("Unexpected location revocation")
     }
+    var visibilityRead: suspend () -> Result<DonorMapVisibility?> = { Result.success(null) }
     var visibility: suspend (Boolean, Boolean) -> Result<DonorMapVisibility> = { visible, exact ->
         Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
     }
@@ -593,6 +628,8 @@ private class ConversationRepositoryFake : PrivacyRepository {
     override suspend fun donorMap(): Result<DonorMap> = map()
 
     /** Fails immediately if a conversation test unexpectedly changes map visibility. */
+    override suspend fun donorMapVisibility(): Result<DonorMapVisibility?> = visibilityRead()
+
     override suspend fun setMapVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean): Result<DonorMapVisibility> =
         visibility(mapVisible, exactLocationSharingEnabled)
 
