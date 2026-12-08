@@ -162,6 +162,8 @@ def main() -> None:
     if (
         'aria-label="Toggle navigation labels"' not in html
         or 'title="Toggle navigation labels"' not in html
+        or 'setAttribute("aria-expanded"' in html
+        or 'setAttribute("aria-label",e.currentTarget.checked?' in html
         or ".nav-collapse-control:focus-visible+.nav-toggle" not in auth_css
         or "@media(max-width:520px){.top{min-height:60px;padding:9px14px}.sidebar{top:60px}" not in auth_css
         or "@media(max-width:760px){#app-view:has(#nav-collapse:not(:checked)){grid-template-columns:minmax(0,1fr)}" not in auth_css
