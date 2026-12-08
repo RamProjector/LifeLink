@@ -713,7 +713,7 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
                     }
                 }
                 else -> Text(
-                    "Donor visibility settings are not available yet.",
+                    "Loading donor visibility settings…",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
