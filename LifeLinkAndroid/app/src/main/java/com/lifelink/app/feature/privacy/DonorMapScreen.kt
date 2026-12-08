@@ -194,8 +194,20 @@ fun DonorMapScreen(
     // Keep the viewport anchored to the overall result set. Filtering should change pins,
     // not unexpectedly jump the user's map to whichever blood type happens to sort first.
     val mapArea = areas.firstOrNull()
-    val mapLatitude = centerLatitude ?: mapArea?.latitude ?: DEFAULT_MAP_LATITUDE
-    val mapLongitude = centerLongitude ?: mapArea?.longitude ?: DEFAULT_MAP_LONGITUDE
+    // A request location is a coordinate pair. Never combine one saved coordinate
+    // with a fallback coordinate and present the result as a meaningful center.
+    val savedRequestCenter = if (centerLatitude != null && centerLongitude != null) {
+        centerLatitude to centerLongitude
+    } else {
+        null
+    }
+    val mapLatitude = savedRequestCenter?.first ?: mapArea?.latitude ?: DEFAULT_MAP_LATITUDE
+    val mapLongitude = savedRequestCenter?.second ?: mapArea?.longitude ?: DEFAULT_MAP_LONGITUDE
+    val mapCenterDescription = when {
+        savedRequestCenter != null -> "Centered on your saved request location"
+        mapArea != null -> "Centered on an approximate donor area"
+        else -> "General map view · not your current location"
+    }
 
     Box(Modifier.fillMaxSize().testTag("donor-map-fullscreen")) {
         if (showList) {
@@ -413,12 +425,23 @@ fun DonorMapScreen(
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
                 shadowElevation = 3.dp,
             ) {
-                Text(
-                    "Find donors",
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Find donors",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        mapCenterDescription,
+                        Modifier.testTag("donor-map-center-context"),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             OutlinedButton(
                 onClick = { showList = !showList },
