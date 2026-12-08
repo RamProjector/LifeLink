@@ -364,3 +364,7 @@ button .ll-icon-svg{width:18px;height:18px}
  #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab{justify-content:flex-start;padding-inline:10px}
  #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab>span:not(.ll-icon){display:inline}
 }
+
+/* Keep generated table controls and delivery summaries in the shared stylesheet. */
+.table-filter-select{width:auto;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--md-surface)}
+.fcm-summary-line{flex-basis:100%}
