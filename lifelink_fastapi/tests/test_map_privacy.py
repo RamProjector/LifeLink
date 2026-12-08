@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.main import app as memory_app
+from app import main as memory_main
+from app.main import BloodType, Donor, app as memory_app
 from app.map_privacy import MAP_COORDINATE_GRID_DEGREES, coarsen_map_coordinate
 from app.security import Principal, get_principal
 
@@ -34,6 +37,43 @@ def test_coarsen_map_coordinate_rejects_non_finite_values(value: float) -> None:
 
 def test_map_grid_is_explicitly_degree_based_not_a_metric_distance() -> None:
     assert MAP_COORDINATE_GRID_DEGREES == 0.01
+
+
+def test_in_memory_map_radius_uses_location_precision_not_service_radius(monkeypatch: pytest.MonkeyPatch) -> None:
+    now = datetime.now(timezone.utc)
+    donors = [
+        Donor(
+            donor_id="wide-service-radius",
+            display_name="Donor One",
+            blood_type=BloodType.O_POS,
+            latitude=10.3,
+            longitude=123.9,
+            available=True,
+            availability_updated_at=now,
+            verified=True,
+            service_radius_km=50,
+            last_location_precision_meters=2500,
+            estimated_response_probability=0.5,
+        ),
+        Donor(
+            donor_id="small-location-precision",
+            display_name="Donor Two",
+            blood_type=BloodType.A_POS,
+            latitude=10.4,
+            longitude=124.0,
+            available=True,
+            availability_updated_at=now,
+            verified=True,
+            service_radius_km=25,
+            last_location_precision_meters=250,
+            estimated_response_probability=0.5,
+        ),
+    ]
+    monkeypatch.setattr(memory_main, "donor_repository", SimpleNamespace(donors=donors))
+
+    entries = memory_main._approximate_map_entries(max_age_minutes=15)
+
+    assert [entry.radius_meters for entry in entries] == [2500, 1000]
 
 
 def test_in_memory_donor_map_requires_a_real_authenticated_principal(monkeypatch: pytest.MonkeyPatch) -> None:
