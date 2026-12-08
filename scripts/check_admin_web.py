@@ -169,6 +169,14 @@ def main() -> None:
         fail("secondary text and navigation labels must retain accessible contrast on the light workspace surfaces")
 
     if (
+        "const chartColor=getComputedStyle(document.documentElement).getPropertyValue(\"--md-primary\")" not in html
+        or 'fill:"var(--md-primary)"' not in html
+        or 'text-anchor":labelInside?"end":"start"' not in html
+        or "#b58a43" in html
+    ):
+        fail("overview and analytics charts must use the Material 3 theme tokens and keep large value labels inside the plot")
+
+    if (
         "function table(items, cols, options={})" not in html
         or "options.disableLocalStatusFilter?null:" not in html
         or "],{disableLocalStatusFilter:true});" not in html
