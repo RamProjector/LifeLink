@@ -197,6 +197,37 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.mapError)
     }
 
+    /** A location read already in flight cannot restore exact coordinates after the donor revokes sharing. */
+    @Test
+    fun stale_matched_location_response_cannot_restore_pin_after_revocation() = runTest {
+        val pendingLocation = CompletableDeferred<Result<MatchedDonorLocation>>()
+        repository.location = { _, _ -> pendingLocation.await() }
+        repository.revoke = { _, _ -> Result.success(Unit) }
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+        assertTrue(viewModel.state.value.locationLoading)
+
+        viewModel.onAction(PrivacyAction.RevokeLocationShare("request-1", "donor-1"))
+        assertNull(viewModel.state.value.matchedLocation)
+        assertFalse(viewModel.state.value.locationLoading)
+
+        pendingLocation.complete(
+            Result.success(
+                MatchedDonorLocation(
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    shared = true,
+                    latitude = 10.3,
+                    longitude = 123.9,
+                ),
+            ),
+        )
+
+        assertNull(viewModel.state.value.matchedLocation)
+        assertFalse(viewModel.state.value.locationLoading)
+        assertEquals("Exact location sharing was revoked.", viewModel.state.value.message)
+    }
+
     /** Verifies that opening a chat loads history and contact shares for the returned conversation ID. */
     @Test
     fun open_action_loads_the_requested_conversation_messages_and_contact_shares() = runTest {
@@ -480,6 +511,12 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val sends = mutableListOf<Pair<String, String>>()
     val shares = mutableListOf<Triple<String, String, String>>()
     var map: suspend () -> Result<DonorMap> = { error("Unexpected map request") }
+    var location: suspend (String, String) -> Result<MatchedDonorLocation> = { _, _ ->
+        error("Unexpected matched location request")
+    }
+    var revoke: suspend (String, String) -> Result<Unit> = { _, _ ->
+        error("Unexpected location revocation")
+    }
     var visibility: suspend (Boolean, Boolean) -> Result<DonorMapVisibility> = { visible, exact ->
         Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
     }
@@ -563,11 +600,12 @@ private class ConversationRepositoryFake : PrivacyRepository {
     override suspend fun activateLocationShare(requestId: String, donorId: String): Result<Unit> = error("Unexpected location share")
 
     /** Fails immediately if a conversation test unexpectedly revokes location sharing. */
-    override suspend fun revokeLocationShare(requestId: String, donorId: String): Result<Unit> = error("Unexpected location revocation")
+    override suspend fun revokeLocationShare(requestId: String, donorId: String): Result<Unit> =
+        revoke(requestId, donorId)
 
-    /** Fails immediately if a conversation test unexpectedly requests a matched donor location. */
+    /** Returns the configured server result for matched exact-location reads. */
     override suspend fun matchedDonorLocation(requestId: String, donorId: String): Result<MatchedDonorLocation> =
-        error("Unexpected location request")
+        location(requestId, donorId)
 
     /** Fails immediately if a conversation test unexpectedly reports a participant. */
     override suspend fun reportParticipant(conversationId: String, reason: String): Result<Unit> = error("Unexpected report")
