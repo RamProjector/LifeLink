@@ -8,7 +8,7 @@
 
 The current shell has five primary destinations — Home, Requests, Donors, Chats, and Settings. Compact windows use a labelled bottom navigation bar with a visually emphasized, center-docked Donors destination; wider windows use a labelled navigation rail. The donor map is a first-class discovery destination, not a GPS or emergency action. Keep labels and selected-state semantics consistent across both navigation layouts.
 
-The donor map has important protections already: its documented intent is to show opt-in, approximate donor areas, not donor identities or exact coordinates; visibility and exact-location sharing are separate controls. The screen also includes filter, privacy, refresh, loading, error, and empty states. These should be retained and tested, not removed for a cleaner screenshot. The map center can come from a saved request coordinate pair, an approximate donor area, or a neutral fallback; the UI must state which context is active and must never imply that a fallback is the user's current location.
+The donor map has important protections already: its documented intent is to show opt-in, approximate donor areas, not donor identities or exact coordinates; visibility and exact-location sharing are separate controls. The screen also includes filter, privacy, refresh, loading, error, and empty states. These should be retained and tested, not removed for a cleaner screenshot. The map center can come from a saved request coordinate pair, an approximate donor area, or the default fallback region; the UI must state which context is active and must never imply that the fallback is the user's current location.
 
 The map is not equivalent to TACResQ's GPS map. TACResQ's centered “GPS Map” is for a confirmed incident / device location and explicitly distinguishes a one-time device fix from uploaded or continuous tracking. LifeLink's current map is a **donor-area discovery map**. Do not label it “GPS” or imply that it locates the current user unless a fresh location fix is actually obtained, permission is granted, and the UI says what is local versus shared.
 
@@ -67,7 +67,7 @@ These are design and engineering references, not a claim that LifeLink is certif
 ### Phase 2 — Donor map and location trust
 
 - [x] Separate **map center**, **device location**, **donor approximate areas**, and **exact-location share** in state and wording. Never infer one from another. The Android map header now identifies a saved request center, an approximate donor-area center, or a neutral fallback.
-- [x] Do not display a default city center as if it were the user's current location. The neutral fallback is explicitly labelled “General map view · not your current location.”
+- [x] Do not display a default city center as if it were the user's current location. The default fallback is explicitly labelled “General map view · not your current location.”
 - [x] Treat a saved request location as a complete latitude/longitude pair; never combine one coordinate with a fallback coordinate.
 - [ ] Provide a just-in-time “Locate me” action only if a real device-location flow is implemented; explain the purpose before permission, request the minimum scope, and handle approximate-only, denied, permanently denied, location-services-off, stale, timeout, and unavailable states.
 - [ ] Keep donor pins coarsened, opt-in, non-identifying, and time-bounded; never make the map reveal exact donor coordinates through pin details, accessibility text, logs, analytics, or map camera precision.
