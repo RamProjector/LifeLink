@@ -154,6 +154,14 @@ def main() -> None:
         fail("admin section navigation must restore the page start and focus its heading")
 
     if (
+        'aria-label="Toggle navigation labels"' not in html
+        or 'title="Toggle navigation labels"' not in html
+        or ".nav-collapse-control:focus-visible+.nav-toggle" not in auth_css
+        or "@media(max-width:520px){.top{min-height:60px;padding:9px 14px}.sidebar{top:60px}" not in auth_css
+    ):
+        fail("responsive navigation must expose an accurate toggle name, visible keyboard focus, and align below the compact mobile header")
+
+    if (
         "function table(items, cols, options={})" not in html
         or "options.disableLocalStatusFilter?null:" not in html
         or "],{disableLocalStatusFilter:true});" not in html
