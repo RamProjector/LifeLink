@@ -1,0 +1,48 @@
+package com.lifelink.app.feature.privacy
+
+import com.lifelink.app.domain.DonorMapArea
+
+internal data class DonorMapCenter(
+    val latitude: Double,
+    val longitude: Double,
+    val description: String,
+)
+
+private fun isValidMapCoordinate(latitude: Double, longitude: Double): Boolean =
+    latitude.isFinite() &&
+        longitude.isFinite() &&
+        latitude in -90.0..90.0 &&
+        longitude in -180.0..180.0
+
+internal fun resolveDonorMapCenter(
+    requestLatitude: Double?,
+    requestLongitude: Double?,
+    donorAreas: List<DonorMapArea>,
+): DonorMapCenter {
+    if (requestLatitude != null && requestLongitude != null &&
+        isValidMapCoordinate(requestLatitude, requestLongitude)
+    ) {
+        return DonorMapCenter(
+            latitude = requestLatitude,
+            longitude = requestLongitude,
+            description = "Map opens near your saved request location",
+        )
+    }
+
+    val validDonorArea = donorAreas.firstOrNull {
+        isValidMapCoordinate(it.latitude, it.longitude)
+    }
+    if (validDonorArea != null) {
+        return DonorMapCenter(
+            latitude = validDonorArea.latitude,
+            longitude = validDonorArea.longitude,
+            description = "Map opens near an approximate donor area",
+        )
+    }
+
+    return DonorMapCenter(
+        latitude = DEFAULT_MAP_LATITUDE,
+        longitude = DEFAULT_MAP_LONGITUDE,
+        description = "General map view · not your current location",
+    )
+}
