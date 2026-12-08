@@ -181,6 +181,14 @@ fun DonorMapScreen(
         DonorAreaDetailsScreen(selectedArea) { selectedAreaKey = "" }
         return
     }
+    BackHandler(enabled = filtersOpen || privacyOpen || shellShortcutsOpen || showList) {
+        when {
+            shellShortcutsOpen -> shellShortcutsOpen = false
+            privacyOpen -> privacyOpen = false
+            filtersOpen -> filtersOpen = false
+            else -> showList = false
+        }
+    }
     val bloodTypes = listOf("All") + areas.map { it.bloodType }.distinct().sorted()
     val activeFilterCount =
         (if (selectedBloodType == "All") 0 else 1) + (if (availableOnly) 1 else 0)
@@ -442,7 +450,12 @@ fun DonorMapScreen(
                     }
                 },
             ) {
-                IconButton(onClick = { filtersOpen = !filtersOpen }) {
+                IconButton(
+                    onClick = {
+                        filtersOpen = !filtersOpen
+                        if (filtersOpen) privacyOpen = false
+                    },
+                ) {
                     val filterAction = if (filtersOpen) "Hide map filters" else "Show map filters"
                     val activeFilterLabel = if (activeFilterCount == 1) "active filter" else "active filters"
                     val filterDescription = if (activeFilterCount == 0) {
@@ -453,7 +466,12 @@ fun DonorMapScreen(
                     Icon(Icons.Default.FilterList, contentDescription = filterDescription)
                 }
             }
-            IconButton(onClick = { privacyOpen = !privacyOpen }) {
+            IconButton(
+                onClick = {
+                    privacyOpen = !privacyOpen
+                    if (privacyOpen) filtersOpen = false
+                },
+            ) {
                 Icon(Icons.Default.Shield, contentDescription = "Map privacy controls")
             }
             IconButton(onClick = { onAction(PrivacyAction.LoadMap) }) {
