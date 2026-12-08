@@ -71,6 +71,8 @@ data class ContactShare(
 interface PrivacyRepository {
     suspend fun donorMap(): Result<DonorMap>
 
+    suspend fun donorMapVisibility(): Result<DonorMapVisibility?>
+
     suspend fun setMapVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean): Result<DonorMapVisibility>
 
     suspend fun activateLocationShare(requestId: String, donorId: String): Result<Unit>
