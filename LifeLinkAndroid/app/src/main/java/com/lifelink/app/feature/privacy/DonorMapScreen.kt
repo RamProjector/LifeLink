@@ -70,6 +70,7 @@ import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorMapVisibility
 
 private fun donorAreaKey(area: DonorMapArea): String =
     "${area.latitude}|${area.longitude}|${area.bloodType}|${area.freshnessAt}"
