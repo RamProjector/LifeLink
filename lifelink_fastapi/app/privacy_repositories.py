@@ -7,7 +7,6 @@ showing a pin after the donor revokes it or the request ends.
 """
 from __future__ import annotations
 
-import math
 import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
@@ -35,6 +34,7 @@ from .db_models import (
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
 from .main import donor_location_max_age_minutes
+from .map_privacy import coarsen_map_coordinate
 from .privacy_api import (
     ContactShareIn,
     DonorMapEntry,
@@ -45,7 +45,8 @@ from .privacy_api import (
 # Exact location is disclosed for a bounded window even while the request is
 # open, so a donor who stops refreshing is not exposed indefinitely.
 DEFAULT_LOCATION_SHARE_MINUTES = 120
-# The map never shows a finer grid than this, regardless of device accuracy.
+# Minimum uncertainty radius disclosed with a coarsened map coordinate.
+# The coordinate grid is degree-based and is not a globally uniform metric grid.
 MAP_GRID_METERS = 1000
 
 
@@ -77,17 +78,6 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def _coarsen(value: float) -> float:
-    """Snap a coordinate to a ~1 km grid so the map cannot pinpoint a donor.
-
-    Rounding to two decimals is not a real grid: it can move a point by up to
-    ~1.1 km and, near a cell boundary, two donors a few metres apart can land on
-    different cells. Snapping to a fixed 0.01-degree lattice keeps every donor
-    inside the same ~1 km cell together and never reveals sub-cell precision.
-    """
-    return math.floor(value * 100) / 100
-
-
 class SqlAlchemyPrivacyStore:
     def __init__(self, session: AsyncSession) -> None:
         """Bind the store to an open async SQLAlchemy session."""
@@ -98,8 +88,9 @@ class SqlAlchemyPrivacyStore:
         """Approximate donor areas for the map.
 
         Only donors who explicitly opted in (``map_visible``) and are currently
-        available and profile-visible appear. Coordinates are coarsened and no
-        donor identity is returned.
+        available and profile-visible appear. Coordinates use the shared fixed
+        0.01-degree lower-bound grid. This is not metric-uniform coarsening or
+        donor aggregation; each eligible donor still contributes one entry.
         """
         now = datetime.now(UTC)
         max_age = donor_location_max_age_minutes()
@@ -125,8 +116,8 @@ class SqlAlchemyPrivacyStore:
             entries.append(
                 DonorMapEntry(
                     area_label="Approximate donor area",
-                    latitude=_coarsen(float(row.latitude)),
-                    longitude=_coarsen(float(row.longitude)),
+                    latitude=coarsen_map_coordinate(float(row.latitude)),
+                    longitude=coarsen_map_coordinate(float(row.longitude)),
                     radius_meters=max(MAP_GRID_METERS, int(row.last_location_precision_meters or MAP_GRID_METERS)),
                     blood_type=_enum_value(row.blood_type),
                     availability="available",
