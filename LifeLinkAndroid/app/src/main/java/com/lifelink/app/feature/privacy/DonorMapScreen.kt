@@ -135,9 +135,6 @@ private fun DonorAreaDetailsScreen(area: DonorMapArea, onBack: () -> Unit) {
     }
 }
 
-private const val DEFAULT_MAP_LATITUDE = 14.5995
-private const val DEFAULT_MAP_LONGITUDE = 120.9842
-
 /**
  * Donor map. Shows opt-in, coarsened donor pins and a freshness timestamp only \u2014 never
  * exact coordinates or donor identities. Donors control their own
@@ -193,7 +190,6 @@ fun DonorMapScreen(
     }
     // Keep the viewport anchored to the overall result set. Filtering should change pins,
     // not unexpectedly jump the user's map to whichever blood type happens to sort first.
-    val mapArea = areas.firstOrNull()
     // Resolve the initial viewport from a complete, geographically valid coordinate pair.
     // The label describes the initial position, not the live camera after the user pans.
     val mapCenter = resolveDonorMapCenter(centerLatitude, centerLongitude, areas)
