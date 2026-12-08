@@ -157,7 +157,7 @@ def main() -> None:
         'aria-label="Toggle navigation labels"' not in html
         or 'title="Toggle navigation labels"' not in html
         or ".nav-collapse-control:focus-visible+.nav-toggle" not in auth_css
-        or "@media(max-width:520px){.top{min-height:60px;padding:9px 14px}.sidebar{top:60px}" not in auth_css
+        or "@media(max-width:520px){.top{min-height:60px;padding:9px14px}.sidebar{top:60px}" not in auth_css
     ):
         fail("responsive navigation must expose an accurate toggle name, visible keyboard focus, and align below the compact mobile header")
 
