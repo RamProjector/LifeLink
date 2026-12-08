@@ -8,6 +8,9 @@ internal data class DonorMapCenter(
     val description: String,
 )
 
+internal const val DEFAULT_MAP_LATITUDE = 14.5995
+internal const val DEFAULT_MAP_LONGITUDE = 120.9842
+
 private fun isValidMapCoordinate(latitude: Double, longitude: Double): Boolean =
     latitude.isFinite() &&
         longitude.isFinite() &&
