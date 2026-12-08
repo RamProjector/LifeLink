@@ -41,6 +41,31 @@ class DonorMapCenterPolicyTest {
     }
 
     @Test
+    fun rejectsNonFiniteRequestCoordinates() {
+        val center = resolveDonorMapCenter(
+            requestLatitude = Double.NaN,
+            requestLongitude = Double.POSITIVE_INFINITY,
+            donorAreas = listOf(donorArea()),
+        )
+
+        assertEquals(10.5, center.latitude, 0.0)
+        assertEquals(124.8, center.longitude, 0.0)
+        assertEquals("Map opens near an approximate donor area", center.description)
+    }
+
+    @Test
+    fun rejectsNonFiniteDonorAreaCoordinates() {
+        val invalidAreas = listOf(
+            donorArea(latitude = Double.NEGATIVE_INFINITY, longitude = 124.8),
+            donorArea(latitude = 10.5, longitude = Double.NaN),
+        )
+        val center = resolveDonorMapCenter(null, null, invalidAreas)
+
+        assertEquals(14.5995, center.latitude, 0.0)
+        assertEquals(120.9842, center.longitude, 0.0)
+    }
+
+    @Test
     fun fallsBackToNeutralDefaultWhenNoValidCenterExists() {
         val center = resolveDonorMapCenter(
             requestLatitude = 91.0,
