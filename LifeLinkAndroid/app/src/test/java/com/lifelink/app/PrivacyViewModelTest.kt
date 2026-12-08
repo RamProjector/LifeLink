@@ -124,6 +124,30 @@ class PrivacyViewModelTest {
     }
 
     @Test
+    fun stale_visibility_read_cannot_overwrite_a_newer_save() = runTest {
+        val olderRead = CompletableDeferred<Result<DonorMapVisibility?>>()
+        repository.visibilityRead = { olderRead.await() }
+        repository.visibility = { visible, exact ->
+            Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
+        }
+        repository.map = { Result.success(DonorMap("after-save", approximateOnly = true, areas = emptyList())) }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+        viewModel.onAction(PrivacyAction.SetMapVisibility(mapVisible = false, exactLocationSharingEnabled = false))
+
+        assertEquals(false, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(false, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+
+        olderRead.complete(
+            Result.success(DonorMapVisibility(mapVisible = true, exactLocationSharingEnabled = true)),
+        )
+
+        assertEquals(false, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(false, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
+    }
+
+    @Test
     fun missing_donor_profile_marks_privacy_controls_unavailable() = runTest {
         repository.visibilityRead = { Result.success(null) }
 
