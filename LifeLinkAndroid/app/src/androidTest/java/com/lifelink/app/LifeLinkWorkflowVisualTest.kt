@@ -658,7 +658,7 @@ open class LifeLinkWorkflowVisualTest {
             .assert(hasText("Chats", substring = false))
             .performClick()
         composeRule.onNodeWithTag("nav-UPDATES").assertIsSelected()
-        capture("navigation-updates-selected")
+        capture("navigation-chats-selected")
     }
 
     @Test
