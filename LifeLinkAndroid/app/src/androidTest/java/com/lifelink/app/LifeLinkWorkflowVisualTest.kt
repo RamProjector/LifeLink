@@ -292,7 +292,7 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithText("Show me on the donor map").assertIsDisplayed()
         composeRule.onNodeWithText(
             "Any signed-in user can see your approximate area and location freshness. " +
-                "Your exact coordinates are not shown on the donor map; you can hide your area at any time.",
+                "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
         ).assertIsDisplayed()
         composeRule.onNodeWithText(
             "A requester matched to one of your active requests may request your exact location. " +
