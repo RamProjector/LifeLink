@@ -1,5 +1,7 @@
 package com.lifelink.app.data.repository
 
+private const val HTTP_NOT_FOUND = 404
+
 import com.lifelink.app.data.remote.ContactShareRequest
 import com.lifelink.app.data.remote.ConversationModerationRequest
 import com.lifelink.app.data.remote.DonorMapVisibilityRequest
@@ -55,7 +57,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         withContext(Dispatchers.IO) {
             runCatching {
                 val response = api.getDonorMapVisibility(donorId())
-                if (response.code() == 404) return@runCatching null
+                if (response.code() == HTTP_NOT_FOUND) return@runCatching null
                 check(response.isSuccessful) { "Map visibility could not be loaded (${response.code()})." }
                 val body = checkNotNull(response.body()) { "The server returned an empty visibility response." }
                 DonorMapVisibility(
