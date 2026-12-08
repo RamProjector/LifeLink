@@ -207,7 +207,7 @@ def main() -> None:
 
     if (
         'aria-label="Toggle navigation labels"' not in html
-        or not re.search(r'<input\\b(?=[^>]*id="nav-collapse")(?=[^>]*\\bchecked(?:\\s|>))[^>]*>', html)
+        or not re.search(r'<input\b(?=[^>]*id="nav-collapse")(?=[^>]*\bchecked(?:\s|>))[^>]*>', html)
         or 'title="Toggle navigation labels"' not in html
         or 'setAttribute("aria-expanded"' in html
         or 'setAttribute("aria-label",e.currentTarget.checked?' in html
