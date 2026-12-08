@@ -127,10 +127,10 @@ def main() -> None:
     script_policy = re.search(r"(?:^|;)\s*script-src\s+([^;]+)", csp)
     if not script_policy or "'unsafe-inline'" in script_policy.group(1):
         fail("inline application scripts must be hash-authorized, not allowed with unsafe-inline")
-    style_policy = re.search(r"(?:^|;)\\s*style-src\\s+([^;]+)", csp)
+    style_policy = re.search(r"(?:^|;)\s*style-src\s+([^;]+)", csp)
     if not style_policy or "'unsafe-inline'" in style_policy.group(1) or style_policy.group(1).strip() != "'self'":
         fail("admin styles must load from the same origin without unsafe-inline")
-    if re.search(r"\\sstyle\\s*=", html, re.IGNORECASE):
+    if re.search(r"\sstyle\s*=", html, re.IGNORECASE):
         fail("admin HTML must not contain inline style attributes")
     if "object-src 'none'" not in csp:
         fail("Content Security Policy must disable embedded object content")
