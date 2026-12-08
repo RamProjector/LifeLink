@@ -137,6 +137,7 @@ class PrivacyViewModelTest {
 
         assertEquals(false, viewModel.state.value.visibility?.mapVisible)
         assertEquals(false, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
 
         olderRead.complete(
             Result.success(DonorMapVisibility(mapVisible = true, exactLocationSharingEnabled = true)),
