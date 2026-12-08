@@ -188,8 +188,6 @@ fun DonorMapScreen(
         (selectedBloodType == "All" || area.bloodType == selectedBloodType) &&
             (!availableOnly || area.availability.equals("Available", ignoreCase = true))
     }
-    // Keep the viewport anchored to the overall result set. Filtering should change pins,
-    // not unexpectedly jump the user's map to whichever blood type happens to sort first.
     // Resolve the initial viewport from a complete, geographically valid coordinate pair.
     // The label describes the initial position, not the live camera after the user pans.
     val mapCenter = resolveDonorMapCenter(centerLatitude, centerLongitude, areas)
