@@ -105,6 +105,20 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             is PrivacyAction.LoadMatchedLocation -> loadMatchedLocation(action.requestId, action.donorId)
             is PrivacyAction.ActivateLocationShare -> activateShare(action.requestId, action.donorId)
             is PrivacyAction.RevokeLocationShare -> revokeShare(action.requestId, action.donorId)
+            PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null)
+            is PrivacyAction.OpenConversation,
+            PrivacyAction.RefreshConversation,
+            PrivacyAction.LoadConversations,
+            is PrivacyAction.SendMessage,
+            is PrivacyAction.ToggleSavedMessage,
+            is PrivacyAction.ShareContact,
+            is PrivacyAction.ReportParticipant,
+            is PrivacyAction.BlockParticipant -> handleConversationAction(action)
+        }
+    }
+
+    private fun handleConversationAction(action: PrivacyAction) {
+        when (action) {
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
             PrivacyAction.LoadConversations -> loadConversations()
@@ -112,7 +126,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             is PrivacyAction.ToggleSavedMessage -> toggleSavedMessage(action.messageId)
             is PrivacyAction.ShareContact -> shareContact(action.field, action.value)
             is PrivacyAction.ReportParticipant, is PrivacyAction.BlockParticipant -> handleModerationAction(action)
-            PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null)
+            else -> Unit
         }
     }
 
