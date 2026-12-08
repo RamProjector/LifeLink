@@ -355,3 +355,12 @@ button .ll-icon-svg{width:18px;height:18px}
  #page-alerts .alert-action-options{right:auto;left:0}
 }
 
+
+/* Mobile navigation must not inherit the desktop icon-rail state. The toggle is hidden
+   at this breakpoint, so keep the full-width grid and readable labels regardless of
+   the desktop checkbox's unchecked default. */
+@media(max-width:760px){
+ #app-view:has(#nav-collapse:not(:checked)){grid-template-columns:minmax(0,1fr)}
+ #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab{justify-content:flex-start;padding-inline:10px}
+ #app-view:has(#nav-collapse:not(:checked)) .sidebar .tab>span:not(.ll-icon){display:inline}
+}
