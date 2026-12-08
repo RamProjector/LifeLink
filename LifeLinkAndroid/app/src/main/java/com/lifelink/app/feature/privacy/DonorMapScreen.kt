@@ -629,19 +629,28 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
             VisibilitySwitchRow(
                 title = "Show me on the donor map",
                 subtitle = "Any signed-in user can see your approximate area and location freshness. " +
-                    "Your exact coordinates are not shown on the donor map; you can hide your area at any time.",
+                    "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
                 checked = visibility?.mapVisible == true,
                 enabled = !state.visibilitySaving,
                 onCheckedChange = { checked ->
-                    onAction(PrivacyAction.SetMapVisibility(checked, visibility?.exactLocationSharingEnabled == true))
+                    onAction(
+                        PrivacyAction.SetMapVisibility(
+                            mapVisible = checked,
+                            exactLocationSharingEnabled = checked && visibility?.exactLocationSharingEnabled == true,
+                        ),
+                    )
                 },
             )
             VisibilitySwitchRow(
                 title = "Show my exact location to matched requesters",
-                subtitle = "A requester matched to one of your active requests may request your exact location. " +
-                    "It is shared only for that request and can be revoked or expires when the request ends.",
+                subtitle = if (visibility?.mapVisible == true) {
+                    "A requester matched to one of your active requests may request your exact location. " +
+                        "It is shared only for that request and can be revoked or expires when the request ends."
+                } else {
+                    "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled."
+                },
                 checked = visibility?.exactLocationSharingEnabled == true,
-                enabled = !state.visibilitySaving,
+                enabled = !state.visibilitySaving && visibility?.mapVisible == true,
                 onCheckedChange = { checked ->
                     onAction(PrivacyAction.SetMapVisibility(visibility?.mapVisible == true, checked))
                 },
