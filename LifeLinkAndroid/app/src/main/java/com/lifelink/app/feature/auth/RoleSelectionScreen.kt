@@ -157,7 +157,7 @@ private fun roleHighlights(role: UserRole): List<String> =
             listOf(
                 "Post an emergency request in seconds",
                 "See eligible donors near you",
-                "Message responders privately",
+                "Message matched donors privately",
             )
         UserRole.DONOR ->
             listOf(
