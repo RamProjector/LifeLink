@@ -816,9 +816,16 @@ fun MatchedDonorLocationCard(
                 }
                 else -> {
                     Text(
-                        location?.reason ?: "Exact location is not available for this donor.",
+                        state.locationError ?: location?.reason ?: "Exact location is not available for this donor.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (state.locationError != null) {
+                        OutlinedButton(
+                            onClick = { onAction(PrivacyAction.LoadMatchedLocation(requestId, donorId)) },
+                        ) {
+                            Text("Retry")
+                        }
+                    }
                     if (location?.canRequest == true) {
                         OutlinedButton(
                             onClick = { onAction(PrivacyAction.ActivateLocationShare(requestId, donorId)) },
