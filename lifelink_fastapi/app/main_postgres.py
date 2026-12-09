@@ -883,7 +883,12 @@ async def _require_profile_capability(
     """
     if capability not in {"can_request", "can_donate"}:
         raise ValueError("unsupported_profile_capability")
-    profile = await session.get(LifeLinkProfile, user_id)
+    profile = await session.scalar(
+        select(LifeLinkProfile)
+        .where(LifeLinkProfile.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if profile is not None and not bool(getattr(profile, capability)):
         raise HTTPException(status_code=403, detail=detail)
 
@@ -893,7 +898,12 @@ async def _require_donor_enrollment_allowed(
     user_id: str,
 ) -> None:
     """Reject self-service enrollment when an administrator has restricted it."""
-    profile = await session.get(LifeLinkProfile, user_id)
+    profile = await session.scalar(
+        select(LifeLinkProfile)
+        .where(LifeLinkProfile.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if profile is not None and profile.donor_access_restricted:
         raise HTTPException(
             status_code=403,
