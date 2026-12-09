@@ -255,7 +255,6 @@ fun EmergencyRequestScreen(
                 if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
                     item { DonorPicker(state, onAction, onOpenConversation) }
                 }
-
             }
         }
     }
