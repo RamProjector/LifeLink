@@ -2581,6 +2581,13 @@ def test_profile_sync_cannot_grant_account_capabilities(pg_url):
         assert created.json()["can_request"] is True
         assert created.json()["can_donate"] is False
 
+        existing_request_payload = request_payload(user)
+        existing_request = await client.post(
+            "/v1/emergency-requests",
+            json=existing_request_payload,
+        )
+        assert existing_request.status_code == 201, existing_request.text
+
         disabled = await run_sql(
             "UPDATE lifelink_profiles SET can_request = false "
             f"WHERE user_id = '{user}' RETURNING can_request"
@@ -2612,6 +2619,22 @@ def test_profile_sync_cannot_grant_account_capabilities(pg_url):
         )
         assert denied.status_code == 403, denied.text
         assert "disabled" in denied.json()["detail"].lower()
+
+        broadcast = await client.post(
+            f"/v1/emergency-requests/{existing_request.json()['request_id']}/manual-broadcast"
+        )
+        assert broadcast.status_code == 403, broadcast.text
+
+        editable_payload = {
+            key: value
+            for key, value in existing_request_payload.items()
+            if key not in {"requester_id", "idempotency_key"}
+        }
+        edited = await client.patch(
+            f"/v1/emergency-requests/{existing_request.json()['request_id']}",
+            json=editable_payload,
+        )
+        assert edited.status_code == 403, edited.text
 
     run_scenario(pg_url, scenario)
 
