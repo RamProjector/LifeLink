@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-035.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-036.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -1595,6 +1595,67 @@ def test_035_rejects_unexpected_window_type_without_rewriting_data(pg_url):
                 WHERE schemaname = 'public'
                   AND indexname = 'ix_rate_limit_counters_window_start'
             """) == 0
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_036_adds_explicit_donor_restriction_without_changing_existing_capabilities(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+            await conn.execute("""
+                CREATE TABLE public.lifelink_profiles (
+                    user_id varchar(128) PRIMARY KEY,
+                    can_request boolean NOT NULL DEFAULT true,
+                    can_donate boolean NOT NULL DEFAULT false
+                )
+            """)
+            await conn.execute("""
+                INSERT INTO public.lifelink_profiles (user_id, can_request, can_donate)
+                VALUES ('existing-donor', true, true), ('new-account', true, false)
+            """)
+
+            await apply(conn, "036_admin_donor_access_restriction.sql")
+            await apply(conn, "036_admin_donor_access_restriction.sql")
+
+            rows = await conn.fetch("""
+                SELECT user_id, can_request, can_donate, donor_access_restricted
+                FROM public.lifelink_profiles
+                ORDER BY user_id
+            """)
+            assert [tuple(row) for row in rows] == [
+                ("existing-donor", True, True, False),
+                ("new-account", True, False, False),
+            ]
+
+            await conn.execute("""
+                UPDATE public.lifelink_profiles
+                SET donor_access_restricted = true, can_donate = false
+                WHERE user_id = 'existing-donor'
+            """)
+            restricted = await conn.fetchrow("""
+                SELECT can_donate, donor_access_restricted
+                FROM public.lifelink_profiles
+                WHERE user_id = 'existing-donor'
+            """)
+            assert tuple(restricted) == (False, True)
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_036_fails_closed_when_profile_table_is_missing(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+            with pytest.raises(asyncpg.exceptions.UndefinedTableError):
+                await apply(conn, "036_admin_donor_access_restriction.sql")
+            assert await conn.fetchval("SELECT to_regclass('public.lifelink_profiles')") is None
         finally:
             await conn.close()
 
