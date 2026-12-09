@@ -9,7 +9,12 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
-from .map_privacy import coarsen_map_coordinate, has_valid_coordinate_pair
+from .map_privacy import (
+    coarsen_freshness_age_minutes,
+    coarsen_freshness_timestamp,
+    coarsen_map_coordinate,
+    has_valid_coordinate_pair,
+)
 from .security import Principal, get_principal, require_owner
 
 
@@ -849,8 +854,8 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
                 radius_meters=max(1000, donor.last_location_precision_meters),
                 blood_type=donor.blood_type,
                 availability="available",
-                freshness_at=freshness_at,
-                freshness_age_minutes=max(0, age_minutes),
+                freshness_at=coarsen_freshness_timestamp(freshness_at),
+                freshness_age_minutes=coarsen_freshness_age_minutes(age_minutes),
                 is_stale=False,
             )
         )
