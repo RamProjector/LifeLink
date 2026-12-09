@@ -3062,3 +3062,68 @@ def test_role_policy_findings_emit_a_correlated_audit_event():
         assert "correlation_id IS NULL" in session.scalar_queries[0][0]
 
     asyncio.run(check())
+
+
+def test_admin_user_update_persists_donor_restriction_separately():
+    from app import admin_api
+    from app.admin_api import AdminProfileUpdate
+    from app.db_models import LifeLinkRoleEnum
+
+    profile = SimpleNamespace(
+        user_id="target-user",
+        role=LifeLinkRoleEnum.REQUESTER,
+        can_request=True,
+        can_donate=True,
+        donor_access_restricted=False,
+        updated_at=None,
+    )
+
+    class ProfileSession(FakeSession):
+        async def get(self, model, user_id):
+            assert user_id == "target-user"
+            return profile
+
+    session = ProfileSession()
+
+    async def check():
+        principal = Principal(
+            subject="admin-1",
+            email_verified=True,
+            session_id="admin-session",
+            assurance_level="aal2",
+        )
+        disabled = await admin_api.admin_update_user(
+            user_id="target-user",
+            payload=AdminProfileUpdate(
+                role="requester",
+                can_request=True,
+                can_donate=False,
+            ),
+            request=_request_context(),
+            session=session,
+            principal=principal,
+            x_correlation_id="donor-restriction-test",
+        )
+        assert disabled["can_donate"] is False
+        assert profile.donor_access_restricted is True
+        assert session.commit_calls == 1
+        assert '"donor_access_restricted": true' in session.executed[-1][1]["metadata"]
+
+        enabled = await admin_api.admin_update_user(
+            user_id="target-user",
+            payload=AdminProfileUpdate(
+                role="requester",
+                can_request=True,
+                can_donate=True,
+            ),
+            request=_request_context(),
+            session=session,
+            principal=principal,
+            x_correlation_id="donor-restriction-test",
+        )
+        assert enabled["can_donate"] is True
+        assert profile.donor_access_restricted is False
+        assert session.commit_calls == 2
+        assert '"donor_access_restricted": false' in session.executed[-1][1]["metadata"]
+
+    asyncio.run(check())
