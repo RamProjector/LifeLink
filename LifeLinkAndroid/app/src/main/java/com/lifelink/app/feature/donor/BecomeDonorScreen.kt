@@ -186,7 +186,10 @@ private fun VerificationCard(profile: DonorProfileMe) {
 /** Availability choices; only a verified + available profile is matchable. */
 @Composable
 private fun AvailabilityCard(profile: DonorProfileMe, saving: Boolean, onAction: (BecomeDonorAction) -> Unit) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Availability",
@@ -276,23 +279,28 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
 @Composable
 private fun RadiusAndSave(
     state: BecomeDonorUiState,
-    radius: String,
+    radius: Int?,
+    radiusValid: Boolean,
     locationCaptured: Boolean,
     onRadiusChange: (String) -> Unit,
     onAction: (BecomeDonorAction) -> Unit,
 ) {
+    val parsedRadius = radius.toIntOrNull()
+    val radiusValid = parsedRadius != null && parsedRadius in 1..500
     OutlinedTextField(
         value = radius,
         onValueChange = { value -> if (value.length <= 3 && value.all(Char::isDigit)) onRadiusChange(value) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("donor-service-radius"),
         label = { Text("Service radius (km)") },
+        supportingText = { Text("Choose a whole number from 1 to 500 km.") },
+        isError = radius.isNotBlank() && !radiusValid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
     NotificationToggle(state.draft.notificationsEnabled) { value ->
         onAction(BecomeDonorAction.UpdateDraft { it.copy(notificationsEnabled = value) })
     }
-    SaveButton(state, radius, locationCaptured, onAction) { value ->
+    SaveButton(state, parsedRadius, radiusValid, locationCaptured, onAction) { value ->
         onAction(BecomeDonorAction.UpdateDraft { it.copy(serviceRadiusKm = value) })
     }
 }
@@ -308,10 +316,10 @@ private fun SaveButton(
 ) {
     Button(
         onClick = {
-            radius.toIntOrNull()?.let(onRadiusCommit)
+            radius?.takeIf { radiusValid }?.let(onRadiusCommit)
             onAction(BecomeDonorAction.Save)
         },
-        enabled = !state.saving && locationCaptured,
+        enabled = !state.saving && locationCaptured && radiusValid,
         modifier = Modifier.fillMaxWidth().testTag("donor-save"),
     ) {
         Text(
