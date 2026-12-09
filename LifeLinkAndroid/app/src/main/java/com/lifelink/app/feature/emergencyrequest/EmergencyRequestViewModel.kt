@@ -764,7 +764,7 @@ class EmergencyRequestViewModel(
         val alreadyContacted = state.contacts.mapTo(mutableSetOf()) { it.donorId }
         val donorIds = state.selectedDonorIds.filterNot { it in alreadyContacted }
         if (donorIds.isEmpty() || state.contactSubmissionInFlight) return
-        if (!_uiState.compareAndSet(state, state.copy(contactSubmissionInFlight = true))) return
+        if (!_uiState.compareAndSet(state, state.copy(contactSubmissionInFlight = true, contactsError = null))) return
         viewModelScope.launch {
             try {
                 when (val result = repository.contactSelectedDonors(requestId, donorIds)) {
