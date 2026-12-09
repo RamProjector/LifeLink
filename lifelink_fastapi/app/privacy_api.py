@@ -2,7 +2,7 @@
 
 These models are the API contract for:
 
-* the donor map (approximate area + freshness only, never exact pins),
+* the donor map (approximate area + bucketed freshness only, never exact pins),
 * donor-controlled map visibility and exact-location sharing,
 * matched-requester-only exact location with expiry and revocation,
 * in-app conversations scoped to the requester and donor of one request,
@@ -35,6 +35,8 @@ class DonorMapEntry(BaseModel):
     radius_meters: int
     blood_type: BloodType
     availability: str
+    # Public map values are rounded down to 15-minute buckets; exact presence
+    # timestamps remain server-side for eligibility and stale-location checks.
     freshness_at: datetime
     freshness_age_minutes: int
     is_stale: bool
