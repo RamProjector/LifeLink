@@ -306,54 +306,60 @@ fun DonorScreen(
             // Full-screen profile editor: the whole surface is the form, so a long
             // donor profile is not cramped inside the tabbed workspace.
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Donor profile",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        TextButton(onClick = { fullScreenProfile = false }) { Text("Exit full screen") }
-                    }
-                    LazyColumn(
-                        Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                        contentPadding =
-                        androidx.compose.foundation.layout
-                            .PaddingValues(vertical = 12.dp),
-                    ) {
-                        item {
-                            ProfileCard(
-                                profile = state.profile,
-                                saving = state.saving,
-                                onAction = onAction,
-                                onCaptureLocation = captureLocation,
-                                locationSource = locationSource,
-                                serviceRadius = serviceRadius,
-                                onServiceRadiusChange = { value ->
-                                    if (value.length <= 3 &&
-                                        value.all(Char::isDigit)
-                                    ) {
-                                        serviceRadius = value
-                                    }
-                                },
-                                locationCapturedThisSession = locationCapturedThisSession,
+                LifeLinkAdaptiveContent(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    compactMaxWidth = 760.dp,
+                    expandedMaxWidth = 960.dp,
+                ) { editorModifier ->
+                    Column(editorModifier) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Donor profile",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                             )
+                            TextButton(onClick = { fullScreenProfile = false }) { Text("Exit full screen") }
                         }
-                        // Keep the same status feedback the tabbed editor shows, so a
-                        // failed save or a denied location permission is still visible
-                        // while the donor is in full-screen mode.
-                        (locationMessage ?: state.message)?.let { message ->
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(vertical = 12.dp),
+                        ) {
                             item {
-                                StatusMessage(
-                                    message = message,
-                                    level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
-                                    actionLabel = if (locationMessage != null && showAppSettings) "Open app settings" else null,
-                                    onAction = if (locationMessage != null && showAppSettings) openAppSettings else null,
+                                ProfileCard(
+                                    profile = state.profile,
+                                    saving = state.saving,
+                                    onAction = onAction,
+                                    onCaptureLocation = captureLocation,
+                                    locationSource = locationSource,
+                                    serviceRadius = serviceRadius,
+                                    onServiceRadiusChange = { value ->
+                                        if (value.length <= 3 &&
+                                            value.all(Char::isDigit)
+                                        ) {
+                                            serviceRadius = value
+                                        }
+                                    },
+                                    locationCapturedThisSession = locationCapturedThisSession,
                                 )
+                            }
+                            // Keep the same status feedback the tabbed editor shows, so a
+                            // failed save or a denied location permission is still visible
+                            // while the donor is in full-screen mode.
+                            (locationMessage ?: state.message)?.let { message ->
+                                item {
+                                    StatusMessage(
+                                        message = message,
+                                        level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
+                                        actionLabel = if (locationMessage != null && showAppSettings) "Open app settings" else null,
+                                        onAction = if (locationMessage != null && showAppSettings) openAppSettings else null,
+                                    )
+                                }
                             }
                         }
                     }
