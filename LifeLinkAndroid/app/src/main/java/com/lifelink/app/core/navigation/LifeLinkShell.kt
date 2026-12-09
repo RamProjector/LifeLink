@@ -553,6 +553,7 @@ fun LifeLinkShell(
                                             showStart = false
                                             showBecomeDonor = true
                                         },
+                                        expandedLayout = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
                                         onSignOut = onSignOut,
                                     )
                             }
@@ -1575,68 +1576,153 @@ private fun SettingsContent(
     onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
     onSignOut: () -> Unit,
+    expandedLayout: Boolean = false,
 ) {
-    var section by rememberSaveable { mutableStateOf(SettingsSection.ACCOUNT) }
-    val sections =
-        listOf(
-            SettingsSection.ACCOUNT,
-            SettingsSection.NOTIFICATIONS,
-            SettingsSection.PRIVACY,
-            SettingsSection.THEME,
-            SettingsSection.HELP,
-        )
+    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    val sections = listOf(
+        SettingsSection.ACCOUNT,
+        SettingsSection.NOTIFICATIONS,
+        SettingsSection.PRIVACY,
+        SettingsSection.THEME,
+        SettingsSection.HELP,
+    )
+    BackHandler(enabled = !expandedLayout && section != null) { section = null }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             Text(
-                "Profile",
+                if (section == null || expandedLayout) "Settings" else section!!.label,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
             )
-            Text(
-                "Profile, notifications, privacy, safety, and app preferences.",
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .testTag("settings-sections"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            sections.forEach { item ->
-                FilterChip(
-                    selected = section == item,
-                    onClick = { section = item },
-                    label = { Text(item.label, maxLines = 1) },
-                    modifier = Modifier.testTag("settings-${item.name}"),
+            if (section == null || expandedLayout) {
+                Text(
+                    "Manage your account, privacy, notifications, and app preferences.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }
-        when (section) {
-            SettingsSection.ACCOUNT ->
-                ProfileContent(
-                    role,
-                    accountEmail,
-                    accountDisplayName,
-                    profileSaving,
-                    profileMessage,
-                    onSaveProfile,
-                    onRequestEmailChange,
-                    onChangePassword,
-                    onSwitchRole,
-                    onOpenDonor,
-                    onBecomeDonor,
-                    onSignOut,
+
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) {
+            if (expandedLayout) {
+                NavigationRail(
+                    modifier = Modifier.widthIn(min = 168.dp, max = 220.dp).fillMaxHeight(),
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    header = {
+                        Text(
+                            "Preferences",
+                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        )
+                    },
+                ) {
+                    sections.forEach { item ->
+                        NavigationRailItem(
+                            selected = section == item,
+                            onClick = { section = item },
+                            icon = { SettingsSectionIcon(item) },
+                            label = { Text(item.label, maxLines = 2) },
+                            alwaysShowLabel = true,
+                            modifier = Modifier.testTag("settings-${item.name}"),
+                        )
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxHeight().width(1.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
-            SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
-            SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
-            SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
-            SettingsSection.HELP -> HelpFaqContent()
+            }
+
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                if (!expandedLayout && section == null) {
+                    Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        sections.forEach { item ->
+                            ListItem(
+                                headlineContent = { Text(item.label) },
+                                supportingContent = {
+                                    Text(
+                                        when (item) {
+                                            SettingsSection.ACCOUNT -> "Profile details, email, password, and role"
+                                            SettingsSection.NOTIFICATIONS -> "Control device notification permissions"
+                                            SettingsSection.PRIVACY -> "Safety guidance, privacy, and legal documents"
+                                            SettingsSection.THEME -> "Choose light, dark, or system appearance"
+                                            SettingsSection.HELP -> "Answers to common LifeLink questions"
+                                        },
+                                    )
+                                },
+                                leadingContent = { SettingsSectionIcon(item) },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { section = item }
+                                    .testTag("settings-${item.name}"),
+                                colors = androidx.compose.material3.ListItemDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ),
+                            )
+                        }
+                    }
+                } else {
+                    if (!expandedLayout) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(onClick = { section = null }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                            }
+                            Text("All settings", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+                    when (section ?: SettingsSection.ACCOUNT) {
+                        SettingsSection.ACCOUNT ->
+                            ProfileContent(
+                                role,
+                                accountEmail,
+                                accountDisplayName,
+                                profileSaving,
+                                profileMessage,
+                                onSaveProfile,
+                                onRequestEmailChange,
+                                onChangePassword,
+                                onSwitchRole,
+                                onOpenDonor,
+                                onBecomeDonor,
+                                onSignOut,
+                            )
+                        SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
+                        SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
+                        SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
+                        SettingsSection.HELP -> HelpFaqContent()
+                    }
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun SettingsSectionIcon(section: SettingsSection) {
+    val imageVector = when (section) {
+        SettingsSection.ACCOUNT -> Icons.Default.Person
+        SettingsSection.NOTIFICATIONS -> Icons.Default.NotificationsNone
+        SettingsSection.PRIVACY -> Icons.Default.Shield
+        SettingsSection.THEME -> Icons.Default.Settings
+        SettingsSection.HELP -> Icons.AutoMirrored.Filled.Assignment
+    }
+    Icon(imageVector, contentDescription = null)
 }
 
 /** Answers common safety, matching, notification, and account-recovery questions. */
