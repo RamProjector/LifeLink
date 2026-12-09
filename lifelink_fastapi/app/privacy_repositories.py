@@ -39,6 +39,7 @@ from .map_privacy import (
     coarsen_freshness_age_minutes,
     coarsen_freshness_timestamp,
     coarsen_map_coordinate,
+    coarsened_location_uncertainty_radius_meters,
     has_valid_coordinate_pair,
 )
 from .privacy_api import (
@@ -53,9 +54,6 @@ from .privacy_api import (
 DEFAULT_LOCATION_SHARE_MINUTES = 120
 # Minimum uncertainty radius disclosed with a coarsened map coordinate.
 # The coordinate grid is degree-based and is not a globally uniform metric grid.
-MAP_GRID_METERS = 1000
-
-
 class LocationShareRevokedError(Exception):
     """Raised when a request-scoped donor consent has already been revoked."""
 
@@ -130,7 +128,10 @@ class SqlAlchemyPrivacyStore:
                     area_label="Approximate donor area",
                     latitude=coarsen_map_coordinate(float(row.latitude)),
                     longitude=coarsen_map_coordinate(float(row.longitude)),
-                    radius_meters=max(MAP_GRID_METERS, int(row.last_location_precision_meters or MAP_GRID_METERS)),
+                    radius_meters=coarsened_location_uncertainty_radius_meters(
+                        float(row.latitude),
+                        int(row.last_location_precision_meters or 0),
+                    ),
                     blood_type=_enum_value(row.blood_type),
                     availability="available",
                     freshness_at=coarsen_freshness_timestamp(freshness_at),
