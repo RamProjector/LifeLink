@@ -34,7 +34,12 @@ from .db_models import (
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
 from .main import donor_location_max_age_minutes
-from .map_privacy import coarsen_map_coordinate, has_valid_coordinate_pair
+from .map_privacy import (
+    coarsen_freshness_age_minutes,
+    coarsen_freshness_timestamp,
+    coarsen_map_coordinate,
+    has_valid_coordinate_pair,
+)
 from .privacy_api import (
     ContactShareIn,
     DonorMapEntry,
@@ -123,8 +128,8 @@ class SqlAlchemyPrivacyStore:
                     radius_meters=max(MAP_GRID_METERS, int(row.last_location_precision_meters or MAP_GRID_METERS)),
                     blood_type=_enum_value(row.blood_type),
                     availability="available",
-                    freshness_at=freshness_at,
-                    freshness_age_minutes=age_minutes,
+                    freshness_at=coarsen_freshness_timestamp(freshness_at),
+                    freshness_age_minutes=coarsen_freshness_age_minutes(age_minutes),
                     is_stale=False,
                 )
             )
