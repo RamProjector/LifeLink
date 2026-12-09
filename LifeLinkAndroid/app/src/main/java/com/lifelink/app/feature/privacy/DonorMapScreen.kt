@@ -478,8 +478,22 @@ fun DonorMapScreen(
             ) {
                 Icon(Icons.Default.Shield, contentDescription = "Map privacy controls")
             }
-            IconButton(onClick = { onAction(PrivacyAction.LoadMap) }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh donor map")
+            IconButton(
+                onClick = { onAction(PrivacyAction.LoadMap) },
+                enabled = !state.mapLoading,
+                modifier = Modifier.testTag("refresh-donor-map"),
+            ) {
+                if (state.mapLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            paneTitle = "Refreshing donor map"
+                        },
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh donor map")
+                }
             }
             if (embeddedInShell) {
                 Box {
