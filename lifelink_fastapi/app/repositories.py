@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -93,7 +93,13 @@ class SqlAlchemyDonorRepository(DonorRepository):
                 *conditions,
                 # Existing rows without a linked profile retain legacy behavior;
                 # an explicit persisted opt-out always removes the donor from matching.
-                or_(LifeLinkProfile.user_id.is_(None), LifeLinkProfile.can_donate.is_(True)),
+                or_(
+                    LifeLinkProfile.user_id.is_(None),
+                    and_(
+                        LifeLinkProfile.can_donate.is_(True),
+                        LifeLinkProfile.donor_access_restricted.is_(False),
+                    ),
+                ),
             )
         )
         rows = result.all()
