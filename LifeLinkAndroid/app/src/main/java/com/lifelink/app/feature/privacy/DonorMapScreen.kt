@@ -58,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.location.MapLibreMapCallbacks
@@ -316,6 +317,8 @@ fun DonorMapScreen(
                     Text(
                         mapCenterDescription,
                         Modifier.testTag("donor-map-center-context"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
