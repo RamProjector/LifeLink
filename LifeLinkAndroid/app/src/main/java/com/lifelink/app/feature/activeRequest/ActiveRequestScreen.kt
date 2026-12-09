@@ -209,7 +209,7 @@ private fun ActiveRequestBody(
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         StatusCard(active)
