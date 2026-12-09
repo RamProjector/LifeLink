@@ -738,6 +738,19 @@ private fun DonorVisibilityEnabledControls(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    state.visibilitySaveError?.let {
+        Text(
+            it,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    error(it)
+                }
+                .testTag("donor-visibility-save-error"),
+        )
+    }
     state.message?.let {
         Text(
             it,
