@@ -819,10 +819,12 @@ fun MatchedDonorLocationCard(
                         location?.reason ?: "Exact location is not available for this donor.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(
-                        onClick = { onAction(PrivacyAction.ActivateLocationShare(requestId, donorId)) },
-                    ) {
-                        Text("Request exact location")
+                    if (location?.canRequest == true) {
+                        OutlinedButton(
+                            onClick = { onAction(PrivacyAction.ActivateLocationShare(requestId, donorId)) },
+                        ) {
+                            Text("Request exact location")
+                        }
                     }
                 }
             }
