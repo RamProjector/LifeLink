@@ -588,7 +588,7 @@ private fun ShareContactCard(
 private fun MessageBubble(message: ChatMessage, mine: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
-            modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 560.dp),
+            modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 560.dp).testTag("conversation-message-bubble"),
             colors =
             CardDefaults.cardColors(
                 containerColor =
