@@ -1168,18 +1168,44 @@ private fun HomeContent(
             LifeLinkPageHeader("Home")
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            if (role == UserRole.DONOR) {
-                DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth >= 840.dp) {
+                Row(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        Modifier.weight(1.15f),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        if (role == UserRole.DONOR) {
+                            DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+                        } else {
+                            RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(0.85f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        HomeRecentActivitySection(updates, onOpenUpdate)
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    if (role == UserRole.DONOR) {
+                        DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+                    } else {
+                        RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HomeRecentActivitySection(updates, onOpenUpdate)
+                }
             }
-            if (role == UserRole.REQUESTER) {
-                RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            HomeRecentActivitySection(updates, onOpenUpdate)
         }
     }
 }
