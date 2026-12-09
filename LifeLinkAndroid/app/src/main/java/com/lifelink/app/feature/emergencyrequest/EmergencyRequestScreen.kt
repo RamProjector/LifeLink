@@ -404,7 +404,7 @@ private fun DonorPicker(
                         if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
                     ),
                 ) {
@@ -507,7 +507,7 @@ private fun AcceptedContactCard(
         Modifier.fillMaxWidth(),
         colors =
         CardDefaults.cardColors(
-            containerColor = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            containerColor = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
