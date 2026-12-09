@@ -2644,6 +2644,24 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         donor, requester = new_user("donor"), new_user("requester")
         await setup_donor(client, current, donor, map_visible=True)
 
+        # Migration 036 can recover an explicit historical admin restriction
+        # while the old capability flag still says enabled. The persisted
+        # restriction must win across map, matching, and donor API boundaries.
+        await run_sql(
+            "UPDATE lifelink_profiles SET can_donate = true, donor_access_restricted = true "
+            f"WHERE user_id = '{donor}'"
+        )
+        current["id"] = new_user("viewer-restricted-history")
+        restricted_map = await client.get("/v1/donor-map")
+        assert restricted_map.status_code == 200, restricted_map.text
+        assert restricted_map.json()["entries"] == []
+        restricted_requester = new_user("requester-restricted-history")
+        restricted_request = await submit_request(client, current, restricted_requester)
+        assert donor not in [match["donor_id"] for match in restricted_request["matches"]]
+        current["id"] = donor
+        restricted_inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert restricted_inbox.status_code == 403, restricted_inbox.text
+
         async def set_admin_donor_capability(enabled: bool) -> None:
             value = "true" if enabled else "false"
             restricted = "false" if enabled else "true"
