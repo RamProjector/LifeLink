@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -23,6 +24,26 @@ import org.junit.runner.RunWith
 class ConversationUiTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun messageComposerDisablesSendForBlankDraft() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                    ConversationScreen(
+                        state = PrivacyUiState(conversationId = "conversation-1"),
+                        requestId = "request-1",
+                        donorId = "donor-1",
+                        currentUserId = "requester-1",
+                        onAction = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Send message").assertIsNotEnabled()
+    }
 
     @Test
     fun messageComposerSendsNonBlankDraftToActiveConversation() {
