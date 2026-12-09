@@ -547,7 +547,7 @@ fun LifeLinkShell(
                                         onAction = onPrivacyAction,
                                         onOpenConversation = openConversation,
                                         currentUserId = accountUserId,
-                                        useListDetailLayout = windowSize.widthSizeClass != WindowWidthSizeClass.Compact,
+                                        useListDetailLayout = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
                                         targetConversationId = notificationRequestId
                                             ?.takeIf { it.startsWith("conversation:") }
                                             ?.substringAfter("conversation:")
