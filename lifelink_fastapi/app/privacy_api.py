@@ -78,6 +78,7 @@ class ExactLocationOut(BaseModel):
     request_id: str
     donor_id: str
     shared: bool
+    can_request: bool = False
     latitude: float | None = None
     longitude: float | None = None
     precision_meters: int | None = None
