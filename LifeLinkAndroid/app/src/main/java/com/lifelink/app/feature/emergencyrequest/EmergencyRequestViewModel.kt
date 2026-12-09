@@ -782,7 +782,13 @@ class EmergencyRequestViewModel(
                             result.donorIds,
                             uncertain = true,
                         )
-                    is SubmitResult.Error -> _uiState.update { it.copy(submission = SubmissionState.Error(result.message)) }
+                    is SubmitResult.Error -> _uiState.update { state ->
+                        if (state.resultsRequestId == requestId) {
+                            state.copy(contactsError = result.message)
+                        } else {
+                            state
+                        }
+                    }
                     else -> Unit
                 }
             } finally {
