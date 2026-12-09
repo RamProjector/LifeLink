@@ -705,6 +705,7 @@ private fun DonorVisibilityEnabledControls(
             "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
         checked = visibility.mapVisible,
         enabled = !state.visibilitySaving,
+        saving = state.visibilitySaving,
         onCheckedChange = { checked ->
             onAction(
                 PrivacyAction.SetMapVisibility(
@@ -725,6 +726,7 @@ private fun DonorVisibilityEnabledControls(
         },
         checked = visibility.exactLocationSharingEnabled,
         enabled = !state.visibilitySaving && visibility.mapVisible,
+        saving = state.visibilitySaving,
         onCheckedChange = { checked ->
             onAction(PrivacyAction.SetMapVisibility(visibility.mapVisible, checked))
         },
@@ -757,6 +759,7 @@ private fun VisibilitySwitchRow(
     subtitle: String,
     checked: Boolean,
     enabled: Boolean,
+    saving: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -779,11 +782,24 @@ private fun VisibilitySwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = null,
-        )
+        if (saving) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(20.dp)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        paneTitle = "Saving donor visibility"
+                    }
+                    .testTag("donor-visibility-save-progress"),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Switch(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = null,
+            )
+        }
     }
 }
 
