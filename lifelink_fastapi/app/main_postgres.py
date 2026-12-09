@@ -2232,7 +2232,7 @@ async def register_donor_postgres(
             "pause_reason": previous.pause_reason if previous is not None else None,
             "profile_visible": previous.profile_visible if previous is not None else None,
         }
-        await _require_admin_enabled_donor_capability(session, donor_id)
+        await _require_donor_enrollment_allowed(session, donor_id)
         profile = await session.get(LifeLinkProfile, donor_id)
         previous_can_donate = bool(profile.can_donate) if profile is not None else False
         if profile is not None:
