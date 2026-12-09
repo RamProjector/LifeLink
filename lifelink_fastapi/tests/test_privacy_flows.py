@@ -1574,6 +1574,10 @@ def test_location_share_cannot_be_activated_on_an_inactive_request(pg_url):
         current["id"] = requester
         cancelled = await client.post(f"/v1/emergency-requests/{created['request_id']}/cancel")
         assert cancelled.status_code == 200, cancelled.text
+        eligibility = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
+        )
+        assert eligibility.json()["can_request"] is False
         blocked = await client.post(
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location-share"
         )
@@ -1621,6 +1625,18 @@ def test_sweeper_expires_elapsed_window_and_preserves_live_share(pg_url):
         statuses = dict(rows)
         assert statuses[expired_donor] == "expired"
         assert statuses[live_donor] == "active"
+
+        # An elapsed share may be requested again while the request, match,
+        # donor consent, and fresh presence are still valid; an active share
+        # is already in progress and must not advertise a duplicate request.
+        expired_eligibility = await client.get(
+            f"/v1/emergency-requests/{request_id}/donors/{expired_donor}/location"
+        )
+        live_eligibility = await client.get(
+            f"/v1/emergency-requests/{request_id}/donors/{live_donor}/location"
+        )
+        assert expired_eligibility.json()["can_request"] is True
+        assert live_eligibility.json()["can_request"] is False
 
     run_scenario(pg_url, scenario)
 
