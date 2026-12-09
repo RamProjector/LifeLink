@@ -30,9 +30,10 @@ while an active, unexpired `donor_location_shares` row exists for that exact
 
 Both API backends now use the same fixed 0.01-degree lower-bound coordinate grid.
 The latitude span is approximately 1.1 km, while the longitude span varies with
-latitude; this is not a globally uniform metric grid. The disclosed radius is a
-separate uncertainty/coverage value and must not be described as proof of
-aggregation or a minimum cohort size.
+latitude; this is not a globally uniform metric grid. The disclosed uncertainty
+radius conservatively covers the maximum distance from the lower-bound grid
+coordinate to any point in its cell, plus the source GPS uncertainty. It is not
+a donor service radius and does not prove aggregation or a minimum cohort size.
 
 A privacy/product decision is still required before changing the public map to
 aggregated cells, minimum-cohort suppression, or broad density bands. That
