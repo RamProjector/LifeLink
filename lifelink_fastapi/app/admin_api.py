@@ -882,6 +882,7 @@ async def admin_list_users(
             "COALESCE(p.role::varchar, 'unconfigured') AS role, p.display_name, "
             "COALESCE(p.can_request, false) AS can_request, "
             "COALESCE(p.can_donate, false) AS can_donate, "
+            "COALESCE(p.donor_access_restricted, false) AS donor_access_restricted, "
             "COALESCE(p.created_at, u.created_at) AS created_at, "
             "(p.user_id IS NOT NULL) AS has_profile, "
             "COALESCE(array_agg(DISTINCT r.role_key ORDER BY r.role_key) "
@@ -896,7 +897,7 @@ async def admin_list_users(
             "LEFT JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
             "LEFT JOIN lifelink_permissions perm ON perm.id = rp.permission_id "
             "GROUP BY u.id, u.email, u.created_at, p.user_id, p.email, p.role, "
-            "p.display_name, p.can_request, p.can_donate, p.created_at "
+            "p.display_name, p.can_request, p.can_donate, p.donor_access_restricted, p.created_at "
             "ORDER BY COALESCE(p.created_at, u.created_at) DESC, u.id "
             "LIMIT :limit OFFSET :offset"
         ),
@@ -982,7 +983,13 @@ async def admin_update_user(
         metadata={"before": before, "after": after},
     )
     await session.commit()
-    return {"user_id": row.user_id, "role": payload.role, "can_request": row.can_request, "can_donate": row.can_donate}
+    return {
+        "user_id": row.user_id,
+        "role": payload.role,
+        "can_request": row.can_request,
+        "can_donate": row.can_donate,
+        "donor_access_restricted": row.donor_access_restricted,
+    }
 
 
 @router.post("/users/{user_id}/suspension")
