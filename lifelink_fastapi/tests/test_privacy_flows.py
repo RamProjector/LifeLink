@@ -2504,7 +2504,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
 
 
 def test_profile_change_rolls_back_when_audit_insert_fails(pg_url):
-    """A failed profile audit must not leave a capability change committed."""
+    """A failed profile audit must not leave a profile mutation committed."""
     async def scenario(client, current, run_sql):
         user = new_user("profile-user")
         current["id"] = user
@@ -2561,7 +2561,6 @@ def test_profile_change_rolls_back_when_audit_insert_fails(pg_url):
         assert update_events == [(0,)]
 
     run_scenario(pg_url, scenario)
-
 
 
 
@@ -2690,7 +2689,6 @@ async def create_separate_donor_profile(client, current, user_id: str) -> None:
         },
     )
     assert donor.status_code == 200, donor.text
-
 
 
 def test_donor_profile_create_and_update_are_audited_without_pii(pg_url):
