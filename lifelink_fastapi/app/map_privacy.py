@@ -7,6 +7,7 @@ with latitude, and entries are still per-donor rather than aggregated.
 from __future__ import annotations
 
 import math
+from datetime import datetime, timezone
 
 MAP_COORDINATE_GRID_DEGREES = 0.01
 _MAP_COORDINATE_SCALE = 1 / MAP_COORDINATE_GRID_DEGREES
@@ -36,3 +37,24 @@ def coarsen_map_coordinate(value: float) -> float:
     if not math.isfinite(value):
         raise ValueError("map coordinates must be finite")
     return math.floor(value * _MAP_COORDINATE_SCALE) / _MAP_COORDINATE_SCALE
+
+
+MAP_FRESHNESS_BUCKET_MINUTES = 15
+
+
+def coarsen_freshness_timestamp(value: datetime) -> datetime:
+    """Round public map freshness down to a 15-minute UTC bucket.
+
+    Exact presence timestamps are operational metadata and should not be
+    exposed to map viewers. Keep the original timestamp server-side for
+    freshness eligibility checks; only coarsen the response value.
+    """
+    normalized = value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    normalized = normalized.astimezone(timezone.utc)
+    bucket_minute = (normalized.minute // MAP_FRESHNESS_BUCKET_MINUTES) * MAP_FRESHNESS_BUCKET_MINUTES
+    return normalized.replace(minute=bucket_minute, second=0, microsecond=0)
+
+
+def coarsen_freshness_age_minutes(age_minutes: int) -> int:
+    """Return public freshness age in 15-minute buckets, never below zero."""
+    return max(0, int(age_minutes) // MAP_FRESHNESS_BUCKET_MINUTES * MAP_FRESHNESS_BUCKET_MINUTES)
