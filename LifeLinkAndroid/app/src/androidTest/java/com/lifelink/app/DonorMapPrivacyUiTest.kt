@@ -89,6 +89,37 @@ class DonorMapPrivacyUiTest {
             .assertHeightIsAtLeast(48.dp)
     }
 
+
+    @Test
+    fun donorVisibilitySaveShowsProgressAndDisablesBothControls() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
+                        DonorMapScreen(
+                            state = PrivacyUiState(
+                                visibility = DonorMapVisibility(
+                                    mapVisible = true,
+                                    exactLocationSharingEnabled = true,
+                                ),
+                                visibilityAvailable = true,
+                                visibilitySaving = true,
+                            ),
+                            onAction = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
+
+        composeRule.onNodeWithTag("donor-visibility-save-progress").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-visibility-map-row").assertIsNotEnabled()
+        composeRule.onNodeWithTag("donor-visibility-exact-row").assertIsNotEnabled()
+    }
+
     @Test
     fun nonDonorDoesNotSeeInactiveDonorPrivacySwitches() {
         composeRule.activity.runOnUiThread {
