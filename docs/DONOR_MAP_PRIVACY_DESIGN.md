@@ -104,3 +104,21 @@ revocation, conversation participant scoping, and audited contact sharing.
   environment); they need a Gradle build and instrumented-test run.
 * Push notifications for new messages and location-share events are out of scope
   for this change.
+
+
+## Request eligibility and invalid-coordinate safeguards — 2026-12-09
+
+The matched-requester location read now includes a backward-compatible `can_request` boolean. The server sets it only when all of the following are true:
+
+- The emergency request is active and has not expired.
+- The requester is authorized for the request and the donor is currently matched to it.
+- The donor has enabled both approximate map visibility and exact-location sharing.
+- The donor has a fresh server-recorded presence timestamp.
+- The stored latitude/longitude pair is finite and within geographic bounds.
+- No permanent donor revocation exists for the request-scoped share.
+
+The Android requester card displays **Request exact location** only when `can_request` is true. A failed location read clears any previously displayed coordinates, exposes an inline retry action, and clears the error after a successful retry. Exact coordinates remain uncached by the client.
+
+Both in-memory and PostgreSQL approximate-map implementations now validate coordinate pairs before coarsening or returning them. The PostgreSQL matched-location read also fails closed for malformed stored coordinates. Unit and integration coverage exercise coordinate validation, eligibility gating, and the Android retry state.
+
+**Remaining limitation:** the public map still emits one anonymous approximate entry per eligible donor. Coordinate coarsening is not donor aggregation or a minimum-cohort privacy guarantee. The existing per-donor blood-type field also means aggregation requires a deliberate API and filter redesign; do not treat this change as resolving sparse-area density disclosure.
