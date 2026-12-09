@@ -2694,6 +2694,13 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         assert donor in [match["donor_id"] for match in existing["matches"]]
 
         await set_admin_donor_capability(False, "disable-again")
+        current["id"] = requester
+        contact_disabled = await client.post(
+            f"/v1/emergency-requests/{existing['request_id']}/contact",
+            json={"donor_ids": [donor]},
+        )
+        assert contact_disabled.status_code == 409, contact_disabled.text
+
         current["id"] = donor
         disabled_inbox = await client.get(f"/v1/donors/{donor}/requests")
         assert disabled_inbox.status_code == 200, disabled_inbox.text
