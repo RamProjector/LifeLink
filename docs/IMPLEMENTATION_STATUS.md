@@ -158,3 +158,14 @@ The connected LifeLink project was rechecked read-only after migration 024 was a
 - Migration 024 has **not** been applied. No production role definitions, role assignments, permission mappings, grants, or user records were changed by this verification.
 
 The current zero-assignment result means migration 024's legacy-assignment guard is expected to pass if the database remains unchanged, but it must be rechecked immediately before any deployment. The migration is still not authorized for production application by this read-only verification. Keep RBAC in observe mode.
+
+
+## Donor location eligibility and client recovery — 2026-12-09
+
+PR #247 adds a server-computed `can_request` field to the matched-requester exact-location response. The field is true only for an active, unexpired request with a current donor match, enabled donor consent, fresh server-recorded GPS presence, valid finite coordinates, and no permanent revocation. Android uses this field to gate the request action rather than inferring authorization from local UI state.
+
+The Android matched-location card now exposes an inline retry after a failed location read. The view model clears stale coordinates before retrying, records a location-specific error, and clears that error after a successful response. A unit regression test covers failure followed by successful retry.
+
+Both in-memory and PostgreSQL donor-map paths validate coordinate pairs before returning approximate entries; the exact-location read also rejects invalid stored coordinates. Backend tests cover finite/range validation and eligibility conditions.
+
+This is branch implementation status. The latest-head CI checks and connected-device UI behavior must pass before considering the work verified. The donor map still returns individual anonymous entries rather than aggregated cohorts; sparse-area density risk remains open.
