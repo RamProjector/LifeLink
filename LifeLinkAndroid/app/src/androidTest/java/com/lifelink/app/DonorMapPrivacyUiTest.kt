@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -110,7 +111,6 @@ class DonorMapPrivacyUiTest {
         composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
         composeRule.onAllNodesWithTag("donor-visibility-exact-row").assertCountEquals(0)
     }
-
 
     @Test
     fun exactLocationRequestActionOnlyAppearsWhenServerAllowsIt() {
