@@ -224,37 +224,38 @@ fun EmergencyRequestScreen(
                 contentPadding = PaddingValues(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-            item { Progress(step = state.step.index, total = RequestStep.entries.size) }
-            if (state.submission is SubmissionState.Error) {
-                item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
-            }
-            item {
-                when (state.step) {
-                    RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
-                    RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
-                    RequestStep.LOCATION ->
-                        LocationStep(
-                            draft = state.draft,
-                            nearbyFacilities = state.nearbyFacilities,
-                            nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
-                            nearbyFacilitiesError = state.nearbyFacilitiesError,
-                            onAction = onAction,
-                        )
-                    RequestStep.CONTACT -> ContactStep(state.draft, onAction)
-                    RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
-                    RequestStep.RESULTS -> DonorPicker(state, onAction, onOpenConversation)
+                item { Progress(step = state.step.index, total = RequestStep.entries.size) }
+                if (state.submission is SubmissionState.Error) {
+                    item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
                 }
-            }
-            if (state.step == RequestStep.RESULTS) {
                 item {
-                    TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text("Back to Home")
+                    when (state.step) {
+                        RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
+                        RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
+                        RequestStep.LOCATION ->
+                            LocationStep(
+                                draft = state.draft,
+                                nearbyFacilities = state.nearbyFacilities,
+                                nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
+                                nearbyFacilitiesError = state.nearbyFacilitiesError,
+                                onAction = onAction,
+                            )
+                        RequestStep.CONTACT -> ContactStep(state.draft, onAction)
+                        RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
+                        RequestStep.RESULTS -> DonorPicker(state, onAction, onOpenConversation)
                     }
                 }
-            }
-            if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
-                item { DonorPicker(state, onAction, onOpenConversation) }
-            }
+                if (state.step == RequestStep.RESULTS) {
+                    item {
+                        TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
+                            Text("Back to Home")
+                        }
+                    }
+                }
+                if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
+                    item { DonorPicker(state, onAction, onOpenConversation) }
+                }
+
             }
         }
     }
