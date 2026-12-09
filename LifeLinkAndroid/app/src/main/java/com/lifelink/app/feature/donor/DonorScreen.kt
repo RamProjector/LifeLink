@@ -79,6 +79,7 @@ import com.google.android.gms.common.api.ResolvableApiException
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.ui.LifeLinkEmptyState
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
@@ -456,9 +457,13 @@ private fun DonorHomeContent(
     onServiceRadiusChange: (String) -> Unit,
     locationCapturedThisSession: Boolean,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+    LifeLinkAdaptiveContent(
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         contentPadding =
         androidx.compose.foundation.layout
             .PaddingValues(vertical = 20.dp),
@@ -510,6 +515,7 @@ private fun DonorHomeContent(
             }
         }
     }
+    }
 }
 
 /**
@@ -523,9 +529,13 @@ private fun DonorRequestsContent(
     onAction: (DonorAction) -> Unit,
     onOpenConversation: (String, String) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    LifeLinkAdaptiveContent(
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding =
         androidx.compose.foundation.layout
             .PaddingValues(vertical = 20.dp),
@@ -571,6 +581,7 @@ private fun DonorRequestsContent(
                 RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
             }
         }
+    }
     }
 }
 
