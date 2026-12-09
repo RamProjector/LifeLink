@@ -22,7 +22,9 @@ import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.DonorMapVisibility
+import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.feature.privacy.DonorMapScreen
+import com.lifelink.app.feature.privacy.MatchedDonorLocationCard
 import com.lifelink.app.feature.privacy.PrivacyUiState
 import org.junit.Rule
 import org.junit.Test
@@ -107,6 +109,40 @@ class DonorMapPrivacyUiTest {
         ).assertIsDisplayed()
         composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
         composeRule.onAllNodesWithTag("donor-visibility-exact-row").assertCountEquals(0)
+    }
+
+
+    @Test
+    fun exactLocationRequestActionOnlyAppearsWhenServerAllowsIt() {
+        fun showLocation(canRequest: Boolean) {
+            composeRule.activity.runOnUiThread {
+                composeRule.activity.setContent {
+                    LifeLinkTheme(themeMode = testTheme) {
+                        MatchedDonorLocationCard(
+                            state = PrivacyUiState(
+                                matchedLocation = MatchedDonorLocation(
+                                    requestId = "request-1",
+                                    donorId = "donor-1",
+                                    shared = false,
+                                    canRequest = canRequest,
+                                    reason = "Exact location is not currently shared.",
+                                ),
+                            ),
+                            requestId = "request-1",
+                            donorId = "donor-1",
+                            onAction = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+        }
+
+        showLocation(canRequest = false)
+        composeRule.onAllNodesWithText("Request exact location").assertCountEquals(0)
+
+        showLocation(canRequest = true)
+        composeRule.onNodeWithText("Request exact location").assertIsDisplayed()
     }
 
     @Test
