@@ -88,6 +88,19 @@ def test_in_memory_map_radius_uses_location_precision_not_service_radius(monkeyp
             last_location_precision_meters=250,
             estimated_response_probability=0.5,
         ),
+        Donor(
+            donor_id="invalid-coordinate",
+            display_name="Invalid Coordinate",
+            blood_type=BloodType.B_POS,
+            latitude=math.nan,
+            longitude=124.0,
+            available=True,
+            availability_updated_at=now,
+            verified=True,
+            service_radius_km=25,
+            last_location_precision_meters=250,
+            estimated_response_probability=0.5,
+        ),
     ]
     monkeypatch.setattr(memory_main, "donor_repository", SimpleNamespace(donors=donors))
 
