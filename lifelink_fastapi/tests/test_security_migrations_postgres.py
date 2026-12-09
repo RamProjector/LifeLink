@@ -1601,7 +1601,116 @@ def test_035_rejects_unexpected_window_type_without_rewriting_data(pg_url):
     asyncio.run(scenario())
 
 
-def test_036_adds_explicit_donor_restriction_without_changing_existing_capabilities(pg_url):
+def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+            await conn.execute("""
+                CREATE TYPE public.lifelink_role_enum AS ENUM ('requester', 'donor')
+            """)
+            # Match the profile columns established by migration 003 plus the
+            # server-managed capability columns added by the application schema.
+            await conn.execute("""
+                CREATE TABLE public.lifelink_profiles (
+                    user_id varchar(128) PRIMARY KEY,
+                    email varchar(320) NOT NULL,
+                    role public.lifelink_role_enum NOT NULL,
+                    can_request boolean NOT NULL DEFAULT true,
+                    can_donate boolean NOT NULL DEFAULT false,
+                    display_name varchar(160),
+                    fcm_token varchar(4096),
+                    created_at timestamptz NOT NULL DEFAULT now(),
+                    updated_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE public.audit_events (
+                    id varchar(128) PRIMARY KEY,
+                    action varchar(128) NOT NULL,
+                    target_type varchar(64),
+                    target_id varchar(128),
+                    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+                    "timestamp" timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            await conn.executemany("""
+                INSERT INTO public.lifelink_profiles
+                    (user_id, email, role, can_request, can_donate)
+                VALUES ($1, $2, 'requester', $3, $4)
+            """, [
+                ("legacy-restricted", "restricted@example.invalid", True, False),
+                ("legacy-enabled", "enabled@example.invalid", False, True),
+                ("no-admin-history", "new@example.invalid", True, False),
+            ])
+            await conn.executemany("""
+                INSERT INTO public.audit_events
+                    (id, action, target_type, target_id, metadata, "timestamp")
+                VALUES ($1, 'admin.user.update', 'user', $2, $3::jsonb, $4)
+            """, [
+                ("audit-r1", "legacy-restricted",
+                 '{"after":{"can_donate":false}}', "2026-01-01T00:00:00Z"),
+                ("audit-r2", "legacy-restricted",
+                 '{"after":{"can_donate":true}}', "2026-01-02T00:00:00Z"),
+                ("audit-r3", "legacy-restricted",
+                 '{"after":{"can_donate":false}}', "2026-01-03T00:00:00Z"),
+                ("audit-e1", "legacy-enabled",
+                 '{"after":{"can_donate":false}}', "2026-01-01T00:00:00Z"),
+                ("audit-e2", "legacy-enabled",
+                 '{"after":{"can_donate":true}}', "2026-01-02T00:00:00Z"),
+                ("audit-ignore", "no-admin-history",
+                 '{"after":{"can_donate":false}}', "2026-01-04T00:00:00Z"),
+            ])
+            # A non-admin event must not be interpreted as an administrator restriction.
+            await conn.execute("""
+                UPDATE public.audit_events
+                SET action = 'profile.updated'
+                WHERE id = 'audit-ignore'
+            """)
+
+            await apply(conn, "036_admin_donor_access_restriction.sql")
+            rows = await conn.fetch("""
+                SELECT user_id, can_request, can_donate, donor_access_restricted
+                FROM public.lifelink_profiles
+                ORDER BY user_id
+            """)
+            assert [tuple(row) for row in rows] == [
+                ("legacy-enabled", False, True, False),
+                ("legacy-restricted", True, False, True),
+                ("no-admin-history", True, False, False),
+            ]
+
+            # A replay must not reconstruct over a newer persisted administrator decision.
+            await conn.execute("""
+                UPDATE public.lifelink_profiles
+                SET donor_access_restricted = false
+                WHERE user_id = 'legacy-restricted'
+            """)
+            await apply(conn, "036_admin_donor_access_restriction.sql")
+            assert await conn.fetchval("""
+                SELECT donor_access_restricted
+                FROM public.lifelink_profiles
+                WHERE user_id = 'legacy-restricted'
+            """) is False
+
+            definition = await conn.fetchrow("""
+                SELECT data_type, is_nullable, column_default
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_profiles'
+                  AND column_name = 'donor_access_restricted'
+            """)
+            assert definition["data_type"] == "boolean"
+            assert definition["is_nullable"] == "NO"
+            assert definition["column_default"] is not None
+            assert definition["column_default"].lower().startswith("false")
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
+
+def test_036_rejects_incompatible_preexisting_restriction_column(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
@@ -1609,39 +1718,29 @@ def test_036_adds_explicit_donor_restriction_without_changing_existing_capabilit
             await conn.execute("""
                 CREATE TABLE public.lifelink_profiles (
                     user_id varchar(128) PRIMARY KEY,
-                    can_request boolean NOT NULL DEFAULT true,
-                    can_donate boolean NOT NULL DEFAULT false
+                    donor_access_restricted varchar(8) NOT NULL DEFAULT 'false'
                 )
             """)
             await conn.execute("""
-                INSERT INTO public.lifelink_profiles (user_id, can_request, can_donate)
-                VALUES ('existing-donor', true, true), ('new-account', true, false)
+                CREATE TABLE public.audit_events (
+                    id varchar(128) PRIMARY KEY,
+                    action varchar(128) NOT NULL,
+                    target_type varchar(64),
+                    target_id varchar(128),
+                    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+                    "timestamp" timestamptz NOT NULL DEFAULT now()
+                )
             """)
-
-            await apply(conn, "036_admin_donor_access_restriction.sql")
-            await apply(conn, "036_admin_donor_access_restriction.sql")
-
-            rows = await conn.fetch("""
-                SELECT user_id, can_request, can_donate, donor_access_restricted
-                FROM public.lifelink_profiles
-                ORDER BY user_id
+            with pytest.raises(asyncpg.exceptions.RaiseError, match="must be BOOLEAN NOT NULL DEFAULT FALSE"):
+                await apply(conn, "036_admin_donor_access_restriction.sql")
+            await conn.execute("ROLLBACK")
+            actual_type = await conn.fetchval("""
+                SELECT data_type FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_profiles'
+                  AND column_name = 'donor_access_restricted'
             """)
-            assert [tuple(row) for row in rows] == [
-                ("existing-donor", True, True, False),
-                ("new-account", True, False, False),
-            ]
-
-            await conn.execute("""
-                UPDATE public.lifelink_profiles
-                SET donor_access_restricted = true, can_donate = false
-                WHERE user_id = 'existing-donor'
-            """)
-            restricted = await conn.fetchrow("""
-                SELECT can_donate, donor_access_restricted
-                FROM public.lifelink_profiles
-                WHERE user_id = 'existing-donor'
-            """)
-            assert tuple(restricted) == (False, True)
+            assert actual_type == "character varying"
         finally:
             await conn.close()
 
@@ -1653,7 +1752,7 @@ def test_036_fails_closed_when_profile_table_is_missing(pg_url):
         conn = await connect(pg_url)
         try:
             await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
-            with pytest.raises(asyncpg.exceptions.UndefinedTableError):
+            with pytest.raises(asyncpg.exceptions.RaiseError, match="lifelink_profiles must exist"):
                 await apply(conn, "036_admin_donor_access_restriction.sql")
             await conn.execute("ROLLBACK")
             assert await conn.fetchval("SELECT to_regclass('public.lifelink_profiles')") is None
