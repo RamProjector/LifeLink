@@ -94,6 +94,19 @@ class EmergencyRequestContactsTest {
         assertEquals("Could not send contact request", viewModel.uiState.value.contactsError)
         assertTrue("failed contact selection remains available for retry", "donor-1" in viewModel.uiState.value.selectedDonorIds)
         assertEquals(1, repository.submitCalls)
+
+        repository.contactResult = SubmitResult.ContactRequested(
+            "contact-error-request",
+            listOf("donor-1"),
+        )
+        viewModel.onAction(EmergencyRequestAction.ContactSelectedDonors)
+        advanceUntilIdle()
+
+        assertEquals(2, repository.contactCalls)
+        assertEquals(1, repository.submitCalls)
+        assertEquals(SubmissionState.Matching("contact-error-request"), viewModel.uiState.value.submission)
+        assertEquals(null, viewModel.uiState.value.contactsError)
+        assertTrue(viewModel.uiState.value.selectedDonorIds.isEmpty())
     }
 
     @Test
