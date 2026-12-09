@@ -282,8 +282,7 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
 @Composable
 private fun RadiusAndSave(
     state: BecomeDonorUiState,
-    radius: Int?,
-    radiusValid: Boolean,
+    radius: String,
     locationCaptured: Boolean,
     onRadiusChange: (String) -> Unit,
     onAction: (BecomeDonorAction) -> Unit,
@@ -312,7 +311,8 @@ private fun RadiusAndSave(
 @Composable
 private fun SaveButton(
     state: BecomeDonorUiState,
-    radius: String,
+    radius: Int?,
+    radiusValid: Boolean,
     locationCaptured: Boolean,
     onAction: (BecomeDonorAction) -> Unit,
     onRadiusCommit: (Int) -> Unit,
