@@ -2,9 +2,11 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
@@ -14,6 +16,7 @@ import com.lifelink.app.feature.activeRequest.ActiveRequestScreen
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,4 +58,42 @@ class ActiveRequestScreenTest {
             )
         }
     }
+    @Test
+    fun activeRequestUsesTheAdaptiveLayoutForTheAvailableWindowWidth() {
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                ActiveRequestScreen(
+                    state = EmergencyRequestUiState(
+                        activeRequest = ActiveRequestSnapshot(
+                            requestId = "active-request-responsive",
+                            status = ActiveRequestStatus.MATCHING,
+                        ),
+                    ),
+                    onAction = {},
+                    onBack = {},
+                    onReviewContacts = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val expandedWindow = composeRule.activity.resources.configuration.screenWidthDp >= 840
+        if (expandedWindow) {
+            composeRule.onNodeWithTag("active-request-expanded-primary").assertIsDisplayed()
+            composeRule.onNodeWithTag("active-request-expanded-secondary").assertIsDisplayed()
+            assertEquals(
+                0,
+                composeRule.onAllNodesWithTag("active-request-compact-layout").fetchSemanticsNodes().size,
+            )
+        } else {
+            composeRule.onNodeWithTag("active-request-compact-layout").assertIsDisplayed()
+            assertTrue(
+                composeRule.onAllNodesWithTag("active-request-expanded-primary").fetchSemanticsNodes().isEmpty(),
+            )
+            assertTrue(
+                composeRule.onAllNodesWithTag("active-request-expanded-secondary").fetchSemanticsNodes().isEmpty(),
+            )
+        }
+    }
+
 }
