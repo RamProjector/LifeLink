@@ -11,7 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -103,7 +103,7 @@ class SqlAlchemyPrivacyStore:
         freshness = DonorRow.last_presence_at
         rows = await self.session.scalars(
             select(DonorRow)
-            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == DonorRow.user_id)
+            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id))
             .where(
                 DonorRow.map_visible.is_(True),
                 DonorRow.available.is_(True),
