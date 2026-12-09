@@ -285,8 +285,8 @@ fun DonorMapScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth()
-                .widthIn(max = 1_120.dp)
+            Modifier.widthIn(max = 1_120.dp)
+                .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -407,8 +407,8 @@ fun DonorMapScreen(
                 Modifier.align(Alignment.TopCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                     .padding(top = 68.dp, start = 16.dp, end = 16.dp)
-                    .fillMaxWidth()
                     .widthIn(max = 960.dp)
+                    .fillMaxWidth()
                     .testTag("matched-donors-map-strip"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
