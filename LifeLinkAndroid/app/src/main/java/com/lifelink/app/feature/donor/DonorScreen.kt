@@ -11,20 +11,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,6 +41,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -350,39 +358,75 @@ fun DonorScreen(
             }
             return@Scaffold
         }
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = selectedTab.ordinal) {
-                DonorTab.values().forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            internalSelectedTab = tab
-                            onSelectedTabKeyChange?.invoke(tab.name)
-                        },
-                        text = { Text(tab.label) },
-                        modifier = Modifier.testTag("donor-tab-${tab.name}"),
-                    )
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val expandedLayout = maxWidth >= 840.dp
+            Row(Modifier.fillMaxSize()) {
+                if (expandedLayout) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight().testTag("donor-navigation-rail"),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        DonorTab.values().forEach { tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == tab,
+                                onClick = {
+                                    internalSelectedTab = tab
+                                    onSelectedTabKeyChange?.invoke(tab.name)
+                                },
+                                icon = {
+                                    Icon(
+                                        if (tab == DonorTab.HOME) Icons.Default.Home else Icons.AutoMirrored.Filled.Assignment,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                alwaysShowLabel = true,
+                                modifier = Modifier.testTag("donor-tab-${tab.name}"),
+                            )
+                        }
+                    }
                 }
-            }
-            when (selectedTab) {
-                DonorTab.HOME ->
-                    DonorHomeContent(
-                        state = state,
-                        locationMessage = locationMessage,
-                        locationMessageLevel = locationMessageLevel,
-                        onOpenAppSettings = if (showAppSettings) openAppSettings else null,
-                        profileExpanded = profileExpanded,
-                        onToggleProfile = { profileExpanded = !profileExpanded },
-                        onAction = onAction,
-                        onCaptureLocation = captureLocation,
-                        locationSource = locationSource,
-                        serviceRadius = serviceRadius,
-                        onServiceRadiusChange = { value ->
-                            if (value.length <= 3 && value.all(Char::isDigit)) serviceRadius = value
-                        },
-                        locationCapturedThisSession = locationCapturedThisSession,
-                    )
-                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (!expandedLayout) {
+                        TabRow(selectedTabIndex = selectedTab.ordinal) {
+                            DonorTab.values().forEach { tab ->
+                                Tab(
+                                    selected = selectedTab == tab,
+                                    onClick = {
+                                        internalSelectedTab = tab
+                                        onSelectedTabKeyChange?.invoke(tab.name)
+                                    },
+                                    text = { Text(tab.label) },
+                                    modifier = Modifier.testTag("donor-tab-${tab.name}"),
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
+                            when (selectedTab) {
+                                DonorTab.HOME ->
+                                    DonorHomeContent(
+                                        state = state,
+                                        locationMessage = locationMessage,
+                                        locationMessageLevel = locationMessageLevel,
+                                        onOpenAppSettings = if (showAppSettings) openAppSettings else null,
+                                        profileExpanded = profileExpanded,
+                                        onToggleProfile = { profileExpanded = !profileExpanded },
+                                        onAction = onAction,
+                                        onCaptureLocation = captureLocation,
+                                        locationSource = locationSource,
+                                        serviceRadius = serviceRadius,
+                                        onServiceRadiusChange = { value ->
+                                            if (value.length <= 3 && value.all(Char::isDigit)) serviceRadius = value
+                                        },
+                                        locationCapturedThisSession = locationCapturedThisSession,
+                                    )
+                                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
