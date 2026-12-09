@@ -2445,7 +2445,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
         assert len(create_events) == 1
         assert create_events[0][0] == user
         assert create_events[0][2] == {
-            "changed_fields": ["email", "role", "can_request", "can_donate", "display_name"]
+            "changed_fields": ["email", "role", "display_name"]
         }
 
         updated = await client.put(
@@ -2458,6 +2458,15 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
             },
         )
         assert updated.status_code == 200, updated.text
+        # Client-supplied capability flags are ignored; only the explicit
+        # donor enrollment endpoint can opt an account into donor capability.
+        assert updated.json()["can_request"] is True
+        assert updated.json()["can_donate"] is False
+        stored_capabilities = await run_sql(
+            "SELECT can_request, can_donate FROM lifelink_profiles "
+            f"WHERE user_id = '{user}'"
+        )
+        assert stored_capabilities == [(True, False)]
 
         update_events = await run_sql(
             "SELECT actor_id, action, metadata FROM audit_events "
@@ -2466,7 +2475,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
         assert len(update_events) == 1
         assert update_events[0][0] == user
         assert update_events[0][2] == {
-            "changed_fields": ["role", "can_donate"]
+            "changed_fields": ["role"]
         }
 
         # A repeated profile sync with no changes must not flood the audit log.
@@ -2553,6 +2562,103 @@ def test_profile_change_rolls_back_when_audit_insert_fails(pg_url):
 
     run_scenario(pg_url, scenario)
 
+
+
+
+def test_profile_sync_cannot_grant_account_capabilities(pg_url):
+    async def scenario(client, current, run_sql):
+        user = new_user("capability-escalation")
+        current["id"] = user
+        created = await client.put(
+            "/v1/profile",
+            json={
+                "role": "requester",
+                "display_name": "Capability Test",
+                "can_request": False,
+                "can_donate": True,
+            },
+        )
+        assert created.status_code == 200, created.text
+        assert created.json()["can_request"] is True
+        assert created.json()["can_donate"] is False
+
+        disabled = await run_sql(
+            "UPDATE lifelink_profiles SET can_request = false "
+            f"WHERE user_id = '{user}' RETURNING can_request"
+        )
+        assert disabled == [(False,)]
+
+        # A later profile sync must not restore the administrator-managed flag.
+        synced = await client.put(
+            "/v1/profile",
+            json={
+                "role": "donor",
+                "display_name": "Capability Test",
+                "can_request": True,
+                "can_donate": True,
+            },
+        )
+        assert synced.status_code == 200, synced.text
+        assert synced.json()["can_request"] is False
+        assert synced.json()["can_donate"] is False
+        stored = await run_sql(
+            "SELECT can_request, can_donate FROM lifelink_profiles "
+            f"WHERE user_id = '{user}'"
+        )
+        assert stored == [(False, False)]
+
+        denied = await client.post(
+            "/v1/emergency-requests",
+            json=request_payload(user),
+        )
+        assert denied.status_code == 403, denied.text
+        assert "disabled" in denied.json()["detail"].lower()
+
+    run_scenario(pg_url, scenario)
+
+
+def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor, map_visible=True)
+        await run_sql(
+            "UPDATE lifelink_profiles SET can_donate = false "
+            f"WHERE user_id = '{donor}'"
+        )
+
+        current["id"] = new_user("viewer")
+        map_result = await client.get("/v1/donor-map")
+        assert map_result.status_code == 200, map_result.text
+        assert map_result.json()["entries"] == []
+
+        created = await submit_request(client, current, requester)
+        assert donor not in [match["donor_id"] for match in created["matches"]]
+
+        current["id"] = donor
+        inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert inbox.status_code == 200, inbox.text
+        assert inbox.json() == []
+
+        # Even a previously persisted match cannot be acted on after opt-out.
+        await run_sql(
+            "UPDATE lifelink_profiles SET can_donate = true "
+            f"WHERE user_id = '{donor}'"
+        )
+        current["id"] = requester
+        existing = await submit_request(client, current, new_user("requester-existing"))
+        assert donor in [match["donor_id"] for match in existing["matches"]]
+        await run_sql(
+            "UPDATE lifelink_profiles SET can_donate = false "
+            f"WHERE user_id = '{donor}'"
+        )
+        current["id"] = donor
+        response = await client.post(
+            f"/v1/donors/{donor}/requests/{existing['request_id']}/response",
+            json={"response": "accepted"},
+        )
+        assert response.status_code == 403, response.text
+
+    run_scenario(pg_url, scenario)
 
 
 async def create_separate_donor_profile(client, current, user_id: str) -> None:
