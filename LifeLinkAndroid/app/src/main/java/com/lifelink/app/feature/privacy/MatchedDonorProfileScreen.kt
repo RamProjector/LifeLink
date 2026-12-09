@@ -2,6 +2,7 @@ package com.lifelink.app.feature.privacy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -68,30 +69,70 @@ fun MatchedDonorProfileScreen(
             compactMaxWidth = 760.dp,
             expandedMaxWidth = 880.dp,
         ) { contentModifier ->
-            Column(
-                contentModifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                MatchedDonorIdentityCard(donor)
-                MatchedDonorMatchDetails(donor)
-                MatchedDonorPrivacyCard()
-                onRequestChat?.let { requestChat ->
-                    Button(
-                        onClick = requestChat,
-                        modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
-                        contentPadding = PaddingValues(vertical = 14.dp),
+            BoxWithConstraints(contentModifier) {
+                val expandedLayout = maxWidth >= 840.dp
+                if (expandedLayout) {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 16.dp)
+                            .testTag("matched-donor-profile-expanded"),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                        Text("Message donor", Modifier.padding(start = 8.dp))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                MatchedDonorIdentityCard(donor)
+                                MatchedDonorMatchDetails(donor)
+                            }
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(16.dp),
+                            ) {
+                                MatchedDonorPrivacyCard()
+                                MatchedDonorActions(onBack, onRequestChat)
+                            }
+                        }
                     }
-                }
-                OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                    Text("Back to donors")
+                } else {
+                    Column(
+                        Modifier.fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 16.dp)
+                            .testTag("matched-donor-profile-compact"),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        MatchedDonorIdentityCard(donor)
+                        MatchedDonorMatchDetails(donor)
+                        MatchedDonorPrivacyCard()
+                        MatchedDonorActions(onBack, onRequestChat)
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MatchedDonorActions(onBack: () -> Unit, onRequestChat: (() -> Unit)?) {
+    onRequestChat?.let { requestChat ->
+        Button(
+            onClick = requestChat,
+            modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
+            contentPadding = PaddingValues(vertical = 14.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+            Text("Message donor", Modifier.padding(start = 8.dp))
+        }
+    }
+    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+        Text("Back to donors")
     }
 }
 
