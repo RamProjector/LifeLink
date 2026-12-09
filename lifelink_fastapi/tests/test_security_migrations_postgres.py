@@ -1664,10 +1664,9 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
                     (id, actor_id, action, target_type, target_id, metadata, "timestamp")
                 VALUES (
                     'audit-unmapped', 'synthetic-admin', 'admin.user.update',
-                    'user', NULL, '{"after":{"can_donate":false}}',
-                    datetime.fromisoformat("2026-01-05T00:00:00+00:00")
+                    'user', NULL, '{"after":{"can_donate":false}}', $1
                 )
-            """)
+            """, datetime.fromisoformat("2026-01-05T00:00:00+00:00"))
             with pytest.raises(asyncpg.exceptions.RaiseError, match="cannot safely map"):
                 await apply(conn, "036_admin_donor_access_restriction.sql")
             await conn.execute("ROLLBACK")
