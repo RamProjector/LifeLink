@@ -430,7 +430,11 @@ fun DonorMapScreen(
                             color = MaterialTheme.colorScheme.secondaryContainer,
                         ) {
                             Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                                Text(donor.displayName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(
+                                    donor.displayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
                                 Text(
                                     "${donor.bloodType} · ${"%.1f".format(donor.distanceKm)} km",
                                     style = MaterialTheme.typography.labelSmall,
@@ -653,6 +657,11 @@ private fun DonorVisibilityEnabledControls(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    DonorVisibilityFeedback(state)
+}
+
+@Composable
+private fun DonorVisibilityFeedback(state: PrivacyUiState) {
     state.visibilitySaveError?.let {
         Text(
             it,
