@@ -41,6 +41,18 @@ BEGIN
     INTO restriction_column_exists;
 
     IF NOT restriction_column_exists THEN
+        SELECT count(*)
+        INTO unmapped_admin_event_count
+        FROM public.audit_events
+        WHERE action = 'admin.user.update'
+          AND metadata->'after'->>'can_donate' IN ('true', 'false')
+          AND (target_type IS DISTINCT FROM 'user' OR target_id IS NULL);
+        IF unmapped_admin_event_count > 0 THEN
+            RAISE EXCEPTION
+                'cannot safely map % historical admin.user.update donor-capability events to profile accounts; reconcile audit targets before migration 036',
+                unmapped_admin_event_count;
+        END IF;
+
         ALTER TABLE public.lifelink_profiles
             ADD COLUMN donor_access_restricted BOOLEAN NOT NULL DEFAULT FALSE;
 
