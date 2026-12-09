@@ -13,6 +13,7 @@ from .map_privacy import (
     coarsen_freshness_age_minutes,
     coarsen_freshness_timestamp,
     coarsen_map_coordinate,
+    coarsened_location_uncertainty_radius_meters,
     has_valid_coordinate_pair,
 )
 from .security import Principal, get_principal, require_owner
@@ -851,7 +852,10 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
                 area_label="Approximate donor area",
                 latitude=coarsen_map_coordinate(donor.latitude),
                 longitude=coarsen_map_coordinate(donor.longitude),
-                radius_meters=max(1000, donor.last_location_precision_meters),
+                radius_meters=coarsened_location_uncertainty_radius_meters(
+                    donor.latitude,
+                    donor.last_location_precision_meters,
+                ),
                 blood_type=donor.blood_type,
                 availability="available",
                 freshness_at=coarsen_freshness_timestamp(freshness_at),
