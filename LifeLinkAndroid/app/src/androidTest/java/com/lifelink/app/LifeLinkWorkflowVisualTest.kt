@@ -238,25 +238,30 @@ open class LifeLinkWorkflowVisualTest {
                 }
             }
         }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("donor-area-card")
-            .assertHeightIsAtLeast(48.dp)
-            .assertHasClickAction()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        composeRule.onNodeWithTag("donor-area-card").performClick()
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onAllNodesWithContentDescription("Donor map rendered")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Donor area details").fetchSemanticsNodes().isNotEmpty()
+        }
         assertPrivacySafeDonorAreaDetails()
 
         // System Back closes the detail layer without escaping the map destination.
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("donor-map-area-list").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-area-card").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
         composeRule.runOnIdle { org.junit.Assert.assertEquals(0, parentBackCount) }
 
         // The visible Back control must provide the same in-destination behavior.
-        composeRule.onNodeWithTag("donor-area-card").performClick()
-        assertVisible("Donor area details")
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithTag("donor-area-back").fetchSemanticsNodes().isNotEmpty()
+        }
         composeRule.onNodeWithTag("donor-area-back")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
