@@ -20,6 +20,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -229,10 +231,6 @@ fun MapLibreLocationPicker(
                                 select(position)
                                 true
                             }
-                            map.addOnMapLongClickListener { position ->
-                                select(position)
-                                true
-                            }
                         }
                     }
                 }
@@ -252,6 +250,7 @@ fun MapLibreLocationPicker(
                             val currentPosition = latestLatitude?.let { lat ->
                                 latestLongitude?.let { lon -> LatLng(lat, lon) }
                             }
+                            marker?.let(map::removeMarker)
                             marker = currentPosition?.let { position ->
                                 map.addMarker(
                                     MarkerOptions().position(position).title("Selected approximate location"),
@@ -290,7 +289,7 @@ fun MapLibreLocationPicker(
         when {
             mapLoading -> Card(
                 Modifier.align(androidx.compose.ui.Alignment.Center).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             ) {
                 RowLoading()
@@ -308,7 +307,7 @@ fun MapLibreLocationPicker(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(mapError.orEmpty(), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { retryRequest++ }) { Text("Retry map") }
+                    FilledTonalButton(onClick = { retryRequest++ }) { Text("Retry map") }
                 }
             }
         }
@@ -318,6 +317,7 @@ fun MapLibreLocationPicker(
                 IconButton(
                     onClick = { recenterBump++ },
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
                 ) {
                     Icon(Icons.Default.MyLocation, contentDescription = "Recenter map on selected location")
                 }
