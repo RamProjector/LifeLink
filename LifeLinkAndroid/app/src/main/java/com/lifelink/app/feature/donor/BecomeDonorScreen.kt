@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkFeedbackCard
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
@@ -114,15 +115,18 @@ private fun BecomeDonorContent(
     onAction: (BecomeDonorAction) -> Unit,
     padding: PaddingValues,
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
+    LifeLinkAdaptiveContent(
+        modifier = Modifier.fillMaxSize().padding(padding),
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 880.dp,
+    ) { contentModifier ->
+        Column(
+            contentModifier
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
         Text(
             if (state.optedIn) "Manage your donor profile" else "Offer to donate",
             Modifier.semantics { heading() },
@@ -154,6 +158,7 @@ private fun BecomeDonorContent(
                 modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
             ) { Text("Stop being a donor") }
         }
+    }
     }
 }
 
