@@ -2114,7 +2114,12 @@ private fun ProfileContent(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (role == UserRole.REQUESTER) "Requester details" else "Profile details",
@@ -2147,7 +2152,12 @@ private fun ProfileContent(
                 )
             }
         }
-        Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 Text(
