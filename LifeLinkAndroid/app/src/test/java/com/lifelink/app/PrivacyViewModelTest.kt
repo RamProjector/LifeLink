@@ -287,6 +287,38 @@ class PrivacyViewModelTest {
         assertEquals("Exact location sharing was revoked.", viewModel.state.value.message)
     }
 
+    @Test
+    fun matched_location_read_error_can_be_retried_and_clears_on_success() = runTest {
+        var calls = 0
+        repository.location = { requestId, donorId ->
+            calls++
+            if (calls == 1) {
+                Result.failure(IllegalStateException("Network unavailable"))
+            } else {
+                Result.success(
+                    MatchedDonorLocation(
+                        requestId = requestId,
+                        donorId = donorId,
+                        shared = false,
+                        canRequest = true,
+                    ),
+                )
+            }
+        }
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+
+        assertNotNull(viewModel.state.value.locationError)
+        assertFalse(viewModel.state.value.locationLoading)
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+
+        assertNull(viewModel.state.value.locationError)
+        assertFalse(viewModel.state.value.locationLoading)
+        assertEquals(true, viewModel.state.value.matchedLocation?.canRequest)
+        assertEquals(2, calls)
+    }
+
     /** Verifies that opening a chat loads history and contact shares for the returned conversation ID. */
     @Test
     fun open_action_loads_the_requested_conversation_messages_and_contact_shares() = runTest {
