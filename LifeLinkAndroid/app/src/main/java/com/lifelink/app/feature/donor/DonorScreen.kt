@@ -464,10 +464,8 @@ private fun DonorHomeContent(
         LazyColumn(
             modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding =
-        androidx.compose.foundation.layout
-            .PaddingValues(vertical = 20.dp),
-    ) {
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+        ) {
             item {
                 Text(
                     "Ready to help",
@@ -535,10 +533,8 @@ private fun DonorRequestsContent(
         LazyColumn(
             modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding =
-        androidx.compose.foundation.layout
-            .PaddingValues(vertical = 20.dp),
-    ) {
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+        ) {
             item {
                 Text(
                     "Requests near you",
