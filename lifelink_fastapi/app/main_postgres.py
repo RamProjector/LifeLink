@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 from starlette.background import BackgroundTask
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ValidationError
@@ -1366,6 +1366,22 @@ async def contact_selected_donors_postgres(
     await _require_profile_capability(
         session, principal.subject, "can_request", detail="Requesting is disabled for this account"
     )
+    disabled_donors = list((await session.scalars(
+        select(DonorRow.id)
+        .join(
+            LifeLinkProfile,
+            LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id),
+        )
+        .where(
+            DonorRow.id.in_(payload.donor_ids),
+            LifeLinkProfile.can_donate.is_(False),
+        )
+    )).all())
+    if disabled_donors:
+        raise HTTPException(
+            status_code=409,
+            detail="One or more selected donors are no longer eligible for contact",
+        )
     await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
     try:
         _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(
