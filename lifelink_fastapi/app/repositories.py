@@ -13,7 +13,7 @@ from decimal import Decimal
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 
@@ -88,7 +88,7 @@ class SqlAlchemyDonorRepository(DonorRepository):
             conditions.append((DonorRow.user_id.is_(None)) | (DonorRow.user_id != excluded_user_id))
         result = await self.session.scalars(
             select(DonorRow)
-            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == DonorRow.user_id)
+            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id))
             .where(
                 *conditions,
                 # Existing rows without a linked profile retain legacy behavior;
