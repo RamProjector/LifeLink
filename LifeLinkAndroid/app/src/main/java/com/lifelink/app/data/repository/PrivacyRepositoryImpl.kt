@@ -117,6 +117,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                     requestId = body.requestId,
                     donorId = body.donorId,
                     shared = body.shared,
+                    canRequest = body.canRequest,
                     latitude = body.latitude,
                     longitude = body.longitude,
                     precisionMeters = body.precisionMeters,
