@@ -1636,6 +1636,7 @@ def test_sweeper_expires_elapsed_window_and_preserves_live_share(pg_url):
             f"/v1/emergency-requests/{request_id}/donors/{live_donor}/location"
         )
         assert expired_eligibility.json()["can_request"] is True
+        assert "expired" in expired_eligibility.json()["reason"].lower()
         assert live_eligibility.json()["can_request"] is False
 
     run_scenario(pg_url, scenario)
