@@ -1321,9 +1321,21 @@ private fun LocationStep(
 }
 
 /** Offers step continuation or submission and draft saving, disabling actions during submission. */
-@Composable private fun BottomBar(state: EmergencyRequestUiState, onContinue: () -> Unit, onSubmit: () -> Unit, onSave: () -> Unit) {
+@Composable
+private fun BottomBar(
+    state: EmergencyRequestUiState,
+    onContinue: () -> Unit,
+    onSubmit: () -> Unit,
+    onSave: () -> Unit,
+) {
     val submitting = state.submission is SubmissionState.Submitting
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background, shadowElevation = 8.dp) {
+    val reviewStep = state.step == RequestStep.REVIEW
+    val primaryAction = if (reviewStep) onSubmit else onContinue
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background,
+        shadowElevation = 8.dp,
+    ) {
         Box(Modifier.fillMaxWidth()) {
             Column(
                 Modifier
@@ -1335,42 +1347,35 @@ private fun LocationStep(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (state.step ==
-                RequestStep.REVIEW
-            ) {
-                TextButton(onClick = onSave, enabled = !submitting) { Text("Save as draft") }
-            }
-            Button(
-                onClick =
-                if (state.step ==
-                    RequestStep.REVIEW
-                ) {
-                    onSubmit
-                } else {
-                    onContinue
-                },
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                enabled = !submitting,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                if (submitting) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Submitting…")
-                } else {
-                    Text(
-                        if (state.step ==
-                            RequestStep.REVIEW
-                        ) {
-                            "Submit emergency request"
-                        } else {
-                            "Continue →"
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                if (reviewStep) {
+                    TextButton(onClick = onSave, enabled = !submitting) {
+                        Text("Save as draft")
+                    }
                 }
-            }
+                Button(
+                    onClick = primaryAction,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    enabled = !submitting,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    if (submitting) {
+                        CircularProgressIndicator(
+                            Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Submitting…")
+                    } else {
+                        Text(
+                            if (reviewStep) "Submit emergency request" else "Continue →",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
             }
         }
     }
