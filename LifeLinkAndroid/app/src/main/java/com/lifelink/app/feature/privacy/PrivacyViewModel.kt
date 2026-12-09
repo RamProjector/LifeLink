@@ -25,6 +25,7 @@ data class PrivacyUiState(
     val visibilityLoading: Boolean = false,
     val visibilityError: String? = null,
     val visibilitySaving: Boolean = false,
+    val visibilitySaveError: String? = null,
     val matchedLocation: MatchedDonorLocation? = null,
     val locationLoading: Boolean = false,
     val locationError: String? = null,
@@ -221,6 +222,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                 visibilitySaving = true,
                 visibilityLoading = false,
                 visibilityError = null,
+                visibilitySaveError = null,
                 message = null,
             )
             repository
@@ -231,6 +233,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                             visibility = it,
                             visibilityAvailable = true,
                             visibilityError = null,
+                            visibilitySaveError = null,
                             visibilitySaving = false,
                             message = if (mapVisible) "You are visible on the donor map." else "You are hidden from the donor map.",
                         )
@@ -242,7 +245,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     _state.value =
                         _state.value.copy(
                             visibilitySaving = false,
-                            message = userFacingError(error, "Map visibility could not be updated."),
+                            visibilitySaveError = userFacingError(error, "Map visibility could not be updated."),
+                            message = null,
                         )
                 }
         }
