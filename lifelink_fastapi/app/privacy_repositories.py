@@ -21,11 +21,11 @@ from .db_models import (
     Conversation,
     ConversationBlock,
     DonorLocationShare,
+    LifeLinkProfile,
     Message,
     RequestMatch,
     RequestStatusEnum,
     SavedMessage,
-    LifeLinkProfile,
 )
 from .db_models import (
     Donor as DonorRow,
