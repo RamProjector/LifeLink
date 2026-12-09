@@ -101,7 +101,10 @@ private fun DonorAreaDetailsScreen(area: DonorMapArea, onBack: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() },
         )
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(area.areaLabel, style = MaterialTheme.typography.titleMedium)
                 Text("Blood type: ${area.bloodType}")
