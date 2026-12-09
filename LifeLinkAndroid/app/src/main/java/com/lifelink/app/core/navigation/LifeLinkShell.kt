@@ -1606,7 +1606,7 @@ private fun SettingsContent(
             }
         }
 
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) {
+        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (expandedLayout) {
                 NavigationRail(
                     modifier = Modifier.widthIn(min = 168.dp, max = 220.dp).fillMaxHeight(),
@@ -1621,7 +1621,7 @@ private fun SettingsContent(
                 ) {
                     sections.forEach { item ->
                         NavigationRailItem(
-                            selected = section == item,
+                            selected = (section ?: SettingsSection.ACCOUNT) == item,
                             onClick = { section = item },
                             icon = { SettingsSectionIcon(item) },
                             label = { Text(item.label, maxLines = 2) },
