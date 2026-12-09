@@ -730,7 +730,7 @@ class EmergencyRequestViewModel(
                     _uiState.update {
                         it.copy(contactsError = "The server response was empty; contact status could not be confirmed yet.")
                     }
-                is SubmitResult.Error -> _uiState.update { it.copy(submission = SubmissionState.Error(result.message)) }
+                is SubmitResult.Error -> _uiState.update { it.copy(contactsError = result.message) }
                 is SubmitResult.ManualFallback ->
                     _uiState.update {
                         it.copy(
