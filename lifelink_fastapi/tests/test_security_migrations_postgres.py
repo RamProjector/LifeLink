@@ -11,6 +11,7 @@ synthetic auth identities and audit rows; it never connects to Supabase.
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 import tempfile
 import uuid
 from pathlib import Path
@@ -1638,17 +1639,17 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
                 VALUES ($1, 'synthetic-admin', 'admin.user.update', 'user', $2, $3::jsonb, $4)
             """, [
                 ("audit-r1", "legacy-restricted",
-                 '{"after":{"can_donate":false}}', "2026-01-01T00:00:00Z"),
+                 '{"after":{"can_donate":false}}', datetime.fromisoformat("2026-01-01T00:00:00+00:00")),
                 ("audit-r2", "legacy-restricted",
-                 '{"after":{"can_donate":true}}', "2026-01-02T00:00:00Z"),
+                 '{"after":{"can_donate":true}}', datetime.fromisoformat("2026-01-02T00:00:00+00:00")),
                 ("audit-r3", "legacy-restricted",
-                 '{"after":{"can_donate":false}}', "2026-01-03T00:00:00Z"),
+                 '{"after":{"can_donate":false}}', datetime.fromisoformat("2026-01-03T00:00:00+00:00")),
                 ("audit-e1", "legacy-enabled",
-                 '{"after":{"can_donate":false}}', "2026-01-01T00:00:00Z"),
+                 '{"after":{"can_donate":false}}', datetime.fromisoformat("2026-01-01T00:00:00+00:00")),
                 ("audit-e2", "legacy-enabled",
-                 '{"after":{"can_donate":true}}', "2026-01-02T00:00:00Z"),
+                 '{"after":{"can_donate":true}}', datetime.fromisoformat("2026-01-02T00:00:00+00:00")),
                 ("audit-ignore", "no-admin-history",
-                 '{"after":{"can_donate":false}}', "2026-01-04T00:00:00Z"),
+                 '{"after":{"can_donate":false}}', datetime.fromisoformat("2026-01-04T00:00:00+00:00")),
             ])
             # A non-admin event must not be interpreted as an administrator restriction.
             await conn.execute("""
@@ -1664,7 +1665,7 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
                 VALUES (
                     'audit-unmapped', 'synthetic-admin', 'admin.user.update',
                     'user', NULL, '{"after":{"can_donate":false}}',
-                    '2026-01-05T00:00:00Z'
+                    datetime.fromisoformat("2026-01-05T00:00:00+00:00")
                 )
             """)
             with pytest.raises(asyncpg.exceptions.RaiseError, match="cannot safely map"):
