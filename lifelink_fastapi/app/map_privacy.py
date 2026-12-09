@@ -39,6 +39,28 @@ def coarsen_map_coordinate(value: float) -> float:
     return math.floor(value * _MAP_COORDINATE_SCALE) / _MAP_COORDINATE_SCALE
 
 
+def coarsened_location_uncertainty_radius_meters(
+    latitude: float,
+    location_precision_meters: int,
+) -> int:
+    """Bound the map-pin displacement plus the source GPS uncertainty.
+
+    Coordinates are snapped to the southwest corner of a 0.01-degree cell.
+    The maximum in-cell displacement is the cell diagonal, whose longitude
+    component varies with latitude. Add the source's reported GPS uncertainty
+    so the public radius does not understate the possible donor location.
+    """
+    if not math.isfinite(latitude) or not MIN_LATITUDE <= latitude <= MAX_LATITUDE:
+        raise ValueError("latitude must be finite and within geographic bounds")
+    precision = max(0, int(location_precision_meters))
+    latitude_span = 6_371_008.8 * math.radians(MAP_COORDINATE_GRID_DEGREES)
+    longitude_span = (
+        latitude_span * abs(math.cos(math.radians(latitude)))
+    )
+    cell_diagonal = math.hypot(latitude_span, longitude_span)
+    return math.ceil(cell_diagonal) + precision
+
+
 MAP_FRESHNESS_BUCKET_MINUTES = 15
 
 
