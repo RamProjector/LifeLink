@@ -261,6 +261,36 @@ class EmergencyRequestViewModelTest {
     }
 
     @Test
+    fun contact_submission_error_does_not_turn_into_emergency_request_retry() = runTest {
+        val repository = FakeRepository(SubmitResult.MatchingStarted("contact-error-request"))
+        repository.contactResult = SubmitResult.Error("Could not send contact request")
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        viewModel.onAction(
+            EmergencyRequestAction.UpdateDraft {
+                it.copy(
+                    bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                    facility = facility,
+                    requesterLatitude = 14.6466,
+                    requesterLongitude = 121.0437,
+                    genuineRequestConfirmed = true,
+                    sharingConsentConfirmed = true,
+                )
+            },
+        )
+        viewModel.onAction(EmergencyRequestAction.Submit)
+        advanceUntilIdle()
+        viewModel.onAction(EmergencyRequestAction.ToggleDonorSelection("donor-1"))
+
+        viewModel.onAction(EmergencyRequestAction.ContactSelectedDonors)
+        advanceUntilIdle()
+
+        assertEquals(SubmissionState.Matching("contact-error-request"), viewModel.uiState.value.submission)
+        assertEquals("Could not send contact request", viewModel.uiState.value.contactsError)
+        assertTrue("failed contact selection remains available for retry", "donor-1" in viewModel.uiState.value.selectedDonorIds)
+        assertEquals(1, repository.submitCalls)
+    }
+
+    @Test
     fun save_draft_calls_repository() = runTest {
         val repository = FakeRepository()
         val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
