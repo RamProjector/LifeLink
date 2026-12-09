@@ -658,35 +658,36 @@ fun DonorMapScreen(
  */
 @Composable
 private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAction) -> Unit) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            when {
-                state.visibilityLoading -> LifeLinkLoadingIndicator(label = "Loading donor visibility settings…")
-                state.visibilityError != null -> LifeLinkFeedbackCard(
-                    title = "Couldn’t load privacy settings",
-                    message = state.visibilityError,
-                    level = LifeLinkFeedbackLevel.Error,
-                    actionLabel = "Retry",
-                    onAction = { onAction(PrivacyAction.LoadMapVisibility) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                state.visibilityAvailable == false -> Text(
-                    "Create a donor profile to manage your map visibility and exact-location sharing.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                state.visibility != null -> DonorVisibilityEnabledControls(
-                    visibility = state.visibility,
-                    state = state,
-                    onAction = onAction,
-                )
-                else -> Text(
-                    "Loading donor visibility settings…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        when {
+            state.visibilityLoading -> LifeLinkLoadingIndicator(label = "Loading donor visibility settings…")
+            state.visibilityError != null -> LifeLinkFeedbackCard(
+                title = "Couldn’t load privacy settings",
+                message = state.visibilityError,
+                level = LifeLinkFeedbackLevel.Error,
+                actionLabel = "Retry",
+                onAction = { onAction(PrivacyAction.LoadMapVisibility) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            state.visibilityAvailable == false -> Text(
+                "Create a donor profile to manage your map visibility and exact-location sharing.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            state.visibility != null -> DonorVisibilityEnabledControls(
+                visibility = state.visibility,
+                state = state,
+                onAction = onAction,
+            )
+            else -> Text(
+                "Loading donor visibility settings…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
