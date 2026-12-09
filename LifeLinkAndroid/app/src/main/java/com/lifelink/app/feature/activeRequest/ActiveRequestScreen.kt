@@ -46,11 +46,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -63,7 +63,6 @@ import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.RequestHistoryItem
-import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.Urgency
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
