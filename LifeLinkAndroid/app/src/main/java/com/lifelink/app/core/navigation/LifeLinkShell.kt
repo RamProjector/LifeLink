@@ -2210,6 +2210,9 @@ private fun AccountEmailChangeControls(
     var emailDraft by rememberSaveable(accountEmail) { mutableStateOf(accountEmail) }
     var emailChangeSaving by remember { mutableStateOf(false) }
     var emailChangeMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val normalizedEmail = emailDraft.trim()
+    val emailLooksValid = android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()
+    val emailHasInput = normalizedEmail.isNotBlank()
 
     HorizontalDivider()
     Text("Account email", fontWeight = FontWeight.SemiBold)
@@ -2222,6 +2225,12 @@ private fun AccountEmailChangeControls(
         modifier = Modifier.fillMaxWidth().testTag("account-email-field"),
         label = { Text("New email address") },
         singleLine = true,
+        isError = emailHasInput && !emailLooksValid,
+        supportingText = {
+            if (emailHasInput && !emailLooksValid) {
+                Text("Enter a valid email address.")
+            }
+        },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
             imeAction = androidx.compose.ui.text.input.ImeAction.Done,
@@ -2231,14 +2240,14 @@ private fun AccountEmailChangeControls(
         onClick = {
             emailChangeSaving = true
             emailChangeMessage = null
-            onRequestEmailChange(emailDraft) { message ->
+            onRequestEmailChange(normalizedEmail) { message ->
                 emailChangeSaving = false
                 emailChangeMessage = message
             }
         },
         enabled = !emailChangeSaving &&
-            emailDraft.trim().isNotBlank() &&
-            emailDraft.trim().lowercase() != accountEmail.trim().lowercase(),
+            emailLooksValid &&
+            normalizedEmail.lowercase() != accountEmail.trim().lowercase(),
         modifier = Modifier.fillMaxWidth().testTag("request-email-change"),
     ) { Text(if (emailChangeSaving) "Sending confirmation…" else "Change email") }
     Text(
@@ -2302,6 +2311,12 @@ private fun PhoneAndPasswordControls(
         modifier = Modifier.fillMaxWidth().testTag("confirm-new-password-field"),
         label = { Text("Confirm new password") },
         singleLine = true,
+        isError = confirmPassword.isNotEmpty() && confirmPassword != newPassword,
+        supportingText = {
+            if (confirmPassword.isNotEmpty() && confirmPassword != newPassword) {
+                Text("Passwords do not match.")
+            }
+        },
         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
