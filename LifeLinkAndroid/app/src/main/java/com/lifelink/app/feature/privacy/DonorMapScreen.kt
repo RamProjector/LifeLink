@@ -220,7 +220,7 @@ fun DonorMapScreen(
         val shouldShowEmptyState =
             !state.mapLoading &&
                 state.mapError == null &&
-                filteredAreas.isEmpty() &&
+                filteredAreas.isEmpty()
 
         if (shouldShowEmptyState) {
             Surface(
