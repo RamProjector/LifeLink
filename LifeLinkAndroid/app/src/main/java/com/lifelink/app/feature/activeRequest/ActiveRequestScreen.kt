@@ -567,23 +567,6 @@ private fun ContactActivityCard(
     }
 }
 
-/** One contact-activity row: donor name and a human-readable status label. */
-@Composable
-private fun ContactActivityRow(contact: RequesterContact) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(contact.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-        Text(
-            contact.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
 @Composable
 private fun EditPendingRequestDialog(
     draft: EmergencyRequestDraft,
