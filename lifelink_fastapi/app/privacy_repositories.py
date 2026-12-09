@@ -368,6 +368,26 @@ class SqlAlchemyPrivacyStore:
             if freshness_at is None
             else max(0.0, (now - freshness_at).total_seconds() / 60)
         )
+        request_active = (
+            _enum_value(request.status) in ACTIVE_REQUEST_STATUSES
+            and not is_request_expired(_enum_value(request.status), request.response_deadline, now)
+        )
+        donor_matched = await self.donor_matched_to_request(request_id, donor.id)
+        donor_consent_enabled = donor.map_visible and donor.exact_location_sharing_enabled
+        location_is_fresh = freshness_age_minutes <= donor_location_max_age_minutes()
+        coordinates_are_valid = has_valid_coordinate_pair(donor.latitude, donor.longitude)
+        share_can_be_reactivated = share is None or (
+            share.status != "revoked"
+            and (share.status == "expired" or _as_utc(share.expires_at) <= now)
+        )
+        can_request = (
+            request_active
+            and donor_matched
+            and donor_consent_enabled
+            and location_is_fresh
+            and coordinates_are_valid
+            and share_can_be_reactivated
+        )
         reason = None
         live = False
         if share is None:
@@ -380,7 +400,7 @@ class SqlAlchemyPrivacyStore:
             reason = "The request has expired"
         elif _enum_value(request.status) not in ACTIVE_REQUEST_STATUSES:
             reason = "The request is no longer active"
-        elif not await self.donor_matched_to_request(request_id, donor.id):
+        elif not donor_matched:
             reason = "The donor is not matched to this request"
         elif not donor.map_visible or not donor.exact_location_sharing_enabled:
             reason = "The donor disabled exact location sharing"
@@ -400,6 +420,7 @@ class SqlAlchemyPrivacyStore:
                 "request_id": request_id,
                 "donor_id": donor.id,
                 "shared": False,
+                "can_request": can_request,
                 "reason": reason,
             }
         # Exact coordinates are a sensitive disclosure. Persist one audit event
@@ -435,6 +456,7 @@ class SqlAlchemyPrivacyStore:
             "request_id": request_id,
             "donor_id": donor.id,
             "shared": True,
+            "can_request": False,
             "latitude": float(donor.latitude),
             "longitude": float(donor.longitude),
             "precision_meters": int(donor.last_location_precision_meters or 500),
