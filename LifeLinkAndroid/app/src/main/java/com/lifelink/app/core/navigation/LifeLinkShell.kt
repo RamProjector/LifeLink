@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -481,7 +482,7 @@ fun LifeLinkShell(
                             NavigationRailItem(
                                 selected = tab == destination,
                                 onClick = { selectShellTab(destination) },
-                                icon = { ShellNavigationIcon(destination) },
+                                icon = { ShellNavigationIcon(destination, role) },
                                 label = { Text(destination.labelFor(role), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.testTag("nav-${destination.name}"),
                             )
@@ -612,7 +613,7 @@ private fun RowScope.ShellNavigationBarItem(
                     shadowElevation = if (selected) 3.dp else 0.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        ShellNavigationIcon(tab, size = 25.dp)
+                        ShellNavigationIcon(tab, role, size = 25.dp)
                     }
                 }
             } else {
@@ -633,11 +634,15 @@ private fun RowScope.ShellNavigationBarItem(
 
 /** Renders a consistent navigation icon with optional emphasis for the primary map destination. */
 @Composable
-private fun ShellNavigationIcon(tab: ShellTab, size: androidx.compose.ui.unit.Dp = 24.dp) {
+private fun ShellNavigationIcon(
+    tab: ShellTab,
+    role: UserRole,
+    size: androidx.compose.ui.unit.Dp = 24.dp,
+) {
     val icon =
         when (tab) {
             ShellTab.HOME -> Icons.Default.Home
-            ShellTab.REQUESTS -> Icons.AutoMirrored.Filled.Assignment
+            ShellTab.REQUESTS -> if (role == UserRole.DONOR) Icons.Default.VolunteerActivism else Icons.AutoMirrored.Filled.Assignment
             ShellTab.MAP -> Icons.Default.Map
             ShellTab.UPDATES -> Icons.AutoMirrored.Filled.Chat
             ShellTab.SETTINGS -> Icons.Default.Settings
