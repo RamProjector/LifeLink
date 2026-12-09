@@ -561,11 +561,14 @@ fun MapLibrePrivacySafeDonorMap(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "Map-based donor areas are temporarily unavailable. Your privacy controls and existing conversations remain accessible.",
+                        "Map-based donor areas are temporarily unavailable. Your privacy controls " +
+                            "and existing conversations remain accessible.",
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Button(onClick = { retryRequest++ }) { Text("Retry map") }
+                    FilledTonalButton(onClick = { retryRequest++ }) {
+                        Text("Retry map")
+                    }
                 }
             }
         }
