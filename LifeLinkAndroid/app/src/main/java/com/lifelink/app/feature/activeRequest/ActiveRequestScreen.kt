@@ -584,30 +584,6 @@ private fun ContactActivityRow(contact: RequesterContact) {
     }
 }
 
-/** Error surface with a retry action for refreshing contact activity. */
-@Composable
-private fun ContactActivityError(error: String, onRetry: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(
-            Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                error,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = onRetry) { Text("Retry") }
-        }
-    }
-}
-
 @Composable
 private fun EditPendingRequestDialog(
     draft: EmergencyRequestDraft,
