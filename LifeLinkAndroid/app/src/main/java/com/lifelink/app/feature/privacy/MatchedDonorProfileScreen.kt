@@ -140,7 +140,7 @@ private fun MatchedDonorPrivacyCard() {
             }
             Text(
                 "Exact donor coordinates, personal contact details, and map-pin identity are hidden. " +
-                    "Use Request chat to start the authorized request-scoped conversation.",
+                    "Use Message donor to open the authorized request-scoped conversation.",
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
