@@ -11,7 +11,13 @@ from fastapi.testclient import TestClient
 from app import main as memory_main
 from app.main import BloodType, Donor
 from app.main import app as memory_app
-from app.map_privacy import MAP_COORDINATE_GRID_DEGREES, coarsen_map_coordinate, has_valid_coordinate_pair
+from app.map_privacy import (
+    MAP_COORDINATE_GRID_DEGREES,
+    coarsen_freshness_age_minutes,
+    coarsen_freshness_timestamp,
+    coarsen_map_coordinate,
+    has_valid_coordinate_pair,
+)
 from app.security import Principal, get_principal
 
 
@@ -122,3 +128,21 @@ def test_in_memory_donor_map_requires_a_real_authenticated_principal(monkeypatch
         assert response.json()["approximate_only"] is True
     finally:
         memory_app.dependency_overrides.pop(get_principal, None)
+
+
+@pytest.mark.parametrize(
+    ("age_minutes", "expected"),
+    [(0, 0), (14, 0), (15, 15), (29, 15), (30, 30), (46, 45), (-1, 0)],
+)
+def test_public_map_freshness_age_is_bucketed(age_minutes: int, expected: int) -> None:
+    assert coarsen_freshness_age_minutes(age_minutes) == expected
+
+
+def test_public_map_freshness_timestamp_is_rounded_down_to_utc_bucket() -> None:
+    timestamp = datetime(2026, 12, 9, 10, 29, 47, 123456, tzinfo=timezone.utc)
+    assert coarsen_freshness_timestamp(timestamp) == datetime(2026, 12, 9, 10, 15, tzinfo=timezone.utc)
+
+
+def test_public_map_freshness_timestamp_treats_naive_storage_value_as_utc() -> None:
+    timestamp = datetime(2026, 12, 9, 10, 44, 30)
+    assert coarsen_freshness_timestamp(timestamp) == datetime(2026, 12, 9, 10, 30, tzinfo=timezone.utc)
