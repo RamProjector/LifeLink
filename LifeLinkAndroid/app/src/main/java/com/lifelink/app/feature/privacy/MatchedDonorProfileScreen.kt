@@ -2,6 +2,7 @@ package com.lifelink.app.feature.privacy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,10 +31,12 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.domain.DiscoveredDonor
 
 /**
@@ -62,33 +64,90 @@ fun MatchedDonorProfileScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            MatchedDonorIdentityCard(donor)
-            MatchedDonorMatchDetails(donor)
-            MatchedDonorPrivacyCard()
-            onRequestChat?.let { requestChat ->
-                Button(
-                    onClick = requestChat,
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 14.dp),
+        MatchedDonorProfileBody(
+            donor = donor,
+            onBack = onBack,
+            onRequestChat = onRequestChat,
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(padding),
+        )
+    }
+}
+
+@Composable
+private fun MatchedDonorProfileBody(
+    donor: DiscoveredDonor,
+    onBack: () -> Unit,
+    onRequestChat: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    LifeLinkAdaptiveContent(
+        modifier = modifier,
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 880.dp,
+    ) { contentModifier ->
+        BoxWithConstraints(contentModifier) {
+            val expandedLayout = maxWidth >= 840.dp
+            if (expandedLayout) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp)
+                        .testTag("matched-donor-profile-expanded"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                    Text("Request chat", Modifier.padding(start = 8.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            MatchedDonorIdentityCard(donor)
+                            MatchedDonorMatchDetails(donor)
+                        }
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            MatchedDonorPrivacyCard()
+                            MatchedDonorActions(onBack, onRequestChat)
+                        }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp)
+                        .testTag("matched-donor-profile-compact"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    MatchedDonorIdentityCard(donor)
+                    MatchedDonorMatchDetails(donor)
+                    MatchedDonorPrivacyCard()
+                    MatchedDonorActions(onBack, onRequestChat)
                 }
             }
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                Text("Back to donors")
-            }
         }
+    }
+}
+
+@Composable
+private fun MatchedDonorActions(onBack: () -> Unit, onRequestChat: (() -> Unit)?) {
+    onRequestChat?.let { requestChat ->
+        Button(
+            onClick = requestChat,
+            modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
+            contentPadding = PaddingValues(vertical = 14.dp),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+            Text("Message donor", Modifier.padding(start = 8.dp))
+        }
+    }
+    OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+        Text("Back to donors")
     }
 }
 
@@ -113,7 +172,12 @@ private fun MatchedDonorIdentityCard(donor: DiscoveredDonor) {
 private fun MatchedDonorMatchDetails(donor: DiscoveredDonor) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Match details", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DetailRow("Blood type", donor.bloodType)
                 DetailRow("Approximate distance", "${"%.1f".format(donor.distanceKm)} km")
@@ -139,7 +203,7 @@ private fun MatchedDonorPrivacyCard() {
             }
             Text(
                 "Exact donor coordinates, personal contact details, and map-pin identity are hidden. " +
-                    "Use Request chat to start the authorized request-scoped conversation.",
+                    "Use Message donor to open the authorized request-scoped conversation.",
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -2,6 +2,7 @@ package com.lifelink.app.feature.activeRequest
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -53,6 +55,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.ActiveRequestSnapshot
@@ -60,7 +63,6 @@ import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.RequestHistoryItem
-import com.lifelink.app.domain.RequesterContact
 import com.lifelink.app.domain.Urgency
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
@@ -108,32 +110,38 @@ private fun NoActiveRequestScreen(onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Icon(
-                Icons.Default.HourglassEmpty,
-                contentDescription = null,
-                modifier = Modifier.size(44.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.size(16.dp))
-            Text(
-                "No active request found",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Spacer(Modifier.size(8.dp))
-            Text(
-                "This request may have been completed, cancelled, or is no longer available. " +
-                    "Return to Home to check your request history or start a new request.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Spacer(Modifier.size(20.dp))
-            Button(onClick = onBack) { Text("Return to Home") }
+        LifeLinkAdaptiveContent(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            compactMaxWidth = 640.dp,
+            expandedMaxWidth = 760.dp,
+        ) { contentModifier ->
+            Column(
+                contentModifier.padding(vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(
+                    Icons.Default.HourglassEmpty,
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.size(16.dp))
+                Text(
+                    "No active request found",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.size(8.dp))
+                Text(
+                    "This request may have been completed, cancelled, or is no longer available. " +
+                        "Return to Home to check your request history or start a new request.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.size(20.dp))
+                Button(onClick = onBack) { Text("Return to Home") }
+            }
         }
     }
 }
@@ -178,14 +186,20 @@ private fun ActiveRequestContent(
             )
         },
     ) { padding ->
-        ActiveRequestBody(
-            state = state,
-            active = active,
-            requestDetails = requestDetails,
-            onAction = onAction,
-            onReviewContacts = onReviewContacts,
-            modifier = Modifier.padding(padding),
-        )
+        LifeLinkAdaptiveContent(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 960.dp,
+        ) { contentModifier ->
+            ActiveRequestBody(
+                state = state,
+                active = active,
+                requestDetails = requestDetails,
+                onAction = onAction,
+                onReviewContacts = onReviewContacts,
+                modifier = contentModifier,
+            )
+        }
     }
 }
 
@@ -198,35 +212,87 @@ private fun ActiveRequestBody(
     onReviewContacts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
+    val contactedDonors = when {
+        state.contacts.isNotEmpty() -> state.contacts.size
+        state.contactsRefreshing || state.contactsError != null -> null
+        else -> 0
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val pageModifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        StatusCard(active)
-        requestDetails?.let { RequestDetailsCard(it) }
-        val contactedDonors = when {
-            state.contacts.isNotEmpty() -> state.contacts.size
-            state.contactsRefreshing || state.contactsError != null -> null
-            else -> 0
+            .padding(vertical = 20.dp)
+        if (maxWidth >= 840.dp) {
+            ActiveRequestExpandedColumns(
+                modifier = pageModifier,
+                state = state,
+                active = active,
+                requestDetails = requestDetails,
+                contactedDonors = contactedDonors,
+                onAction = onAction,
+                onReviewContacts = onReviewContacts,
+            )
+        } else {
+            Column(
+                pageModifier.testTag("active-request-compact-layout"),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                StatusCard(active)
+                requestDetails?.let { RequestDetailsCard(it) }
+                ProgressCard(active, contactedDonors)
+                ContactActivityCard(state, active, onAction, onReviewContacts)
+                PendingRequestEditControls(state, active, onAction)
+                if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
+                if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
+                RequestUpdateFootnote(active)
+            }
         }
-        ProgressCard(active, contactedDonors)
-        ContactActivityCard(state, active, onAction, onReviewContacts)
-        PendingRequestEditControls(state, active, onAction)
-        if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-            ManualReviewPendingCard()
-        }
-        if (!active.isTerminal) {
-            ActiveRequestActions(state = state, onAction = onAction)
-        }
-        Text(
-            "Request ${active.requestId.take(12)} · Updates automatically while active.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
+}
+
+@Composable
+private fun ActiveRequestExpandedColumns(
+    modifier: Modifier,
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    requestDetails: RequestHistoryItem?,
+    contactedDonors: Int?,
+    onAction: (EmergencyRequestAction) -> Unit,
+    onReviewContacts: () -> Unit,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(
+            Modifier.weight(1.1f).testTag("active-request-expanded-primary"),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            StatusCard(active)
+            requestDetails?.let { RequestDetailsCard(it) }
+            ProgressCard(active, contactedDonors)
+        }
+        Column(
+            Modifier.weight(0.9f).testTag("active-request-expanded-secondary"),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ContactActivityCard(state, active, onAction, onReviewContacts)
+            PendingRequestEditControls(state, active, onAction)
+            if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
+            if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
+            RequestUpdateFootnote(active)
+        }
+    }
+}
+
+@Composable
+private fun RequestUpdateFootnote(active: ActiveRequestSnapshot) {
+    Text(
+        "Request ${active.requestId.take(12)} · Updates automatically while active.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -350,7 +416,7 @@ private fun ActiveRequestActions(
 /** Shows the requester's own blood need and facility details alongside live status. */
 @Composable
 private fun RequestDetailsCard(request: RequestHistoryItem) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Request details", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             request.bloodType?.let { DetailRow("Blood type", it) }
@@ -367,9 +433,22 @@ private fun RequestDetailsCard(request: RequestHistoryItem) {
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.8f),
+        )
+        Text(
+            value,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1.2f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
     }
 }
 
@@ -426,7 +505,7 @@ private fun StatusCard(active: ActiveRequestSnapshot) {
 /** Two metric tiles summarizing how many donors were notified and how many responded. */
 @Composable
 private fun ProgressCard(active: ActiveRequestSnapshot, contactedDonors: Int?) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Response activity", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -465,7 +544,7 @@ private fun ContactActivityCard(
     onAction: (EmergencyRequestAction) -> Unit,
     onReviewContacts: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Donor contact activity", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             when {
@@ -493,47 +572,6 @@ private fun ContactActivityCard(
             Button(onClick = onReviewContacts, modifier = Modifier.fillMaxWidth()) {
                 Text("Review matches and contacts")
             }
-        }
-    }
-}
-
-/** One contact-activity row: donor name and a human-readable status label. */
-@Composable
-private fun ContactActivityRow(contact: RequesterContact) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(contact.displayName, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-        Text(
-            contact.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
-        )
-    }
-}
-
-/** Error surface with a retry action for refreshing contact activity. */
-@Composable
-private fun ContactActivityError(error: String, onRetry: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
-        color = MaterialTheme.colorScheme.errorContainer,
-        shape = MaterialTheme.shapes.medium,
-    ) {
-        Row(
-            Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                error,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            TextButton(onClick = onRetry) { Text("Retry") }
         }
     }
 }

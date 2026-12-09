@@ -9,6 +9,13 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
+from .map_privacy import (
+    coarsen_freshness_age_minutes,
+    coarsen_freshness_timestamp,
+    coarsen_map_coordinate,
+    coarsened_location_uncertainty_radius_meters,
+    has_valid_coordinate_pair,
+)
 from .security import Principal, get_principal, require_owner
 
 
@@ -195,6 +202,8 @@ class Donor(BaseModel):
     availability_updated_at: datetime
     verified: bool
     service_radius_km: float = Field(gt=0, le=500)
+    # GPS uncertainty is distinct from the donor's willingness-to-travel radius.
+    last_location_precision_meters: int = Field(default=1000, ge=1, le=100000)
     estimated_response_probability: float = Field(ge=0, le=1)
     donor_note: str = ""
     preferred_contact_method: str = "in_app"
@@ -820,9 +829,10 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
 
     Mirrors the PostgreSQL store: only donors who opted in (``map_visible``),
     are currently available, and are profile-visible appear, and only while
-    their availability snapshot is fresh. Coordinates are coarsened to a
-    one-kilometre grid and no donor identity is returned, so the demo surface
-    cannot be used to pinpoint a donor either.
+    their availability snapshot is fresh. Coordinates use the same fixed
+    0.01-degree lower-bound grid as the PostgreSQL path. This is coarse
+    coordinate output, not metric-uniform coarsening or donor aggregation;
+    each eligible donor still contributes one anonymous map entry.
     """
     now = datetime.now(timezone.utc)
     entries: list[DonorMapEntry] = []
@@ -835,16 +845,21 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
         age_minutes = int((now - freshness_at).total_seconds() // 60)
         if age_minutes > max_age_minutes:
             continue
+        if not has_valid_coordinate_pair(donor.latitude, donor.longitude):
+            continue
         entries.append(
             DonorMapEntry(
                 area_label="Approximate donor area",
-                latitude=round(donor.latitude, 2),
-                longitude=round(donor.longitude, 2),
-                radius_meters=max(1000, int(donor.service_radius_km * 1000)),
+                latitude=coarsen_map_coordinate(donor.latitude),
+                longitude=coarsen_map_coordinate(donor.longitude),
+                radius_meters=coarsened_location_uncertainty_radius_meters(
+                    donor.latitude,
+                    donor.last_location_precision_meters,
+                ),
                 blood_type=donor.blood_type,
                 availability="available",
-                freshness_at=freshness_at,
-                freshness_age_minutes=max(0, age_minutes),
+                freshness_at=coarsen_freshness_timestamp(freshness_at),
+                freshness_age_minutes=coarsen_freshness_age_minutes(age_minutes),
                 is_stale=False,
             )
         )
@@ -852,14 +867,19 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
 
 
 @app.get("/v1/donor-map", response_model=DonorMapOut)
-def donor_map() -> DonorMapOut:
-    """Approximate donor areas with a freshness timestamp.
+def donor_map(principal: Principal = Depends(get_principal)) -> DonorMapOut:
+    """Approximate donor areas with a freshness timestamp for signed-in users.
 
     The in-memory/demo counterpart of the PostgreSQL ``/v1/donor-map`` route.
     Without it the map screen received a 404 whenever the service ran without a
-    database, which is the default local/demo deployment. Only opted-in,
-    available donors appear, and never with an exact pin.
+    database, which is the default local/demo deployment. Keep its access
+    boundary aligned with the PostgreSQL route: an authenticated principal is
+    required, and the anonymous development principal is not sufficient.
+    Only opted-in, available donors appear, with coordinates coarsened by the
+    shared fixed 0.01-degree grid helper. Entries are per donor, not an aggregate.
     """
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="An authenticated user is required")
     return DonorMapOut(
         generated_at=datetime.now(timezone.utc),
         approximate_only=True,

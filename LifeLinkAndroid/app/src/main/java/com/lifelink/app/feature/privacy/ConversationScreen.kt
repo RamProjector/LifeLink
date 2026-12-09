@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -43,6 +45,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -54,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
@@ -241,105 +245,111 @@ fun ConversationScreen(
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.messages, listState)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .imePadding()
-            .navigationBarsPadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Conversation",
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            androidx.compose.material3.IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+    LifeLinkAdaptiveContent(
+        modifier = Modifier.fillMaxSize(),
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        Column(
+            contentModifier
+                .imePadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Conversation",
+                    Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
             }
-        }
-        Text(
-            "Messages are shared with the matched requester and donor. Contact details stay hidden until you choose to share them.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        state.message?.let {
             Text(
-                it,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                "Messages are shared with the matched requester and donor. Contact details stay hidden until you choose to share them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        state.conversationRefreshError?.let { refreshError ->
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            state.message?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            state.conversationRefreshError?.let { refreshError ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                 ) {
-                    Text(
-                        refreshError,
-                        Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
-                        Text("Retry")
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            refreshError,
+                            Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
+                            Text("Retry")
+                        }
                     }
                 }
             }
-        }
 
-        ConversationMessagesList(
-            ConversationMessagesListParams(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                listState = listState,
-                state = state,
-                currentUserId = currentUserId,
-                chatReady = chatReady,
-                contactField = contactField,
-                contactValue = contactValue,
-                actions = ConversationListActions(
-                    onContactFieldChange = { contactField = it },
-                    onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
-                    onShareContact = { onAction(PrivacyAction.ShareContact(contactField, contactValue)) },
-                    onReport = { showReport = true },
-                    onBlock = { showBlockConfirm = true },
-                    onAction = onAction,
+            ConversationMessagesList(
+                ConversationMessagesListParams(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    listState = listState,
+                    state = state,
+                    currentUserId = currentUserId,
+                    chatReady = chatReady,
+                    contactField = contactField,
+                    contactValue = contactValue,
+                    actions = ConversationListActions(
+                        onContactFieldChange = { contactField = it },
+                        onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
+                        onShareContact = { onAction(PrivacyAction.ShareContact(contactField, contactValue)) },
+                        onReport = { showReport = true },
+                        onBlock = { showBlockConfirm = true },
+                        onAction = onAction,
+                    ),
                 ),
-            ),
-        )
-
-        if (state.conversationId == null && !state.chatLoading) {
-            Button(
-                onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Try again")
-            }
-        } else {
-            MessageComposer(
-                draft = draft,
-                sending = state.sending,
-                enabled = chatReady,
-                onDraftChange = {
-                    if (it.length <= MAX_MESSAGE_LENGTH) {
-                        draft = it
-                        draftRevision += 1
-                    }
-                },
-                onSend = {
-                    if (chatReady) {
-                        submittedDraftRevision = draftRevision
-                        onAction(PrivacyAction.SendMessage(draft))
-                    }
-                },
             )
+
+            if (state.conversationId == null && !state.chatLoading) {
+                Button(
+                    onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Try again")
+                }
+            } else {
+                MessageComposer(
+                    draft = draft,
+                    sending = state.sending,
+                    enabled = chatReady,
+                    onDraftChange = {
+                        if (it.length <= MAX_MESSAGE_LENGTH) {
+                            draft = it
+                            draftRevision += 1
+                        }
+                    },
+                    onSend = {
+                        if (chatReady) {
+                            submittedDraftRevision = draftRevision
+                            onAction(PrivacyAction.SendMessage(draft))
+                        }
+                    },
+                )
+            }
         }
     }
 
@@ -520,6 +530,7 @@ private fun MessageComposer(
         Button(
             onClick = onSend,
             enabled = canSend,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
             contentPadding =
             androidx.compose.foundation.layout
                 .PaddingValues(horizontal = 16.dp),
@@ -578,7 +589,7 @@ private fun ShareContactCard(
 private fun MessageBubble(message: ChatMessage, mine: Boolean) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
-            modifier = Modifier.widthIn(max = 300.dp),
+            modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 560.dp).testTag("conversation-message-bubble"),
             colors =
             CardDefaults.cardColors(
                 containerColor =

@@ -33,6 +33,7 @@ data class MatchedDonorLocation(
     val requestId: String,
     val donorId: String,
     val shared: Boolean,
+    val canRequest: Boolean = false,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val precisionMeters: Int? = null,
@@ -70,6 +71,8 @@ data class ContactShare(
 
 interface PrivacyRepository {
     suspend fun donorMap(): Result<DonorMap>
+
+    suspend fun donorMapVisibility(): Result<DonorMapVisibility?>
 
     suspend fun setMapVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean): Result<DonorMapVisibility>
 

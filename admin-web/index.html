@@ -7,1936 +7,19 @@
 <meta name="application-name" content="LifeLink Admin">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml" sizes="any">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-D9rwoSSodvkjO8GprvJ3saxTWcSqW3bWfgOA7UWu9ak='; style-src 'self' 'unsafe-inline'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-9p7uPvwjtdXi3JgV6SkFAob+a6uhD1ZBU872aROvMfk='; style-src 'self'; connect-src 'self' https://nphbhlxnujmylhubzmne.supabase.co https://lifelink-api-uzje.onrender.com; worker-src 'self'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-src 'none'; upgrade-insecure-requests">
 <title>LifeLink · Admin Console</title>
-<style>
-:root {
-  color-scheme: light;
-  --ink: #252923;
-  --ink-soft: #454a42;
-  --muted: #686d64;
-  --line: #e4e1d8;
-  --line-strong: #d8d5cb;
-  --paper: #f4f2ec;
-  --surface: #ffffff;
-  --surface-soft: #eeece5;
-  --surface-raised: #fffefa;
-  --action: #292e2a;
-  --action-hover: #171c19;
-  --accent: #b58a43;
-  --focus-ring: #a77d39;
-  --accent-soft: #f3ead9;
-  --sage: #718675;
-  --danger: #b8463b;
-  --success: #617b68;
-  --shadow-sm: 0 2px 8px rgba(34,38,32,.035);
-  --shadow-md: 0 10px 28px rgba(34,38,32,.055);
-  --radius-sm: 8px;
-  --radius-md: 12px;
-  --radius-lg: 14px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --type-body: 14px;
-  --type-label: 12px;
-  --type-table: 12px;
-  --type-meta: 11.5px;
-  --type-micro: 10.5px;
-}
-* { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-body {
-  margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font: var(--type-body)/1.5 var(--font-body);
-}
-button, input, select { font: inherit; }
-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  min-height: 36px;
-  padding: 7px 11px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--action);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-  transition: background-color .16s, border-color .16s, transform .16s;
-}
-button:not(:disabled):hover { background: var(--action-hover); }
-button:not(:disabled):active { transform: translateY(1px); }
-button.secondary {
-  border-color: var(--line-strong);
-  background: var(--surface);
-  color: #343731;
-}
-button.secondary:hover { border-color: #bcb7aa; background: #f1efe8; }
-button:disabled { opacity: .55; cursor: not-allowed; }
-a.link {
-  display: inline-block;
-  margin-top: 12px;
-  color: var(--action);
-  font-weight: 650;
-  text-decoration: none;
-}
-a.link:hover { text-decoration: underline; }
-:focus-visible {
-  outline: 2px solid var(--focus-ring) !important;
-  outline-offset: 3px;
-}
-input, select, #alert-status-filter, #sessions-correlation-filter, #alerts-correlation-filter {
-  width: 100%;
-  min-height: 38px;
-  padding: 8px 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
-}
-input:focus, select:focus, #alert-status-filter:focus, #sessions-correlation-filter:focus, #alerts-correlation-filter:focus {
-  border-color: #a77d39;
-  outline: 3px solid rgba(181,138,67,.22);
-}
-label {
-  display: block;
-  margin: 16px 0 6px;
-  color: var(--ink-soft);
-  font-size: var(--type-label);
-  font-weight: 650;
-}
-.hidden { display: none !important; }
-.muted { color: var(--muted); }
-.small { font-size: var(--type-meta); }
-.eyebrow {
-  color: #765729;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-}
-.notice {
-  margin-top: 14px;
-  padding: 12px 14px;
-  overflow-wrap: anywhere;
-  border: 1px solid #e5dac4;
-  border-radius: var(--radius-md);
-  background: #f2eee4;
-  color: #4d4638;
-  font-size: 12px;
-}
-.notice.error { border-color: #edc9c3; background: #fbefed; color: #8e3028; }
-
-/* Authentication is a separate surface: no authenticated workspace chrome. */
-body:has(#login-view:not(.hidden)) {
-  display: grid;
-  min-height: 100vh;
-  min-height: 100svh;
-  place-items: center;
-  padding: 24px 16px;
-}
-body:has(#login-view:not(.hidden)) > .top { display: none; }
-body:has(#login-view:not(.hidden)) > #login-view.login {
-  width: min(100%, 480px);
-  margin: 0 auto;
-}
-body:has(#mfa-view:not(.hidden)) {
-  display: grid;
-  min-height: 100vh;
-  min-height: 100svh;
-  place-items: center;
-  padding: 24px 16px;
-}
-body:has(#mfa-view:not(.hidden)) > .top { display: none; }
-body:has(#mfa-view:not(.hidden)) > #mfa-view.login {
-  width: min(100%, 520px);
-  margin: 0 auto;
-}
-
-/* Header and page frame */
-.top {
-  display: flex;
-  min-height: 56px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 9px clamp(16px, 3vw, 42px);
-  border-bottom: 1px solid #3b413b;
-  background: #202521;
-  color: #fff;
-}
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  font-size: 16px;
-  font-weight: 800;
-  letter-spacing: -.2px;
-}
-.brand span { color: #e9e5da; }
-.brand-mark {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 1px solid #4a514a;
-  border-radius: 7px;
-  background: #303731;
-  color: #e4c58c;
-}
-.brand-mark .ll-icon-svg { width: 21px; height: 21px; }
-.top small {
-  display: block;
-  margin: 1px 0 0 39px;
-  color: #b9beb5;
-  font-size: 10.5px;
-  letter-spacing: .02em;
-}
-.top button.secondary {
-  min-height: 34px;
-  padding: 6px 10px;
-  border-color: #494f49;
-  background: #303731;
-  color: #f6f4ee;
-}
-.top button.secondary:hover { border-color: #687267; background: #414941; }
-.wrap {
-  max-width: 1760px;
-  margin: 0 auto;
-  padding: 25px clamp(16px, 2.8vw, 40px) 34px;
-}
-#app-view { min-height: calc(100vh - 56px); }
-.login {
-  max-width: 480px;
-  margin: clamp(34px, 8vh, 90px) auto;
-  padding: clamp(24px, 4vw, 36px);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-md);
-}
-.login h1 {
-  margin: 9px 0 10px;
-  font-size: clamp(25px, 2.4vw, 31px);
-  font-weight: 720;
-  line-height: 1.16;
-  letter-spacing: -.8px;
-}
-.login .eyebrow { display: flex; align-items: center; gap: 8px; }
-.login .eyebrow:before {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 4px var(--accent-soft);
-  content: "";
-}
-.login input { min-height: 44px; }
-.login > button { min-height: 42px; }
-.headrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  margin-bottom: 17px;
-}
-.headrow h1 {
-  margin: 2px 0;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -.55px;
-}
-.headrow .eyebrow { color: #666b62; font-size: 10px; letter-spacing: .9px; }
-#identity { margin-top: 5px; color: #666b62; font-size: 11px; }
-.headrow .actions { align-items: center; }
-
-/* Adaptive application shell and collapsible navigation rail */
-.console-layout {
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr);
-  align-items: stretch;
-  gap: 18px;
-  transition: grid-template-columns .18s ease;
-}
-.sidebar {
-  position: sticky;
-  top: 14px;
-  align-self: start;
-  min-height: calc(100vh - 112px);
-  padding: 9px 7px;
-  border: 1px solid #343b35;
-  border-radius: var(--radius-md);
-  background: #202521;
-}
-.nav-collapse-control {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-  pointer-events: none;
-}
-.nav-toggle {
-  display: flex;
-  min-height: 38px;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  overflow: hidden;
-  margin: 0 0 9px;
-  padding: 8px;
-  border: 1px solid #414941;
-  border-radius: var(--radius-sm);
-  background: #303731;
-  color: #eee9dd;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 650;
-  white-space: nowrap;
-}
-.nav-toggle svg { width: 19px; height: 19px; flex: 0 0 19px; }
-.nav-toggle span { display: none; }
-.nav-collapse-control:focus-visible + .nav-toggle {
-  outline: 2px solid #d1ad70;
-  outline-offset: 3px;
-}
-.sidebar .nav-group {
-  display: none;
-  padding: 12px 10px 6px;
-  color: #a9b0a7;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: .9px;
-  text-transform: uppercase;
-}
-.sidebar .tabs { display: grid; gap: 5px; }
-.sidebar .tab {
-  display: flex;
-  width: 100%;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 11px;
-  padding: 9px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: #d0d5ce;
-  font-size: 12px;
-  font-weight: 560;
-  text-align: left;
-}
-.sidebar .tab .ll-icon { color: #b9c1b8; }
-.sidebar .tab > span:not(.ll-icon) { display: none; }
-.sidebar .tab:hover { background: #303731; color: #fff; }
-.sidebar .tab.active {
-  border-color: #e2d4b9;
-  background: var(--accent-soft);
-  color: var(--action);
-  font-weight: 700;
-}
-.sidebar .tab.active .ll-icon { color: var(--action); }
-.console-layout:has(#nav-collapse:checked) { grid-template-columns: 218px minmax(0, 1fr); }
-#nav-collapse:checked + .nav-toggle { justify-content: flex-start; padding: 8px 11px; }
-#nav-collapse:checked + .nav-toggle span { display: inline; }
-#nav-collapse:checked ~ .nav-group,
-#nav-collapse:checked ~ .tabs .nav-group { display: block; }
-#nav-collapse:checked ~ .tabs .tab { justify-content: flex-start; padding: 9px 11px; }
-#nav-collapse:checked ~ .tabs .tab > span:not(.ll-icon) { display: inline; }
-.content-area { min-width: 0; }
-
-/* Surfaces, metrics, and content hierarchy */
-.grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-#page-overview .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.stat, .panel {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-}
-.stat {
-  min-height: 92px;
-  padding: 13px 15px;
-  box-shadow: none;
-}
-.stat small {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #666a63;
-  font-size: 12px;
-  font-weight: 650;
-}
-.stat .stat-icon {
-  display: inline-grid;
-  width: 25px;
-  height: 25px;
-  place-items: center;
-  border-radius: 7px;
-  background: #efeee9;
-  color: #6f725f;
-}
-.stat strong {
-  display: block;
-  margin-top: 9px;
-  color: var(--action);
-  font-size: 25px;
-  line-height: 1.1;
-  letter-spacing: -.55px;
-}
-.panel { margin-top: 11px; padding: 16px; }
-.panel h2 {
-  margin: 0 0 9px;
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: -.1px;
-}
-.content-area > .panel,
-.content-area section > .panel {
-  border-color: #dededb;
-  border-radius: 11px;
-  box-shadow: var(--shadow-sm);
-}
-.content-area > .panel { margin-top: 0; margin-bottom: 14px; }
-#page-overview .panel { margin-top: 11px; }
-#page-overview .panel p { max-width: 900px; font-size: 12px; line-height: 1.55; }
-.empty {
-  display: flex;
-  min-height: 94px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  padding: 24px 18px;
-  color: #666b62;
-  font-size: 12px;
-  text-align: center;
-}
-.empty strong { color: #343a33; }
-.empty .ll-icon {
-  display: inline-grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border-radius: 10px;
-  background: #f0eee7;
-  color: #85704d;
-}
-.empty button { margin-top: 5px; }
-.foot {
-  margin: 16px 0 0;
-  padding-top: 11px;
-  border-top: 1px solid var(--line);
-  color: #666b62;
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-/* Application diagnostics refinements */
-.errors-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-.errors-heading h2 { margin-bottom:4px; }
-.errors-heading p { max-width:720px; margin:0; }
-.errors-guidance { display:flex; align-items:flex-start; gap:11px; margin:13px 0; padding:11px 13px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); }
-.errors-guidance > .ll-icon { flex:0 0 auto; color:var(--ink-soft); }
-.errors-guidance p { margin:3px 0 0; }
-.errors-toolbar { align-items:end; }
-.errors-toolbar .search-wrap { flex:1 1 260px; min-width:min(100%,220px); }
-#errors-table td code { overflow-wrap:anywhere; }
-#errors-table details summary { cursor:pointer; color:var(--ink-soft); }
-#errors-table details pre { max-width:min(560px,70vw); max-height:260px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
-.errors-pagination { align-items:center; margin-top:13px; }
-@media(max-width:620px) {
- .errors-guidance { padding:10px; }
- .errors-toolbar { align-items:stretch; }
- .errors-toolbar .search-wrap { flex-basis:100%; }
- .errors-pagination { justify-content:flex-start; }
-}
-
-/* Session access review refinements */
-.sessions-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-.sessions-heading h2 { margin-bottom:4px; }
-.sessions-heading p { max-width:700px; margin:0; }
-.sessions-guidance { display:flex; align-items:flex-start; gap:10px; margin:13px 0; padding:11px 13px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); color:var(--ink-soft); }
-.sessions-guidance .ll-icon { flex:0 0 auto; color:var(--success); }
-#sessions-table th:first-child, #sessions-table td:first-child { min-width:145px; }
-#sessions-table td code { overflow-wrap:anywhere; }
-#sessions-table td:last-child button { min-height:36px; }
-.sessions-pagination { align-items:center; margin-top:13px; }
-@media(max-width:620px) {
- .sessions-guidance { padding:10px; }
- .sessions-pagination { justify-content:flex-start; }
-}
-
-/* Audit activity refinements */
-.audit-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-.audit-heading h2 { margin-bottom:4px; }
-.audit-heading p { max-width:720px; margin:0; }
-.audit-toolbar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)) auto; align-items:end; gap:12px; padding:12px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); }
-.audit-filter-field { min-width:0; }
-.audit-filter-field label { margin:0 0 6px; color:var(--ink-soft); font-size:11px; }
-.audit-filter-field input { min-height:40px; background:var(--surface); font-size:12px; }
-.audit-filter-actions { display:flex; align-items:center; gap:7px; }
-.audit-filter-actions button { min-height:38px; white-space:nowrap; }
-.audit-filter-note { margin:10px 2px; overflow-wrap:anywhere; }
-.audit-pagination { align-items:center; margin-top:13px; }
-#audit-table th:first-child, #audit-table td:first-child { min-width:150px; }
-#audit-table td code { overflow-wrap:anywhere; }
-#audit-table details summary { color:#665638; font-weight:650; }
-#audit-table .tag { margin:2px 0; }
-@media(max-width:1100px) {
- .audit-toolbar { grid-template-columns:1fr 1fr; }
- .audit-filter-actions { grid-column:1/-1; }
-}
-@media(max-width:520px) {
- .audit-toolbar { grid-template-columns:1fr; }
- .audit-filter-actions { grid-column:auto; }
- .audit-filter-actions button { flex:1; }
- .audit-pagination { justify-content:flex-start; }
-}
-
-/* User directory refinements */
-.users-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-.users-heading h2 { margin-bottom:4px; }
-.users-heading p { max-width:680px; margin:0; }
-.users-toolbar { display:grid; grid-template-columns:auto minmax(180px,1fr) auto minmax(170px,.7fr) auto; align-items:center; justify-content:initial; }
-.users-toolbar .search-wrap { width:100%; max-width:none; }
-.users-toolbar select { min-height:36px; font-size:12px; }
-.users-pagination { align-items:center; margin-top:13px; }
-#users-table tbody tr[hidden] { display:none; }
-#users-table .tag { margin:2px 3px 2px 0; }
-#users-table td:last-child .actions { min-width:230px; }
-@media(max-width:900px) {
-  .users-toolbar { grid-template-columns:auto minmax(0,1fr); }
-  .users-toolbar .table-count { grid-column:2; }
-}
-@media(max-width:620px) {
-  .users-toolbar { grid-template-columns:1fr; gap:7px; }
-  .users-toolbar label:not(:first-child) { margin-top:5px; }
-  .users-toolbar .table-count { grid-column:auto; }
-  .users-pagination { justify-content:flex-start; }
-}
-
-/* Tables, filters, and record details */
-.table-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 9px;
-  flex-wrap: wrap;
-  margin: 8px 0 11px;
-  padding: 10px 0;
-  border: 0;
-  background: transparent;
-}
-.table-toolbar label { margin: 0; font-size: 11px; }
-.table-toolbar .search-wrap { flex: 1 1 240px; max-width: 440px; }
-.table-toolbar input { min-height: 36px; font-size: 12px; }
-.table-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.table-export { min-height: 34px; padding: 7px 10px; font-size: 11.5px; }
-.table-count { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.tablewrap {
-  max-width: 100%;
-  overflow: auto;
-  border: 1px solid #dededb;
-  border-radius: 9px;
-  background: var(--surface);
-}
-table {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  font-size: var(--type-table);
-  line-height: 1.45;
-}
-th, td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
-th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding: 10px 11px;
-  background: #f5f5f3;
-  color: #666a63;
-  font-size: var(--type-micro);
-  font-weight: 750;
-  letter-spacing: .45px;
-  white-space: nowrap;
-  text-transform: uppercase;
-}
-td {
-  max-width: 260px;
-  padding: 10px 11px;
-  overflow-wrap: anywhere;
-  color: #30332e;
-}
-td code {
-  color: #686d64;
-  font-size: 11.5px;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-tbody tr:nth-child(even) { background: #fbfbfa; }
-tbody tr:hover { background: #f2f1ed; }
-tbody tr[hidden] { display: none !important; }
-tbody tr:last-child td { border-bottom: 0; }
-.tag {
-  display: inline-block;
-  padding: 3px 7px;
-  border-radius: 5px;
-  background: #eeece6;
-  color: #555a51;
-  font-size: 11px;
-  font-weight: 700;
-}
-.tag.success { background: #e9efe9; color: #49634f; }
-.tag.fail { background: #f8eae7; color: #9b3c32; }
-.actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.actions button { min-height: 34px; padding: 7px 10px; font-size: 11.5px; }
-.cell-detail { max-width: 320px; }
-.cell-detail summary { padding: 5px 0; color: #87652f; cursor: pointer; font-size: 12px; font-weight: 650; }
-.cell-detail pre {
-  max-width: 320px;
-  max-height: 220px;
-  overflow: auto;
-  padding: 9px;
-  border: 1px solid #e8e5dc;
-  border-radius: var(--radius-sm);
-  background: var(--paper);
-  color: var(--ink-soft);
-  font-size: 11px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.table-empty-filter { display: none; padding: 24px; color: var(--muted); text-align: center; }
-
-/* Audit and diagnostic event rows: grouped context, scannable identifiers */
-#audit-table table,#errors-table table{min-width:880px}
-#audit-table td,#errors-table td{vertical-align:middle}
-#audit-table .event-recorded,#errors-table .event-recorded,#audit-table .event-summary,#errors-table .event-summary,#audit-table .event-trace,#errors-table .event-trace,#audit-table .event-source,#errors-table .event-source,#audit-table .event-target,#errors-table .event-target{display:grid;gap:5px;min-width:0}
-#audit-table .event-recorded strong,#errors-table .event-recorded strong{color:var(--ink);font-size:11.5px;white-space:nowrap}
-#audit-table .event-recorded .tag,#errors-table .event-recorded .tag{width:fit-content}
-#audit-table .event-summary strong,#errors-table .event-summary strong{color:var(--ink);font-size:11.5px;overflow-wrap:anywhere}
-#audit-table .event-summary .small,#errors-table .event-summary .small,#audit-table .event-source .small,#errors-table .event-source .small{font-size:10.5px;line-height:1.45;overflow-wrap:anywhere}
-#audit-table .event-trace code,#errors-table .event-trace code,#audit-table .event-source code,#errors-table .event-source code,#audit-table .event-target code,#errors-table .event-target code{width:fit-content;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px}
-#audit-table .event-target strong,#errors-table .event-target strong{font-size:11px;color:var(--ink-soft)}
-#audit-table details summary,#errors-table details summary{min-height:36px;display:flex;align-items:center}
-
-/* Session inventory: reduce column sprawl and keep identifiers legible */
-#page-sessions .sessions-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:12px}
-#page-sessions .sessions-heading h2{margin:0 0 4px}
-#page-sessions .sessions-guidance{display:flex;align-items:flex-start;gap:9px;margin:0 0 13px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);color:var(--muted)}
-#page-sessions #sessions-table table{min-width:760px}
-#page-sessions #sessions-table td{vertical-align:middle}
-#page-sessions .session-identity,#page-sessions .session-context,#page-sessions .session-timeline,#page-sessions .session-lifecycle{display:grid;gap:5px;min-width:0}
-#page-sessions .session-identity strong{color:var(--ink);font-size:12px}
-#page-sessions .session-identity code,#page-sessions .session-context code{display:block;width:fit-content;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:10.5px}
-#page-sessions .session-context .small,#page-sessions .session-timeline span,#page-sessions .session-lifecycle .small{overflow-wrap:anywhere;font-size:10.5px;line-height:1.45}
-#page-sessions .session-timeline strong{font-size:10.5px;color:var(--ink-soft)}
-#page-sessions .session-lifecycle .tag{width:fit-content}
-#page-sessions #sessions-table td:last-child button{min-height:38px;white-space:nowrap}
-#page-sessions .sessions-pagination{margin-top:12px}
-
-/* Keep the current console single-admin: do not surface the unused RBAC role catalog. */
-.sidebar .tab[data-page="roles"], #page-roles { display: none !important; }
-/* User management: identity-first directory presentation */
-#page-users .users-intro{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin:0 0 14px;padding:14px 16px;border:1px solid #e4dfd2;border-radius:12px;background:#f5f2ea}
-#page-users .users-intro h2{margin:0 0 4px;font-size:15px}#page-users .users-intro p{max-width:760px;margin:0}
-#page-users .users-legend{display:flex;align-items:center;gap:7px;flex-wrap:wrap}#page-users .users-legend .tag{padding:5px 8px}
-#page-users .users-guide{display:flex;align-items:flex-start;gap:9px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--muted);font-size:11px;line-height:1.5}
-#page-users .users-guide strong{color:var(--ink-soft)}
-#page-users #users-table .table-toolbar{margin:0;padding:10px 12px;border-bottom:1px solid var(--line);background:#faf9f6}
-#page-users #users-table table{min-width:790px}
-#page-users #users-table th{padding:11px 12px}
-#page-users #users-table td{padding:12px}
-#page-users #users-table td:first-child strong{display:inline-block;margin-bottom:2px;color:var(--ink);font-size:12px}
-#page-users #users-table td:first-child .muted{display:inline-block;margin:2px 0 5px}
-#page-users #users-table td:first-child code{display:block;color:#777b72;font-size:10.5px}
-#page-users #users-table td:nth-child(3) .tag{margin:2px 0}
-#page-users #users-table td:last-child .actions{display:grid;gap:6px;min-width:155px}
-#page-users #users-table td:last-child button{min-height:38px;justify-content:flex-start;padding:7px 10px;font-size:11px}
-#page-users .users-pagination{margin-top:12px}
-@media(max-width:620px){#page-users .users-intro{padding:12px}#page-users #users-table td:last-child .actions{grid-template-columns:repeat(2,minmax(0,1fr));min-width:0}#page-users #users-table td:last-child button{justify-content:center}}
-
-/* Security Center: incident hierarchy and retrieval states */
-#page-alerts .table-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid #e4dfd2;
-  border-radius: 13px;
-  background: #f4f1e9;
-}
-#page-alerts .table-toolbar label { color: var(--muted); font-size: 12px; font-weight: 750; }
-#alert-status-filter { min-width: 190px; min-height: 38px; padding: 8px 34px 8px 11px; }
-#alerts-table .tag { white-space: nowrap; }
-#alerts-table .alert-identifiers,#alerts-table .alert-incident { display:grid; gap:4px; min-width:0; }
-#alerts-table .alert-identifiers code { max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-#alerts-table .alert-last-seen { display:block; min-width:145px; font-variant-numeric:tabular-nums; }
-#alerts-table .alert-incident strong { color:var(--ink); font-size:11.5px; line-height:1.45; }
-#alerts-table .alert-incident .muted { font-size:10.5px; }
-#alerts-table .tag.severity-critical,
-#alerts-table .tag.severity-high { background: #f8eae7; color: #96392f; }
-#alerts-table .tag.severity-medium { background: #f5ecd9; color: #80602e; }
-#alerts-table .tag.severity-low { background: #e9eee8; color: #526b56; }
-#alerts-table .actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); min-width:210px; gap:6px; }
-#alerts-table .actions button { min-height: 34px; padding: 7px 9px; font-size: 11.5px; }
-#alerts-table .cell-detail pre { max-width: 360px; }
-#alerts-page { padding-left: 4px; }
-#page-alerts .empty strong { color: var(--ink); font-size: 14px; }
-
-/* Security and diagnostic signal clarity */
-.alerts-scope-note { display:flex; align-items:flex-start; gap:9px; margin:11px 0 13px; padding:10px 12px; border:1px solid var(--md-outline-variant); border-radius:var(--radius-md); background:var(--md-surface-container-low); color:var(--ink-soft); font-size:11px; line-height:1.5; }
-.alerts-scope-note .ll-icon { flex:0 0 auto; color:var(--accent-strong); }
-#alerts-table .tag.severity-critical { background:#f7e4e1; color:#842c25; border:1px solid #e8c3bd; }
-#alerts-table .tag.severity-high { background:#f8ece5; color:#91472c; border:1px solid #ecd2c5; }
-#alerts-table .tag.severity-medium { background:#f5efdf; color:#765b27; border:1px solid #e9ddbd; }
-#alerts-table .tag.severity-low { background:#e9efe9; color:#48624d; border:1px solid #d1dfd2; }
-#alerts-table .tag.status-open { background:#f5efdf; color:#765b27; }
-#alerts-table .tag.status-acknowledged { background:#e9edf0; color:#465c69; }
-#alerts-table .tag.status-investigating { background:#ece9f3; color:#5c4e78; }
-#alerts-table .tag.status-resolved { background:#e9efe9; color:#48624d; }
-#alerts-table .tag.status-false_positive { background:#efeeeb; color:#66645e; }
-#alerts-table .actions button { min-width:100px; }
-#errors-table .tag.neutral { background:var(--md-surface-container-high); color:var(--ink-soft); }
-#errors-table .event-recorded { gap:7px; }
-#errors-table .event-recorded .tag { white-space:normal; overflow-wrap:anywhere; }
-#errors-table .cell-detail pre { tab-size:2; }
-@media(max-width:620px) {
- .alerts-scope-note { padding:10px; }
- #alerts-table .actions { min-width:190px; }
-}
-
-/* Shared data tables: clear scope, accessible status, consistent density */
-.table-toolbar { gap:10px 14px; }
-.table-toolbar .search-wrap { min-width:min(100%,220px); }
-.table-toolbar input:focus-visible,.table-toolbar select:focus-visible,.cell-detail summary:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
-.table-actions { gap:10px 14px; }
-.table-count { font-variant-numeric:tabular-nums; }
-.tablewrap { border-color:var(--md-outline-variant); border-radius:var(--radius-md); scrollbar-gutter:stable; }
-.tablewrap:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
-.tablewrap table { border-collapse:separate; border-spacing:0; }
-.tablewrap th { background:var(--md-surface-container); color:var(--ink-soft); }
-.tablewrap tbody tr { transition:background-color .12s ease; }
-.table-empty-filter { padding:22px 16px; font-size:12px; line-height:1.5; }
-@media(max-width:620px) {
- .table-toolbar { align-items:stretch; }
- .table-toolbar .search-wrap { flex:1 1 100%; max-width:none; }
- .table-actions { justify-content:space-between; width:100%; }
- .table-count { white-space:normal; text-align:right; }
-}
-@media(prefers-reduced-motion:reduce) {
- .tablewrap tbody tr { transition:none; }
-}
-
-/* Role registry: explain the single privileged console role */
-.roles-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-.roles-heading h2 { margin-bottom:4px; }
-.roles-heading p { max-width:720px; margin:0; }
-.roles-guidance { display:flex; align-items:flex-start; gap:10px; margin:13px 0; padding:11px 13px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); color:var(--ink-soft); font-size:11px; line-height:1.55; }
-.roles-guidance .ll-icon { flex:0 0 auto; color:var(--success); }
-.roles-guidance strong { color:var(--ink); }
-#roles-table table { min-width:540px; }
-#roles-table td:first-child strong { display:inline-block; margin-bottom:3px; color:var(--ink); }
-#roles-table td:last-child { min-width:180px; }
-#roles-table .cell-detail { margin-top:7px; }
-#roles-table .cell-detail summary { color:var(--accent-strong); cursor:pointer; font-size:11px; font-weight:650; }
-#roles-table .cell-detail pre { max-width:420px; max-height:220px; overflow:auto; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface-soft); color:var(--ink-soft); font-size:10.5px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere; }
-@media(max-width:620px) {
- .roles-guidance { padding:10px; }
- .roles-heading .snapshot-kind { align-self:flex-start; }
-}
-
-/* Global navigation and page-transition accessibility */
-.sidebar .nav-toggle { width:100%; }
-.sidebar .nav-toggle:hover { border-color:#687267; background:#414941; }
-.sidebar .tab { position:relative; transition:background-color .16s ease,border-color .16s ease,color .16s ease; }
-.sidebar .tab:focus-visible { outline:2px solid #d1ad70 !important; outline-offset:2px; }
-.sidebar .tab[aria-current="page"]::before { position:absolute; left:0; top:8px; bottom:8px; width:3px; border-radius:0 3px 3px 0; background:var(--accent); content:""; }
-.content-area[aria-busy="true"] { cursor:progress; }
-#page-title { scroll-margin-top:16px; }
-@media(prefers-reduced-motion:reduce) {
- .sidebar .tab, .nav-toggle, .console-layout { transition:none !important; }
-}
-@media(max-width:620px) {
- .sidebar .nav-toggle { width:auto; min-width:40px; }
- .sidebar .tab[aria-current="page"]::before { top:auto; left:8px; right:8px; bottom:0; width:auto; height:3px; border-radius:3px 3px 0 0; }
-}
-
-/* Analytics reporting scope and sample-first presentation */
-#page-analytics { padding:18px; }
-#page-analytics .analytics-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-#page-analytics .analytics-heading h2 { margin-bottom:4px; }
-#page-analytics .analytics-heading p { max-width:760px; margin:0; }
-#page-analytics .analytics-notice { display:flex; align-items:flex-start; gap:10px; margin:13px 0 14px; padding:11px 13px; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface-soft); }
-#page-analytics .analytics-notice > .ll-icon { flex:0 0 auto; color:var(--action); }
-#page-analytics .analytics-notice p { margin:3px 0 0; }
-#page-analytics .analytics-metrics { grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
-#page-analytics .analytics-metrics .stat { min-width:0; min-height:108px; padding:13px 14px; }
-#page-analytics .analytics-metrics .stat strong { font-size:25px; font-variant-numeric:tabular-nums; }
-#page-analytics .analytics-metrics .analytics-range-value { font-size:clamp(13px,1.25vw,17px); line-height:1.35; letter-spacing:0; overflow-wrap:anywhere; }
-#page-analytics .analytics-generated { margin:8px 2px 0; font-variant-numeric:tabular-nums; }\n#page-analytics .analytics-section-heading h2 { margin-bottom:4px; }
-#page-analytics .analytics-section-heading p { margin:0 0 10px; }
-#page-analytics .analytics-chart-panel, #page-analytics .analytics-actions-panel { margin-top:12px; padding:16px 17px; }
-#page-analytics #analytics-chart { min-width:0; padding-top:7px; }
-#page-analytics #analytics-chart svg { display:block; width:100%; max-height:250px; }
-#page-analytics .analytics-actions-table table { min-width:0; }
-#page-analytics .analytics-actions-table td code { overflow-wrap:anywhere; }
-#page-analytics .analytics-actions-table td:last-child, #page-analytics .analytics-actions-table th:last-child { width:100px; text-align:right; font-variant-numeric:tabular-nums; }
-@media(max-width:900px) { #page-analytics .analytics-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-@media(max-width:520px) {
- #page-analytics { padding:13px; }
- #page-analytics .analytics-metrics { grid-template-columns:1fr 1fr; gap:8px; }
- #page-analytics .analytics-metrics .stat { padding:11px; }
- #page-analytics .analytics-chart-panel, #page-analytics .analytics-actions-panel { padding:13px 11px; }
-}
-
-/* Overview dashboard hierarchy and responsive metric layout */
-#page-overview .overview-metrics { gap:12px; }
-#page-overview .stat { position:relative; min-height:116px; padding:15px 17px; overflow:hidden; }
-#page-overview .stat small { color:var(--ink-soft); font-size:11px; letter-spacing:.01em; }
-#page-overview .stat .stat-icon { width:29px; height:29px; border:1px solid var(--line); border-radius:9px; background:var(--surface-soft); }
-#page-overview .stat strong { margin-top:12px; font-size:clamp(25px,2.2vw,31px); font-variant-numeric:tabular-nums; }
-#page-overview .stat .stat-meta { display:block; margin-top:5px; color:var(--muted); font-size:10.5px; line-height:1.4; }
-#page-overview .stat-security { background:linear-gradient(145deg,var(--surface),#f4f1e9); }
-#page-overview .stat-security .stat-status { color:var(--success); font-size:20px; letter-spacing:0; }
-#page-overview .overview-snapshot { padding:18px 19px 13px; }
-#page-overview .overview-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; flex-wrap:wrap; }
-#page-overview .overview-panel-heading h2 { margin-bottom:4px; }
-#page-overview .overview-panel-heading p { margin:0; }
-#page-overview #overview-chart { min-width:0; padding:10px 0 2px; }
-#page-overview #overview-chart svg { display:block; overflow:visible; }
-#page-overview .overview-footnote { display:flex; align-items:center; gap:7px; padding-top:10px; border-top:1px solid var(--line); }
-#page-overview .overview-trace { margin:8px 0 0; overflow-wrap:anywhere; font-size:10.5px; }
-#page-overview .overview-controls { padding:16px 18px; }
-#page-overview .overview-controls h2 { margin-bottom:12px; }
-#page-overview .control-note { min-height:54px; padding:9px 0; }
-#page-overview .control-note + .control-note { border-top:1px solid var(--line); }
-@media(max-width:760px) {
- #page-overview .grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
- #page-overview .stat-security { grid-column:1 / -1; }
-}
-@media(max-width:420px) {
- #page-overview .grid { grid-template-columns:minmax(0,1fr); }
- #page-overview .stat-security { grid-column:auto; }
- #page-overview .overview-snapshot { padding:14px 12px 12px; }
- #page-overview #overview-chart svg { max-height:190px; }
-}
-
-/* SVG charts use the same restrained accent and typography */
-#overview-chart svg text, #analytics-chart svg text { font-family: inherit; }
-#overview-chart svg rect[fill="#eeece5"] { fill: #eeece5; }
-#overview-chart svg rect[fill="#b58a43"],
-#analytics-chart svg rect { fill: var(--accent); }
-#analytics-chart svg line { stroke: #e8e5dc; }
-#analytics-chart svg text { fill: #666b62; }
-
-/* Responsive workspace: keep the rail usable without collapsing the content */
-@media (max-width: 900px) {
-  .wrap { padding-top: 19px; }
-  .console-layout { grid-template-columns: 54px minmax(0, 1fr); gap: 12px; }
-  .console-layout:has(#nav-collapse:checked) { grid-template-columns: 190px minmax(0, 1fr); }
-  .sidebar { position: sticky; top: 10px; min-height: calc(100vh - 90px); padding: 7px 5px; }
-  .sidebar .tabs { display: grid; gap: 4px; }
-  .sidebar .nav-group { display: none; }
-  .sidebar .tab { width: 100%; flex: 0 0 auto; }
-  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #page-overview .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 620px) {
-  .top { min-height: 54px; padding: 8px 13px; }
-  .brand-mark { width: 28px; height: 28px; }
-  .top small { margin-left: 37px; font-size: 10px; }
-  .wrap { padding: 16px 12px 26px; }
-  .headrow { align-items: flex-start; gap: 13px; }
-  .headrow h1 { font-size: 23px; }
-  .headrow .actions { width: auto; }
-  .headrow .actions button { width: auto; }
-  .console-layout { grid-template-columns: 48px minmax(0, 1fr); gap: 9px; }
-  .console-layout:has(#nav-collapse:checked) { grid-template-columns: 164px minmax(0, 1fr); }
-  .sidebar { top: 8px; padding: 6px 4px; }
-  .sidebar .tab { min-height: 40px; padding: 8px 5px; font-size: 11px; }
-  #nav-collapse:checked ~ .tabs .tab { padding: 8px 7px; }
-  #page-overview .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  #page-overview .stat:last-child { grid-column: 1 / -1; }
-  .stat { min-height: 82px; padding: 11px; }
-  .stat strong { font-size: 23px; }
-  .content-area > .panel, .content-area section > .panel { padding: 13px; }
-  .tablewrap { overflow: visible; border: 0; background: transparent; }
-  table, tbody { display: block; width: 100%; }
-  thead { display: none; }
-  tbody { display: grid; gap: 10px; }
-  tbody tr {
-    display: grid;
-    gap: 0;
-    padding: 5px 12px;
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    background: #fff !important;
-    box-shadow: var(--shadow-sm);
-  }
-  td {
-    display: grid;
-    max-width: none;
-    grid-template-columns: minmax(94px, 34%) minmax(0, 1fr);
-    gap: 10px;
-    padding: 9px 2px;
-    border-bottom: 1px solid #edf1f5;
-  }
-  td:before {
-    color: #777b72;
-    content: attr(data-label);
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: .5px;
-    text-transform: uppercase;
-  }
-  td:last-child { border-bottom: 0; }
-  .cell-detail, .cell-detail pre { max-width: 100%; }
-  .table-toolbar { align-items: stretch; }
-  .table-toolbar .search-wrap { max-width: none; flex-basis: 100%; }
-  .table-actions { width: 100%; justify-content: space-between; }
-  .table-count { width: auto; }
-  #page-alerts .table-toolbar { align-items: stretch; flex-wrap: wrap; }
-  #alert-status-filter, #sessions-correlation-filter, #alerts-correlation-filter { width: 100%; min-width: 0; }
-  #alerts-table .actions { min-width: 0; }
-  #alerts-table .actions button { flex: 1 1 42%; }
-}
-/* Phone layout: move navigation above the workspace instead of squeezing content */
-@media (max-width: 620px) {
-  .console-layout,
-  .console-layout:has(#nav-collapse:checked) {
-    display: block;
-  }
-  .sidebar {
-    position: static;
-    width: 100%;
-    min-height: 0;
-    margin: 0 0 12px;
-    padding: 6px;
-  }
-  .nav-collapse-control,
-  .nav-toggle { display: none; }
-  .sidebar .nav-group { display: none !important; }
-  .sidebar .tabs {
-    display: flex;
-    gap: 5px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    padding: 1px 1px 5px;
-    scrollbar-width: thin;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-  .sidebar .tab,
-  #nav-collapse:checked ~ .tabs .tab {
-    display: inline-flex;
-    width: auto;
-    min-width: max-content;
-    min-height: 38px;
-    flex: 0 0 auto;
-    justify-content: flex-start;
-    padding: 7px 10px;
-    gap: 7px;
-    font-size: 11px;
-  }
-  .sidebar .tab > span:not(.ll-icon) { display: inline; }
-  .sidebar .tab .ll-icon { width: 17px; height: 17px; }
-  .content-area { min-width: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    scroll-behavior: auto !important;
-    transition: none !important;
-    animation: none !important;
-  }
-  .console-layout { transition: none; }
-}
-
-
-/* Material 3 component refinement — LifeLink's graphite / ivory / amber palette */
-:root {
-  --md-primary: #343a34;
-  --md-on-primary: #ffffff;
-  --md-primary-container: #e8e9df;
-  --md-on-primary-container: #292e2a;
-  --md-surface-container-low: #f8f7f2;
-  --md-surface-container: #eeece5;
-  --md-outline: #777b72;
-  --md-outline-variant: #d8d8cf;
-  --md-shape-small: 8px;
-  --md-shape-medium: 12px;
-  --md-shape-large: 16px;
-}
-/* Filled and outlined actions use consistent Material 3 geometry and state layers. */
-button {
-  min-height: 40px;
-  padding: 8px 16px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: .1px;
-  transition: background-color .16s ease, border-color .16s ease, box-shadow .16s ease;
-}
-button:not(:disabled):active { transform: none; box-shadow: inset 0 0 0 999px rgba(0,0,0,.10); }
-button:not(.secondary):not(:disabled):hover { background: #414941; }
-button.secondary {
-  min-height: 40px;
-  border-color: var(--md-outline);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--md-primary);
-}
-button.secondary:hover { border-color: var(--md-primary); background: rgba(52,58,52,.07); }
-button:focus-visible { outline: 2px solid var(--focus-ring) !important; outline-offset: 2px; }
-input, select, #alert-status-filter, #sessions-correlation-filter, #alerts-correlation-filter {
-  min-height: 40px;
-  border-color: var(--md-outline);
-  border-radius: var(--md-shape-small);
-  background: var(--surface);
-  font-size: 13px;
-}
-input:hover, select:hover { border-color: var(--ink-soft); }
-input:focus, select:focus, #alert-status-filter:focus, #sessions-correlation-filter:focus, #alerts-correlation-filter:focus {
-  border-color: var(--md-primary);
-  outline: 2px solid var(--focus-ring);
-}
-label { margin: 14px 0 6px; font-size: 12px; font-weight: 650; }
-.headrow h1 { font-size: 24px; font-weight: 700; letter-spacing: -.45px; }
-.stat {
-  min-height: 100px;
-  padding: 16px;
-  border-radius: var(--md-shape-large);
-  background: var(--surface);
-  box-shadow: none;
-}
-.stat .stat-icon { border-radius: 9px; background: var(--md-surface-container); }
-.stat strong { font-size: 28px; font-weight: 700; letter-spacing: -.7px; }
-.panel {
-  padding: 20px;
-  border-radius: var(--md-shape-large);
-  background: var(--surface);
-  box-shadow: none;
-}
-.content-area > .panel, .content-area section > .panel {
-  border-color: var(--md-outline-variant);
-  border-radius: var(--md-shape-large);
-  box-shadow: none;
-}
-.panel h2 { margin-bottom: 12px; font-size: 16px; font-weight: 700; letter-spacing: -.15px; }
-.sidebar .tab {
-  min-height: 44px;
-  border-radius: 12px;
-  transition: background-color .16s ease, color .16s ease;
-}
-.sidebar .tab:hover { background: rgba(255,255,255,.09); }
-.sidebar .tab.active {
-  border-color: transparent;
-  border-radius: 12px;
-  background: #e9e5d9;
-}
-.nav-toggle { min-height: 40px; border-radius: 999px; }
-.table-toolbar {
-  gap: 12px;
-  padding: 12px;
-  border-radius: var(--md-shape-medium);
-  background: var(--md-surface-container-low);
-}
-#page-alerts .table-toolbar {
-  border-color: var(--md-outline-variant);
-  border-radius: var(--md-shape-large);
-  background: var(--md-surface-container-low);
-}
-.tablewrap { border-color: var(--md-outline-variant); border-radius: var(--md-shape-medium); }
-th { padding: 12px 14px; background: var(--md-surface-container); font-size: 10px; letter-spacing: .55px; }
-td { padding: 12px 14px; }
-tbody tr { transition: background-color .12s ease; }
-tbody tr:nth-child(even) { background: #fdfcf9; }
-tbody tr:hover { background: #f0eee7; }
-.tag { padding: 4px 9px; border-radius: 999px; font-size: 10px; font-weight: 700; }
-.empty { min-height: 112px; gap: 10px; }
-.notice { border-radius: var(--md-shape-medium); }
-@media (max-width: 620px) {
-  button { min-height: 40px; padding-inline: 14px; }
-  .sidebar .tab { min-height: 40px; }
-  .panel { padding: 15px; }
-  .stat { min-height: 88px; padding: 13px; }
-  .table-toolbar { align-items: stretch; }
-}
-
-
-/* Overview dashboard hierarchy */
-#page-overview { display: grid; gap: 16px; }
-#page-overview .overview-metrics { gap: 12px; }
-#page-overview .stat { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 8px; }
-#page-overview .stat small { display: flex; align-items: center; gap: 9px; color: var(--ink-soft); font-size: 11px; font-weight: 700; letter-spacing: .15px; }
-#page-overview .stat strong { line-height: 1.1; font-variant-numeric: tabular-nums; }
-#page-overview .stat .stat-meta { color: var(--muted); font-size: 10px; line-height: 1.4; }
-#page-overview .stat .stat-status { color: var(--success); font-size: 20px; }
-.overview-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
-.overview-panel-heading h2 { margin-bottom: 5px; }
-.overview-panel-heading p { max-width: 620px; margin: 0 0 8px; line-height: 1.5; }
-.snapshot-kind { flex: 0 0 auto; padding: 5px 10px; border: 1px solid var(--md-outline-variant); border-radius: 999px; background: var(--md-surface-container-low); color: var(--md-on-primary-container); font-size: 10px; font-weight: 700; }
-.overview-footnote { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; }
-.overview-footnote .ll-icon { width: 15px; height: 15px; flex: 0 0 auto; color: var(--muted); }
-.overview-trace { margin: 7px 0 0 23px; overflow-wrap: anywhere; }
-.overview-controls { display: grid; gap: 13px; }
-.overview-controls h2 { margin: 0; }
-.control-note { display: flex; align-items: flex-start; gap: 12px; padding-top: 12px; border-top: 1px solid var(--md-outline-variant); }
-.control-note > .ll-icon { width: 19px; height: 19px; flex: 0 0 auto; color: var(--accent); }
-.control-note strong { display: block; margin-bottom: 3px; font-size: 12px; }
-.control-note p { margin: 0; line-height: 1.5; }
-@media (max-width: 620px) {
- #page-overview { gap: 12px; }
- #page-overview .overview-metrics { gap: 8px; }
- #page-overview .stat { gap: 6px; }
- .overview-panel-heading { flex-direction: column; gap: 4px; }
- .snapshot-kind { align-self: flex-start; }
-}
-
-
-/* Security alert review: severity and workflow state are separate signals */
-#page-alerts { display: grid; gap: 14px; }
-.browser-notifications-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px 16px; margin:14px 0; border:1px solid var(--md-outline-variant); border-radius:14px; background:var(--md-surface-container-low); }
-.browser-notifications-toolbar .actions { align-items:center; }
-@media (max-width:720px) { .browser-notifications-toolbar { align-items:flex-start; flex-direction:column; } }
-.alerts-intro { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
-.role-integrity-section { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--md-outline-variant); }
-.role-integrity-section .overview-panel-heading { margin-bottom: 14px; }
-.alerts-intro h2 { margin-bottom: 5px; }
-.alerts-intro p { max-width: 650px; margin: 0; line-height: 1.5; }
-.severity-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-#page-alerts .alerts-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--md-outline-variant); border-radius: var(--md-shape-large); background: var(--md-surface-container-low); }
-#page-alerts .alerts-toolbar label { margin: 0; color: var(--ink-soft); font-size: 12px; font-weight: 700; }
-#page-alerts .alerts-toolbar select { width: auto; min-width: 190px; }
-#page-alerts .alerts-toolbar > span { margin-left: auto; }
-#alerts-table .tag { white-space: nowrap; }
-#alerts-table .tag.severity-critical, #alerts-table .tag.severity-high, .severity-key .severity-critical, .severity-key .severity-high { background: #f8eae7; color: #96392f; }
-#alerts-table .tag.severity-medium, .severity-key .severity-medium { background: #f5ecd9; color: #80602e; }
-#alerts-table .tag.severity-low, .severity-key .severity-low { background: #e9eee8; color: #526b56; }
-#alerts-table .tag.severity-unknown { background: var(--md-surface-container); color: var(--md-on-primary-container); }
-#alerts-table .tag.status-open { background: #f5efdf; color: #765b27; }
-#alerts-table .tag.status-acknowledged { background: #e9edf0; color: #465c69; }
-#alerts-table .tag.status-investigating { background: #ece9f3; color: #5c4e78; }
-#alerts-table .tag.status-resolved { background: #e9efe9; color: #48624d; }
-#scanner-health .tag.status-succeeded { background: #e9efe9; color: #48624d; }
-#scanner-health .tag.status-failed { background: #f8eae7; color: #96392f; }
-#scanner-health .tag.status-running { background: #e9edf0; color: #465c69; }
-#scanner-health .tag.status-stale { background: #f8eae7; color: #96392f; }
-#scanner-health .tag.status-never_run { background: var(--md-surface-container); color: var(--md-on-primary-container); }
-#alerts-table .tag.status-false_positive, #alerts-table .tag.status-unknown { background: #efeeeb; color: #66645e; }
-#alerts-table .actions { min-width: 210px; gap: 6px; }
-#alerts-table .actions button { min-height: 40px; padding: 7px 10px; font-size: 11.5px; }
-#alerts-table .cell-detail pre { max-width: 360px; }
-#page-alerts .alerts-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 0; }
-#page-alerts .alerts-pagination > span { margin-left: auto; }
-@media (max-width: 720px) {
- .alerts-intro { flex-direction: column; gap: 10px; }
- #page-alerts .alerts-toolbar { align-items: stretch; }
- #page-alerts .alerts-toolbar select { width: 100%; }
- #page-alerts .alerts-toolbar > span { margin-left: 0; }
- #page-alerts .alerts-pagination > span { width: 100%; margin: 4px 0 0; }
-}
-
-
-/* Incident review and diagnostic tables: improve scan order and responsive density */
-#alerts-table table { min-width: 1080px; }
-#alerts-table th:nth-child(2), #alerts-table td:nth-child(2),
-#alerts-table th:nth-child(3), #alerts-table td:nth-child(3) { width: 112px; }
-#alerts-table td:nth-child(2) .tag,
-#alerts-table td:nth-child(3) .tag { display: inline-flex; justify-content: center; min-width: 88px; }
-#alerts-table td:nth-child(5) { min-width: 190px; max-width: 280px; }
-#alerts-table td:nth-child(5) strong { display: block; line-height: 1.45; overflow-wrap: anywhere; }
-#alerts-table td:nth-child(5) .small { display: inline-block; margin-top: 5px; font-variant-numeric: tabular-nums; }
-#alerts-table td:nth-child(4) { min-width: 150px; }
-#alerts-table td:nth-child(4) code { display: block; max-width: 190px; overflow-wrap: anywhere; }
-#alerts-table td:nth-child(6) { min-width: 145px; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#alerts-table td:last-child .actions { display: grid; grid-template-columns: repeat(2,minmax(100px,1fr)); }
-#alerts-table td:last-child .actions button { width: 100%; }
-#errors-table table { min-width: 940px; }
-#errors-table td:nth-child(1) { min-width: 160px; }
-#errors-table td:nth-child(2) { min-width: 170px; max-width: 250px; }
-#errors-table td:nth-child(2) strong { display: block; overflow-wrap: anywhere; }
-#errors-table td:nth-child(3), #errors-table td:nth-child(4) { min-width: 145px; }
-#errors-table td:nth-child(5) { min-width: 120px; }
-#errors-table td:last-child { min-width: 120px; }
-#errors-table .event-recorded strong { font-variant-numeric: tabular-nums; }
-#errors-table .event-source, #errors-table .event-trace, #errors-table .event-target { display: grid; justify-items: start; gap: 4px; }
-@media(max-width:760px) {
-  #alerts-table td:last-child .actions { grid-template-columns: 1fr; }
-  #alerts-table td:last-child .actions button { justify-content: flex-start; }
-}
-@media(max-width:620px) {
-  #page-alerts .alerts-intro { align-items: flex-start; }
-  #page-alerts .severity-key { justify-content: flex-start; }
-  #page-alerts .alerts-toolbar { align-items: stretch; }
-  #page-alerts .alerts-toolbar label { margin: 0; }
-  #page-alerts #alert-status-filter, #page-alerts #alerts-correlation-filter { width: 100%; min-width: 0; }
-  #page-alerts .alerts-toolbar > span { flex-basis: 100%; }
-  #alerts-table td:last-child .actions { grid-template-columns: repeat(2,minmax(0,1fr)); }
-}
-@media(prefers-reduced-motion:reduce) {
-  #alerts-table .tag, #errors-table .tag { transition: none; }
-}
-
-@media(max-width:620px) {
-  #alerts-table table, #errors-table table, #audit-table table,
-  #page-sessions #sessions-table table, #page-users #users-table table { width:100%; min-width:0; }
-  #alerts-table td, #errors-table td { min-width:0 !important; max-width:none !important; }
-  #alerts-table td:nth-child(4) code, #errors-table td code { max-width:100%; }
-  #alerts-table td:last-child .actions { min-width:0; }
-}
-
-/* Responsive type and spacing scale for medium-width admin workspaces */
-#page-title { text-wrap: balance; }
-.headrow h1 { font-size: clamp(22px, 2.1vw, 25px); line-height: 1.2; }
-.headrow .eyebrow { line-height: 1.4; }
-.headrow .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.content-area { overflow-wrap: anywhere; }
-.content-area > .panel,
-.content-area section > .panel { min-width: 0; }
-.panel h2 { line-height: 1.3; }
-.panel p { line-height: 1.55; }
-@media (min-width: 621px) and (max-width: 900px) {
-  .wrap { padding: 18px clamp(14px, 2.2vw, 24px) 28px; }
-  .console-layout { gap: 10px; }
-  .sidebar { padding: 7px 5px; }
-  .headrow { align-items: flex-start; gap: 12px; margin-bottom: 14px; }
-  .headrow h1 { font-size: 23px; }
-  .headrow .actions { justify-content: flex-end; }
-  .stat { min-height: 94px; padding: 13px; }
-  .stat strong { font-size: 25px; }
-  .panel { padding: 16px; }
-  .content-area > .panel,
-  .content-area section > .panel { margin-bottom: 12px; }
-  .tablewrap { max-width: 100%; }
-}
-@media (min-width: 621px) and (max-width: 760px) {
-  .headrow { align-items: stretch; }
-  .headrow .actions { justify-content: flex-start; }
-  .headrow .actions button { min-height: 40px; }
-  .users-toolbar { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .users-toolbar > * { min-width: 0; }
-  .users-toolbar .search-wrap { grid-column: 1 / -1; }
-  .users-toolbar .table-actions { grid-column: 1 / -1; }
-  .audit-toolbar { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
-  .audit-filter-actions { grid-column: 1 / -1; }
-}
-@media (max-width: 620px) {
-  .headrow h1 { font-size: 22px; }
-  .panel h2 { font-size: 15px; }
-  .headrow .actions { width: 100%; }
-  .headrow .actions button { min-height: 40px; }
-}
-
-
-/* Keep dense console actions within the same 40px minimum touch target. */
-.top button.secondary,
-.actions button,
-.audit-filter-actions button,
-.table-export,
-#sessions-table td:last-child button,
-#users-table td:last-child button,
-#alerts-table .actions button {
-  min-height: 40px;
-}
-
-/* Authentication and recovery forms: clear labels, hints, and validation feedback */
-.login label { display:block; margin:16px 0 6px; color:var(--ink); font-size:12px; font-weight:650; }
-.login input { width:100%; min-height:44px; border:1px solid var(--md-outline); border-radius:var(--md-shape-small); background:var(--surface); padding:10px 12px; color:var(--ink); }
-.login input:hover { border-color:var(--ink-soft); }
-.login input:focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; border-color:var(--focus-ring); }
-.login input:disabled, .login button:disabled { cursor:not-allowed; opacity:.65; }
-.login .field-help { margin:5px 0 0; color:var(--ink-muted); font-size:11px; line-height:1.5; }
-#recovery-view { margin-top:18px; padding-top:16px; border-top:1px solid var(--md-outline-variant); }
-#recovery-view h2 { line-height:1.3; }
-#recovery-view button, #signin { min-height:44px; border-radius:var(--md-shape-full); }
-#login-message { margin-top:16px; line-height:1.5; }
-@media(max-width:620px) {
-  .login { width:min(100% - 28px, 440px); padding:22px 18px; }
-  .login input, #recovery-view button, #signin { min-height:46px; }
-}
-
-
-/* Final touch-target floor: override earlier dense-table component sizing. */
-.top button.secondary,
-.audit-filter-actions button,
-.users-toolbar select,
-.table-toolbar input,
-.table-export,
-.actions button,
-#sessions-table td:last-child button,
-#page-sessions #sessions-table td:last-child button,
-#page-users #users-table td:last-child button,
-#alerts-table .actions button {
-  min-height: 40px;
-}
-#audit-table details summary,
-#errors-table details summary {
-  min-height: 40px;
-}
-
-/* Material accessibility: preserve compact mouse density, enlarge controls for touch pointers. */
-@media (pointer: coarse) {
-  button,
-  input,
-  select,
-  #alert-status-filter,
-  .sidebar .tab,
-  .nav-toggle,
-  .audit-filter-actions button,
-  .table-export,
-  .actions button,
-  #audit-table details summary,
-  #errors-table details summary,
-  #page-sessions #sessions-table td:last-child button,
-  #page-users #users-table td:last-child button,
-  #alerts-table .actions button {
-    min-height: 48px;
-  }
-  .sidebar .tab,
-  .nav-toggle,
-  button {
-    min-width: 48px;
-  }
-  a.link {
-    display: inline-flex;
-    min-height: 48px;
-    align-items: center;
-  }
-}
-
-/* Material motion accessibility: remove smooth scrolling and shorten transitions on request. */
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto !important; }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    scroll-behavior: auto !important;
-    transition-duration: 0.01ms !important;
-  }
-}
-
-/* Material 3 type refinement: keep dense records compact without dropping below readable small-text sizing. */
-:root {
-  --type-meta: 12px;
-  --type-micro: 11px;
-}
-.small { font-size: var(--type-meta); }
-.eyebrow { font-size: 11px; }
-th { font-size: 11px; line-height: 1.4; }
-.tag { font-size: 11px; }
-#page-overview .stat .stat-meta,
-#page-overview .overview-trace,
-#page-users .users-guide,
-#page-users #users-table td:first-child code,
-#page-alerts .alert-incident .muted,
-#alerts-table .alert-incident .muted,
-#audit-table .event-summary .small,
-#errors-table .event-summary .small,
-#audit-table .event-source .small,
-#errors-table .event-source .small,
-#page-sessions .session-context .small,
-#page-sessions .session-timeline span,
-#page-sessions .session-lifecycle .small {
-  font-size: 11px;
-  line-height: 1.5;
-}
-#audit-table .event-trace code,
-#errors-table .event-trace code,
-#audit-table .event-source code,
-#errors-table .event-source code,
-#audit-table .event-target code,
-#errors-table .event-target code,
-#page-sessions .session-identity code,
-#page-sessions .session-context code {
-  font-size: 11px;
-}
-
-
-/* Material 3 application-shell refinement */
-:root {
-  --ink: #20251f;
-  --ink-soft: #414940;
-  --muted: #626b61;
-  --line: #e2e6df;
-  --line-strong: #cbd2c9;
-  --paper: #f7f8f5;
-  --surface: #ffffff;
-  --surface-soft: #eff2ed;
-  --surface-raised: #ffffff;
-  --action: #34483b;
-  --action-hover: #26392e;
-  --accent: #94703b;
-  --focus-ring: #526f5b;
-  --accent-soft: #e9eee7;
-  --sage: #718675;
-  --danger: #b43e36;
-  --success: #477354;
-  --shadow-sm: 0 1px 2px rgba(28, 39, 30, .045);
-  --shadow-md: 0 12px 32px rgba(28, 39, 30, .12);
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
-}
-body { background: var(--paper); color: var(--ink); }
-.top {
-  min-height: 60px;
-  padding-inline: 24px;
-  border-bottom: 1px solid #39463c;
-  background: #202a23;
-}
-.brand { gap: 11px; font-size: 15px; letter-spacing: -.25px; }
-.brand-mark { width: 34px; height: 34px; border-radius: 9px; }
-.top small { margin-left: 45px; font-size: 11px; }
-.top button.secondary { min-height: 36px; border-radius: 999px; padding-inline: 14px; }
-#app-view.wrap {
-  display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
-  grid-template-rows: auto 1fr auto auto;
-  align-content: start;
-  width: 100%;
-  max-width: none;
-  min-height: calc(100vh - 60px);
-  margin: 0;
-  padding: 0;
-}
-#app-view > .headrow {
-  grid-column: 2;
-  grid-row: 1;
-  min-width: 0;
-  margin: 0;
-  padding: 25px 32px 18px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-}
-.headrow h1 { font-size: clamp(23px, 2vw, 28px); letter-spacing: -.7px; }
-.headrow .eyebrow { color: #657165; font-size: 10px; letter-spacing: 1.1px; }
-#identity { color: var(--muted); font-size: 12px; }
-.console-layout { display: contents; }
-.sidebar {
-  grid-column: 1;
-  grid-row: 1 / span 4;
-  position: sticky;
-  top: 60px;
-  align-self: stretch;
-  width: 100%;
-  height: calc(100vh - 60px);
-  min-height: calc(100vh - 60px);
-  overflow-y: auto;
-  padding: 20px 12px;
-  border: 0;
-  border-right: 1px solid #dce2da;
-  border-radius: 0;
-  background: #edf1eb;
-}
-.nav-toggle {
-  justify-content: flex-start;
-  min-height: 40px;
-  margin: 0 0 14px;
-  padding: 9px 12px;
-  border: 1px solid #d8e0d6;
-  border-radius: 8px;
-  background: #f8faf7;
-  color: #34483b;
-}
-.nav-toggle:hover { background: #e3eae1; }
-.nav-toggle span { display: inline; }
-.sidebar .nav-group {
-  display: block;
-  padding: 16px 12px 7px;
-  color: #6b766b;
-  font-size: 10px;
-  letter-spacing: .9px;
-}
-.sidebar .tabs { gap: 4px; }
-.sidebar .tab {
-  justify-content: flex-start;
-  min-height: 44px;
-  padding: 10px 12px;
-  border: 0;
-  border-radius: 8px;
-  color: #3d493f;
-  font-size: 13px;
-  font-weight: 560;
-}
-.sidebar .tab > span:not(.ll-icon) { display: inline; }
-.sidebar .tab .ll-icon { color: #647467; }
-.sidebar .tab:hover { background: #e1e9df; color: #24372b; }
-.sidebar .tab.active {
-  border: 0;
-  background: #d8e5d6;
-  color: #243b2b;
-  font-weight: 700;
-}
-.sidebar .tab.active .ll-icon { color: #31553b; }
-.console-layout:has(#nav-collapse:not(:checked)) .sidebar .nav-group,
-.console-layout:has(#nav-collapse:not(:checked)) .sidebar .tab > span:not(.ll-icon),
-.console-layout:has(#nav-collapse:not(:checked)) .sidebar .nav-toggle span { display: none; }
-.console-layout:has(#nav-collapse:not(:checked)) .sidebar .nav-toggle { justify-content: center; padding-inline: 8px; }
-.console-layout:has(#nav-collapse:not(:checked)) .sidebar .tab { justify-content: center; padding-inline: 8px; }
-#app-view:has(#nav-collapse:not(:checked)) { grid-template-columns: 76px minmax(0, 1fr); }
-.content-area {
-  grid-column: 2;
-  grid-row: 2;
-  min-width: 0;
-  padding: 24px 32px 30px;
-}
-.content-area > section.panel {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.content-area > section.panel > .panel,
-.content-area > #page-overview > .panel {
-  margin-top: 24px;
-  padding: 0;
-  border: 0;
-  border-top: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-.content-area .panel h2 { margin: 0 0 8px; font-size: 16px; letter-spacing: -.2px; }
-.content-area .panel p { color: var(--muted); }
-.content-area .grid { gap: 12px; }
-.content-area .stat {
-  min-height: 108px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: none;
-}
-.content-area .stat small { color: var(--muted); font-size: 12px; }
-.content-area .stat strong { margin-top: 12px; font-size: 28px; letter-spacing: -.7px; }
-.content-area .stat .stat-icon { width: 30px; height: 30px; border-radius: 8px; background: var(--surface-soft); color: var(--action); }
-.tablewrap {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: none;
-}
-table { border-collapse: separate; border-spacing: 0; }
-thead th { background: #f2f5f1; color: #475348; font-weight: 700; }
-tbody tr:hover { background: #f5f8f4; }
-input, select { border-radius: 8px; border-color: var(--line-strong); }
-button { min-height: 40px; border-radius: 8px; font-weight: 650; }
-button.secondary { background: var(--surface); border-color: var(--line-strong); color: var(--ink-soft); }
-button.secondary:hover { background: var(--surface-soft); border-color: #aab7a9; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 2px;
-}
-.notice, .sessions-guidance, .errors-guidance, .roles-guidance, .users-guide {
-  border-radius: 8px;
-  box-shadow: none;
-}
-#app-view > #app-message, #app-view > .foot {
-  grid-column: 2;
-  margin-inline: 32px;
-}
-#app-view > #app-message { grid-row: 3; }
-#app-view > .foot { grid-row: 4; margin-top: 14px; margin-bottom: 22px; }
-@media (max-width: 900px) {
-  #app-view.wrap { grid-template-columns: 208px minmax(0, 1fr); }
-  #app-view:has(#nav-collapse:not(:checked)) { grid-template-columns: 68px minmax(0, 1fr); }
-  #app-view > .headrow { padding: 22px 22px 16px; }
-  .content-area { padding: 20px 22px 26px; }
-  #app-view > #app-message, #app-view > .foot { margin-inline: 22px; }
-  .sidebar { padding-inline: 9px; }
-}
-@media (max-width: 680px) {
-  #app-view.wrap { display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: auto auto 1fr auto auto; }
-  #app-view > .headrow { grid-column: 1; grid-row: 1; padding: 18px 16px 14px; }
-  .sidebar {
-    grid-column: 1;
-    grid-row: 2;
-    position: static;
-    width: 100%;
-    height: auto;
-    min-height: 0;
-    overflow: visible;
-    padding: 8px 12px;
-    border-right: 0;
-    border-bottom: 1px solid #dce2da;
-  }
-  .nav-toggle { display: none; }
-  .sidebar .nav-group { display: none !important; }
-  .sidebar .tabs {
-    display: flex;
-    gap: 5px;
-    overflow-x: auto;
-    padding: 2px 0 5px;
-    scrollbar-width: thin;
-  }
-  .sidebar .tab, .sidebar .tab > span:not(.ll-icon) {
-    display: inline-flex !important;
-  }
-  .sidebar .tab {
-    flex: 0 0 auto;
-    width: auto;
-    min-height: 40px;
-    justify-content: flex-start;
-    padding: 8px 11px;
-    white-space: nowrap;
-  }
-  .content-area { grid-column: 1; grid-row: 3; padding: 18px 16px 22px; }
-  #app-view > #app-message, #app-view > .foot { grid-column: 1; margin-inline: 16px; }
-  #app-view > #app-message { grid-row: 4; }
-  #app-view > .foot { grid-row: 5; }
-  .content-area .grid, #page-overview .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .top { padding-inline: 16px; }
-}
-@media (max-width: 420px) {
-  .content-area .grid, #page-overview .grid { grid-template-columns: minmax(0,1fr); }
-  .headrow h1 { font-size: 22px; }
-}
-
-
-/* User management — information-first table treatment */
-#page-users .users-intro {
-  display:flex;
-  align-items:flex-start;
-  justify-content:space-between;
-  gap:20px;
-  margin:0 0 14px;
-}
-#page-users .users-intro p { max-width:760px; margin:0; line-height:1.55; }
-#page-users .users-legend {
-  display:flex;
-  flex:0 0 auto;
-  align-items:center;
-  gap:7px;
-  padding-top:2px;
-}
-#page-users .users-legend .tag { border-radius:999px; padding:5px 10px; font-size:11px; }
-#page-users .users-guide {
-  display:flex;
-  align-items:flex-start;
-  gap:11px;
-  margin:0 0 18px;
-  padding:11px 0;
-  border:0;
-  border-top:1px solid var(--line);
-  border-bottom:1px solid var(--line);
-  border-radius:0;
-  background:transparent;
-  color:var(--ink-soft);
-}
-#page-users .users-guide > .ll-icon {
-  flex:0 0 30px;
-  width:30px;
-  height:30px;
-  display:grid;
-  place-items:center;
-  border-radius:8px;
-  background:var(--accent-soft);
-  color:var(--action);
-}
-#page-users .users-guide strong { display:block; margin:1px 0 3px; font-size:12px; }
-#page-users .users-guide div { font-size:12px; line-height:1.5; }
-#page-users #users-table .table-toolbar {
-  display:grid;
-  grid-template-columns:minmax(220px,1fr) auto auto;
-  align-items:center;
-  gap:12px;
-  margin:0;
-  padding:0 0 12px;
-}
-#page-users #users-table .search-wrap { max-width:520px; }
-#page-users #users-table [data-table-search] { min-height:42px; background:var(--surface); }
-#page-users #users-table .table-count { font-variant-numeric:tabular-nums; }
-#page-users #users-table .table-export { min-height:36px; }
-#page-users #users-table table { min-width:900px; }
-#page-users #users-table th { padding:12px 14px; }
-#page-users #users-table td { padding:13px 14px; vertical-align:middle; }
-#page-users #users-table td:first-child { min-width:230px; }
-#page-users #users-table td:first-child strong { display:block; margin-bottom:3px; font-size:13px; color:var(--ink); }
-#page-users #users-table td:first-child .muted { display:block; margin-bottom:4px; font-size:12px; }
-#page-users #users-table td:first-child code { display:inline-block; max-width:220px; color:#747d73; font-size:10px; }
-#page-users #users-table td:nth-child(3) .tag { margin:2px 3px 2px 0; border-radius:999px; padding:4px 8px; font-size:10px; }
-#page-users #users-table td:nth-child(4) { min-width:150px; color:var(--muted); font-size:12px; }
-#page-users #users-table td:last-child { min-width:235px; }
-#page-users #users-table td:last-child .actions {
-  display:grid;
-  grid-template-columns:1fr;
-  gap:6px;
-  min-width:0;
-}
-#page-users #users-table td:last-child button {
-  width:100%;
-  min-height:34px;
-  justify-content:flex-start;
-  padding:7px 10px;
-  border-radius:7px;
-  font-size:11px;
-  text-align:left;
-}
-#page-users .users-pagination {
-  display:flex;
-  align-items:center;
-  gap:8px;
-  margin-top:14px;
-  padding-top:12px;
-  border-top:1px solid var(--line);
-}
-#page-users .users-pagination #users-page {
-  margin-left:auto;
-  font-size:12px;
-  font-variant-numeric:tabular-nums;
-}
-#page-users .users-pagination button { min-height:36px; }
-@media(max-width:900px) {
-  #page-users #users-table .table-toolbar { grid-template-columns:minmax(0,1fr) auto; }
-  #page-users #users-table .table-count { grid-column:1 / -1; }
-  #page-users .users-intro { flex-wrap:wrap; }
-}
-@media(max-width:680px) {
-  #page-users .users-intro { gap:10px; }
-  #page-users .users-legend { padding:0; }
-  #page-users #users-table .table-toolbar { grid-template-columns:minmax(0,1fr); }
-  #page-users #users-table .table-count { grid-column:auto; }
-  #page-users #users-table .table-actions { justify-content:space-between; }
-  #page-users .users-pagination { flex-wrap:wrap; }
-  #page-users .users-pagination #users-page { width:100%; margin:3px 0 0; }
-}
-
-
-/* Security alerts — incident-first information hierarchy */
-#page-alerts .alerts-intro { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:12px; }
-#page-alerts .alerts-intro p { max-width:760px; margin:0; line-height:1.55; }
-#page-alerts .severity-key { display:flex; flex-wrap:wrap; gap:6px; }
-#page-alerts .severity-key .tag { border-radius:999px; padding:5px 9px; }
-#page-alerts .alerts-scope-note {
-  display:flex; align-items:flex-start; gap:10px; margin:0 0 16px; padding:10px 0;
-  border-top:1px solid var(--line); border-bottom:1px solid var(--line);
-  color:var(--muted); font-size:12px; line-height:1.5;
-}
-#page-alerts .alerts-scope-note .ll-icon { flex:0 0 auto; color:var(--action); }
-#page-alerts .alerts-toolbar { justify-content:flex-start; gap:12px; margin:0 0 12px; padding:0; }
-#page-alerts .alerts-toolbar label { color:var(--ink-soft); font-size:12px; font-weight:650; }
-#page-alerts .alerts-toolbar select { min-width:190px; min-height:40px; }
-#page-alerts #alerts-table table { min-width:900px; }
-#page-alerts #alerts-table th { padding:12px 14px; }
-#page-alerts #alerts-table td { padding:14px; vertical-align:top; }
-#page-alerts #alerts-table td:first-child { min-width:310px; max-width:430px; }
-#page-alerts #alerts-table td:nth-child(2) { min-width:130px; }
-#page-alerts #alerts-table td:nth-child(3) { min-width:170px; }
-#page-alerts #alerts-table td:last-child { min-width:210px; }
-#page-alerts .alert-incident { display:grid; gap:6px; }
-#page-alerts .alert-incident > strong { color:var(--ink); font-size:12px; letter-spacing:.2px; }
-#page-alerts .alert-incident > span:not(.muted) { color:var(--ink-soft); font-size:13px; line-height:1.45; }
-#page-alerts .alert-incident .muted { font-size:11px; line-height:1.45; }
-#page-alerts .alert-state { display:flex; flex-direction:column; align-items:flex-start; gap:7px; }
-#page-alerts .alert-state .tag { border-radius:999px; padding:5px 9px; }
-#page-alerts .alert-identifiers { display:grid; gap:4px; }
-#page-alerts .alert-identifiers code { max-width:190px; overflow-wrap:anywhere; font-size:10px; }
-#page-alerts .alert-evidence { margin-top:3px; }
-#page-alerts .alert-evidence summary { color:var(--action); font-size:11px; font-weight:700; }
-#page-alerts .alert-evidence-grid { display:grid; grid-template-columns:100px minmax(0,1fr); gap:6px 10px; margin:10px 0; font-size:11px; }
-#page-alerts .alert-evidence-grid > span:nth-child(odd) { color:var(--muted); }
-#page-alerts .alert-evidence-grid code { overflow-wrap:anywhere; }
-#page-alerts .alert-evidence pre { max-width:420px; max-height:220px; overflow:auto; padding:10px; border:1px solid var(--line); border-radius:6px; background:#f5f7f4; font-size:10px; }
-#page-alerts .alert-actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; min-width:0; }
-#page-alerts .alert-actions button { min-height:34px; justify-content:center; padding:6px 8px; font-size:10px; white-space:normal; }
-#page-alerts .alerts-pagination { display:flex; align-items:center; gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
-#page-alerts .alerts-pagination span { margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; }
-@media(max-width:900px) {
-  #page-alerts .alerts-intro { flex-wrap:wrap; }
-}
-@media(max-width:680px) {
-  #page-alerts .severity-key { width:100%; }
-  #page-alerts .alerts-toolbar { align-items:flex-start; flex-direction:column; }
-  #page-alerts .alerts-toolbar select { width:100%; }
-  #page-alerts .alerts-pagination { flex-wrap:wrap; }
-  #page-alerts .alerts-pagination span { width:100%; margin:3px 0 0; }
-}
-
-
-/* Session review — operational timeline and lifecycle hierarchy */
-#page-sessions .sessions-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:18px; margin-bottom:12px; }
-#page-sessions .sessions-heading p { max-width:760px; margin:0; line-height:1.55; }
-#page-sessions .sessions-heading .snapshot-kind { flex:0 0 auto; }
-#page-sessions .sessions-guidance {
-  display:flex; align-items:flex-start; gap:10px; margin:0 0 16px; padding:10px 0;
-  border-top:1px solid var(--line); border-bottom:1px solid var(--line);
-  border-radius:0; background:transparent; color:var(--muted); font-size:12px; line-height:1.5;
-}
-#page-sessions .sessions-guidance .ll-icon {
-  flex:0 0 30px; width:30px; height:30px; display:grid; place-items:center;
-  border-radius:8px; background:var(--accent-soft); color:var(--action);
-}
-#page-sessions #sessions-table table { min-width:940px; }
-#page-sessions #sessions-table th { padding:12px 14px; }
-#page-sessions #sessions-table td { padding:14px; vertical-align:middle; }
-#page-sessions #sessions-table td:first-child { min-width:150px; }
-#page-sessions #sessions-table td:nth-child(2) { min-width:190px; }
-#page-sessions #sessions-table td:nth-child(3) { min-width:190px; }
-#page-sessions #sessions-table td:nth-child(4) { min-width:190px; }
-#page-sessions #sessions-table td:last-child { min-width:105px; }
-#page-sessions .session-identity, #page-sessions .session-context,
-#page-sessions .session-timeline, #page-sessions .session-lifecycle {
-  display:grid; align-content:start; gap:5px;
-}
-#page-sessions .session-identity strong,
-#page-sessions .session-context strong,
-#page-sessions .session-timeline strong { color:var(--ink); font-size:12px; }
-#page-sessions .session-identity code,
-#page-sessions .session-context code { max-width:210px; overflow-wrap:anywhere; font-size:10px; }
-#page-sessions .session-context .muted,
-#page-sessions .session-timeline .muted,
-#page-sessions .session-lifecycle .muted { color:var(--muted); font-size:11px; line-height:1.45; }
-#page-sessions .session-lifecycle .tag { width:max-content; border-radius:999px; padding:5px 9px; }
-#page-sessions #sessions-table td:last-child button { min-height:36px; border-radius:7px; font-size:11px; }
-#page-sessions .sessions-pagination {
-  display:flex; align-items:center; gap:8px; margin-top:14px; padding-top:12px;
-  border-top:1px solid var(--line);
-}
-#page-sessions .sessions-pagination span { margin-left:auto; font-size:12px; font-variant-numeric:tabular-nums; }
-@media(max-width:900px) {
-  #page-sessions .sessions-heading { flex-wrap:wrap; }
-}
-@media(max-width:680px) {
-  #page-sessions .sessions-pagination { flex-wrap:wrap; }
-  #page-sessions .sessions-pagination span { width:100%; margin:3px 0 0; }
-}
-
-
-/* Overview — editorial hierarchy for operational summary */
-#page-overview .overview-metrics {
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:12px;
-  margin:0 0 26px;
-}
-#page-overview .stat {
-  position:relative;
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  align-content:space-between;
-  gap:9px 12px;
-  min-height:122px;
-  padding:17px 18px;
-  border:1px solid var(--line);
-  border-radius:10px;
-  background:var(--surface);
-}
-#page-overview .stat small { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:11px; font-weight:650; letter-spacing:.1px; }
-#page-overview .stat .stat-icon { width:28px; height:28px; display:grid; place-items:center; border-radius:8px; background:var(--surface-soft); color:var(--action); }
-#page-overview .stat strong { grid-column:1; margin:0; color:var(--ink); font-size:30px; line-height:1.1; font-weight:730; font-variant-numeric:tabular-nums; letter-spacing:-1px; }
-#page-overview .stat .stat-meta { grid-column:1 / -1; color:var(--muted); font-size:11px; }
-#page-overview .stat-security { background:#f1f5ef; border-color:#dce6d9; }
-#page-overview .stat-security .stat-status { color:#31583a; font-size:22px; letter-spacing:-.5px; }
-#page-overview .overview-snapshot {
-  margin:0;
-  padding:22px 0 20px;
-  border:0;
-  border-top:1px solid var(--line);
-  border-radius:0;
-  background:transparent;
-  box-shadow:none;
-}
-#page-overview .overview-panel-heading { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
-#page-overview .overview-panel-heading h2 { margin:0 0 5px; font-size:17px; letter-spacing:-.3px; }
-#page-overview .overview-panel-heading p { max-width:740px; margin:0; font-size:12px; line-height:1.55; }
-#page-overview .snapshot-kind { flex:0 0 auto; border-radius:999px; padding:5px 10px; background:var(--surface-soft); color:var(--ink-soft); font-size:10px; font-weight:700; }
-#page-overview #overview-chart { min-height:140px; margin:18px 0 8px; padding:4px 0; }
-#page-overview .overview-footnote { display:flex; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--line); }
-#page-overview .overview-footnote .ll-icon { color:var(--muted); }
-#page-overview .overview-trace { margin:7px 0 0; font-size:10px; }
-#page-overview .overview-controls {
-  display:grid;
-  grid-template-columns:minmax(180px,.65fr) repeat(2,minmax(0,1fr));
-  align-items:start;
-  gap:14px;
-  margin:4px 0 0;
-  padding:20px 0 0;
-  border:0;
-  border-top:1px solid var(--line);
-  border-radius:0;
-  background:transparent;
-  box-shadow:none;
-}
-#page-overview .overview-controls h2 { margin:3px 0 0; font-size:14px; }
-#page-overview .control-note { display:flex; align-items:flex-start; gap:10px; min-width:0; padding:0; border:0; background:transparent; }
-#page-overview .control-note > .ll-icon { flex:0 0 28px; width:28px; height:28px; display:grid; place-items:center; border-radius:8px; background:var(--accent-soft); color:var(--action); }
-#page-overview .control-note strong { display:block; margin:1px 0 4px; color:var(--ink); font-size:12px; }
-#page-overview .control-note p { margin:0; font-size:11px; line-height:1.5; }
-@media(max-width:900px) {
-  #page-overview .overview-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); }
-  #page-overview .overview-controls { grid-template-columns:1fr 1fr; }
-  #page-overview .overview-controls h2 { grid-column:1 / -1; }
-}
-@media(max-width:620px) {
-  #page-overview .overview-metrics { grid-template-columns:1fr 1fr; }
-  #page-overview .overview-panel-heading { flex-wrap:wrap; }
-  #page-overview .overview-controls { grid-template-columns:1fr; gap:13px; }
-  #page-overview .overview-controls h2 { grid-column:auto; }
-}
-@media(max-width:420px) {
-  #page-overview .overview-metrics { grid-template-columns:1fr; }
-}
-
-
-/* Distinct audit and error review layouts */
-#audit-table table { min-width: 980px; }
-#errors-table table { min-width: 820px; }
-#errors-table th:first-child, #errors-table td:first-child { min-width: 125px; }
-#errors-table td:nth-child(2) { min-width: 220px; }
-#errors-table td:nth-child(3) { min-width: 190px; }
-#errors-table td:nth-child(4) { min-width: 150px; }
-#errors-table .event-summary strong { color: #8e3028; }
-#errors-table .event-trace code { max-width: 210px; }
-#errors-table details summary { cursor: pointer; color: var(--ink-soft); font-weight: 650; }
-#errors-table details pre { max-width: min(560px,70vw); max-height: 260px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }/* Admin MFA gate — compact, accessible authentication workspace */
-#mfa-view { width:min(100% - 32px, 520px); margin:48px auto; }
-#mfa-view .mfa-section { margin-top:20px; padding-top:18px; border-top:1px solid var(--line); }
-#mfa-view .mfa-section h2 { margin:0 0 8px; font-size:17px; }
-#mfa-view .mfa-help { margin:0 0 16px; color:var(--muted); font-size:13px; line-height:1.55; }
-#mfa-view .mfa-code { letter-spacing:.28em; font-variant-numeric:tabular-nums; max-width:220px; }
-#mfa-view .mfa-qr-wrap { display:grid; justify-items:start; gap:10px; margin:16px 0; }
-#mfa-view .mfa-qr { width:190px; height:190px; max-width:100%; object-fit:contain; padding:10px; border:1px solid var(--line); border-radius:8px; background:#fff; }
-#mfa-view .mfa-secret { display:block; max-width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:7px; background:var(--surface-soft); overflow-wrap:anywhere; font-size:12px; }
-#mfa-view .mfa-check { display:flex; align-items:flex-start; gap:9px; margin:14px 0; color:var(--ink-soft); font-size:12px; line-height:1.5; }
-#mfa-view .mfa-check input { flex:0 0 auto; width:16px; min-height:16px; margin:2px 0 0; }
-#mfa-view .mfa-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
-#mfa-view .mfa-actions button { flex:1 1 160px; }
-#mfa-view .mfa-factor-list { display:grid; gap:0; border-top:1px solid var(--line); }
-#mfa-view .mfa-recovery-receipt { display:grid; gap:9px; margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
-#mfa-view #mfa-recovery-ticket { width:100%; }
-#mfa-view .mfa-factor-row { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px 0; border-bottom:1px solid var(--line); }
-#mfa-view .mfa-factor-name { display:block; color:var(--ink); font-size:13px; font-weight:650; overflow-wrap:anywhere; }
-#mfa-view .mfa-factor-status { display:block; margin-top:3px; color:var(--muted); font-size:11px; }
-#mfa-view .mfa-factor-row button { flex:0 0 auto; }
-#session-tools:not(.hidden) { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex-wrap:wrap; }
-.tab .nav-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;margin-left:auto;border-radius:999px;background:#9b332b;color:#fff;font-size:10px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}.tab .nav-count.hidden{display:none}
-</style>
 <link rel="stylesheet" href="./material3.css">
 </head>
 <body>
-<header class="top"><div><div class="brand"><span class="brand-mark ll-icon" data-icon="lifelink" data-icon-size="23"></span><span>LifeLink <span>/ Admin</span></span></div><small>Restricted operations console</small></div><div id="session-tools" class="hidden"><button id="manage-mfa" class="secondary" type="button">Authenticators</button><button id="signout" class="secondary"><span class="ll-icon" data-icon="logout"></span>Sign out</button></div></header>
+<header class="top"><div><div class="brand"><span class="brand-mark ll-icon" data-icon="lifelink" data-icon-size="23"></span><span>LifeLink <span>/ Admin</span></span></div></div><div id="session-tools" class="hidden"><button id="manage-mfa" class="secondary" type="button">Authenticators</button><button type="button" id="signout" class="secondary"><span class="ll-icon" data-icon="logout"></span>Sign out</button></div></header>
 <main id="login-view" class="login">
  <div class="eyebrow">Administrator access</div><h1>Administrator sign-in</h1><p class="muted">Sign in with your LifeLink account. Admin access is verified by the server; public registration never grants it.</p>
  <label for="email">Email</label><input id="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" aria-describedby="email-help" required><p id="email-help" class="field-help">Use the email address associated with your LifeLink account.</p>
  <label for="password">Password</label><input id="password" type="password" autocomplete="current-password" aria-describedby="password-help" required><p id="password-help" class="field-help">Admin access is checked by the server after sign-in.</p>
- <button id="signin" type="button" style="width:100%;margin-top:20px">Sign in</button>
+ <button id="signin" type="button">Sign in</button>
  <a href="#" id="forgot-password" class="link">Forgot password?</a>
- <section id="recovery-view" class="hidden" aria-live="polite"><h2 id="recovery-title" style="font-size:19px;margin:22px 0 6px">Reset your password</h2><p id="recovery-help" class="muted small">Enter your account email and we will send a secure password-reset link.</p><div id="recovery-email-wrap"><label for="recovery-email">Account email</label><input id="recovery-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" aria-describedby="recovery-email-help"><p id="recovery-email-help" class="field-help">We will send a reset link if the account is eligible.</p></div><div id="new-password-wrap" class="hidden"><label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="new-password-help"><p id="new-password-help" class="field-help">Use at least 8 characters and choose a password you do not use elsewhere.</p><label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="confirm-password-help"><p id="confirm-password-help" class="field-help">Enter the same password again to confirm it.</p></div><button id="recovery-submit" type="button" style="width:100%;margin-top:14px">Send reset link</button><button id="recovery-cancel" type="button" class="secondary" style="width:100%;margin-top:8px">Back to sign in</button></section>
+ <section id="recovery-view" class="hidden" aria-live="polite"><h2 id="recovery-title">Reset your password</h2><p id="recovery-help" class="muted small">Enter your account email and we will send a secure password-reset link.</p><div id="recovery-email-wrap"><label for="recovery-email">Account email</label><input id="recovery-email" type="email" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" aria-describedby="recovery-email-help"><p id="recovery-email-help" class="field-help">We will send a reset link if the account is eligible.</p></div><div id="new-password-wrap" class="hidden"><label for="new-password">New password</label><input id="new-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="new-password-help"><p id="new-password-help" class="field-help">Use at least 8 characters and choose a password you do not use elsewhere.</p><label for="confirm-password">Confirm new password</label><input id="confirm-password" type="password" autocomplete="new-password" minlength="8" aria-describedby="confirm-password-help"><p id="confirm-password-help" class="field-help">Enter the same password again to confirm it.</p></div><button id="recovery-submit" type="button">Send reset link</button><button id="recovery-cancel" type="button" class="secondary">Back to sign in</button></section>
  <div id="login-message" class="notice hidden" role="status" aria-live="polite"></div>
  <p class="foot">Your session token stays in memory for this tab and is cleared when you sign out or close it. Admin rights are verified server-side.</p>
 </main>
@@ -1950,7 +33,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <label for="mfa-factor-name">Authenticator name</label>
   <input id="mfa-factor-name" type="text" maxlength="64" autocomplete="off" placeholder="e.g. Primary authenticator">
   <label id="mfa-backup-device-wrap" class="mfa-check hidden"><input id="mfa-backup-device" type="checkbox"><span>I am setting this backup authenticator up on a separate device or in a separately protected authenticator vault.</span></label>
-  <button id="mfa-enroll-start" type="button" style="width:100%;margin-top:12px">Generate setup QR code</button>
+  <button id="mfa-enroll-start" type="button">Generate setup QR code</button>
   <div id="mfa-qr-wrap" class="mfa-qr-wrap hidden"><img id="mfa-qr" class="mfa-qr" alt="Authenticator setup QR code"><div><strong class="small">Manual setup key</strong><code id="mfa-secret" class="mfa-secret"></code></div><p class="mfa-help">Do not share or screenshot this key. Enter the six-digit code from your authenticator app below to verify this device.</p></div>
   <label for="mfa-enroll-code">Authenticator code</label>
   <input id="mfa-enroll-code" class="mfa-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000" disabled>
@@ -1973,44 +56,34 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="mfa-recovery-receipt"><label for="mfa-recovery-ticket">Incident ticket reference</label><input id="mfa-recovery-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><button id="mfa-recovery-record" type="button" class="secondary">Record reconciliation receipt</button><p class="mfa-help">This records a receipt only. LifeLink does not approve the recovery or verify operator identities. Two authorized operators must independently reconcile the ticket and Supabase Auth audit log before recovery is considered complete.</p></div>
  </section>
  <div id="mfa-message" class="notice hidden" role="status" aria-live="polite"></div>
- <button id="mfa-audit-retry" type="button" class="secondary hidden" style="width:100%;margin-top:12px">Retry authenticator verification record</button>
- <button id="mfa-cancel" type="button" class="secondary" style="width:100%;margin-top:16px">Cancel and return to sign in</button>
+ <button id="mfa-audit-retry" type="button" class="secondary hidden">Retry authenticator verification record</button>
+ <button id="mfa-cancel" type="button" class="secondary">Cancel and return to sign in</button>
  <p class="foot">Authenticator secrets and session tokens are kept in memory only. Register a separate backup authenticator before continuing.</p>
 </main>
 <main id="app-view" class="wrap hidden">
- <div class="headrow"><div><div class="eyebrow" id="page-eyebrow">Operations overview</div><h1 id="page-title" tabindex="-1" aria-live="polite" aria-atomic="true">Admin dashboard</h1><div id="identity" class="muted small"></div></div><div class="actions"><button id="refresh" class="secondary"><span class="ll-icon" data-icon="refresh"></span>Refresh data</button></div></div>
- <div class="console-layout"><aside class="sidebar" aria-label="Admin navigation"><input id="nav-collapse" class="nav-collapse-control" type="checkbox" aria-label="Expand navigation labels" aria-expanded="false" aria-controls="admin-nav"><label class="nav-toggle" for="nav-collapse" title="Expand or collapse navigation"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 18.5h16M9 5.5v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Navigation</span></label><nav id="admin-nav" class="tabs" aria-label="Admin sections"><div class="nav-group" role="heading" aria-level="2">Workspace</div><button class="tab active" title="Overview" aria-label="Overview" data-page="overview" aria-current="page" aria-controls="page-overview"><span class="ll-icon" data-icon="dashboard"></span><span>Overview</span></button><button class="tab" title="User management" aria-label="User management" data-page="users" aria-controls="page-users"><span class="ll-icon" data-icon="users"></span><span>User management</span></button><button class="tab" title="Analytics" aria-label="Analytics" data-page="analytics" aria-controls="page-analytics"><span class="ll-icon" data-icon="analytics"></span><span>Analytics</span></button><div class="nav-group" role="heading" aria-level="2">Security center</div><button class="tab" title="Security alerts" aria-label="Security alerts" data-page="alerts" aria-controls="page-alerts"><span class="ll-icon" data-icon="securityAlerts"></span><span>Security alerts</span><span id="security-alert-count" class="nav-count hidden" aria-hidden="true"></span></button><button class="tab" title="User sessions" aria-label="User sessions" data-page="sessions" aria-controls="page-sessions"><span class="ll-icon" data-icon="sessions"></span><span>User sessions</span></button><button class="tab" title="Audit activity" aria-label="Audit activity" data-page="audit" aria-controls="page-audit"><span class="ll-icon" data-icon="audit"></span><span>Audit activity</span></button><button class="tab" title="Application errors" aria-label="Application errors" data-page="errors" aria-controls="page-errors"><span class="ll-icon" data-icon="systemErrors"></span><span>Application errors</span></button><div class="nav-group" role="heading" aria-level="2">Preferences</div><button class="tab" title="Settings" aria-label="Settings" data-page="settings" aria-controls="page-settings"><span class="ll-icon" data-icon="settings"></span><span>Settings</span></button></nav></aside><div class="content-area">
+ <div class="headrow"><div><div class="eyebrow" id="page-eyebrow">Operations overview</div><h1 id="page-title" tabindex="-1" aria-live="polite" aria-atomic="true">Admin dashboard</h1><div id="identity" class="muted small"></div></div><div class="actions"><button type="button" id="refresh" class="secondary"><span class="ll-icon" data-icon="refresh"></span>Refresh data</button></div></div>
+ <div class="console-layout"><aside class="sidebar" aria-label="Admin navigation"><input id="nav-collapse" class="nav-collapse-control" type="checkbox" checked aria-label="Toggle navigation labels" aria-controls="admin-nav"><label class="nav-toggle" for="nav-collapse" title="Toggle navigation labels"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5.5h16M4 18.5h16M9 5.5v13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Navigation</span></label><nav id="admin-nav" class="tabs" aria-label="Admin sections"><div class="nav-group" role="heading" aria-level="2">Workspace</div><button type="button" class="tab active" title="Overview" aria-label="Overview" data-page="overview" aria-current="page" aria-controls="page-overview"><span class="ll-icon" data-icon="dashboard"></span><span>Overview</span></button><button type="button" class="tab" title="User management" aria-label="User management" data-page="users" aria-controls="page-users"><span class="ll-icon" data-icon="users"></span><span>User management</span></button><button type="button" class="tab" title="Analytics" aria-label="Analytics" data-page="analytics" aria-controls="page-analytics"><span class="ll-icon" data-icon="analytics"></span><span>Analytics</span></button><div class="nav-group" role="heading" aria-level="2">Security center</div><button type="button" class="tab" title="Security alerts" aria-label="Security alerts" data-page="alerts" aria-controls="page-alerts"><span class="ll-icon" data-icon="securityAlerts"></span><span>Security alerts</span><span id="security-alert-count" class="nav-count hidden" aria-hidden="true"></span></button><button type="button" class="tab" title="User sessions" aria-label="User sessions" data-page="sessions" aria-controls="page-sessions"><span class="ll-icon" data-icon="sessions"></span><span>User sessions</span></button><button type="button" class="tab" title="Audit activity" aria-label="Audit activity" data-page="audit" aria-controls="page-audit"><span class="ll-icon" data-icon="audit"></span><span>Audit activity</span></button><button type="button" class="tab" title="Application errors" aria-label="Application errors" data-page="errors" aria-controls="page-errors"><span class="ll-icon" data-icon="systemErrors"></span><span>Application errors</span></button><div class="nav-group" role="heading" aria-level="2">Preferences</div><button type="button" class="tab" title="Settings" aria-label="Settings" data-page="settings" aria-controls="page-settings"><span class="ll-icon" data-icon="settings"></span><span>Settings</span></button></nav></aside><div class="content-area">
  <section id="page-overview" aria-labelledby="page-title">
   <div class="grid overview-metrics" aria-label="Platform summary">
    <div class="stat"><small><span class="stat-icon ll-icon" data-icon="usersRound" aria-hidden="true"></span>Registered profiles</small><strong id="stat-users" aria-live="polite">—</strong><span class="stat-meta">Current account total</span></div>
    <div class="stat"><small><span class="stat-icon ll-icon" data-icon="inbox" aria-hidden="true"></span>Requests</small><strong id="stat-requests" aria-live="polite">—</strong><span class="stat-meta">Current request total</span></div>
-   <div class="stat stat-security"><small><span class="stat-icon ll-icon" data-icon="shieldCheck" aria-hidden="true"></span>API authorization</small><strong class="stat-status">Verified</strong><span class="stat-meta">Protected dashboard request accepted</span></div>
+   <div class="stat"><small><span class="stat-icon ll-icon" data-icon="securityAlerts" aria-hidden="true"></span>Open security alerts</small><strong id="stat-alerts" aria-live="polite">—</strong><span class="stat-meta">Alerts awaiting investigation</span></div>
   </div>
   <div class="panel overview-snapshot">
-   <div class="overview-panel-heading"><div><h2>Platform snapshot</h2><p class="muted small">Current totals returned by the admin API. This is a point-in-time snapshot, not a historical trend or activity chart.</p></div><span class="snapshot-kind">Current totals</span></div>
+   <div class="overview-panel-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="activity" aria-hidden="true"></span>Platform snapshot</h2><p class="muted small">Current totals returned by the admin API. This is a point-in-time snapshot, not a historical trend or activity chart.</p></div><span class="snapshot-kind">Current totals</span></div>
    <div id="overview-chart" role="img" aria-label="Current counts of registered profiles and requests"><div class="empty">Loading record totals…</div></div>
    <div class="overview-footnote"><span class="ll-icon" data-icon="clock" aria-hidden="true"></span><span class="small muted" id="overview-chart-caption">Waiting for the latest dashboard response.</span></div>
    <p id="generated" class="small muted overview-trace" aria-live="polite"></p>
   </div>
-  <div class="panel overview-controls">
-   <h2>Administrative safeguards</h2>
-   <div class="control-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Protected administration</strong><p class="muted small">Admin access is verified by the API on protected requests.</p></div></div>
-   <div class="control-note"><span class="ll-icon" data-icon="audit" aria-hidden="true"></span><div><strong>Accountability</strong><p class="muted small">Capability changes are audited, and audit records are read-only.</p></div></div>
-  </div>
  </section>
- <section id="page-analytics" aria-labelledby="page-title" class="panel hidden">
-  <div class="analytics-heading"><div><p class="muted small">A compact view of the latest audit sample. Use Audit activity for searchable records and complete paginated review.</p></div><span class="snapshot-kind">Sample-based</span></div>
-  <div class="analytics-notice"><span class="ll-icon" data-icon="info" aria-hidden="true"></span><div><strong class="small">Reporting scope</strong><p class="muted small">This view requests at most 100 recent audit events. Counts and charts describe only those returned records, not all platform activity or a guaranteed seven-day history.</p></div></div>
+ <section id="page-analytics" aria-labelledby="page-title" class="hidden">
+  <div class="analytics-heading"><span class="snapshot-kind">Latest audit sample</span></div>
+  <p class="analytics-scope muted small">Based on up to 100 recent audit events; this is a sample, not a complete activity history.</p>
   <div id="analytics-summary" class="grid analytics-metrics" aria-label="Audit sample summary"></div><p id="analytics-generated" class="muted small analytics-generated" aria-live="polite">Sample retrieval time will appear after loading.</p>
-  <div class="panel analytics-chart-panel"><div class="analytics-section-heading"><div><h2>Events by day</h2><p class="muted small">Last 7 local calendar days within the latest returned sample. Older sampled events are excluded from this chart.</p></div></div><div id="analytics-chart" role="img" aria-label="Audit event counts by day within the latest returned sample"><div class="empty">Loading analytics…</div></div></div>
-  <div class="panel analytics-actions-panel"><div class="analytics-section-heading"><div><h2>Most frequent actions</h2><p class="muted small">Top action names in the same sample, ranked by count.</p></div></div><div id="analytics-actions"><div class="empty">Loading action summary…</div></div></div>
+  <div class="panel analytics-chart-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="calendar" aria-hidden="true"></span>Events by day</h2><p class="muted small">Last 7 local calendar days within the latest returned sample. Older sampled events are excluded from this chart.</p></div></div><div id="analytics-chart" role="img" aria-label="Audit event counts by day within the latest returned sample"><div class="empty">Loading analytics…</div></div></div>
+  <div class="panel analytics-actions-panel"><div class="analytics-section-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="chart" aria-hidden="true"></span>Most frequent actions</h2><p class="muted small">Top action names in the same sample, ranked by count.</p></div></div><div id="analytics-actions"><div class="empty">Loading action summary…</div></div></div>
  </section>
- <section id="page-roles" aria-labelledby="page-title" class="panel hidden">
-  <div class="roles-heading"><div><p class="muted small">Review role definitions and their permission mappings. This catalog is read-only; it does not show user assignments or change access.</p></div><span class="snapshot-kind">Definitions only</span></div>
-  <div class="roles-guidance"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Role definitions do not grant Admin console access.</strong> The catalog includes app-level and administrative permission templates, but it does not show which accounts hold them. Protected console access is independently checked against the server-managed Admin allowlist; elevated role assignment is separately restricted.</div></div>
-  <div id="roles-table" class="tablewrap" aria-live="polite"><div class="empty">Select Role registry to load configured roles and permissions.</div></div>
- </section>
- <section id="page-users" aria-labelledby="page-title" class="panel hidden"><div class="users-intro"><div><p class="muted small">Review account identity, profile role, and app access. Requester and Donor capabilities are managed here; administrator access is verified separately by the server and cannot be granted from this screen.</p></div><div class="users-legend" aria-label="Capability status legend"><span class="tag success">Enabled</span><span class="tag">Disabled</span></div></div><div class="users-guide"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Capability changes are audited.</strong> The profile role is separate from the Requester and Donor capability switches. Search and CSV export apply to the records on the current page.</div></div><div id="users-table" class="tablewrap"><div class="empty">Loading users…</div></div><div class="actions users-pagination"><button id="users-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="users-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="users-page" class="muted small" aria-live="polite"></span></div></section>
+ <section id="page-users" aria-labelledby="page-title" class="panel hidden"><div class="users-intro"><div><p class="muted small">Review account identity, profile role, and app access. Requester and Donor capabilities are managed here; administrator access is verified separately by the server and cannot be granted from this screen.</p></div><div class="users-legend" aria-label="Capability status legend"><span class="tag success">Enabled</span><span class="tag">Disabled</span></div></div><div class="users-guide"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><div><strong>Capability changes are audited.</strong> The profile role is separate from the Requester and Donor capability switches. Search and CSV export apply to the records on the current page.</div></div><div id="users-table" class="tablewrap"><div class="empty">Loading users…</div></div><div class="actions users-pagination"><button type="button" id="users-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button type="button" id="users-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="users-page" class="muted small" aria-live="polite"></span></div></section>
  <section id="page-audit" aria-labelledby="page-title" class="panel hidden">
   <div class="audit-heading"><div><p class="muted small">Read-only record of administrative and platform events. Use exact action names or correlation IDs to trace related activity.</p></div><span class="snapshot-kind">Read only</span></div>
   <div class="table-toolbar audit-toolbar">
@@ -2024,25 +97,25 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   </div>
   <p class="muted small audit-filter-note" id="audit-filter-note" aria-live="polite">Showing all audit actions.</p>
   <div id="audit-table" class="tablewrap" aria-live="polite"><div class="empty">Select Audit activity to load events.</div></div>
-  <div class="actions audit-pagination"><button id="audit-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="audit-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="audit-page" class="muted small" aria-live="polite"></span></div>
+  <div class="actions audit-pagination"><button type="button" id="audit-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button type="button" id="audit-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="audit-page" class="muted small" aria-live="polite"></span></div>
  </section>
  <section id="page-sessions" aria-labelledby="page-title" class="panel hidden">
   <div class="sessions-heading"><div><p class="muted small">Review sessions observed by the LifeLink API, including device context, activity, and expiry. This is not a complete Supabase Auth session inventory; revocation blocks subsequent protected API requests.</p></div><span class="snapshot-kind">Access control</span></div>
   <div class="sessions-guidance"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span class="small">Only revoke a session when you have verified the account and session context. Revocation cannot be undone from this screen.</span></div>
   <div class="table-toolbar sessions-toolbar"><label class="small" for="sessions-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="sessions-correlation-filter" type="search" maxlength="80" placeholder="Filter related session activity" autocomplete="off"></div></div>
   <div id="sessions-table" class="tablewrap" aria-live="polite"><div class="empty">Select Sessions to load records.</div></div>
-  <div class="actions sessions-pagination"><button id="sessions-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="sessions-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="sessions-page" class="muted small" aria-live="polite"></span></div>
+  <div class="actions sessions-pagination"><button type="button" id="sessions-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button type="button" id="sessions-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="sessions-page" class="muted small" aria-live="polite"></span></div>
  </section>
- <section id="page-alerts" aria-labelledby="page-title" class="panel hidden">
-  <div class="role-integrity-section" id="mfa-recovery-approval-panel"><div class="overview-panel-heading"><div><h2>Administrator MFA recovery approval</h2><p class="muted small">Submit one operator approval for another administrator. A separate allowlisted administrator must submit the second approval. Approvals expire after 24 hours and are consumed once by the recovering account.</p></div><span class="snapshot-kind">Two-person control</span></div><label for="recovery-target-admin-id">Recovering administrator Auth user ID</label><input id="recovery-target-admin-id" type="text" maxlength="36" autocomplete="off" placeholder="UUID of the administrator being recovered"><label for="recovery-approval-ticket">Incident ticket reference</label><input id="recovery-approval-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><div class="actions" style="margin-top:12px"><button id="recovery-approval-submit" type="button">Submit my operator approval</button><span id="recovery-approval-message" class="muted small" role="status" aria-live="polite"></span></div></div>
+ <section id="page-alerts" aria-labelledby="page-title" class="hidden">
+  <div class="role-integrity-section" id="mfa-recovery-approval-panel"><div class="overview-panel-heading"><div><h2>Administrator MFA recovery approval</h2><p class="muted small">Submit one operator approval for another administrator. A separate allowlisted administrator must submit the second approval. Approvals expire after 24 hours and are consumed once by the recovering account.</p></div><span class="snapshot-kind">Two-person control</span></div><label for="recovery-target-admin-id">Recovering administrator Auth user ID</label><input id="recovery-target-admin-id" type="text" maxlength="36" autocomplete="off" placeholder="UUID of the administrator being recovered"><label for="recovery-approval-ticket">Incident ticket reference</label><input id="recovery-approval-ticket" type="text" maxlength="64" autocomplete="off" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" placeholder="e.g. SEC-2026-104"><div class="actions recovery-approval-actions"><button id="recovery-approval-submit" type="button">Submit my operator approval</button><span id="recovery-approval-message" class="muted small" role="status" aria-live="polite"></span></div></div>
   
-  <div class="alerts-intro"><div><p class="muted small">Incidents are deduplicated. Assess severity first, then review investigation status and supporting evidence before changing an incident.</p></div><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
+  <div class="alerts-intro"><div class="severity-key" role="group" aria-label="Severity levels"><span class="tag severity-critical">Critical</span><span class="tag severity-high">High</span><span class="tag severity-medium">Medium</span><span class="tag severity-low">Low</span></div></div><p class="alerts-scope-note"><span class="ll-icon" data-icon="shieldCheck" aria-hidden="true"></span><span>Severity describes potential impact; status describes investigation progress. They are independent fields. Status actions below update investigation progress only.</span></p>
   
-  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Background push delivery</h2><p class="muted small">Durable queue state and provider outcomes, plus current API-process worker liveness. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
-  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS incident timeline</h2><p class="muted small">IDS and RBAC alerts, role-policy findings, restriction creation/restoration/expiry, and blocked access attempts in one chronological view.</p></div><span class="snapshot-kind">Unified event history</span></div><div class="table-toolbar"><label class="small" for="ips-incident-user-filter">Account UUID</label><input id="ips-incident-user-filter" type="text" maxlength="36" placeholder="Filter by account UUID"><label class="small" for="ips-incident-session-filter">Session ID</label><input id="ips-incident-session-filter" type="search" maxlength="128" placeholder="Filter by observed session"><button id="ips-incident-filter-apply" class="secondary" type="button">Apply</button><button id="ips-incident-filter-clear" class="secondary" type="button">Clear</button></div><div id="ips-incident-timeline" class="tablewrap" aria-live="polite"><div class="empty">Loading IPS incident history…</div></div><div class="table-pagination"><button id="ips-incident-prev" class="secondary" type="button" disabled>Previous</button><span id="ips-incident-page" class="muted small">Latest events</span><button id="ips-incident-next" class="secondary" type="button" disabled>Next</button></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="bell" aria-hidden="true"></span>Background push delivery</h2><p class="muted small">Durable queue state and provider outcomes, plus current API-process worker liveness. Notification content is intentionally generic.</p></div><span class="snapshot-kind">Delivery telemetry</span></div><div id="push-delivery-health" class="tablewrap" aria-live="polite"><div class="empty">Loading push delivery health…</div></div></div>
+  <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="shieldAlert" aria-hidden="true"></span>IDS/IPS incident timeline</h2><p class="muted small">IDS and RBAC alerts, role-policy findings, restriction creation/restoration/expiry, and blocked access attempts in one chronological view.</p></div><span class="snapshot-kind">Unified event history</span></div><div class="table-toolbar"><label class="small" for="ips-incident-user-filter">Account UUID</label><input id="ips-incident-user-filter" type="text" maxlength="36" placeholder="Filter by account UUID"><label class="small" for="ips-incident-session-filter">Session ID</label><input id="ips-incident-session-filter" type="search" maxlength="128" placeholder="Filter by observed session"><button id="ips-incident-filter-apply" class="secondary" type="button">Apply</button><button id="ips-incident-filter-clear" class="secondary" type="button">Clear</button></div><div id="ips-incident-timeline" class="tablewrap" aria-live="polite"><div class="empty">Loading IPS incident history…</div></div><div class="table-pagination"><button id="ips-incident-prev" class="secondary" type="button" disabled>Previous</button><span id="ips-incident-page" class="muted small">Latest events</span><button id="ips-incident-next" class="secondary" type="button" disabled>Next</button></div></div>
   <div class="table-toolbar alerts-toolbar"><label class="small" for="alert-status-filter">Investigation status</label><select id="alert-status-filter" aria-label="Filter security alerts by investigation status"><option value="">All statuses</option><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option></select><label class="small" for="alert-rule-filter">Detection rule</label><select id="alert-rule-filter" aria-label="Filter security alerts by detection rule"><option value="">All rules</option><option value="IDS-03">IDS-03</option><option value="IDS-04">IDS-04</option><option value="IDS-05">IDS-05</option><option value="IDS-06">IDS-06</option><option value="IDS-07">IDS-07</option><option value="IDS-08">IDS-08</option><option value="IDS-09">IDS-09</option><option value="IDS-10">IDS-10</option><option value="IDS-11">IDS-11</option><option value="IDS-12">IDS-12</option><option value="RBAC-01">RBAC-01</option><option value="RBAC-02">RBAC-02</option></select><label class="small" for="alert-severity-filter">Severity</label><select id="alert-severity-filter" aria-label="Filter security alerts by severity"><option value="">All severities</option><option value="critical">Critical</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select><label class="small" for="alerts-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="alerts-correlation-filter" type="search" maxlength="80" placeholder="Find an incident by correlation ID" autocomplete="off"></div></div>
   <div id="alerts-table" class="tablewrap" aria-live="polite"><div class="empty">Select Security alerts to load incidents.</div></div>
-  <div class="actions alerts-pagination"><button id="alerts-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="alerts-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="alerts-page" class="muted small" aria-live="polite"></span></div>
+  <div class="actions alerts-pagination"><button type="button" id="alerts-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button type="button" id="alerts-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="alerts-page" class="muted small" aria-live="polite"></span></div>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>IDS/IPS scanner health</h2><p class="muted small">Last persisted outcome of the independent RBAC policy scanner. A clean scan is not the same as a scanner that has never run.</p></div><span class="snapshot-kind">Operational status</span></div><div id="scanner-health" class="tablewrap" aria-live="polite"><div class="empty">Loading scanner health…</div></div></div>
   <div class="role-integrity-section"><div class="overview-panel-heading"><div><h2>Role policy integrity</h2><p class="muted small">Independent checks of reviewed role-permission policies, including roles with no assigned users. Unconfigured roles are not treated as violations.</p></div><span class="snapshot-kind">RBAC-03 · Finding lifecycle</span></div><div class="table-toolbar"><label class="small" for="role-integrity-status-filter">Finding status</label><select id="role-integrity-status-filter" aria-label="Filter role policy findings by status"><option value="open">Open</option><option value="acknowledged">Acknowledged</option><option value="investigating">Investigating</option><option value="resolved">Resolved</option><option value="false_positive">False positive</option><option value="">All statuses</option></select><label class="small" for="role-integrity-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="role-integrity-correlation-filter" type="search" maxlength="80" placeholder="Filter findings by scan correlation" autocomplete="off"></div><button id="role-integrity-filter-apply" class="secondary" type="button">Apply</button><button id="role-integrity-filter-clear" class="secondary" type="button">Clear</button></div><div id="role-integrity-table" class="tablewrap" aria-live="polite"><div class="empty">Loading role policy findings…</div></div><div class="table-pagination"><button id="role-integrity-prev" class="secondary" type="button" disabled>Previous</button><span id="role-integrity-page" class="muted small" aria-live="polite">Latest findings</span><button id="role-integrity-next" class="secondary" type="button" disabled>Next</button></div></div>
  </section>
@@ -2052,13 +125,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   <div class="table-toolbar errors-toolbar"><label class="small" for="errors-correlation-filter">Correlation ID</label><div class="search-wrap"><input id="errors-correlation-filter" type="search" maxlength="128" placeholder="Enter a correlation ID" autocomplete="off"></div><button id="errors-filter-apply" class="secondary" type="button">Apply filter</button><button id="errors-filter-clear" class="secondary" type="button">Clear</button></div>
   <p id="errors-filter-note" class="muted small" aria-live="polite">Showing all recorded errors and denied events.</p>
   <div id="errors-table" class="tablewrap" aria-live="polite"><div class="empty">Select Errors to load events.</div></div>
-  <div class="actions errors-pagination"><button id="errors-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button id="errors-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="errors-page" class="muted small" aria-live="polite"></span></div>
+  <div class="actions errors-pagination"><button type="button" id="errors-prev" class="secondary" disabled><span class="ll-icon" data-icon="chevronLeft"></span>Previous</button><button type="button" id="errors-next" class="secondary" disabled>Next<span class="ll-icon" data-icon="chevronRight"></span></button><span id="errors-page" class="muted small" aria-live="polite"></span></div>
  </section>
- <section id="page-settings" aria-labelledby="page-title" class="panel hidden">
-  <div class="settings-intro"><div><h2>Console preferences</h2><p class="muted small">Browser-level notification preferences and a read-only view of server-enforced security configuration.</p></div><span class="snapshot-kind">Administrator settings</span></div>
+ <section id="page-settings" aria-labelledby="page-title" class="hidden">
   <div class="browser-notifications-toolbar"><div><strong>Browser security notifications</strong><p class="muted small">Background push notifications can arrive when this console is closed. Notification text contains no alert evidence or personal data.</p></div><div class="actions"><button id="browser-notifications-toggle" class="secondary" type="button">Enable background notifications</button><span id="browser-notifications-status" class="muted small" role="status" aria-live="polite">Off</span></div></div>
   <div class="settings-security-card">
-   <div class="overview-panel-heading"><div><h2>Authentication safeguards</h2><p class="muted small">These controls are enforced by the API and Supabase Auth, not by browser preferences.</p></div><span class="snapshot-kind">Server enforced</span></div>
+   <div class="overview-panel-heading"><div><h2 class="section-title"><span class="section-title-icon ll-icon" data-icon="lock" aria-hidden="true"></span>Authentication safeguards</h2><p class="muted small">These controls are enforced by the API and Supabase Auth, not by browser preferences.</p></div><span class="snapshot-kind">Server enforced</span></div>
    <div class="settings-facts">
     <div><span class="small muted">MFA enforcement</span><strong id="settings-mfa-state">Checking server policy…</strong><p class="small muted">The sign-in preflight response determines whether the admin console requires the configured MFA assurance level.</p></div>
     <div><span class="small muted">Owner account protection</span><strong>Enabled</strong><p class="small muted">Self role changes, capability edits, and account restrictions are blocked by the server.</p></div>
@@ -2513,7 +585,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
    const filterKey=options.disableLocalStatusFilter?null:items.some(x=>x.status!=null)?'status':items.some(x=>x.outcome!=null)?'outcome':null;
    const values=filterKey?[...new Set(items.map(x=>String(x[filterKey]??'')).filter(Boolean))].sort():[];
    const plural=filterKey==='status'?'statuses':filterKey==='outcome'?'outcomes':filterKey+'s';
-   const select=values.length?'<label class="small muted">Filter <select data-table-filter aria-label="Filter table rows" style="width:auto;padding:8px;border:1px solid var(--line);border-radius:8px;background:white"><option value="">All '+esc(plural)+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select></label>':'';
+   const select=values.length?'<label class="small muted">Filter <select data-table-filter aria-label="Filter table rows" class="table-filter-select"><option value="">All '+esc(plural)+'</option>'+values.map(v=>'<option value="'+esc(v)+'">'+esc(v)+'</option>').join('')+'</select></label>':'';
    const rows=items.map(item=>'<tr data-filter-value="'+esc(filterKey?item[filterKey]??'':'')+'">'+cols.map(col=>'<td data-label="'+esc(col.label)+'">'+col.render(item)+'</td>').join('')+'</tr>').join('');
    const tableNames={users:"User management records",audit:"Audit activity records",alerts:"Security alert records",sessions:"User session records",errors:"Application error records",roles:"Configured roles and permissions"};
    const tableName=tableNames[activePage]||"Administration records";
@@ -2574,16 +646,19 @@ async function loadUsers() {
       $("users-prev").disabled=offset===0;
       $("users-next").disabled=offset+pageSize>=Number(data.total);
       $("users-page").textContent=(Number(data.total)===0?"0 users":(offset+1)+"–"+Math.min(offset+pageSize,Number(data.total))+" of "+data.total);
-      tableEl.innerHTML=table(data.items,[{label:"User",render:u=>'<strong>'+esc(u.display_name||"Unnamed")+'</strong><br><span class="muted">'+esc(u.email)+'</span><br><code>'+esc(u.user_id)+'</code>'},{label:"Account status",render:u=>{const state=["active","banned","deleted"].includes(u.account_state)?u.account_state:"unknown";return '<span class="tag '+(state==="active"?"success":state==="unknown"?"":"warning")+'">'+esc(state)+'</span><br><span class="small">'+(u.email_confirmed===true?'Email verified':u.email_confirmed===false?'Email unverified':'Email status unknown')+(u.is_anonymous===true?' · Anonymous account':u.is_anonymous===null?' · Anonymous status unknown':'')+'</span>';}},{label:"Account role / app mode",render:u=>{const roles=Array.isArray(u.rbac_roles)?u.rbac_roles:[];return roles.includes("admin")?'<span class="tag success">Admin</span><br><span class="small muted">App profile: '+esc(u.role)+'</span>':'<span class="tag">'+esc(u.role)+'</span>';}},{label:"Current access",render:u=>'<span class="tag '+(u.can_request?'success':'')+'">Requester '+(u.can_request?'enabled':'disabled')+'</span><br><span class="tag '+(u.can_donate?'success':'')+'">Donor '+(u.can_donate?'enabled':'disabled')+'</span>'},{label:"RBAC roles & admin grants",render:u=>{const roles=Array.isArray(u.rbac_roles)?u.rbac_roles:[],permissions=Array.isArray(u.rbac_permissions)?u.rbac_permissions:[];const special=roles.includes("super_admin")?"Super-admin access uses the separate admin and RBAC-manager allowlists.": "No mapped administrative grants; requester/donor app access uses capability and ownership policies.";return '<div>'+ (roles.length?roles.map(role=>'<span class="tag">'+esc(role)+'</span>').join(' '):'<span class="muted">No active RBAC role</span>')+'</div><details><summary>'+permissions.length+' mapped admin grants</summary><div class="small">'+(permissions.length?permissions.map(permission=>'<code>'+esc(permission)+'</code>').join('<br>'):esc(special))+'</div></details>';}},{label:"IPS access control",render:u=>{const restricted=u.application_access_state==="restricted";const until=u.application_blocked_until?new Date(u.application_blocked_until).toLocaleString():"";if(u.is_self)return '<span class="tag">Owner account · self-protected</span>';return '<div class="actions"><span class="tag '+(restricted?'warning':'success')+'">'+(restricted?'Temporarily restricted':'Normal access')+'</span>'+(restricted&&until?'<span class="small muted">Until '+esc(until)+'</span>':'')+'<button class="secondary" data-suspension="'+(restricted?'restore':'restrict')+'" data-id="'+esc(u.user_id)+'">'+(restricted?'Restore app access':'Temporarily restrict')+'</button></div>';}},{label:"Created",render:u=>esc(u.created_at?new Date(u.created_at).toLocaleString():"—")},{label:"Capabilities",render:u=>u.is_self?'<span class="muted">Your owner account is protected from self-editing.</span>':u.has_profile?'<div class="actions"><button class="secondary" data-capability="request" data-enabled="'+String(!!u.can_request)+'" data-id="'+esc(u.user_id)+'">'+(u.can_request?'Disable requester':'Enable requester')+'</button><button class="secondary" data-capability="donate" data-enabled="'+String(!!u.can_donate)+'" data-id="'+esc(u.user_id)+'">'+(u.can_donate?'Disable donor':'Enable donor')+'</button></div>':'<span class="muted">Profile not created; capability changes unavailable</span>'}]);
+      tableEl.innerHTML=table(data.items,[{label:"User",render:u=>'<strong>'+esc(u.display_name||"Unnamed")+'</strong><br><span class="muted">'+esc(u.email)+'</span><br><code>'+esc(u.user_id)+'</code>'},{label:"Account status",render:u=>{const state=["active","banned","deleted"].includes(u.account_state)?u.account_state:"unknown";return '<span class="tag '+(state==="active"?"success":state==="unknown"?"":"warning")+'">'+esc(state)+'</span><br><span class="small">'+(u.email_confirmed===true?'Email verified':u.email_confirmed===false?'Email unverified':'Email status unknown')+(u.is_anonymous===true?' · Anonymous account':u.is_anonymous===null?' · Anonymous status unknown':'')+'</span>';}},{label:"Account role / app mode",render:u=>{const roles=Array.isArray(u.rbac_roles)?u.rbac_roles:[];return roles.includes("admin")?'<span class="tag success">Admin</span><br><span class="small muted">App profile: '+esc(u.role)+'</span>':'<span class="tag">'+esc(u.role)+'</span>';}},{label:"Current access",render:u=>'<span class="tag '+(u.can_request?'success':'')+'">Requester '+(u.can_request?'enabled':'disabled')+'</span><br><span class="tag '+(u.donor_access_restricted?'warning':u.can_donate?'success':'')+'">'+(u.donor_access_restricted?'Donor restricted by admin':u.can_donate?'Donor enabled':'Donor not enabled')+'</span>'},{label:"RBAC roles & admin grants",render:u=>{const roles=Array.isArray(u.rbac_roles)?u.rbac_roles:[],permissions=Array.isArray(u.rbac_permissions)?u.rbac_permissions:[];const special=roles.includes("super_admin")?"Super-admin access uses the separate admin and RBAC-manager allowlists.": "No mapped administrative grants; requester/donor app access uses capability and ownership policies.";return '<div>'+ (roles.length?roles.map(role=>'<span class="tag">'+esc(role)+'</span>').join(' '):'<span class="muted">No active RBAC role</span>')+'</div><details><summary>'+permissions.length+' mapped admin grants</summary><div class="small">'+(permissions.length?permissions.map(permission=>'<code>'+esc(permission)+'</code>').join('<br>'):esc(special))+'</div></details>';}},{label:"IPS access control",render:u=>{const restricted=u.application_access_state==="restricted";const until=u.application_blocked_until?new Date(u.application_blocked_until).toLocaleString():"";if(u.is_self)return '<span class="tag">Owner account · self-protected</span>';return '<div class="actions"><span class="tag '+(restricted?'warning':'success')+'">'+(restricted?'Temporarily restricted':'Normal access')+'</span>'+(restricted&&until?'<span class="small muted">Until '+esc(until)+'</span>':'')+'<button class="secondary" data-suspension="'+(restricted?'restore':'restrict')+'" data-id="'+esc(u.user_id)+'">'+(restricted?'Restore app access':'Temporarily restrict')+'</button></div>';}},{label:"Created",render:u=>esc(u.created_at?new Date(u.created_at).toLocaleString():"—")},{label:"Capabilities",render:u=>u.is_self?'<span class="muted">Your owner account is protected from self-editing.</span>':u.has_profile?'<div class="actions"><button class="secondary" data-capability="request" data-enabled="'+String(!!u.can_request)+'" data-id="'+esc(u.user_id)+'">'+(u.can_request?'Disable requester':'Enable requester')+'</button><button class="secondary" data-capability="donate" data-enabled="'+String(!!u.can_donate&&!u.donor_access_restricted)+'" data-id="'+esc(u.user_id)+'">'+(u.donor_access_restricted?'Restore donor access':u.can_donate?'Disable donor':'Enable donor')+'</button></div>':'<span class="muted">Profile not created; capability changes unavailable</span>'}]);
       renderIcons(tableEl);wireTableTools(tableEl);
       tableEl.querySelectorAll("button[data-capability]").forEach(btn=>btn.addEventListener("click",async()=>{
         const row=data.items.find(user=>user.user_id===btn.dataset.id);if(!row)return;
         const capability=btn.dataset.capability,enabled=btn.dataset.enabled==="true";
-        const next={role:row.role,can_request:!!row.can_request,can_donate:!!row.can_donate};
-        if(capability==="request")next.can_request=!enabled;else next.can_donate=!enabled;
-        const action=(next[capability==="request"?"can_request":"can_donate"]?"Enable ":"Disable ")+(capability==="request"?"requester":"donor")+" capability";
+        const next={role:row.role,can_request:!!row.can_request,can_donate:!!row.can_donate,donor_access_restricted:!!row.donor_access_restricted};
+        if(capability==="request")next.can_request=!enabled;
+        else if(row.donor_access_restricted){next.can_donate=true;next.donor_access_restricted=false;}
+        else if(row.can_donate){next.can_donate=false;next.donor_access_restricted=true;}
+        else {next.can_donate=true;next.donor_access_restricted=false;}
+        const action=capability==="request"?(next.can_request?"Enable requester":"Disable requester"):(next.donor_access_restricted?"Restrict donor access":row.donor_access_restricted?"Restore donor access":"Enable donor access");
         const identity=[row.display_name||"Unnamed account",row.email||"Email unavailable","User ID: "+row.user_id].join("\n");
-         const consequence=next[capability==="request"?"can_request":"can_donate"]?"This enables the capability for this account.":"This disables the capability for this account and may limit the user’s access to that app mode.";
+         const consequence=capability==="donate"?(next.donor_access_restricted?"This applies an administrator donor restriction; the donor cannot re-enable participation themselves.":"This enables donor participation and clears any administrator restriction."):next.can_request?"This enables requester access for this account.":"This disables requester access for this account.";
          if(!confirm("Review capability change\n\n"+action+"\n"+identity+"\n\n"+consequence+"\n\nThis change will be sent to the admin API and recorded in the audit log. Continue?"))return;
         btn.disabled=true;
         try{
@@ -2686,7 +761,7 @@ async function loadUsers() {
      const fcmStates=["sent","invalid_token","transient_failure","permanent_failure"];
      const fcmSummary=fcmStates.map(state=>state.replaceAll("_"," ")+": "+Number(fcmCounts[state]||0).toLocaleString()).join(" · ");
      const fcmLastAttempt=fcm.last_attempt_at?" · last attempt "+new Date(fcm.last_attempt_at).toLocaleString():"";
-     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails+(instanceDetails?" · "+instanceDetails:""))+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span><div class="small muted" style="flex-basis:100%">Mobile FCM · '+esc(fcmSummary)+' · attempts: '+esc(Number(fcm.attempts||0).toLocaleString())+' · delivery records in last 24h: '+esc(Number(fcm.last_24h||0).toLocaleString())+esc(fcmLastAttempt)+'</div>';
+     const summary='<span class="tag '+(providerReady?'success':'warning')+'">'+esc(providerLabel)+'</span> <span class="tag '+(workerState==="healthy"?'success':'warning')+'" title="'+esc(workerDetails+(instanceDetails?" · "+instanceDetails:""))+'">'+esc(workerLabel)+'</span> <span class="tag">active admin devices: '+esc(Number(data?.active_subscriptions||0).toLocaleString())+'</span> '+statuses.map(status=>'<span class="tag">'+esc(status)+': '+esc(Number(counts[status]||0).toLocaleString())+'</span>').join(" ")+' <span class="tag">unknown provider outcomes: '+esc(Number(data?.unknown_outcomes||0).toLocaleString())+'</span><div class="small muted" class="fcm-summary-line">Mobile FCM · '+esc(fcmSummary)+' · attempts: '+esc(Number(fcm.attempts||0).toLocaleString())+' · delivery records in last 24h: '+esc(Number(fcm.last_24h||0).toLocaleString())+esc(fcmLastAttempt)+'</div>';
      const items=Array.isArray(data?.items)?data.items:[];
      target.innerHTML='<div class="actions" aria-label="Push delivery totals">'+summary+'</div>'+table(items,[
        {label:"Source",render:item=>esc(item.source_type||"—")},
@@ -2745,13 +820,13 @@ async function loadUsers() {
      const data=await api("/v1/admin/security/alerts/count");
      if(!adminConsoleReady||sessionToken!==accessToken)return;
      const count=Number.isFinite(data?.open_count)?Math.max(0,Math.floor(data.open_count)):0;
-     badge.textContent=count>99?"99+":String(count);
+     badge.textContent=count>99?"99+":String(count);const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent=count.toLocaleString();
      badge.classList.toggle("hidden",count===0);
      tab.setAttribute("aria-label",count?"Security alerts, "+count+" open":"Security alerts");
      tab.title=count?"Security alerts · "+count+" open":"Security alerts";
    } catch {
      if(!adminConsoleReady||sessionToken!==accessToken)return;
-     badge.classList.add("hidden");
+     badge.classList.add("hidden");const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent="—";
      tab.setAttribute("aria-label","Security alerts");
      tab.title="Security alerts";
    }
@@ -2767,7 +842,7 @@ async function loadUsers() {
  function stopSecurityAlertBadgePolling(){
    if(securityAlertBadgeTimer!==null){window.clearInterval(securityAlertBadgeTimer);securityAlertBadgeTimer=null;}
    const badge=$("security-alert-count"),tab=document.querySelector('.tab[data-page="alerts"]');
-   if(badge)badge.classList.add("hidden");
+   if(badge)badge.classList.add("hidden");const overviewCount=$("stat-alerts");if(overviewCount)overviewCount.textContent="—";
    if(tab){tab.setAttribute("aria-label","Security alerts");tab.title="Security alerts";}
  }
 
@@ -2795,7 +870,7 @@ async function loadUsers() {
          {label:"Incident",render:a=>'<div class="alert-incident"><strong>'+esc(a.rule_id||"Unknown rule")+'</strong><span>'+esc(a.summary||"No summary provided")+'</span><span class="muted small">'+esc(a.occurrences??"—")+' recorded occurrences · Last observed '+esc(a.last_seen_at?new Date(a.last_seen_at).toLocaleString():"—")+'</span><details class="cell-detail alert-evidence"><summary>Evidence &amp; history</summary><div class="alert-evidence-grid"><span>Created</span><span>'+esc(a.created_at?new Date(a.created_at).toLocaleString():"—")+'</span><span>Acknowledged</span><span>'+esc(a.acknowledged_at?new Date(a.acknowledged_at).toLocaleString():"—")+' · '+esc(a.acknowledged_by||"—")+'</span><span>Resolved</span><span>'+esc(a.resolved_at?new Date(a.resolved_at).toLocaleString():"—")+' · '+esc(a.resolved_by||"—")+'</span><span>Correlation</span><code>'+esc(a.correlation_id||"—")+'</code></div><pre>'+esc(JSON.stringify(a.evidence||{},null,2))+'</pre></details></div>'},
          {label:"Severity & status",render:a=>'<div class="alert-state"><span class="tag severity-'+String(a.severity||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.severity||"Unknown")+'</span><span class="tag status-'+String(a.status||"unknown").toLowerCase().replace(/[^a-z0-9_-]/g,"")+'">'+esc(a.status||"Unknown")+'</span></div>'},
          {label:"Affected identity / peer",render:a=>{const user=String(a.user_id||"—"),session=String(a.session_id||"—");return '<div class="alert-identifiers"><span class="muted small">Identity / peer</span><code title="'+esc(user)+'">'+esc(user)+'</code><span class="muted small">Session</span><code title="'+esc(session)+'">'+esc(session)+'</code></div>';}},
-         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions"><button class="secondary" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button><button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button><button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved"><span class="ll-icon" data-icon="shieldCheck"></span>Resolve</button>'+(a.severity!=="high"&&a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="high">Escalate high</button>':'')+(a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="critical">Escalate critical</button>':'')+'</div>'}
+         {label:"Investigation actions",render:a=>a.status==="resolved"||a.status==="false_positive"?"Closed":'<div class="actions alert-actions">'+(a.status==="open"?'<button class="secondary alert-primary-action" aria-label="Acknowledge alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="acknowledged"><span class="ll-icon" data-icon="check"></span>Acknowledge</button>':a.status==="acknowledged"?'<button class="secondary alert-primary-action" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating"><span class="ll-icon" data-icon="search"></span>Investigate</button>':'')+'<details class="alert-action-menu"><summary aria-label="More actions for alert '+esc(a.rule_id||a.id||"record")+'">More</summary><div class="alert-action-options">'+(a.status!=="investigating"&&a.status!=="acknowledged"?'<button class="secondary" aria-label="Investigate alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="investigating">Investigate</button>':'')+'<button class="secondary" aria-label="Mark alert '+esc(a.rule_id||a.id||"record")+' as false positive" data-alert="'+esc(a.id)+'" data-status="false_positive">False positive</button><button aria-label="Resolve alert '+esc(a.rule_id||a.id||"record")+'" data-alert="'+esc(a.id)+'" data-status="resolved">Resolve</button>'+(a.severity!=="high"&&a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="high">Escalate to high</button>':'')+(a.severity!=="critical"?'<button class="secondary" data-alert="'+esc(a.id)+'" data-escalate="critical">Escalate to critical</button>':'')+'</div></details></div>'}
        ],{disableLocalStatusFilter:true});
      }
      renderIcons(tableEl);
@@ -2897,27 +972,13 @@ async function loadUsers() {
    }
  }
 
- async function loadRoles() {
-    const token=pageLoadToken,tableEl=$("roles-table");
-    setLoadingState("roles-table","Loading configured roles","Retrieving the server-defined role and permission records…");
-    try {
-      const data=await api("/v1/admin/roles");
-      if(token!==pageLoadToken||activePage!=="roles")return;
-      if(!data||!Array.isArray(data.items))throw new Error("Unexpected role registry response");
-      tableEl.innerHTML=table(data.items,[{label:"Role",render:r=>'<strong>'+esc(r.display_name)+'</strong><br><code>'+esc(r.role_key)+'</code>'},{label:"Description",render:r=>esc(r.description||"—")},{label:"Permissions",render:r=>'<span class="tag">'+(r.permissions||[]).length+' permissions</span><details class="cell-detail"><summary>View permissions</summary><pre>'+esc((r.permissions||[]).join("\\n")||"No permissions mapped")+'</pre></details>'}]);
-      renderIcons(tableEl);wireTableTools(tableEl);
-    } catch(e) {
-      if(token!==pageLoadToken||activePage!=="roles")return;
-      setErrorState("roles-table","Role registry could not be loaded",safeError(e,"The role registry could not be retrieved."),()=>loadPage("roles"));
-    } finally {
-      if(token===pageLoadToken)tableEl.removeAttribute("aria-busy");
-    }
-  }
   function renderOverviewBars(data) {
    const series=[
-     {label:"Registered profiles",value:Number(data.users)||0},
-     {label:"Requests",value:Number(data.requests)||0}
+     {label:"Registered profiles",value:Number(data.users)},
+     {label:"Requests",value:Number(data.requests)}
    ];
+   if(series.some(item=>!Number.isFinite(item.value)||item.value<0))throw new Error("The dashboard chart received an invalid total.");
+   const chartColor=getComputedStyle(document.documentElement).getPropertyValue("--md-primary").trim()||"#315b45";
    const width=760,rowHeight=54,left=190,right=56,top=14,height=top+series.length*rowHeight+12,plotWidth=width-left-right;
    const max=Math.max(1,...series.map(item=>item.value));
    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
@@ -2929,10 +990,11 @@ async function loadUsers() {
    series.forEach((item,index)=>{
      const y=top+index*rowHeight;
      const barWidth=item.value>0?Math.max(3,item.value/max*plotWidth):0;
-     add("text",{x:left-14,y:y+21,"text-anchor":"end",fill:"#73786f","font-size":13},item.label);
-     add("rect",{x:left,y:y,width:plotWidth,height:17,rx:8,fill:"#eeece5"});
-     if(item.value>0)add("rect",{x:left,y:y,width:barWidth,height:17,rx:8,fill:"#b58a43"});
-     add("text",{x:Math.min(width-8,left+barWidth+10),y:y+14,fill:"#292e2a","font-size":13,"font-weight":700},item.value.toLocaleString());
+     add("text",{x:left-14,y:y+21,"text-anchor":"end",fill:"var(--muted)","font-size":13},item.label);
+     add("rect",{x:left,y:y,width:plotWidth,height:17,rx:8,fill:"var(--md-surface-high)"});
+     if(item.value>0)add("rect",{x:left,y:y,width:barWidth,height:17,rx:8,fill:chartColor});
+     const labelInside=left+barWidth+10>width-64;
+     add("text",{x:labelInside?width-right:left+barWidth+10,y:y+14,"text-anchor":labelInside?"end":"start",fill:"var(--ink)","font-size":13,"font-weight":700},item.value.toLocaleString());
    });
    $("overview-chart").replaceChildren(svg);
    $("overview-chart-caption").textContent="Snapshot generated "+new Date(data.generated_at).toLocaleString()+". Bars are scaled to the largest of these two totals.";
@@ -2944,8 +1006,8 @@ async function loadUsers() {
    const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
    svg.setAttribute("viewBox","0 0 "+width+" "+height);svg.setAttribute("role","img");svg.setAttribute("aria-label","Audit event counts per day for the latest 100 events");svg.style.width="100%";svg.style.maxHeight="260px";
    const make=(tag,attrs,text)=>{const n=document.createElementNS("http://www.w3.org/2000/svg",tag);Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));if(text)n.textContent=text;svg.appendChild(n);};
-   for(let g=0;g<=4;g++){const y=top+plotH-(plotH*g/4);make("line",{x1:left,y1:y,x2:width-10,y2:y,stroke:"#e8e5dc","stroke-width":1});make("text",{x:left-10,y:y+4,"text-anchor":"end",fill:"#718096","font-size":11},String(Math.round(max*g/4)));}
-   days.forEach((day,i)=>{const x=left+18+i*(barW+gap),bh=counts[i]/max*plotH,y=top+plotH-bh;make("rect",{x,y,width:barW,height:Math.max(0,bh),rx:6,fill:"#b58a43"});make("text",{x:x+barW/2,y:height-10,"text-anchor":"middle",fill:"#64748b","font-size":11},day.toLocaleDateString(undefined,{weekday:"short"}));make("text",{x:x+barW/2,y:Math.max(12,y-6),"text-anchor":"middle",fill:"#334155","font-size":11,"font-weight":700},String(counts[i]));});
+   for(let g=0;g<=4;g++){const y=top+plotH-(plotH*g/4);make("line",{x1:left,y1:y,x2:width-10,y2:y,stroke:"var(--md-outline-soft)","stroke-width":1});make("text",{x:left-10,y:y+4,"text-anchor":"end",fill:"var(--muted)","font-size":11},String(Math.round(max*g/4)));}
+   days.forEach((day,i)=>{const x=left+18+i*(barW+gap),bh=counts[i]/max*plotH,y=top+plotH-bh;make("rect",{x,y,width:barW,height:Math.max(0,bh),rx:6,fill:"var(--md-primary)"});make("text",{x:x+barW/2,y:height-10,"text-anchor":"middle",fill:"var(--muted)","font-size":11},day.toLocaleDateString(undefined,{weekday:"short"}));make("text",{x:x+barW/2,y:Math.max(12,y-6),"text-anchor":"middle",fill:"var(--ink-soft)","font-size":11,"font-weight":700},String(counts[i]));});
    $("analytics-chart").replaceChildren(svg);
  }
  async function loadAnalytics() {
@@ -3111,10 +1173,10 @@ async function loadUsers() {
     const token=++pageLoadToken;
     renderIcons();
     activePage=page; void refreshSecurityAlertBadge(); const contentArea=document.querySelector(".content-area");contentArea?.setAttribute("aria-busy","true");document.querySelectorAll(".tab").forEach(b=>{const active=b.dataset.page===page;b.classList.toggle("active",active);if(active)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");});
-    const pageTitles={analytics:["Reporting","Activity analytics"],roles:["Access control","Role registry"],overview:["Operations overview","Admin dashboard"],users:["Workspace","User management"],alerts:["Security center","Security alerts"],sessions:["Security center","User sessions"],audit:["Security center","Audit activity"],errors:["Security center","Application errors"],settings:["Preferences","Settings"]};
+    const pageTitles={analytics:["Reporting","Activity analytics"],overview:["Operations overview","Admin dashboard"],users:["Workspace","User management"],alerts:["Security center","Security alerts"],sessions:["Security center","User sessions"],audit:["Security center","Audit activity"],errors:["Security center","Application errors"],settings:["Preferences","Settings"]};
     const title=pageTitles[page]||["Admin","Admin console"];$("page-eyebrow").textContent=title[0];$("page-title").textContent=title[1];
     if(previousPage!==page){$("page-title").focus({preventScroll:true});window.scrollTo(0,0);}
-    ["overview","users","analytics","roles","audit","sessions","alerts","errors","settings"].forEach(p=>$("page-"+p).classList.toggle("hidden",p!==page));
+    ["overview","users","analytics","audit","sessions","alerts","errors","settings"].forEach(p=>$("page-"+p).classList.toggle("hidden",p!==page));
     message("app-message","");
     try {
       if(page==="overview"){
@@ -3128,7 +1190,6 @@ async function loadUsers() {
       }
       if(page==="users") await loadUsers();
       if(page==="analytics") await loadAnalytics();
-      if(page==="roles") await loadRoles();
       if(page==="audit") await loadEvents("audit");
       if(page==="sessions") await loadSessions();
       if(page==="alerts"){ await Promise.all([loadAlerts(), loadIpsIncidentTimeline(), loadRoleIntegrity(), loadScannerHealth(), loadPushDeliveryHealth()]); }
@@ -3167,14 +1228,13 @@ async function loadUsers() {
  }
  $("password").addEventListener("keydown",e=>{if(e.key==="Enter")signIn()});
  document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>loadPage(b.dataset.page)));
- $("nav-collapse").addEventListener("change",e=>{e.currentTarget.setAttribute("aria-expanded",String(e.currentTarget.checked));e.currentTarget.setAttribute("aria-label",e.currentTarget.checked?"Collapse navigation labels":"Expand navigation labels");});
  $("refresh").addEventListener("click",()=>loadPage(activePage));
  $("recovery-approval-submit").addEventListener("click",submitMfaRecoveryApproval);
  $("alert-status-filter").addEventListener("change",e=>{alertStatus=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("alert-rule-filter").addEventListener("change",e=>{alertRuleId=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("alert-severity-filter").addEventListener("change",e=>{alertSeverity=e.target.value;offsets.alerts=0;loadPage("alerts");});
  $("sessions-correlation-filter").addEventListener("change",e=>{sessionCorrelation=e.target.value.trim();offsets.sessions=0;loadPage("sessions");});
- $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;incidentOffset=0;loadPage("alerts");loadIpsIncidentTimeline();});
+ $("alerts-correlation-filter").addEventListener("change",e=>{alertCorrelation=e.target.value.trim();offsets.alerts=0;incidentOffset=0;loadPage("alerts");});
  $("ips-incident-filter-apply").addEventListener("click",()=>{incidentUserFilter=$("ips-incident-user-filter").value.trim();incidentSessionFilter=$("ips-incident-session-filter").value.trim().slice(0,128);incidentOffset=0;loadIpsIncidentTimeline();});
  $("ips-incident-filter-clear").addEventListener("click",()=>{$("ips-incident-user-filter").value="";$("ips-incident-session-filter").value="";incidentUserFilter="";incidentSessionFilter="";incidentOffset=0;loadIpsIncidentTimeline();});
  $("ips-incident-session-filter").addEventListener("keydown",e=>{if(e.key==="Enter")$("ips-incident-filter-apply").click();});

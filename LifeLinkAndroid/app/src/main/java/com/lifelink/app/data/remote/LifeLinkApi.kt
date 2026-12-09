@@ -184,6 +184,11 @@ interface LifeLinkApi {
     @GET("v1/donor-map")
     suspend fun donorMap(): Response<DonorMapResponse>
 
+    @GET("v1/donors/{donorId}/map-visibility")
+    suspend fun getDonorMapVisibility(
+        @Path("donorId") donorId: String,
+    ): Response<DonorMapVisibilityResponse>
+
     @PUT("v1/donors/{donorId}/map-visibility")
     suspend fun setDonorMapVisibility(
         @Path("donorId") donorId: String,
@@ -616,6 +621,7 @@ data class ExactLocationResponse(
     @SerializedName("request_id") val requestId: String,
     @SerializedName("donor_id") val donorId: String,
     val shared: Boolean,
+    @SerializedName("can_request") val canRequest: Boolean = false,
     val latitude: Double? = null,
     val longitude: Double? = null,
     @SerializedName("precision_meters") val precisionMeters: Int? = null,

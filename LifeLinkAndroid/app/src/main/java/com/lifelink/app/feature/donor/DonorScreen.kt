@@ -10,21 +10,29 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -35,6 +43,8 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -70,6 +80,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.common.api.ResolvableApiException
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.domain.BloodType
@@ -295,54 +306,60 @@ fun DonorScreen(
             // Full-screen profile editor: the whole surface is the form, so a long
             // donor profile is not cramped inside the tabbed workspace.
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize().padding(padding)) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            "Donor profile",
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        TextButton(onClick = { fullScreenProfile = false }) { Text("Exit full screen") }
-                    }
-                    LazyColumn(
-                        Modifier.fillMaxSize().padding(horizontal = 20.dp),
-                        contentPadding =
-                        androidx.compose.foundation.layout
-                            .PaddingValues(vertical = 12.dp),
-                    ) {
-                        item {
-                            ProfileCard(
-                                profile = state.profile,
-                                saving = state.saving,
-                                onAction = onAction,
-                                onCaptureLocation = captureLocation,
-                                locationSource = locationSource,
-                                serviceRadius = serviceRadius,
-                                onServiceRadiusChange = { value ->
-                                    if (value.length <= 3 &&
-                                        value.all(Char::isDigit)
-                                    ) {
-                                        serviceRadius = value
-                                    }
-                                },
-                                locationCapturedThisSession = locationCapturedThisSession,
+                LifeLinkAdaptiveContent(
+                    modifier = Modifier.fillMaxSize().padding(padding),
+                    compactMaxWidth = 760.dp,
+                    expandedMaxWidth = 960.dp,
+                ) { editorModifier ->
+                    Column(editorModifier) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                "Donor profile",
+                                Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                             )
+                            TextButton(onClick = { fullScreenProfile = false }) { Text("Exit full screen") }
                         }
-                        // Keep the same status feedback the tabbed editor shows, so a
-                        // failed save or a denied location permission is still visible
-                        // while the donor is in full-screen mode.
-                        (locationMessage ?: state.message)?.let { message ->
+                        LazyColumn(
+                            Modifier.fillMaxSize(),
+                            contentPadding =
+                            androidx.compose.foundation.layout
+                                .PaddingValues(vertical = 12.dp),
+                        ) {
                             item {
-                                StatusMessage(
-                                    message = message,
-                                    level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
-                                    actionLabel = if (locationMessage != null && showAppSettings) "Open app settings" else null,
-                                    onAction = if (locationMessage != null && showAppSettings) openAppSettings else null,
+                                ProfileCard(
+                                    profile = state.profile,
+                                    saving = state.saving,
+                                    onAction = onAction,
+                                    onCaptureLocation = captureLocation,
+                                    locationSource = locationSource,
+                                    serviceRadius = serviceRadius,
+                                    onServiceRadiusChange = { value ->
+                                        if (value.length <= 3 &&
+                                            value.all(Char::isDigit)
+                                        ) {
+                                            serviceRadius = value
+                                        }
+                                    },
+                                    locationCapturedThisSession = locationCapturedThisSession,
                                 )
+                            }
+                            // Keep the same status feedback the tabbed editor shows, so a
+                            // failed save or a denied location permission is still visible
+                            // while the donor is in full-screen mode.
+                            (locationMessage ?: state.message)?.let { message ->
+                                item {
+                                    StatusMessage(
+                                        message = message,
+                                        level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
+                                        actionLabel = if (locationMessage != null && showAppSettings) "Open app settings" else null,
+                                        onAction = if (locationMessage != null && showAppSettings) openAppSettings else null,
+                                    )
+                                }
                             }
                         }
                     }
@@ -350,39 +367,75 @@ fun DonorScreen(
             }
             return@Scaffold
         }
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = selectedTab.ordinal) {
-                DonorTab.values().forEach { tab ->
-                    Tab(
-                        selected = selectedTab == tab,
-                        onClick = {
-                            internalSelectedTab = tab
-                            onSelectedTabKeyChange?.invoke(tab.name)
-                        },
-                        text = { Text(tab.label) },
-                        modifier = Modifier.testTag("donor-tab-${tab.name}"),
-                    )
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val expandedLayout = maxWidth >= 840.dp
+            Row(Modifier.fillMaxSize()) {
+                if (expandedLayout) {
+                    NavigationRail(
+                        modifier = Modifier.fillMaxHeight().testTag("donor-navigation-rail"),
+                        containerColor = MaterialTheme.colorScheme.surface,
+                    ) {
+                        DonorTab.values().forEach { tab ->
+                            NavigationRailItem(
+                                selected = selectedTab == tab,
+                                onClick = {
+                                    internalSelectedTab = tab
+                                    onSelectedTabKeyChange?.invoke(tab.name)
+                                },
+                                icon = {
+                                    Icon(
+                                        if (tab == DonorTab.HOME) Icons.Default.Home else Icons.AutoMirrored.Filled.Assignment,
+                                        contentDescription = null,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                alwaysShowLabel = true,
+                                modifier = Modifier.testTag("donor-tab-${tab.name}"),
+                            )
+                        }
+                    }
                 }
-            }
-            when (selectedTab) {
-                DonorTab.HOME ->
-                    DonorHomeContent(
-                        state = state,
-                        locationMessage = locationMessage,
-                        locationMessageLevel = locationMessageLevel,
-                        onOpenAppSettings = if (showAppSettings) openAppSettings else null,
-                        profileExpanded = profileExpanded,
-                        onToggleProfile = { profileExpanded = !profileExpanded },
-                        onAction = onAction,
-                        onCaptureLocation = captureLocation,
-                        locationSource = locationSource,
-                        serviceRadius = serviceRadius,
-                        onServiceRadiusChange = { value ->
-                            if (value.length <= 3 && value.all(Char::isDigit)) serviceRadius = value
-                        },
-                        locationCapturedThisSession = locationCapturedThisSession,
-                    )
-                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation)
+                Column(Modifier.weight(1f).fillMaxHeight()) {
+                    if (!expandedLayout) {
+                        TabRow(selectedTabIndex = selectedTab.ordinal) {
+                            DonorTab.values().forEach { tab ->
+                                Tab(
+                                    selected = selectedTab == tab,
+                                    onClick = {
+                                        internalSelectedTab = tab
+                                        onSelectedTabKeyChange?.invoke(tab.name)
+                                    },
+                                    text = { Text(tab.label) },
+                                    modifier = Modifier.testTag("donor-tab-${tab.name}"),
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.TopCenter) {
+                        Box(Modifier.widthIn(max = 960.dp).fillMaxSize()) {
+                            when (selectedTab) {
+                                DonorTab.HOME ->
+                                    DonorHomeContent(
+                                        state = state,
+                                        locationMessage = locationMessage,
+                                        locationMessageLevel = locationMessageLevel,
+                                        onOpenAppSettings = if (showAppSettings) openAppSettings else null,
+                                        profileExpanded = profileExpanded,
+                                        onToggleProfile = { profileExpanded = !profileExpanded },
+                                        onAction = onAction,
+                                        onCaptureLocation = captureLocation,
+                                        locationSource = locationSource,
+                                        serviceRadius = serviceRadius,
+                                        onServiceRadiusChange = { value ->
+                                            if (value.length <= 3 && value.all(Char::isDigit)) serviceRadius = value
+                                        },
+                                        locationCapturedThisSession = locationCapturedThisSession,
+                                    )
+                                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -412,57 +465,60 @@ private fun DonorHomeContent(
     onServiceRadiusChange: (String) -> Unit,
     locationCapturedThisSession: Boolean,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding =
-        androidx.compose.foundation.layout
-            .PaddingValues(vertical = 20.dp),
-    ) {
-        item {
-            Text(
-                "Ready to help",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Manage your availability, profile, and private location settings.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!state.profile.isSetupComplete) {
-            item { SetupRequiredCard(state.profile) }
-        } else {
-            item { AvailabilityCard(state.profile, onAction, state.saving) }
-        }
-        (locationMessage ?: state.message)?.let { message ->
+    LifeLinkAdaptiveContent(
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+        ) {
             item {
-                StatusMessage(
-                    message = message,
-                    level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
-                    actionLabel = if (locationMessage != null && onOpenAppSettings != null) "Open app settings" else null,
-                    onAction = if (locationMessage != null) onOpenAppSettings else null,
+                Text(
+                    "Ready to help",
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Manage your availability, profile, and private location settings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        item {
-            OutlinedButton(onClick = onToggleProfile, modifier = Modifier.fillMaxWidth()) {
-                Text(if (profileExpanded) "Hide profile editor" else "Edit donor profile")
+            if (!state.profile.isSetupComplete) {
+                item { SetupRequiredCard(state.profile) }
+            } else {
+                item { AvailabilityCard(state.profile, onAction, state.saving) }
             }
-        }
-        if (profileExpanded) {
+            (locationMessage ?: state.message)?.let { message ->
+                item {
+                    StatusMessage(
+                        message = message,
+                        level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
+                        actionLabel = if (locationMessage != null && onOpenAppSettings != null) "Open app settings" else null,
+                        onAction = if (locationMessage != null) onOpenAppSettings else null,
+                    )
+                }
+            }
             item {
-                ProfileCard(
-                    profile = state.profile,
-                    saving = state.saving,
-                    onAction = onAction,
-                    onCaptureLocation = onCaptureLocation,
-                    locationSource = locationSource,
-                    serviceRadius = serviceRadius,
-                    onServiceRadiusChange = onServiceRadiusChange,
-                    locationCapturedThisSession = locationCapturedThisSession,
-                )
+                OutlinedButton(onClick = onToggleProfile, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (profileExpanded) "Hide profile editor" else "Edit donor profile")
+                }
+            }
+            if (profileExpanded) {
+                item {
+                    ProfileCard(
+                        profile = state.profile,
+                        saving = state.saving,
+                        onAction = onAction,
+                        onCaptureLocation = onCaptureLocation,
+                        locationSource = locationSource,
+                        serviceRadius = serviceRadius,
+                        onServiceRadiusChange = onServiceRadiusChange,
+                        locationCapturedThisSession = locationCapturedThisSession,
+                    )
+                }
             }
         }
     }
@@ -479,52 +535,55 @@ private fun DonorRequestsContent(
     onAction: (DonorAction) -> Unit,
     onOpenConversation: (String, String) -> Unit,
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding =
-        androidx.compose.foundation.layout
-            .PaddingValues(vertical = 20.dp),
-    ) {
-        item {
-            Text(
-                "Requests near you",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Only requests matching your saved profile and availability appear here.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (state.requestsRefreshing) item { StatusMessage("Refreshing eligible requests\u2026", compact = true, loading = true) }
-        state.message?.let { message ->
-            if (!state.requestsRefreshing) {
-                item { StatusMessage(message, compact = true, level = state.messageLevel) }
-            }
-        }
-        if (!state.profile.isSetupComplete) {
-            item { SetupRequiredCard(state.profile) }
-        } else if (state.requests.isEmpty() && !state.requestsRefreshing && state.messageLevel != LifeLinkFeedbackLevel.Error) {
+    LifeLinkAdaptiveContent(
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        LazyColumn(
+            modifier = contentModifier,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+        ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LifeLinkEmptyState(
-                        icon = Icons.Default.Refresh,
-                        title = "No matching requests",
-                        body =
-                        "New requests will appear here when available. Refreshing does not change your availability.",
-                    )
-                    OutlinedButton(
-                        onClick = { onAction(DonorAction.RefreshRequests) },
-                        enabled = !state.requestsRefreshing,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Refresh requests") }
+                Text(
+                    "Requests near you",
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Only requests matching your saved profile and availability appear here.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.requestsRefreshing) item { StatusMessage("Refreshing eligible requests\u2026", compact = true, loading = true) }
+            state.message?.let { message ->
+                if (!state.requestsRefreshing) {
+                    item { StatusMessage(message, compact = true, level = state.messageLevel) }
                 }
             }
-        } else {
-            items(state.requests, key = { it.requestId }) { request ->
-                RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
+            if (!state.profile.isSetupComplete) {
+                item { SetupRequiredCard(state.profile) }
+            } else if (state.requests.isEmpty() && !state.requestsRefreshing && state.messageLevel != LifeLinkFeedbackLevel.Error) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LifeLinkEmptyState(
+                            icon = Icons.Default.Refresh,
+                            title = "No matching requests",
+                            body =
+                            "New requests will appear here when available. Refreshing does not change your availability.",
+                        )
+                        OutlinedButton(
+                            onClick = { onAction(DonorAction.RefreshRequests) },
+                            enabled = !state.requestsRefreshing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Refresh requests") }
+                    }
+                }
+            } else {
+                items(state.requests, key = { it.requestId }) { request ->
+                    RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
+                }
             }
         }
     }
@@ -615,7 +674,10 @@ private fun feedbackContentColor(level: LifeLinkFeedbackLevel) =
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 DonorAvailability.entries.forEach { option ->
                     FilterChip(
                         selected = profile.availability == option,
@@ -687,7 +749,12 @@ private fun ProfileCard(
     // unsaved service radius and manual coordinates are owned by DonorScreen so they
     // survive switching between the tabbed and full-screen editors.
     var showMoreSettings by rememberSaveable(profile.donorId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    val parsedServiceRadius = serviceRadius.toIntOrNull()
+    val serviceRadiusValid = parsedServiceRadius != null && parsedServiceRadius in 1..100
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Donor profile",
@@ -799,8 +866,10 @@ private fun ProfileCard(
             OutlinedTextField(
                 value = serviceRadius,
                 onValueChange = onServiceRadiusChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("donor-profile-service-radius"),
                 label = { Text("Service radius (km)") },
+                supportingText = { Text("Choose a whole number from 1 to 100 km.") },
+                isError = serviceRadius.isNotBlank() && !serviceRadiusValid,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -859,7 +928,7 @@ private fun ProfileCard(
                     profile.bloodType != null &&
                     profile.latitude != null &&
                     profile.longitude != null &&
-                    serviceRadius.toIntOrNull() in 1..100,
+                    serviceRadiusValid,
                 modifier = Modifier.fillMaxWidth().testTag("donor-profile-save"),
             ) {
                 Text(
@@ -889,7 +958,10 @@ private fun ProfileCard(
     donorId: String,
     onOpenConversation: (String, String) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val urgencyColors =
                 when (request.urgency.lowercase()) {

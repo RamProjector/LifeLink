@@ -101,6 +101,87 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.conversationsError)
     }
 
+    @Test
+    fun load_map_visibility_restores_the_saved_donor_consent() = runTest {
+        repository.visibilityRead = {
+            Result.success(
+                DonorMapVisibility(
+                    mapVisible = true,
+                    exactLocationSharingEnabled = true,
+                    updatedAt = "2026-12-08T10:00:00Z",
+                    freshnessAt = "2026-12-08T10:05:00Z",
+                ),
+            )
+        }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+
+        assertEquals(true, viewModel.state.value.visibilityAvailable)
+        assertEquals(true, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(true, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
+        assertNull(viewModel.state.value.visibilityError)
+    }
+
+    @Test
+    fun stale_visibility_read_cannot_overwrite_a_newer_save() = runTest {
+        val olderRead = CompletableDeferred<Result<DonorMapVisibility?>>()
+        repository.visibilityRead = { olderRead.await() }
+        repository.visibility = { visible, exact ->
+            Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
+        }
+        repository.map = { Result.success(DonorMap("after-save", approximateOnly = true, areas = emptyList())) }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+        viewModel.onAction(PrivacyAction.SetMapVisibility(mapVisible = false, exactLocationSharingEnabled = false))
+
+        assertEquals(false, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(false, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
+
+        olderRead.complete(
+            Result.success(DonorMapVisibility(mapVisible = true, exactLocationSharingEnabled = true)),
+        )
+
+        assertEquals(false, viewModel.state.value.visibility?.mapVisible)
+        assertEquals(false, viewModel.state.value.visibility?.exactLocationSharingEnabled)
+        assertFalse(viewModel.state.value.visibilityLoading)
+    }
+
+    @Test
+    fun failed_visibility_save_preserves_confirmed_consent_and_exposes_inline_error() = runTest {
+        val confirmedVisibility = DonorMapVisibility(
+            mapVisible = true,
+            exactLocationSharingEnabled = true,
+        )
+        repository.visibilityRead = { Result.success(confirmedVisibility) }
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+        repository.visibility = { _, _ ->
+            Result.failure(IllegalStateException("Server rejected the update"))
+        }
+
+        viewModel.onAction(
+            PrivacyAction.SetMapVisibility(mapVisible = false, exactLocationSharingEnabled = false),
+        )
+
+        assertEquals(confirmedVisibility, viewModel.state.value.visibility)
+        assertFalse(viewModel.state.value.visibilitySaving)
+        assertEquals("Map visibility could not be updated.", viewModel.state.value.visibilitySaveError)
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
+    fun missing_donor_profile_marks_privacy_controls_unavailable() = runTest {
+        repository.visibilityRead = { Result.success(null) }
+
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+
+        assertEquals(false, viewModel.state.value.visibilityAvailable)
+        assertNull(viewModel.state.value.visibility)
+        assertFalse(viewModel.state.value.visibilityLoading)
+        assertNull(viewModel.state.value.visibilityError)
+    }
+
     /** Prevents an older, slower map refresh from overwriting the latest successful result. */
     @Test
     fun stale_map_refresh_result_cannot_overwrite_newer_result() = runTest {
@@ -195,6 +276,69 @@ class PrivacyViewModelTest {
         assertEquals("after-hide", viewModel.state.value.map?.generatedAt)
         assertFalse(viewModel.state.value.mapLoading)
         assertNull(viewModel.state.value.mapError)
+    }
+
+    /** A location read already in flight cannot restore exact coordinates after the donor revokes sharing. */
+    @Test
+    fun stale_matched_location_response_cannot_restore_pin_after_revocation() = runTest {
+        val pendingLocation = CompletableDeferred<Result<MatchedDonorLocation>>()
+        repository.location = { _, _ -> pendingLocation.await() }
+        repository.revoke = { _, _ -> Result.success(Unit) }
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+        assertTrue(viewModel.state.value.locationLoading)
+
+        viewModel.onAction(PrivacyAction.RevokeLocationShare("request-1", "donor-1"))
+        assertNull(viewModel.state.value.matchedLocation)
+        assertFalse(viewModel.state.value.locationLoading)
+
+        pendingLocation.complete(
+            Result.success(
+                MatchedDonorLocation(
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    shared = true,
+                    latitude = 10.3,
+                    longitude = 123.9,
+                ),
+            ),
+        )
+
+        assertNull(viewModel.state.value.matchedLocation)
+        assertFalse(viewModel.state.value.locationLoading)
+        assertEquals("Exact location sharing was revoked.", viewModel.state.value.message)
+    }
+
+    @Test
+    fun matched_location_read_error_can_be_retried_and_clears_on_success() = runTest {
+        var calls = 0
+        repository.location = { requestId, donorId ->
+            calls++
+            if (calls == 1) {
+                Result.failure(IllegalStateException("Network unavailable"))
+            } else {
+                Result.success(
+                    MatchedDonorLocation(
+                        requestId = requestId,
+                        donorId = donorId,
+                        shared = false,
+                        canRequest = true,
+                    ),
+                )
+            }
+        }
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+
+        assertNotNull(viewModel.state.value.locationError)
+        assertFalse(viewModel.state.value.locationLoading)
+
+        viewModel.onAction(PrivacyAction.LoadMatchedLocation("request-1", "donor-1"))
+
+        assertNull(viewModel.state.value.locationError)
+        assertFalse(viewModel.state.value.locationLoading)
+        assertEquals(true, viewModel.state.value.matchedLocation?.canRequest)
+        assertEquals(2, calls)
     }
 
     /** Verifies that opening a chat loads history and contact shares for the returned conversation ID. */
@@ -480,6 +624,13 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val sends = mutableListOf<Pair<String, String>>()
     val shares = mutableListOf<Triple<String, String, String>>()
     var map: suspend () -> Result<DonorMap> = { error("Unexpected map request") }
+    var location: suspend (String, String) -> Result<MatchedDonorLocation> = { _, _ ->
+        error("Unexpected matched location request")
+    }
+    var revoke: suspend (String, String) -> Result<Unit> = { _, _ ->
+        error("Unexpected location revocation")
+    }
+    var visibilityRead: suspend () -> Result<DonorMapVisibility?> = { Result.success(null) }
     var visibility: suspend (Boolean, Boolean) -> Result<DonorMapVisibility> = { visible, exact ->
         Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
     }
@@ -556,6 +707,8 @@ private class ConversationRepositoryFake : PrivacyRepository {
     override suspend fun donorMap(): Result<DonorMap> = map()
 
     /** Fails immediately if a conversation test unexpectedly changes map visibility. */
+    override suspend fun donorMapVisibility(): Result<DonorMapVisibility?> = visibilityRead()
+
     override suspend fun setMapVisibility(mapVisible: Boolean, exactLocationSharingEnabled: Boolean): Result<DonorMapVisibility> =
         visibility(mapVisible, exactLocationSharingEnabled)
 
@@ -563,11 +716,12 @@ private class ConversationRepositoryFake : PrivacyRepository {
     override suspend fun activateLocationShare(requestId: String, donorId: String): Result<Unit> = error("Unexpected location share")
 
     /** Fails immediately if a conversation test unexpectedly revokes location sharing. */
-    override suspend fun revokeLocationShare(requestId: String, donorId: String): Result<Unit> = error("Unexpected location revocation")
+    override suspend fun revokeLocationShare(requestId: String, donorId: String): Result<Unit> =
+        revoke(requestId, donorId)
 
-    /** Fails immediately if a conversation test unexpectedly requests a matched donor location. */
+    /** Returns the configured server result for matched exact-location reads. */
     override suspend fun matchedDonorLocation(requestId: String, donorId: String): Result<MatchedDonorLocation> =
-        error("Unexpected location request")
+        location(requestId, donorId)
 
     /** Fails immediately if a conversation test unexpectedly reports a participant. */
     override suspend fun reportParticipant(conversationId: String, reason: String): Result<Unit> = error("Unexpected report")

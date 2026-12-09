@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -134,6 +136,14 @@ private enum class ShellTab(val label: String) {
     UPDATES("Chats"),
     SETTINGS("Settings"),
 }
+
+private fun ShellTab.labelFor(role: UserRole): String =
+    when {
+        role == UserRole.DONOR && this == ShellTab.REQUESTS -> "Opportunities"
+        role == UserRole.DONOR && this == ShellTab.MAP -> "Map"
+        role == UserRole.DONOR && this == ShellTab.UPDATES -> "Messages"
+        else -> label
+    }
 
 private enum class SettingsSection(val label: String) {
     ACCOUNT("Account"),
@@ -236,6 +246,15 @@ fun LifeLinkShell(
     val markWelcomeSeen = {
         if (accountUserId.isNotBlank()) welcomePrefs.edit().putBoolean("seen_$accountUserId", true).apply()
         showStart = false
+    }
+    val selectShellTab: (ShellTab) -> Unit = { destination ->
+        if (role == UserRole.DONOR && destination == ShellTab.REQUESTS) {
+            markWelcomeSeen()
+            donorSelectedTab = "REQUESTS"
+            showDonor = true
+        } else {
+            tab = destination
+        }
     }
     // Route changes must close any competing overlay. This keeps a stale request,
     // notification, or conversation flag from masking the donor workspace.
@@ -413,7 +432,7 @@ fun LifeLinkShell(
                             }
                         }
                         Text(
-                            tab.label,
+                            tab.labelFor(role),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 8.dp),
@@ -447,8 +466,8 @@ fun LifeLinkShell(
                 if (!useRail) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                         ShellTab.entries.forEach { destination ->
-                            ShellNavigationBarItem(destination, tab == destination) {
-                                tab = destination
+                            ShellNavigationBarItem(destination, tab == destination, role) {
+                                selectShellTab(destination)
                             }
                         }
                     }
@@ -464,9 +483,9 @@ fun LifeLinkShell(
                         ShellTab.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = tab == destination,
-                                onClick = { tab = destination },
-                                icon = { ShellNavigationIcon(destination) },
-                                label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                onClick = { selectShellTab(destination) },
+                                icon = { ShellNavigationIcon(destination, role) },
+                                label = { Text(destination.labelFor(role), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.testTag("nav-${destination.name}"),
                             )
                         }
@@ -474,10 +493,16 @@ fun LifeLinkShell(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     val destinationModifier =
-                        if (tab == ShellTab.UPDATES && windowSize.widthSizeClass == WindowWidthSizeClass.Expanded) {
+                        if (tab == ShellTab.MAP) {
                             Modifier.fillMaxSize()
                         } else {
-                            Modifier.widthIn(max = 840.dp).fillMaxSize()
+                            Modifier.widthIn(
+                                max = when (windowSize.widthSizeClass) {
+                                    WindowWidthSizeClass.Compact -> 840.dp
+                                    WindowWidthSizeClass.Medium -> 960.dp
+                                    else -> 1_120.dp
+                                },
+                            ).fillMaxSize()
                         }
                     screenStateHolder.SaveableStateProvider("tab-${tab.name}") {
                         Surface(destinationModifier, color = MaterialTheme.colorScheme.background) {
@@ -553,6 +578,7 @@ fun LifeLinkShell(
                                             showStart = false
                                             showBecomeDonor = true
                                         },
+                                        expandedLayout = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
                                         onSignOut = onSignOut,
                                     )
                             }
@@ -566,7 +592,12 @@ fun LifeLinkShell(
 
 /** Renders one labelled top-level destination in the app navigation. */
 @Composable
-private fun RowScope.ShellNavigationBarItem(tab: ShellTab, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.ShellNavigationBarItem(
+    tab: ShellTab,
+    selected: Boolean,
+    role: UserRole,
+    onClick: () -> Unit,
+) {
     val isPrimaryMap = tab == ShellTab.MAP
     NavigationBarItem(
         selected = selected,
@@ -584,16 +615,16 @@ private fun RowScope.ShellNavigationBarItem(tab: ShellTab, selected: Boolean, on
                     shadowElevation = if (selected) 3.dp else 0.dp,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
-                        ShellNavigationIcon(tab, size = 25.dp)
+                        ShellNavigationIcon(tab, role, size = 25.dp)
                     }
                 }
             } else {
-                ShellNavigationIcon(tab)
+                ShellNavigationIcon(tab, role)
             }
         },
         label = {
             Text(
-                tab.label,
+                tab.labelFor(role),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (isPrimaryMap) FontWeight.Bold else FontWeight.Medium,
@@ -605,11 +636,15 @@ private fun RowScope.ShellNavigationBarItem(tab: ShellTab, selected: Boolean, on
 
 /** Renders a consistent navigation icon with optional emphasis for the primary map destination. */
 @Composable
-private fun ShellNavigationIcon(tab: ShellTab, size: androidx.compose.ui.unit.Dp = 24.dp) {
+private fun ShellNavigationIcon(
+    tab: ShellTab,
+    role: UserRole,
+    size: androidx.compose.ui.unit.Dp = 24.dp,
+) {
     val icon =
         when (tab) {
             ShellTab.HOME -> Icons.Default.Home
-            ShellTab.REQUESTS -> Icons.AutoMirrored.Filled.Assignment
+            ShellTab.REQUESTS -> if (role == UserRole.DONOR) Icons.Default.VolunteerActivism else Icons.AutoMirrored.Filled.Assignment
             ShellTab.MAP -> Icons.Default.Map
             ShellTab.UPDATES -> Icons.AutoMirrored.Filled.Chat
             ShellTab.SETTINGS -> Icons.Default.Settings
@@ -673,8 +708,11 @@ private fun RequestsContent(
         state.historyError == null
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().testTag("request-history"),
-            contentPadding = PaddingValues(20.dp),
+            Modifier.widthIn(max = 960.dp)
+                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .testTag("request-history"),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { LifeLinkPageHeader("Requests") }
@@ -790,12 +828,24 @@ private fun RequestsContent(
                     modifier = Modifier.fillMaxWidth().testTag("request-history-search"),
                     label = { Text("Search requests") },
                     placeholder = { Text("Blood type, facility, status, or ID") },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("clear-request-history-search"),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
                     singleLine = true,
                 )
             }
             item {
                 Row(
                     Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .testTag("request-history-filters")
                         .semantics { paneTitle = "Request history filters" },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -923,24 +973,33 @@ private fun RequestHistoryCard(
             .fillMaxWidth()
             .clickable(role = Role.Button, onClickLabel = "View request details", onClick = onOpen)
             .testTag("request-history-${request.requestId}"),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    request.status.label,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                    fontWeight = FontWeight.SemiBold,
-                )
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        request.status.label,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Request ${request.requestId.take(12)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
                 RequestHistoryStateLabel(request)
             }
-            Text(
-                "Request ${request.requestId.take(12)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             RequestHistoryMetadata(request)
             Text(
-                "View request details",
+                "View details",
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.SemiBold,
                 style = MaterialTheme.typography.labelLarge,
@@ -952,10 +1011,27 @@ private fun RequestHistoryCard(
 
 @Composable
 private fun RequestHistoryStateLabel(request: RequestHistoryItem) {
-    Text(
-        if (request.isPastRequest()) "Past" else "Active",
-        color = MaterialTheme.colorScheme.primary,
-    )
+    val isPast = request.isPastRequest()
+    Surface(
+        color = if (isPast) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            if (isPast) "Past" else "Active",
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            color = if (isPast) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
@@ -1140,18 +1216,44 @@ private fun HomeContent(
             LifeLinkPageHeader("Home")
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            if (role == UserRole.DONOR) {
-                DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth >= 840.dp) {
+                Row(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(28.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Column(
+                        Modifier.weight(1.15f),
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        if (role == UserRole.DONOR) {
+                            DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+                        } else {
+                            RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
+                        }
+                    }
+                    Column(
+                        Modifier.weight(0.85f),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        HomeRecentActivitySection(updates, onOpenUpdate)
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    if (role == UserRole.DONOR) {
+                        DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
+                    } else {
+                        RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    HomeRecentActivitySection(updates, onOpenUpdate)
+                }
             }
-            if (role == UserRole.REQUESTER) {
-                RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            HomeRecentActivitySection(updates, onOpenUpdate)
         }
     }
 }
@@ -1556,8 +1658,34 @@ private fun StartActions(
     }
 }
 
+private data class SettingsSectionBindings(
+    val role: UserRole,
+    val accountEmail: String,
+    val accountDisplayName: String,
+    val profileSaving: Boolean,
+    val profileMessage: String?,
+    val onSaveProfile: (String) -> Unit,
+    val onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    val onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
+    val themeMode: ThemeMode,
+    val onThemeModeChange: (ThemeMode) -> Unit,
+    val onRequestPasswordReset: ((String) -> Unit) -> Unit,
+    val onSwitchRole: () -> Unit,
+    val onOpenDonor: () -> Unit,
+    val onBecomeDonor: () -> Unit,
+    val onSignOut: () -> Unit,
+)
+
+private val settingsSections = listOf(
+    SettingsSection.ACCOUNT,
+    SettingsSection.NOTIFICATIONS,
+    SettingsSection.PRIVACY,
+    SettingsSection.THEME,
+    SettingsSection.HELP,
+)
+
 /** Routes the selected settings section to account, notifications, privacy, appearance, or guidance. */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList")
 @Composable
 private fun SettingsContent(
     role: UserRole,
@@ -1575,68 +1703,200 @@ private fun SettingsContent(
     onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
     onSignOut: () -> Unit,
+    expandedLayout: Boolean = false,
 ) {
-    var section by rememberSaveable { mutableStateOf(SettingsSection.ACCOUNT) }
-    val sections =
-        listOf(
-            SettingsSection.ACCOUNT,
-            SettingsSection.NOTIFICATIONS,
-            SettingsSection.PRIVACY,
-            SettingsSection.THEME,
-            SettingsSection.HELP,
-        )
+    var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
+    val bindings = SettingsSectionBindings(
+        role = role,
+        accountEmail = accountEmail,
+        accountDisplayName = accountDisplayName,
+        profileSaving = profileSaving,
+        profileMessage = profileMessage,
+        onSaveProfile = onSaveProfile,
+        onRequestEmailChange = onRequestEmailChange,
+        onChangePassword = onChangePassword,
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
+        onRequestPasswordReset = onRequestPasswordReset,
+        onSwitchRole = onSwitchRole,
+        onOpenDonor = onOpenDonor,
+        onBecomeDonor = onBecomeDonor,
+        onSignOut = onSignOut,
+    )
+    BackHandler(enabled = !expandedLayout && section != null) { section = null }
+
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                "Profile",
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
-            )
-            Text(
-                "Profile, notifications, privacy, safety, and app preferences.",
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .testTag("settings-sections"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            sections.forEach { item ->
-                FilterChip(
-                    selected = section == item,
-                    onClick = { section = item },
-                    label = { Text(item.label, maxLines = 1) },
-                    modifier = Modifier.testTag("settings-${item.name}"),
+        SettingsHeader(section, expandedLayout)
+        Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
+            if (expandedLayout) {
+                SettingsNavigationRail(section, onSectionSelected = { section = it })
+                HorizontalDivider(
+                    modifier = Modifier.fillMaxHeight().width(1.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                SettingsSectionBody(
+                    section = section,
+                    expandedLayout = expandedLayout,
+                    bindings = bindings,
+                    onBack = { section = null },
+                    onSectionSelected = { section = it },
                 )
             }
         }
-        when (section) {
-            SettingsSection.ACCOUNT ->
-                ProfileContent(
-                    role,
-                    accountEmail,
-                    accountDisplayName,
-                    profileSaving,
-                    profileMessage,
-                    onSaveProfile,
-                    onRequestEmailChange,
-                    onChangePassword,
-                    onSwitchRole,
-                    onOpenDonor,
-                    onBecomeDonor,
-                    onSignOut,
-                )
-            SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
-            SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
-            SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
-            SettingsSection.HELP -> HelpFaqContent()
+    }
+}
+
+@Composable
+private fun SettingsHeader(section: SettingsSection?, expandedLayout: Boolean) {
+    Column(
+        Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            if (section == null || expandedLayout) "Settings" else section.label,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
+        )
+        if (section == null || expandedLayout) {
+            Text(
+                "Manage your account, privacy, notifications, and app preferences.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
+}
+
+@Composable
+private fun SettingsNavigationRail(
+    section: SettingsSection?,
+    onSectionSelected: (SettingsSection) -> Unit,
+) {
+    NavigationRail(
+        modifier = Modifier.widthIn(min = 168.dp, max = 220.dp).fillMaxHeight(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        header = {
+            Text(
+                "Preferences",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
+    ) {
+        settingsSections.forEach { item ->
+            NavigationRailItem(
+                selected = (section ?: SettingsSection.ACCOUNT) == item,
+                onClick = { onSectionSelected(item) },
+                icon = { SettingsSectionIcon(item) },
+                label = { Text(item.label, maxLines = 2) },
+                alwaysShowLabel = true,
+                modifier = Modifier.testTag("settings-${item.name}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionBody(
+    section: SettingsSection?,
+    expandedLayout: Boolean,
+    bindings: SettingsSectionBindings,
+    onBack: () -> Unit,
+    onSectionSelected: (SettingsSection) -> Unit,
+) {
+    if (!expandedLayout && section == null) {
+        SettingsSectionList(onSectionSelected)
+    } else {
+        if (!expandedLayout) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                }
+                Text("All settings", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        SettingsSectionContent(section ?: SettingsSection.ACCOUNT, bindings)
+    }
+}
+
+@Composable
+private fun SettingsSectionList(onSectionSelected: (SettingsSection) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        settingsSections.forEach { item ->
+            ListItem(
+                headlineContent = { Text(item.label) },
+                supportingContent = {
+                    Text(
+                        when (item) {
+                            SettingsSection.ACCOUNT -> "Profile details, email, password, and role"
+                            SettingsSection.NOTIFICATIONS -> "Control device notification permissions"
+                            SettingsSection.PRIVACY -> "Safety guidance, privacy, and legal documents"
+                            SettingsSection.THEME -> "Choose light, dark, or system appearance"
+                            SettingsSection.HELP -> "Answers to common LifeLink questions"
+                        },
+                    )
+                },
+                leadingContent = { SettingsSectionIcon(item) },
+                trailingContent = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSectionSelected(item) }
+                    .testTag("settings-${item.name}"),
+                colors = androidx.compose.material3.ListItemDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionContent(section: SettingsSection, bindings: SettingsSectionBindings) {
+    when (section) {
+        SettingsSection.ACCOUNT -> ProfileContent(
+            bindings.role,
+            bindings.accountEmail,
+            bindings.accountDisplayName,
+            bindings.profileSaving,
+            bindings.profileMessage,
+            bindings.onSaveProfile,
+            bindings.onRequestEmailChange,
+            bindings.onChangePassword,
+            bindings.onSwitchRole,
+            bindings.onOpenDonor,
+            bindings.onBecomeDonor,
+            bindings.onSignOut,
+        )
+        SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
+        SettingsSection.PRIVACY -> PrivacySafetyContent(bindings.onRequestPasswordReset)
+        SettingsSection.THEME -> ThemeContent(bindings.themeMode, bindings.onThemeModeChange)
+        SettingsSection.HELP -> HelpFaqContent()
+    }
+}
+
+@Composable
+private fun SettingsSectionIcon(section: SettingsSection) {
+    val imageVector = when (section) {
+        SettingsSection.ACCOUNT -> Icons.Default.Person
+        SettingsSection.NOTIFICATIONS -> Icons.Default.NotificationsNone
+        SettingsSection.PRIVACY -> Icons.Default.Shield
+        SettingsSection.THEME -> Icons.Default.Settings
+        SettingsSection.HELP -> Icons.AutoMirrored.Filled.Assignment
+    }
+    Icon(imageVector, contentDescription = null)
 }
 
 /** Answers common safety, matching, notification, and account-recovery questions. */
@@ -1921,7 +2181,7 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
                     ) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.surfaceContainerLow
                     },
                 ),
             ) {
@@ -2028,7 +2288,12 @@ private fun ProfileContent(
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (role == UserRole.REQUESTER) "Requester details" else "Profile details",
@@ -2061,7 +2326,12 @@ private fun ProfileContent(
                 )
             }
         }
-        Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                 Text(
@@ -2124,6 +2394,9 @@ private fun AccountEmailChangeControls(
     var emailDraft by rememberSaveable(accountEmail) { mutableStateOf(accountEmail) }
     var emailChangeSaving by remember { mutableStateOf(false) }
     var emailChangeMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    val normalizedEmail = emailDraft.trim()
+    val emailLooksValid = android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()
+    val emailHasInput = normalizedEmail.isNotBlank()
 
     HorizontalDivider()
     Text("Account email", fontWeight = FontWeight.SemiBold)
@@ -2136,6 +2409,12 @@ private fun AccountEmailChangeControls(
         modifier = Modifier.fillMaxWidth().testTag("account-email-field"),
         label = { Text("New email address") },
         singleLine = true,
+        isError = emailHasInput && !emailLooksValid,
+        supportingText = {
+            if (emailHasInput && !emailLooksValid) {
+                Text("Enter a valid email address.")
+            }
+        },
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
             imeAction = androidx.compose.ui.text.input.ImeAction.Done,
@@ -2145,14 +2424,14 @@ private fun AccountEmailChangeControls(
         onClick = {
             emailChangeSaving = true
             emailChangeMessage = null
-            onRequestEmailChange(emailDraft) { message ->
+            onRequestEmailChange(normalizedEmail) { message ->
                 emailChangeSaving = false
                 emailChangeMessage = message
             }
         },
         enabled = !emailChangeSaving &&
-            emailDraft.trim().isNotBlank() &&
-            emailDraft.trim().lowercase() != accountEmail.trim().lowercase(),
+            emailLooksValid &&
+            normalizedEmail.lowercase() != accountEmail.trim().lowercase(),
         modifier = Modifier.fillMaxWidth().testTag("request-email-change"),
     ) { Text(if (emailChangeSaving) "Sending confirmation…" else "Change email") }
     Text(
@@ -2216,6 +2495,12 @@ private fun PhoneAndPasswordControls(
         modifier = Modifier.fillMaxWidth().testTag("confirm-new-password-field"),
         label = { Text("Confirm new password") },
         singleLine = true,
+        isError = confirmPassword.isNotEmpty() && confirmPassword != newPassword,
+        supportingText = {
+            if (confirmPassword.isNotEmpty() && confirmPassword != newPassword) {
+                Text("Passwords do not match.")
+            }
+        },
         visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,

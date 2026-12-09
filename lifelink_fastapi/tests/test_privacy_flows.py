@@ -367,16 +367,19 @@ async def submit_request(client, current, requester_id: str, **kwargs) -> dict:
 
 def test_donor_map_shows_approximate_areas_only(pg_url):
     async def scenario(client, current, run_sql):
-        hidden, shown = new_user("donor"), new_user("donor")
+        hidden, shown, second_shown = new_user("donor"), new_user("donor"), new_user("donor")
         await setup_donor(client, current, hidden, map_visible=False)
         await setup_donor(client, current, shown, map_visible=True)
+        await setup_donor(client, current, second_shown, map_visible=True)
 
         current["id"] = new_user("viewer")
         response = await client.get("/v1/donor-map")
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["approximate_only"] is True
-        assert len(body["entries"]) == 1
+        # The current API returns one anonymous approximate entry per eligible
+        # donor; it does not aggregate or suppress small cohorts.
+        assert len(body["entries"]) == 2
         entry = body["entries"][0]
         # Treat the public map response as an allowlisted privacy contract:
         # adding an identity, contact, or exact-location field must fail this test.
@@ -394,7 +397,7 @@ def test_donor_map_shows_approximate_areas_only(pg_url):
         assert -90 <= entry["latitude"] <= 90
         assert -180 <= entry["longitude"] <= 180
         assert entry["radius_meters"] >= 1000
-        # Coarsened to a ~1 km grid, never the exact stored coordinate.
+        # Coarsened to the shared fixed 0.01-degree lower-bound grid.
         assert entry["latitude"] == 11.24
         assert entry["longitude"] == 125.0
         assert entry["latitude"] != 11.2440
@@ -676,6 +679,15 @@ def test_exact_location_requires_a_match_and_donor_opt_in(pg_url):
         assert [m["donor_id"] for m in created["matches"]] == [matched]
 
         current["id"] = requester
+        unmatched_location = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{unmatched}/location"
+        )
+        assert unmatched_location.json()["can_request"] is False
+        matched_location = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{matched}/location"
+        )
+        assert matched_location.json()["can_request"] is True
+
         not_matched = await client.post(
             f"/v1/emergency-requests/{created['request_id']}/donors/{unmatched}/location-share"
         )
@@ -687,6 +699,10 @@ def test_exact_location_requires_a_match_and_donor_opt_in(pg_url):
         await setup_donor(client, current, no_optin, blood_type="O+", exact_sharing=False)
         created2 = await submit_request(client, current, second_requester)
         assert no_optin in [m["donor_id"] for m in created2["matches"]]
+        no_consent_location = await client.get(
+            f"/v1/emergency-requests/{created2['request_id']}/donors/{no_optin}/location"
+        )
+        assert no_consent_location.json()["can_request"] is False
         blocked = await client.post(
             f"/v1/emergency-requests/{created2['request_id']}/donors/{no_optin}/location-share"
         )
@@ -1017,6 +1033,7 @@ def test_donor_can_revoke_exact_location_share(pg_url):
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
         )
         assert after.json()["shared"] is False
+        assert after.json()["can_request"] is False
 
         # Defense in depth: even callers that bypass the HTTP pre-check cannot
         # reactivate a revoked consent through the repository write method.
@@ -1330,6 +1347,34 @@ def test_conversation_row_lock_serializes_against_block_changes(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_map_visibility_read_returns_saved_consent_only_to_its_owner(pg_url):
+    async def scenario(client, current, run_sql):
+        donor = new_user("donor")
+        await setup_donor(client, current, donor, map_visible=True, exact_sharing=True)
+
+        current["id"] = donor
+        response = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert response.status_code == 200, response.text
+        assert response.json()["map_visible"] is True
+        assert response.json()["exact_location_sharing_enabled"] is True
+        assert response.json()["freshness_at"] is not None
+
+        current["id"] = new_user("other-viewer")
+        forbidden = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert forbidden.status_code == 403, forbidden.text
+
+        current["id"] = "development-user"
+        anonymous_read = await client.get(f"/v1/donors/{donor}/map-visibility")
+        assert anonymous_read.status_code == 401, anonymous_read.text
+        anonymous_write = await client.put(
+            f"/v1/donors/{donor}/map-visibility",
+            json={"map_visible": False, "exact_location_sharing_enabled": False},
+        )
+        assert anonymous_write.status_code == 401, anonymous_write.text
+
+    run_scenario(pg_url, scenario)
+
+
 def test_map_visibility_off_revokes_live_share(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
@@ -1345,13 +1390,16 @@ def test_map_visibility_off_revokes_live_share(pg_url):
             await client.get(f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location")
         ).json()["shared"] is True
 
-        # The donor keeps the map pin but turns OFF exact-location sharing.
+        # Hiding the approximate map pin also disables exact-location sharing,
+        # even if a stale client submits the old exact-sharing preference as true.
         current["id"] = donor
         updated = await client.put(
             f"/v1/donors/{donor}/map-visibility",
-            json={"map_visible": True, "exact_location_sharing_enabled": False},
+            json={"map_visible": False, "exact_location_sharing_enabled": True},
         )
         assert updated.status_code == 200, updated.text
+        assert updated.json()["map_visible"] is False
+        assert updated.json()["exact_location_sharing_enabled"] is False
 
         current["id"] = requester
         after = await client.get(
@@ -1441,6 +1489,7 @@ def test_exact_location_requires_a_fresh_donor_location(pg_url):
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
         )
         assert after.json()["shared"] is False
+        assert after.json()["can_request"] is False
         assert "fresh" in (after.json()["reason"] or "").lower()
 
         # A missing GPS timestamp must also deny disclosure; profile edits or
@@ -1525,6 +1574,10 @@ def test_location_share_cannot_be_activated_on_an_inactive_request(pg_url):
         current["id"] = requester
         cancelled = await client.post(f"/v1/emergency-requests/{created['request_id']}/cancel")
         assert cancelled.status_code == 200, cancelled.text
+        eligibility = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
+        )
+        assert eligibility.json()["can_request"] is False
         blocked = await client.post(
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location-share"
         )
@@ -1572,6 +1625,19 @@ def test_sweeper_expires_elapsed_window_and_preserves_live_share(pg_url):
         statuses = dict(rows)
         assert statuses[expired_donor] == "expired"
         assert statuses[live_donor] == "active"
+
+        # An elapsed share may be requested again while the request, match,
+        # donor consent, and fresh presence are still valid; an active share
+        # is already in progress and must not advertise a duplicate request.
+        expired_eligibility = await client.get(
+            f"/v1/emergency-requests/{request_id}/donors/{expired_donor}/location"
+        )
+        live_eligibility = await client.get(
+            f"/v1/emergency-requests/{request_id}/donors/{live_donor}/location"
+        )
+        assert expired_eligibility.json()["can_request"] is True
+        assert "expired" in expired_eligibility.json()["reason"].lower()
+        assert live_eligibility.json()["can_request"] is False
 
     run_scenario(pg_url, scenario)
 
@@ -2379,7 +2445,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
         assert len(create_events) == 1
         assert create_events[0][0] == user
         assert create_events[0][2] == {
-            "changed_fields": ["email", "role", "can_request", "can_donate", "display_name"]
+            "changed_fields": ["email", "role", "display_name"]
         }
 
         updated = await client.put(
@@ -2392,6 +2458,15 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
             },
         )
         assert updated.status_code == 200, updated.text
+        # Client-supplied capability flags are ignored; only the explicit
+        # donor enrollment endpoint can opt an account into donor capability.
+        assert updated.json()["can_request"] is True
+        assert updated.json()["can_donate"] is False
+        stored_capabilities = await run_sql(
+            "SELECT can_request, can_donate FROM lifelink_profiles "
+            f"WHERE user_id = '{user}'"
+        )
+        assert stored_capabilities == [(True, False)]
 
         update_events = await run_sql(
             "SELECT actor_id, action, metadata FROM audit_events "
@@ -2400,7 +2475,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
         assert len(update_events) == 1
         assert update_events[0][0] == user
         assert update_events[0][2] == {
-            "changed_fields": ["role", "can_donate"]
+            "changed_fields": ["role"]
         }
 
         # A repeated profile sync with no changes must not flood the audit log.
@@ -2429,7 +2504,7 @@ def test_profile_mutations_are_audited_without_pii(pg_url):
 
 
 def test_profile_change_rolls_back_when_audit_insert_fails(pg_url):
-    """A failed profile audit must not leave a capability change committed."""
+    """A failed profile audit must not leave a profile mutation committed."""
     async def scenario(client, current, run_sql):
         user = new_user("profile-user")
         current["id"] = user
@@ -2489,6 +2564,192 @@ def test_profile_change_rolls_back_when_audit_insert_fails(pg_url):
 
 
 
+def test_profile_sync_cannot_grant_account_capabilities(pg_url):
+    async def scenario(client, current, run_sql):
+        user = new_user("capability-escalation")
+        current["id"] = user
+        created = await client.put(
+            "/v1/profile",
+            json={
+                "role": "requester",
+                "display_name": "Capability Test",
+                "can_request": False,
+                "can_donate": True,
+            },
+        )
+        assert created.status_code == 200, created.text
+        assert created.json()["can_request"] is True
+        assert created.json()["can_donate"] is False
+
+        existing_request_payload = request_payload(user)
+        existing_request = await client.post(
+            "/v1/emergency-requests",
+            json=existing_request_payload,
+        )
+        assert existing_request.status_code == 201, existing_request.text
+
+        disabled = await run_sql(
+            "UPDATE lifelink_profiles SET can_request = false "
+            f"WHERE user_id = '{user}' RETURNING can_request"
+        )
+        assert disabled == [(False,)]
+
+        # A later profile sync must not restore the administrator-managed flag.
+        synced = await client.put(
+            "/v1/profile",
+            json={
+                "role": "donor",
+                "display_name": "Capability Test",
+                "can_request": True,
+                "can_donate": True,
+            },
+        )
+        assert synced.status_code == 200, synced.text
+        assert synced.json()["can_request"] is False
+        assert synced.json()["can_donate"] is False
+        stored = await run_sql(
+            "SELECT can_request, can_donate FROM lifelink_profiles "
+            f"WHERE user_id = '{user}'"
+        )
+        assert stored == [(False, False)]
+
+        denied = await client.post(
+            "/v1/emergency-requests",
+            json=request_payload(user),
+        )
+        assert denied.status_code == 403, denied.text
+        assert "disabled" in denied.json()["detail"].lower()
+
+        broadcast = await client.post(
+            f"/v1/emergency-requests/{existing_request.json()['request_id']}/manual-broadcast"
+        )
+        assert broadcast.status_code == 403, broadcast.text
+
+        editable_payload = {
+            key: value
+            for key, value in existing_request_payload.items()
+            if key not in {"requester_id", "idempotency_key"}
+        }
+        edited = await client.patch(
+            f"/v1/emergency-requests/{existing_request.json()['request_id']}",
+            json=editable_payload,
+        )
+        assert edited.status_code == 403, edited.text
+
+    run_scenario(pg_url, scenario)
+
+
+def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester = new_user("donor"), new_user("requester")
+        await setup_donor(client, current, donor, map_visible=True)
+
+        # Migration 036 can recover an explicit historical admin restriction
+        # while the old capability flag still says enabled. The persisted
+        # restriction must win across map, matching, and donor API boundaries.
+        await run_sql(
+            "UPDATE lifelink_profiles SET can_donate = true, donor_access_restricted = true "
+            f"WHERE user_id = '{donor}'"
+        )
+        current["id"] = new_user("viewer-restricted-history")
+        restricted_map = await client.get("/v1/donor-map")
+        assert restricted_map.status_code == 200, restricted_map.text
+        assert restricted_map.json()["entries"] == []
+        restricted_requester = new_user("requester-restricted-history")
+        restricted_request = await submit_request(client, current, restricted_requester)
+        assert donor not in [match["donor_id"] for match in restricted_request["matches"]]
+        current["id"] = donor
+        restricted_inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert restricted_inbox.status_code == 403, restricted_inbox.text
+
+        async def set_admin_donor_capability(enabled: bool) -> None:
+            value = "true" if enabled else "false"
+            restricted = "false" if enabled else "true"
+            await run_sql(
+                "UPDATE lifelink_profiles SET "
+                f"can_donate = {value}, donor_access_restricted = {restricted} "
+                f"WHERE user_id = '{donor}'"
+            )
+
+        await set_admin_donor_capability(False)
+
+        # Self-service enrollment and the legacy donor registration route must
+        # not override a later administrator restriction.
+        current["id"] = donor
+        enrollment = await client.put(
+            "/v1/donor-profile",
+            json={
+                "blood_type": "O+",
+                "latitude": 11.244,
+                "longitude": 125.001,
+                "area": "Tacloban",
+                "service_radius_km": 15,
+                "availability_status": "available",
+                "notifications_enabled": True,
+                "display_name": "Test Donor",
+                "donor_note": "",
+                "preferred_contact_method": "in_app",
+                "profile_visible": True,
+            },
+        )
+        assert enrollment.status_code == 403, enrollment.text
+        legacy_enrollment = await client.put(
+            f"/v1/donors/{donor}",
+            json={
+                "donor_id": donor,
+                "display_name": "Test Donor",
+                "blood_type": "O+",
+                "latitude": 11.244,
+                "longitude": 125.001,
+                "service_radius_km": 15,
+                "verified": False,
+            },
+        )
+        assert legacy_enrollment.status_code == 403, legacy_enrollment.text
+
+        current["id"] = new_user("viewer")
+        map_result = await client.get("/v1/donor-map")
+        assert map_result.status_code == 200, map_result.text
+        assert map_result.json()["entries"] == []
+
+        created = await submit_request(client, current, requester)
+        assert donor not in [match["donor_id"] for match in created["matches"]]
+
+        current["id"] = donor
+        inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert inbox.status_code == 403, inbox.text
+
+        # An explicit administrator re-enable restores eligibility. A later
+        # persisted restriction blocks contact, inbox, and response access even
+        # if the legacy capability flag remains true.
+        await set_admin_donor_capability(True)
+        existing_requester = new_user("requester-existing")
+        existing = await submit_request(client, current, existing_requester)
+        assert donor in [match["donor_id"] for match in existing["matches"]]
+
+        await run_sql(
+            "UPDATE lifelink_profiles SET donor_access_restricted = true "
+            f"WHERE user_id = '{donor}'"
+        )
+        current["id"] = existing_requester
+        contact_disabled = await client.post(
+            f"/v1/emergency-requests/{existing['request_id']}/contact",
+            json={"donor_ids": [donor]},
+        )
+        assert contact_disabled.status_code == 409, contact_disabled.text
+
+        current["id"] = donor
+        disabled_inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert disabled_inbox.status_code == 403, disabled_inbox.text
+        response = await client.post(
+            f"/v1/donors/{donor}/requests/{existing['request_id']}/response",
+            json={"response": "accepted"},
+        )
+        assert response.status_code == 403, response.text
+
+    run_scenario(pg_url, scenario)
+
+
 async def create_separate_donor_profile(client, current, user_id: str) -> None:
     current["id"] = user_id
     account = await client.put(
@@ -2518,7 +2779,6 @@ async def create_separate_donor_profile(client, current, user_id: str) -> None:
         },
     )
     assert donor.status_code == 200, donor.text
-
 
 
 def test_donor_profile_create_and_update_are_audited_without_pii(pg_url):

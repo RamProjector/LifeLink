@@ -730,7 +730,7 @@ class EmergencyRequestViewModel(
                     _uiState.update {
                         it.copy(contactsError = "The server response was empty; contact status could not be confirmed yet.")
                     }
-                is SubmitResult.Error -> _uiState.update { it.copy(submission = SubmissionState.Error(result.message)) }
+                is SubmitResult.Error -> _uiState.update { it.copy(contactsError = result.message) }
                 is SubmitResult.ManualFallback ->
                     _uiState.update {
                         it.copy(
@@ -764,7 +764,7 @@ class EmergencyRequestViewModel(
         val alreadyContacted = state.contacts.mapTo(mutableSetOf()) { it.donorId }
         val donorIds = state.selectedDonorIds.filterNot { it in alreadyContacted }
         if (donorIds.isEmpty() || state.contactSubmissionInFlight) return
-        if (!_uiState.compareAndSet(state, state.copy(contactSubmissionInFlight = true))) return
+        if (!_uiState.compareAndSet(state, state.copy(contactSubmissionInFlight = true, contactsError = null))) return
         viewModelScope.launch {
             try {
                 when (val result = repository.contactSelectedDonors(requestId, donorIds)) {
@@ -782,7 +782,13 @@ class EmergencyRequestViewModel(
                             result.donorIds,
                             uncertain = true,
                         )
-                    is SubmitResult.Error -> _uiState.update { it.copy(submission = SubmissionState.Error(result.message)) }
+                    is SubmitResult.Error -> _uiState.update { state ->
+                        if (state.resultsRequestId == requestId) {
+                            state.copy(contactsError = result.message)
+                        } else {
+                            state
+                        }
+                    }
                     else -> Unit
                 }
             } finally {

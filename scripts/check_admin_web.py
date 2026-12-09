@@ -34,6 +34,7 @@ class DocumentCheck(HTMLParser):
         self.icon_script_found = False
         self.mfa_script_found = False
         self.inline_handlers: list[str] = []
+        self.buttons_without_type: list[int] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = dict(attrs)
@@ -42,6 +43,8 @@ class DocumentCheck(HTMLParser):
         if values.get("data-icon"):
             self.icon_names.append(values["data-icon"] or "")
         self.inline_handlers.extend(name for name, _ in attrs if name.lower().startswith("on"))
+        if tag == "button" and values.get("type") != "button":
+            self.buttons_without_type.append(len(self.buttons_without_type) + 1)
         if tag == "script" and values.get("src") == "./icons.js":
             self.icon_script_found = True
         if tag == "script" and values.get("src") == "./mfa.js":
@@ -51,6 +54,21 @@ class DocumentCheck(HTMLParser):
 def fail(message: str) -> None:
     print(f"Admin website check failed: {message}", file=sys.stderr)
     raise SystemExit(1)
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    def luminance(color: str) -> float:
+        if len(color) == 4:
+            color = "#" + "".join(channel * 2 for channel in color[1:])
+        channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+        linear = [
+            channel / 12.92 if channel <= 0.04045 else ((channel + 0.055) / 1.055) ** 2.4
+            for channel in channels
+        ]
+        return sum(channel * weight for channel, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+    lighter, darker = sorted((luminance(foreground), luminance(background)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
 
 
 def main() -> None:
@@ -112,12 +130,19 @@ def main() -> None:
     script_policy = re.search(r"(?:^|;)\s*script-src\s+([^;]+)", csp)
     if not script_policy or "'unsafe-inline'" in script_policy.group(1):
         fail("inline application scripts must be hash-authorized, not allowed with unsafe-inline")
+    style_policy = re.search(r"(?:^|;)\s*style-src\s+([^;]+)", csp)
+    if not style_policy or "'unsafe-inline'" in style_policy.group(1) or style_policy.group(1).strip() != "'self'":
+        fail("admin styles must load from the same origin without unsafe-inline")
+    if re.search(r"\sstyle\s*=", html, re.IGNORECASE):
+        fail("admin HTML must not contain inline style attributes")
     if "object-src 'none'" not in csp:
         fail("Content Security Policy must disable embedded object content")
     if "worker-src 'self'" not in csp:
         fail("service workers must be restricted to the same origin")
     if parser.inline_handlers:
         fail("admin HTML must not use inline event-handler attributes")
+    if parser.buttons_without_type:
+        fail("static admin buttons must declare type=\"button\" explicitly")
     storage_calls = re.findall(
         r"(?:localStorage|sessionStorage)[.](?:getItem|setItem|removeItem)[(]([^)]*)[)]",
         html,
@@ -136,12 +161,51 @@ def main() -> None:
     if 'name="referrer" content="no-referrer"' not in html or 'name="robots" content="noindex,nofollow"' not in html:
         fail("admin console must prevent referrer leakage and search indexing")
 
+    auth_css = re.sub(r"\s+", "", css_without_comments).lower()
+    palette = {
+        "workspace background": re.search(r"--md-bg:\s*(#[0-9a-fA-F]{6})", material_css),
+        "surface": re.search(r"--md-surface:(#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?)", material_css),
+        "low surface": re.search(r"--md-surface-low:(#[0-9a-fA-F]{6})", material_css),
+        "primary": re.search(r"--md-primary:(#[0-9a-fA-F]{6})", material_css),
+        "main text": re.search(r"--ink:(#[0-9a-fA-F]{6})", material_css),
+        "secondary text": re.search(r"--ink-soft:(#[0-9a-fA-F]{6})", material_css),
+        "muted text": re.search(r"--muted:(#[0-9a-fA-F]{6})", material_css),
+        "sidebar background": re.search(r"\.sidebar\{[^}]*background:(#[0-9a-fA-F]{6})", material_css),
+        "navigation group text": re.search(r"\.sidebar \.nav-group\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+        "navigation label text": re.search(r"\.sidebar \.tab\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+        "active navigation background": re.search(r"\.sidebar \.tab\.active\{[^}]*background:(#[0-9a-fA-F]{6})", material_css),
+        "active navigation text": re.search(r"\.sidebar \.tab\.active\{[^}]*color:(#[0-9a-fA-F]{6})", material_css),
+    }
+    if any(match is None for match in palette.values()):
+        fail("Material 3 palette must expose measurable text and surface colors for contrast validation")
+    colors = {name: match.group(1) for name, match in palette.items() if match is not None}
+    for foreground, background, label in (
+        (colors["main text"], colors["workspace background"], "main workspace text"),
+        (colors["main text"], colors["surface"], "main surface text"),
+        (colors["secondary text"], colors["surface"], "secondary surface text"),
+        (colors["muted text"], colors["workspace background"], "muted workspace text"),
+        (colors["muted text"], colors["surface"], "muted surface text"),
+        (colors["muted text"], colors["low surface"], "muted low-surface text"),
+        ("#ffffff", colors["primary"], "primary button text"),
+        (colors["navigation group text"], colors["sidebar background"], "sidebar section labels"),
+        (colors["navigation label text"], colors["sidebar background"], "sidebar navigation labels"),
+        (colors["active navigation text"], colors["active navigation background"], "active navigation text"),
+    ):
+        if contrast_ratio(foreground, background) < 4.5:
+            fail(f"{label} must meet WCAG AA's 4.5:1 normal-text contrast ratio")
+    if any(re.search(r'<[^>]+\bid="'+element_id+r'"[^>]*\bstyle=', html) for element_id in ("signin", "recovery-title", "recovery-submit", "recovery-cancel", "mfa-enroll-start", "mfa-audit-retry", "mfa-cancel")) or re.search(r'<[^>]+class="[^"]*\bactions\b[^"]*"[^>]*\bstyle=', html):
+        fail("authentication and recovery layouts must use the shared stylesheet rather than inline presentation styles")
+
+    if any(rule not in auth_css for rule in ("#signin{width:100%;margin-top:20px}", "#recovery-title{margin:22px06px;font-size:19px}", "#recovery-submit{width:100%;margin-top:14px}", "#recovery-cancel{width:100%;margin-top:8px}", "#mfa-enroll-start{width:100%;margin-top:12px}", "#mfa-audit-retry{width:100%;margin-top:12px}", "#mfa-cancel{width:100%;margin-top:16px}", ".recovery-approval-actions{margin-top:12px}")):
+        fail("authentication and recovery controls must retain their responsive shared-style layout")
+
     if (
-        "body:has(#login-view:not(.hidden))" not in html
-        or "body:has(#mfa-view:not(.hidden))" not in html
-        or " > .top { display: none; }" not in html
-        or "width: min(100%, 480px)" not in html
-        or "width: min(100%, 520px)" not in html
+        "body:has(#login-view:not(.hidden))" not in auth_css
+        or "body:has(#mfa-view:not(.hidden))" not in auth_css
+        or "body:has(#login-view:not(.hidden))>.top" not in auth_css
+        or "body:has(#mfa-view:not(.hidden))>.top" not in auth_css
+        or ".login{width:min(calc(100%-32px),480px)" not in auth_css
+        or "#mfa-view{width:min(calc(100%-32px),520px)" not in auth_css
     ):
         fail("login, recovery, and MFA verification must use centered authentication surfaces without workspace navigation")
 
@@ -150,6 +214,34 @@ def main() -> None:
         or 'if(previousPage!==page){$("page-title").focus({preventScroll:true});window.scrollTo(0,0);}' not in html
     ):
         fail("admin section navigation must restore the page start and focus its heading")
+
+    if (
+        'aria-label="Toggle navigation labels"' not in html
+        or not re.search(r'<input\b(?=[^>]*id="nav-collapse")(?=[^>]*\bchecked(?:\s|>))[^>]*>', html)
+        or 'title="Toggle navigation labels"' not in html
+        or 'setAttribute("aria-expanded"' in html
+        or 'setAttribute("aria-label",e.currentTarget.checked?' in html
+        or ".nav-collapse-control:focus-visible+.nav-toggle" not in auth_css
+        or "@media(max-width:520px){.top{min-height:60px;padding:9px14px}.sidebar{top:60px}" not in auth_css
+        or "@media(max-width:760px){#app-view:has(#nav-collapse:not(:checked)){grid-template-columns:minmax(0,1fr)}" not in auth_css
+        or "#app-view:has(#nav-collapse:not(:checked)).sidebar.tab>span:not(.ll-icon){display:inline}" not in auth_css
+    ):
+        fail("responsive navigation must expose an accurate toggle name, visible keyboard focus, and align below the compact mobile header")
+
+    if (
+        "--muted:#5f6d62" not in auth_css
+        or ".sidebar.nav-group{display:block;padding:17px12px7px;color:#5d6e60" not in auth_css
+        or ".sidebar.tab.ll-icon{color:#526256}" not in auth_css
+    ):
+        fail("secondary text and navigation labels must retain accessible contrast on the light workspace surfaces")
+
+    if (
+        "const chartColor=getComputedStyle(document.documentElement).getPropertyValue(\"--md-primary\")" not in html
+        or 'fill:"var(--md-primary)"' not in html
+        or 'text-anchor":labelInside?"end":"start"' not in html
+        or "#b58a43" in html
+    ):
+        fail("overview and analytics charts must use the Material 3 theme tokens and keep large value labels inside the plot")
 
     if (
         "function table(items, cols, options={})" not in html
@@ -165,7 +257,7 @@ def main() -> None:
         fail("index.html does not load the reusable ./icons.js module")
     if not parser.mfa_script_found:
         fail("index.html does not load the admin MFA transport module")
-    for javascript_path in (MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
+    for javascript_path in (ICONS_PATH, MFA_JS_PATH, MFA_TEST_PATH, SERVICE_WORKER_PATH):
         result = subprocess.run(
             ["node", "--check", str(javascript_path)],
             capture_output=True,
@@ -212,6 +304,14 @@ def main() -> None:
 
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
+    if (
+        len(icons.split(": [[")) < 41
+        or "heartPulse" not in icons
+        or "droplet" not in icons
+        or "mapPin" not in icons
+        or 'host.dataset.iconLabel || ""' not in icons
+    ):
+        fail("LifeLink SVG icon library must include the expanded domain icon set and optional accessible labels")
     if "innerHTML" in icons or "eval(" in icons:
         fail("SVG icon library must not inject HTML or evaluate code")
 
@@ -227,6 +327,18 @@ def main() -> None:
         or "renderOverviewBars(snapshot)" not in html
     ):
         fail("overview must visualize validated live dashboard totals with an accessible chart")
+
+    if (
+        'id="stat-alerts"' not in html
+        or 'api("/v1/admin/security/alerts/count")' not in html
+        or 'overviewCount.textContent=count.toLocaleString()' not in html
+    ):
+        fail("overview must show the live open-alert count returned by the protected security-alert endpoint")
+
+    page_ids = set(re.findall(r'<section\b[^>]*id="(page-[^"]+)"', html))
+    nav_pages = set(re.findall(r'data-page="([^"]+)"', html))
+    if page_ids != {"page-" + page for page in nav_pages}:
+        fail("every admin page must have a navigation entry, and every navigation entry must have a page")
 
     if (
         "FROM auth.users u" not in admin_api
@@ -401,7 +513,7 @@ def main() -> None:
     ):
         fail("sessions and security alerts must expose and filter related correlation identifiers")
 
-    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-roles", "page-settings"}
+    required_ids = {"login-view", "mfa-view", "mfa-step-enroll", "mfa-step-challenge", "mfa-step-manage", "app-view", "page-overview", "page-users", "page-alerts", "page-sessions", "page-audit", "page-errors", "page-analytics", "page-settings"}
     missing_ids = sorted(required_ids - set(parser.ids))
     if missing_ids:
         fail("required admin page containers are missing: " + ", ".join(missing_ids))

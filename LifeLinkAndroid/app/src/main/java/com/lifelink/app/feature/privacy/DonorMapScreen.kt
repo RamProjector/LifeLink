@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,6 +58,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.location.MapLibreMapCallbacks
@@ -70,6 +68,7 @@ import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorMapVisibility
 
 private fun donorAreaKey(area: DonorMapArea): String =
     "${area.latitude}|${area.longitude}|${area.bloodType}|${area.freshnessAt}"
@@ -103,12 +102,15 @@ private fun DonorAreaDetailsScreen(area: DonorMapArea, onBack: () -> Unit) {
             fontWeight = FontWeight.SemiBold,
             modifier = Modifier.semantics { heading() },
         )
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(area.areaLabel, style = MaterialTheme.typography.titleMedium)
                 Text("Blood type: ${area.bloodType}")
                 Text("Availability: ${area.availability}")
-                Text("Approximate coverage: at least ${area.radiusMeters} m")
+                Text("Approximate location uncertainty: up to ±${area.radiusMeters} m")
                 Text(
                     if (area.isStale) {
                         "Location may be out of date"
@@ -135,9 +137,6 @@ private fun DonorAreaDetailsScreen(area: DonorMapArea, onBack: () -> Unit) {
     }
 }
 
-private const val DEFAULT_MAP_LATITUDE = 14.5995
-private const val DEFAULT_MAP_LONGITUDE = 120.9842
-
 /**
  * Donor map. Shows opt-in, coarsened donor pins and a freshness timestamp only \u2014 never
  * exact coordinates or donor identities. Donors control their own
@@ -158,10 +157,12 @@ fun DonorMapScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
 ) {
-    LaunchedEffect(Unit) { onAction(PrivacyAction.LoadMap) }
+    LaunchedEffect(Unit) {
+        onAction(PrivacyAction.LoadMap)
+        onAction(PrivacyAction.LoadMapVisibility)
+    }
     val mapStyleJson = LocalMapLibreStyleJson.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    var showList by rememberSaveable { mutableStateOf(false) }
     var privacyOpen by rememberSaveable { mutableStateOf(false) }
     var shellShortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var selectedBloodType by rememberSaveable { mutableStateOf("All") }
@@ -184,6 +185,13 @@ fun DonorMapScreen(
         DonorAreaDetailsScreen(selectedArea) { selectedAreaKey = "" }
         return
     }
+    BackHandler(enabled = filtersOpen || privacyOpen || shellShortcutsOpen) {
+        when {
+            shellShortcutsOpen -> shellShortcutsOpen = false
+            privacyOpen -> privacyOpen = false
+            else -> filtersOpen = false
+        }
+    }
     val bloodTypes = listOf("All") + areas.map { it.bloodType }.distinct().sorted()
     val activeFilterCount =
         (if (selectedBloodType == "All") 0 else 1) + (if (availableOnly) 1 else 0)
@@ -191,152 +199,33 @@ fun DonorMapScreen(
         (selectedBloodType == "All" || area.bloodType == selectedBloodType) &&
             (!availableOnly || area.availability.equals("Available", ignoreCase = true))
     }
-    // Keep the viewport anchored to the overall result set. Filtering should change pins,
-    // not unexpectedly jump the user's map to whichever blood type happens to sort first.
-    val mapArea = areas.firstOrNull()
-    val mapLatitude = centerLatitude ?: mapArea?.latitude ?: DEFAULT_MAP_LATITUDE
-    val mapLongitude = centerLongitude ?: mapArea?.longitude ?: DEFAULT_MAP_LONGITUDE
+    // Resolve the initial viewport from a complete, geographically valid coordinate pair.
+    // The label describes the initial position, not the live camera after the user pans.
+    val mapCenter = resolveDonorMapCenter(centerLatitude, centerLongitude, areas)
+    val mapLatitude = mapCenter.latitude
+    val mapLongitude = mapCenter.longitude
+    val mapCenterDescription = mapCenter.description
 
     Box(Modifier.fillMaxSize().testTag("donor-map-fullscreen")) {
-        if (showList) {
-            Column(
-                Modifier.fillMaxSize().padding(top = 80.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    if (eligibleDonors.isNotEmpty()) "Eligible donors" else "Donor areas",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().testTag("donor-map-area-list"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (eligibleDonors.isNotEmpty()) {
-                        item {
-                            Text(
-                                "Matched to your active request",
-                                Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        items(eligibleDonors, key = { it.donorId }) { donor ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sizeIn(minHeight = 72.dp)
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = "View donor profile",
-                                    ) { selectedDonorId = donor.donorId }
-                                    .testTag("eligible-donor-card"),
-                            ) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        donor.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        "${donor.bloodType} · ${"%.1f".format(donor.distanceKm)} km · " +
-                                            "about ${donor.travelMinutes} min",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    Text(
-                                        "View privacy-safe profile",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Text(
-                                "Approximate donor areas",
-                                Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (filteredAreas.isEmpty()) {
-                            item {
-                                Text(
-                                    "No approximate area pins are available for these filters. " +
-                                        "Matched donor profiles remain available above.",
-                                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    items(filteredAreas) { area ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .sizeIn(minHeight = 56.dp)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = "View donor area details",
-                                ) { selectedAreaKey = donorAreaKey(area) }
-                                .testTag("donor-area-card"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    area.areaLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "${area.bloodType} · ${area.availability}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    if (area.isStale) {
-                                        "Location may be out of date"
-                                    } else {
-                                        "Approximate area · updated ${area.freshnessAgeMinutes} min ago"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            MapLibrePrivacySafeDonorMap(
-                latitude = mapLatitude,
-                longitude = mapLongitude,
-                areas = filteredAreas,
-                modifier = Modifier.fillMaxSize(),
-                fullScreen = true,
-                callbacks = MapLibreMapCallbacks(
-                    onAreaSelected = { area -> selectedAreaKey = donorAreaKey(area) },
-                ),
-                styleJson = mapStyleJson,
-            )
-        }
+        MapLibrePrivacySafeDonorMap(
+            latitude = mapLatitude,
+            longitude = mapLongitude,
+            areas = filteredAreas,
+            modifier = Modifier.fillMaxSize(),
+            fullScreen = true,
+            callbacks = MapLibreMapCallbacks(
+                onAreaSelected = { area -> selectedAreaKey = donorAreaKey(area) },
+            ),
+            styleJson = mapStyleJson,
+        )
 
         // Never show an empty result while a request is loading or has failed.
         // Those states need their own truthful feedback and recovery action.
         val shouldShowEmptyState =
             !state.mapLoading &&
                 state.mapError == null &&
-                filteredAreas.isEmpty() &&
-                (!showList || eligibleDonors.isEmpty())
+                filteredAreas.isEmpty()
+
         if (shouldShowEmptyState) {
             Surface(
                 Modifier.align(Alignment.BottomCenter)
@@ -344,7 +233,7 @@ fun DonorMapScreen(
                     .widthIn(max = 360.dp)
                     .testTag("donor-map-screen-empty-state"),
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 4.dp,
             ) {
                 Column(
@@ -397,7 +286,9 @@ fun DonorMapScreen(
         }
 
         Row(
-            Modifier.fillMaxWidth()
+            Modifier.widthIn(max = 1_120.dp)
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
                 .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -410,21 +301,28 @@ fun DonorMapScreen(
             Surface(
                 Modifier.weight(1f),
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 3.dp,
             ) {
-                Text(
-                    "Find donors",
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-            OutlinedButton(
-                onClick = { showList = !showList },
-                modifier = Modifier.testTag("toggle-donor-map-view"),
-            ) {
-                Text(if (showList) "Map" else "List")
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        "Find donors",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        mapCenterDescription,
+                        Modifier.testTag("donor-map-center-context"),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             BadgedBox(
                 badge = {
@@ -433,7 +331,12 @@ fun DonorMapScreen(
                     }
                 },
             ) {
-                IconButton(onClick = { filtersOpen = !filtersOpen }) {
+                IconButton(
+                    onClick = {
+                        filtersOpen = !filtersOpen
+                        if (filtersOpen) privacyOpen = false
+                    },
+                ) {
                     val filterAction = if (filtersOpen) "Hide map filters" else "Show map filters"
                     val activeFilterLabel = if (activeFilterCount == 1) "active filter" else "active filters"
                     val filterDescription = if (activeFilterCount == 0) {
@@ -444,11 +347,30 @@ fun DonorMapScreen(
                     Icon(Icons.Default.FilterList, contentDescription = filterDescription)
                 }
             }
-            IconButton(onClick = { privacyOpen = !privacyOpen }) {
+            IconButton(
+                onClick = {
+                    privacyOpen = !privacyOpen
+                    if (privacyOpen) filtersOpen = false
+                },
+            ) {
                 Icon(Icons.Default.Shield, contentDescription = "Map privacy controls")
             }
-            IconButton(onClick = { onAction(PrivacyAction.LoadMap) }) {
-                Icon(Icons.Default.Refresh, contentDescription = "Refresh donor map")
+            IconButton(
+                onClick = { onAction(PrivacyAction.LoadMap) },
+                enabled = !state.mapLoading,
+                modifier = Modifier.testTag("refresh-donor-map"),
+            ) {
+                if (state.mapLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp).semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            paneTitle = "Refreshing donor map"
+                        },
+                        strokeWidth = 2.dp,
+                    )
+                } else {
+                    Icon(Icons.Default.Refresh, contentDescription = "Refresh donor map")
+                }
             }
             if (embeddedInShell) {
                 Box {
@@ -483,13 +405,63 @@ fun DonorMapScreen(
             }
         }
 
+        if (eligibleDonors.isNotEmpty()) {
+            Card(
+                Modifier.align(Alignment.TopCenter)
+                    .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
+                    .padding(top = 68.dp, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 960.dp)
+                    .fillMaxWidth()
+                    .testTag("matched-donors-map-strip"),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Matched", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    eligibleDonors.forEach { donor ->
+                        Surface(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 40.dp)
+                                .clickable(role = Role.Button, onClickLabel = "View matched donor profile") {
+                                    selectedDonorId = donor.donorId
+                                }
+                                .testTag("matched-donor-map-${donor.donorId}"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text(
+                                    donor.displayName,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                                Text(
+                                    "${donor.bloodType} · ${"%.1f".format(donor.distanceKm)} km",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (filtersOpen) {
             Card(
                 Modifier.align(Alignment.TopCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
-                    .padding(top = 72.dp, start = 16.dp, end = 16.dp)
+                    .padding(top = if (eligibleDonors.isEmpty()) 72.dp else 132.dp, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
                     .semantics { paneTitle = "Donor map filters" }.testTag("donor-map-filter-panel"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -551,7 +523,7 @@ fun DonorMapScreen(
                     .padding(16.dp)
                     .semantics { paneTitle = "Donor map privacy controls" }
                     .testTag("donor-map-privacy-panel"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 DonorVisibilityControls(state, onAction)
@@ -561,8 +533,10 @@ fun DonorMapScreen(
             Card(
                 Modifier.align(Alignment.BottomCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.navigationBarsPadding())
-                    .padding(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+                    .padding(16.dp)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             ) {
                 Row(
@@ -613,45 +587,111 @@ fun DonorMapScreen(
  */
 @Composable
 private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAction) -> Unit) {
-    val visibility = state.visibility
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-            VisibilitySwitchRow(
-                title = "Show me on the donor map",
-                subtitle = "Your approximate area and a freshness timestamp are shown. You can hide at any time.",
-                checked = visibility?.mapVisible == true,
-                enabled = !state.visibilitySaving,
-                onCheckedChange = { checked ->
-                    onAction(PrivacyAction.SetMapVisibility(checked, visibility?.exactLocationSharingEnabled == true))
-                },
+    Column(
+        Modifier.fillMaxWidth().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("Your visibility", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+        when {
+            state.visibilityLoading -> LifeLinkLoadingIndicator(label = "Loading donor visibility settings…")
+            state.visibilityError != null -> LifeLinkFeedbackCard(
+                title = "Couldn’t load privacy settings",
+                message = state.visibilityError,
+                level = LifeLinkFeedbackLevel.Error,
+                actionLabel = "Retry",
+                onAction = { onAction(PrivacyAction.LoadMapVisibility) },
+                modifier = Modifier.fillMaxWidth(),
             )
-            VisibilitySwitchRow(
-                title = "Show my exact location to matched requesters",
-                subtitle = "Only a requester whose active request has matched you can see your exact " +
-                    "location, and it expires when the request ends.",
-                checked = visibility?.exactLocationSharingEnabled == true,
-                enabled = !state.visibilitySaving,
-                onCheckedChange = { checked ->
-                    onAction(PrivacyAction.SetMapVisibility(visibility?.mapVisible == true, checked))
-                },
+            state.visibilityAvailable == false -> Text(
+                "Create a donor profile to manage your map visibility and exact-location sharing.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            visibility?.freshnessAt?.let {
-                Text(
-                    "Location last updated: $it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            state.message?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
+            state.visibility != null -> DonorVisibilityEnabledControls(
+                visibility = state.visibility,
+                state = state,
+                onAction = onAction,
+            )
+            else -> Text(
+                "Loading donor visibility settings…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
+    }
+}
+
+@Composable
+private fun DonorVisibilityEnabledControls(
+    visibility: DonorMapVisibility,
+    state: PrivacyUiState,
+    onAction: (PrivacyAction) -> Unit,
+) {
+    VisibilitySwitchRow(
+        title = "Show me on the donor map",
+        testTag = "donor-visibility-map-row",
+        subtitle = "Any signed-in user can see your approximate area and location freshness. " +
+            "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
+        checked = visibility.mapVisible,
+        enabled = !state.visibilitySaving,
+        saving = state.visibilitySaving,
+        onCheckedChange = { checked ->
+            onAction(
+                PrivacyAction.SetMapVisibility(
+                    mapVisible = checked,
+                    exactLocationSharingEnabled = checked && visibility.exactLocationSharingEnabled,
+                ),
+            )
+        },
+    )
+    VisibilitySwitchRow(
+        title = "Show my exact location to matched requesters",
+        testTag = "donor-visibility-exact-row",
+        subtitle = if (visibility.mapVisible) {
+            "A requester matched to one of your active requests may request your exact location. " +
+                "It is shared only for that request and can be revoked or expires when the request ends."
+        } else {
+            "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled."
+        },
+        checked = visibility.exactLocationSharingEnabled,
+        enabled = !state.visibilitySaving && visibility.mapVisible,
+        saving = state.visibilitySaving,
+        onCheckedChange = { checked ->
+            onAction(PrivacyAction.SetMapVisibility(visibility.mapVisible, checked))
+        },
+    )
+    visibility.freshnessAt?.let {
+        Text(
+            "Location last updated: $it",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    DonorVisibilityFeedback(state)
+}
+
+@Composable
+private fun DonorVisibilityFeedback(state: PrivacyUiState) {
+    state.visibilitySaveError?.let {
+        Text(
+            it,
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    error(it)
+                }
+                .testTag("donor-visibility-save-error"),
+        )
+    }
+    state.message?.let {
+        Text(
+            it,
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
     }
 }
 
@@ -662,9 +702,11 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
 @Composable
 private fun VisibilitySwitchRow(
     title: String,
+    testTag: String,
     subtitle: String,
     checked: Boolean,
     enabled: Boolean,
+    saving: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -676,7 +718,7 @@ private fun VisibilitySwitchRow(
                 role = Role.Switch,
                 onValueChange = onCheckedChange,
             )
-            .testTag("donor-visibility-map-row"),
+            .testTag(testTag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -687,11 +729,24 @@ private fun VisibilitySwitchRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(
-            checked = checked,
-            enabled = enabled,
-            onCheckedChange = null,
-        )
+        if (saving) {
+            CircularProgressIndicator(
+                modifier = Modifier
+                    .size(20.dp)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        paneTitle = "Saving donor visibility"
+                    }
+                    .testTag("donor-visibility-save-progress"),
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Switch(
+                checked = checked,
+                enabled = enabled,
+                onCheckedChange = null,
+            )
+        }
     }
 }
 
@@ -739,13 +794,22 @@ fun MatchedDonorLocationCard(
                 }
                 else -> {
                     Text(
-                        location?.reason ?: "Exact location is not available for this donor.",
+                        state.locationError ?: location?.reason ?: "Exact location is not available for this donor.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedButton(
-                        onClick = { onAction(PrivacyAction.ActivateLocationShare(requestId, donorId)) },
-                    ) {
-                        Text("Request exact location")
+                    if (state.locationError != null) {
+                        OutlinedButton(
+                            onClick = { onAction(PrivacyAction.LoadMatchedLocation(requestId, donorId)) },
+                        ) {
+                            Text("Retry")
+                        }
+                    }
+                    if (location?.canRequest == true) {
+                        OutlinedButton(
+                            onClick = { onAction(PrivacyAction.ActivateLocationShare(requestId, donorId)) },
+                        ) {
+                            Text("Request exact location")
+                        }
                     }
                 }
             }

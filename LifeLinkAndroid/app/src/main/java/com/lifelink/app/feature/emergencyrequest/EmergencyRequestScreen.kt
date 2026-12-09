@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
@@ -97,6 +98,7 @@ import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.ContactMethod
@@ -213,41 +215,47 @@ fun EmergencyRequestScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
+        LifeLinkAdaptiveContent(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            item { Progress(step = state.step.index, total = RequestStep.entries.size) }
-            if (state.submission is SubmissionState.Error) {
-                item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
-            }
-            item {
-                when (state.step) {
-                    RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
-                    RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
-                    RequestStep.LOCATION ->
-                        LocationStep(
-                            draft = state.draft,
-                            nearbyFacilities = state.nearbyFacilities,
-                            nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
-                            nearbyFacilitiesError = state.nearbyFacilitiesError,
-                            onAction = onAction,
-                        )
-                    RequestStep.CONTACT -> ContactStep(state.draft, onAction)
-                    RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
-                    RequestStep.RESULTS -> DonorPicker(state, onAction, onOpenConversation)
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 900.dp,
+        ) { contentModifier ->
+            LazyColumn(
+                modifier = contentModifier,
+                contentPadding = PaddingValues(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                item { Progress(step = state.step.index, total = RequestStep.entries.size) }
+                if (state.submission is SubmissionState.Error) {
+                    item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
                 }
-            }
-            if (state.step == RequestStep.RESULTS) {
                 item {
-                    TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                        Text("Back to Home")
+                    when (state.step) {
+                        RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
+                        RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
+                        RequestStep.LOCATION ->
+                            LocationStep(
+                                draft = state.draft,
+                                nearbyFacilities = state.nearbyFacilities,
+                                nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
+                                nearbyFacilitiesError = state.nearbyFacilitiesError,
+                                onAction = onAction,
+                            )
+                        RequestStep.CONTACT -> ContactStep(state.draft, onAction)
+                        RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
+                        RequestStep.RESULTS -> DonorPicker(state, onAction, onOpenConversation)
                     }
                 }
-            }
-            if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
-                item { DonorPicker(state, onAction, onOpenConversation) }
+                if (state.step == RequestStep.RESULTS) {
+                    item {
+                        TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
+                            Text("Back to Home")
+                        }
+                    }
+                }
+                if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
+                    item { DonorPicker(state, onAction, onOpenConversation) }
+                }
             }
         }
     }
@@ -404,7 +412,7 @@ private fun DonorPicker(
                         if (isSelected) {
                             MaterialTheme.colorScheme.primaryContainer
                         } else {
-                            MaterialTheme.colorScheme.surface
+                            MaterialTheme.colorScheme.surfaceContainerLow
                         },
                     ),
                 ) {
@@ -507,7 +515,7 @@ private fun AcceptedContactCard(
         Modifier.fillMaxWidth(),
         colors =
         CardDefaults.cardColors(
-            containerColor = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            containerColor = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         ),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -1313,44 +1321,61 @@ private fun LocationStep(
 }
 
 /** Offers step continuation or submission and draft saving, disabling actions during submission. */
-@Composable private fun BottomBar(state: EmergencyRequestUiState, onContinue: () -> Unit, onSubmit: () -> Unit, onSave: () -> Unit) {
+@Composable
+private fun BottomBar(
+    state: EmergencyRequestUiState,
+    onContinue: () -> Unit,
+    onSubmit: () -> Unit,
+    onSave: () -> Unit,
+) {
     val submitting = state.submission is SubmissionState.Submitting
-    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.background, shadowElevation = 8.dp) {
-        Column(Modifier.navigationBarsPadding().imePadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.step ==
-                RequestStep.REVIEW
+    val reviewStep = state.step == RequestStep.REVIEW
+    val primaryAction = if (reviewStep) onSubmit else onContinue
+    Surface(
+        Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.background,
+        shadowElevation = 8.dp,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier
+                    .align(Alignment.Center)
+                    .widthIn(max = 760.dp)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .testTag("emergency-request-bottom-actions"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                TextButton(onClick = onSave, enabled = !submitting) { Text("Save as draft") }
-            }
-            Button(
-                onClick =
-                if (state.step ==
-                    RequestStep.REVIEW
+                if (reviewStep) {
+                    TextButton(onClick = onSave, enabled = !submitting) {
+                        Text("Save as draft")
+                    }
+                }
+                Button(
+                    onClick = primaryAction,
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    enabled = !submitting,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                    ),
+                    shape = MaterialTheme.shapes.medium,
                 ) {
-                    onSubmit
-                } else {
-                    onContinue
-                },
-                modifier = Modifier.fillMaxWidth().height(54.dp),
-                enabled = !submitting,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                if (submitting) {
-                    CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
-                    Spacer(Modifier.width(10.dp))
-                    Text("Submitting…")
-                } else {
-                    Text(
-                        if (state.step ==
-                            RequestStep.REVIEW
-                        ) {
-                            "Submit emergency request"
-                        } else {
-                            "Continue →"
-                        },
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    if (submitting) {
+                        CircularProgressIndicator(
+                            Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Submitting…")
+                    } else {
+                        Text(
+                            if (reviewStep) "Submit emergency request" else "Continue →",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
         }

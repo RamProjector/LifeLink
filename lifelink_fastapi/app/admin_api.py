@@ -460,6 +460,7 @@ class AdminProfileUpdate(BaseModel):
     role: str = Field(pattern="^(requester|donor)$")
     can_request: bool
     can_donate: bool
+    donor_access_restricted: bool | None = None
 
 
 class AdminUserSuspensionIn(BaseModel):
@@ -882,6 +883,7 @@ async def admin_list_users(
             "COALESCE(p.role::varchar, 'unconfigured') AS role, p.display_name, "
             "COALESCE(p.can_request, false) AS can_request, "
             "COALESCE(p.can_donate, false) AS can_donate, "
+            "COALESCE(p.donor_access_restricted, false) AS donor_access_restricted, "
             "COALESCE(p.created_at, u.created_at) AS created_at, "
             "(p.user_id IS NOT NULL) AS has_profile, "
             "COALESCE(array_agg(DISTINCT r.role_key ORDER BY r.role_key) "
@@ -896,7 +898,7 @@ async def admin_list_users(
             "LEFT JOIN lifelink_role_permissions rp ON rp.role_id = r.id "
             "LEFT JOIN lifelink_permissions perm ON perm.id = rp.permission_id "
             "GROUP BY u.id, u.email, u.created_at, p.user_id, p.email, p.role, "
-            "p.display_name, p.can_request, p.can_donate, p.created_at "
+            "p.display_name, p.can_request, p.can_donate, p.donor_access_restricted, p.created_at "
             "ORDER BY COALESCE(p.created_at, u.created_at) DESC, u.id "
             "LIMIT :limit OFFSET :offset"
         ),
@@ -963,19 +965,36 @@ async def admin_update_user(
         "role": row.role.value if hasattr(row.role, "value") else str(row.role),
         "can_request": row.can_request,
         "can_donate": row.can_donate,
+        "donor_access_restricted": row.donor_access_restricted,
     }
     from .db_models import LifeLinkRoleEnum
     row.role = LifeLinkRoleEnum(payload.role)
     row.can_request = payload.can_request
     row.can_donate = payload.can_donate
+    # The restriction is an independent administrator decision. Preserve it
+    # when an unrelated capability changes; legacy clients that explicitly
+    # change donor capability retain the historical disable/enable behavior.
+    if payload.donor_access_restricted is not None:
+        row.donor_access_restricted = payload.donor_access_restricted
+    elif payload.can_donate != before["can_donate"]:
+        row.donor_access_restricted = not payload.can_donate
     row.updated_at = datetime.now(timezone.utc)
+    after = payload.model_dump() | {
+        "donor_access_restricted": row.donor_access_restricted,
+    }
     await _write_audit(
         session, principal.subject, "admin.user.update", request=request, session_id=principal.session_id, session_expires_at=principal.session_expires_at, target_type="user", target_id=user_id,
         correlation_id=_correlation_id(x_correlation_id),
-        metadata={"before": before, "after": payload.model_dump()},
+        metadata={"before": before, "after": after},
     )
     await session.commit()
-    return {"user_id": row.user_id, "role": payload.role, "can_request": row.can_request, "can_donate": row.can_donate}
+    return {
+        "user_id": row.user_id,
+        "role": payload.role,
+        "can_request": row.can_request,
+        "can_donate": row.can_donate,
+        "donor_access_restricted": row.donor_access_restricted,
+    }
 
 
 @router.post("/users/{user_id}/suspension")

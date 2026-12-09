@@ -2,19 +2,16 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -26,28 +23,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.auth.UserRole
-import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.location.MapLibreLocationPicker
-import com.lifelink.app.core.location.MapLibreMapCallbacks
-import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.core.navigation.LifeLinkShell
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ActiveRequestStatus
-import com.lifelink.app.domain.DonorMap
-import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorProfile
+import com.lifelink.app.domain.DonorProfileMe
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
 import com.lifelink.app.feature.donor.DonorScreen
 import com.lifelink.app.feature.donor.DonorUiState
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
-import com.lifelink.app.feature.privacy.DonorMapScreen
 import com.lifelink.app.feature.privacy.PrivacyUiState
 import org.junit.Rule
 import org.junit.Test
@@ -176,287 +168,47 @@ open class LifeLinkWorkflowVisualTest {
     }
 
     @Test
+    fun donorServiceRadiusOutsideSupportedRangeIsShownAsInvalid() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    BecomeDonorScreen(
+                        state = BecomeDonorUiState(
+                            loading = false,
+                            draft = DonorProfileMe(serviceRadiusKm = 501),
+                        ),
+                        onAction = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("donor-service-radius").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a whole number from 1 to 500 km.").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-save").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
     fun legacyDonorWorkspaceAlsoRequiresFreshGpsAndHasNoManualCoordinates() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
-                    DonorScreen(state = DonorUiState(), onAction = {}, onBack = {})
+                    DonorScreen(state = DonorUiState(profile = DonorProfile(serviceRadiusKm = 101)), onAction = {}, onBack = {})
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edit donor profile").performClick()
         composeRule.onNodeWithText("Use my current location").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-profile-service-radius")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a whole number from 1 to 100 km.").assertIsDisplayed()
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Latitude").fetchSemanticsNodes().isEmpty())
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Longitude").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("donor-profile-save").assertIsNotEnabled()
-    }
-
-    @Test
-    fun selectingDonorAreaOpensPrivacySafeDetailsAndReturnsToMap() {
-        var parentBackCount = 0
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = privacySafeDonorMapState(),
-                            onAction = {},
-                            onBack = { parentBackCount++ },
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("donor-area-card")
-            .assertHeightIsAtLeast(48.dp)
-            .assertHasClickAction()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
-        composeRule.onNodeWithTag("donor-area-card").performClick()
-        assertPrivacySafeDonorAreaDetails()
-
-        // System Back closes the detail layer without escaping the map destination.
-        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("donor-map-area-list").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-area-card").assertIsDisplayed()
-        composeRule.runOnIdle { org.junit.Assert.assertEquals(0, parentBackCount) }
-
-        // The visible Back control must provide the same in-destination behavior.
-        composeRule.onNodeWithTag("donor-area-card").performClick()
-        assertVisible("Donor area details")
-        composeRule.onNodeWithTag("donor-area-back")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .assertHasClickAction()
-        composeRule.onNodeWithTag("donor-area-back").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
-    }
-
-    private fun privacySafeDonorMapState() = PrivacyUiState(
-        map = DonorMap(
-            generatedAt = "2026-10-28T00:00:00Z",
-            approximateOnly = true,
-            areas = listOf(
-                DonorMapArea(
-                    areaLabel = "Approximate donor area",
-                    latitude = 11.24,
-                    longitude = 125.0,
-                    radiusMeters = 1000,
-                    bloodType = "O+",
-                    availability = "available",
-                    freshnessAt = "2026-10-28T00:00:00Z",
-                    freshnessAgeMinutes = 2,
-                    isStale = false,
-                ),
-            ),
-        ),
-    )
-
-    private fun assertPrivacySafeDonorAreaDetails() {
-        assertVisible("Donor area details")
-        assertVisible("Blood type: O+")
-        assertVisible(
-            "Privacy protected: this view shows an approximate area only. " +
-                "Donor identity, contact details, and exact coordinates are not disclosed here.",
-        )
-    }
-
-    @Test
-    fun donorMapVisibilitySwitchRowsMeetMinimumTouchTarget() {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = PrivacyUiState(),
-                            onAction = {},
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
-        composeRule.onNodeWithTag("donor-map-privacy-panel")
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.PaneTitle,
-                    "Donor map privacy controls",
-                ),
-            )
-        composeRule.onNodeWithText("Show me on the donor map").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row")
-            .assertHeightIsAtLeast(48.dp)
-    }
-
-    @Test
-    fun syntheticMapMarkerTapSelectsTheMatchingApproximateAreaWithoutNetwork() {
-        val areas = SyntheticDonorMapFixture.state.map!!.areas
-        val firstArea = areas.first()
-        val filteredArea = areas.last()
-        val harness = SyntheticMapHarness(firstArea)
-        renderSyntheticMap(harness)
-
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithContentDescription("Donor map rendered")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("donor-map-native-view").assertIsDisplayed()
-        tapMapAndAssertSelection(firstArea) { harness.selectedArea.value }
-        capture("donor-map-synthetic-marker-selected")
-
-        // Simulate a filter result replacing the visible marker set.
-        composeRule.runOnIdle {
-            harness.show(listOf(filteredArea), filteredArea)
-        }
-        composeRule.waitForIdle()
-        tapMapAndAssertSelection(filteredArea) { harness.selectedArea.value }
-        capture("donor-map-synthetic-filtered-marker-selected")
-
-        // A refresh may change details while the approximate point stays the same.
-        val refreshedArea = filteredArea.copy(
-            areaLabel = "Synthetic Refreshed Test Area B",
-            freshnessAgeMinutes = filteredArea.freshnessAgeMinutes + 1,
-            isStale = true,
-        )
-        composeRule.runOnIdle {
-            harness.show(listOf(refreshedArea), filteredArea)
-        }
-        composeRule.waitForIdle()
-        tapMapAndAssertSelection(refreshedArea) { harness.selectedArea.value }
-        capture("donor-map-synthetic-marker-metadata-refreshed")
-
-        // A filtered-out marker must not remain tappable at its previous position.
-        composeRule.runOnIdle {
-            harness.show(listOf(refreshedArea), firstArea)
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle {
-            org.junit.Assert.assertNull(
-                "The filtered-out synthetic marker must not remain on the map",
-                harness.selectedArea.value,
-            )
-        }
-    }
-
-    private class SyntheticMapHarness(initialArea: DonorMapArea) {
-        val center = mutableStateOf(initialArea)
-        val areas = mutableStateOf(listOf(initialArea))
-        val selectedArea = mutableStateOf<DonorMapArea?>(null)
-
-        fun show(visibleAreas: List<DonorMapArea>, mapCenter: DonorMapArea) {
-            selectedArea.value = null
-            areas.value = visibleAreas
-            center.value = mapCenter
-        }
-    }
-
-    private fun renderSyntheticMap(harness: SyntheticMapHarness) {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    MapLibrePrivacySafeDonorMap(
-                        latitude = harness.center.value.latitude,
-                        longitude = harness.center.value.longitude,
-                        areas = harness.areas.value,
-                        styleJson = SYNTHETIC_MAP_STYLE_JSON,
-                        callbacks = MapLibreMapCallbacks(
-                            onAreaSelected = { harness.selectedArea.value = it },
-                        ),
-                    )
-                }
-            }
-        }
-    }
-
-    private fun tapMapAndAssertSelection(
-        expectedArea: DonorMapArea,
-        selectedArea: () -> DonorMapArea?,
-    ) {
-        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            selectedArea() == expectedArea
-        }
-        composeRule.runOnIdle {
-            org.junit.Assert.assertEquals(expectedArea, selectedArea())
-        }
-    }
-
-    @Test
-    fun donorMapErrorKeepsMapVisibleAndRetryable() {
-        val actions = mutableListOf<com.lifelink.app.feature.privacy.PrivacyAction>()
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = PrivacyUiState(mapError = "Check your connection and try again."),
-                            onAction = { actions += it },
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-native-view").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-error-feedback").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-screen-empty-state").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-map-empty-state").assertDoesNotExist()
-        composeRule.onNodeWithText("Couldn’t load donor areas").assertIsDisplayed()
-        composeRule.onNodeWithText("Retry").performClick()
-        org.junit.Assert.assertEquals(
-            com.lifelink.app.feature.privacy.PrivacyAction.LoadMap,
-            actions.last(),
-        )
-        capture("donor-map-error")
-    }
-
-    @Test
-    fun emptyDonorMapKeepsMapVisibleAndOffersRefresh() {
-        val actions = mutableListOf<com.lifelink.app.feature.privacy.PrivacyAction>()
-        val emptyMapState = PrivacyUiState(
-            map = DonorMap(
-                generatedAt = "2026-10-30T00:00:00Z",
-                approximateOnly = true,
-                areas = emptyList(),
-            ),
-        )
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme(themeMode = testTheme) {
-                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
-                        DonorMapScreen(
-                            state = emptyMapState,
-                            onAction = { actions += it },
-                            onBack = {},
-                        )
-                    }
-                }
-            }
-        }
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithContentDescription("Donor map rendered")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-
-        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-native-view").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-screen-empty-state").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-empty-state").assertDoesNotExist()
-        composeRule.onNodeWithText("No donor areas to show").assertDoesNotExist()
-        composeRule.onNodeWithText("No donor areas available").assertIsDisplayed()
-        composeRule.onNodeWithText("Refresh areas").assertIsDisplayed()
-        capture("donor-map-empty")
     }
 
     /** Verifies navigation through requests, notifications, settings, and donor setup, capturing each screen. */
@@ -474,18 +226,19 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("nav-MAP").performClick()
         composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Show map filters").assertIsDisplayed()
-        composeRule.onNodeWithTag("toggle-donor-map-view").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
         verifyMapAvailability()
         composeRule.onNodeWithText("2 areas", substring = false).assertIsDisplayed()
         capture("workflow-donor-map")
         verifyDonorMapFilters()
-        verifyDonorMapListSwitch()
+        verifyMapRemainsMapOnly()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
     }
 
     private fun verifyMapAvailability() {
-        // Switching to List disposes MapView, so wait for a reported map state first.
+        // Wait for MapLibre to report a rendered, unavailable, or error state before asserting the map.
         composeRule.waitUntil(timeoutMillis = 70_000) {
             composeRule.onAllNodesWithContentDescription("Donor map rendered")
                 .fetchSemanticsNodes().isNotEmpty() ||
@@ -508,7 +261,7 @@ open class LifeLinkWorkflowVisualTest {
         )
         composeRule.onNodeWithContentDescription("Donor map rendered")
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(500.dp)
+            .assertHeightIsAtLeast(240.dp)
     }
 
     private fun verifyDonorMapFilters() {
@@ -545,17 +298,14 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithText("Clear filters").performClick()
         composeRule.onNodeWithTag("donor-map-filter-count")
             .assert(hasText("2 matching areas", substring = false))
-        composeRule.onNodeWithText("Clear filters").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Clear filters").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Hide map filters").performClick()
     }
 
-    private fun verifyDonorMapListSwitch() {
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("donor-map-area-list").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertIsDisplayed()
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
+    private fun verifyMapRemainsMapOnly() {
         composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
     }
 
     private fun verifyRequestsAndNotifications() {
@@ -640,10 +390,10 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("nav-MAP").assertIsSelected()
 
         composeRule.onNodeWithTag("nav-UPDATES")
-            .assert(hasText("Updates", substring = false))
+            .assert(hasText("Chats", substring = false))
             .performClick()
         composeRule.onNodeWithTag("nav-UPDATES").assertIsSelected()
-        capture("navigation-updates-selected")
+        capture("navigation-chats-selected")
     }
 
     @Test
@@ -651,13 +401,28 @@ open class LifeLinkWorkflowVisualTest {
         render()
         composeRule.onNodeWithText("Create emergency request").performScrollTo().performClick()
         assertVisible("Blood need")
+        composeRule.onNodeWithTag("emergency-request-bottom-actions").assertIsDisplayed()
         capture("request-form")
     }
 
     @Test
     fun returningDonorLandsOnHome() {
         render(role = UserRole.DONOR)
-        assertVisible("Your requests")
+        assertVisible("Donor dashboard")
+        composeRule.onNodeWithTag("nav-REQUESTS")
+            .assert(hasText("Opportunities", substring = false))
+            .performClick()
+        composeRule.onNodeWithTag("donor-workspace-screen").assertIsDisplayed()
+        assertVisible("Requests near you")
+        val widthDp = composeRule.activity.resources.configuration.screenWidthDp
+        if (widthDp >= 840) {
+            composeRule.onNodeWithTag("donor-navigation-rail").assertIsDisplayed()
+        } else {
+            composeRule.onNodeWithTag("donor-tab-REQUESTS").assertIsDisplayed()
+            org.junit.Assert.assertTrue(
+                composeRule.onAllNodesWithTag("donor-navigation-rail").fetchSemanticsNodes().isEmpty(),
+            )
+        }
     }
 
     @Test

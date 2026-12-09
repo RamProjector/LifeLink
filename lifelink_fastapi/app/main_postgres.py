@@ -19,7 +19,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 from starlette.background import BackgroundTask
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field, ValidationError
@@ -855,10 +855,9 @@ async def _conversation_recipient(
 
 
 class ProfileIn(BaseModel):
+    # Capabilities are output-only; legacy client payloads are ignored by Pydantic.
     role: str = Field(pattern="^(requester|donor)$")
     display_name: str | None = Field(default=None, max_length=160)
-    can_request: bool = True
-    can_donate: bool = False
 
 
 class ProfileOut(BaseModel):
@@ -868,6 +867,52 @@ class ProfileOut(BaseModel):
     display_name: str | None = None
     can_request: bool = True
     can_donate: bool = False
+
+
+async def _require_profile_capability(
+    session: AsyncSession,
+    user_id: str,
+    capability: str,
+    *,
+    detail: str,
+) -> None:
+    """Enforce persisted account capability flags without trusting client profile sync.
+
+    Accounts predating the profile table retain the historical default behavior;
+    once a profile exists, a disabled capability is authoritative.
+    """
+    if capability not in {"can_request", "can_donate"}:
+        raise ValueError("unsupported_profile_capability")
+    profile = await session.scalar(
+        select(LifeLinkProfile)
+        .where(LifeLinkProfile.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if profile is not None and (
+        not bool(getattr(profile, capability))
+        or (capability == "can_donate" and profile.donor_access_restricted)
+    ):
+        raise HTTPException(status_code=403, detail=detail)
+
+
+async def _require_donor_enrollment_allowed(
+    session: AsyncSession,
+    user_id: str,
+) -> None:
+    """Reject self-service enrollment when an administrator has restricted it."""
+    profile = await session.scalar(
+        select(LifeLinkProfile)
+        .where(LifeLinkProfile.user_id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if profile is not None and profile.donor_access_restricted:
+        raise HTTPException(
+            status_code=403,
+            detail="Donor participation is disabled by an administrator",
+        )
+
 
 
 class PushTokenIn(BaseModel):
@@ -918,30 +963,28 @@ async def upsert_profile(
             user_id=principal.subject,
             email=principal.email or "",
             role=LifeLinkRoleEnum(payload.role),
-            can_request=payload.can_request,
-            can_donate=payload.can_donate,
+            # Capabilities are server-managed. New accounts start as request-capable;
+            # donor capability is granted only by the explicit donor opt-in flow.
+            can_request=True,
+            can_donate=False,
             display_name=payload.display_name,
         )
         session.add(row)
-        changed_fields = ["email", "role", "can_request", "can_donate", "display_name"]
+        changed_fields = ["email", "role", "display_name"]
     else:
         before = {
             "email": row.email,
             "role": enum_value(row.role),
-            "can_request": row.can_request,
-            "can_donate": row.can_donate,
             "display_name": row.display_name,
         }
         row.email = principal.email or row.email
+        # Role remains a display preference for older clients; it grants no permissions.
+        # Never accept capability changes from profile sync payloads.
         row.role = LifeLinkRoleEnum(payload.role)
-        row.can_request = payload.can_request
-        row.can_donate = payload.can_donate
         row.display_name = payload.display_name
         after = {
             "email": row.email,
             "role": enum_value(row.role),
-            "can_request": row.can_request,
-            "can_donate": row.can_donate,
             "display_name": row.display_name,
         }
         changed_fields = [field for field, value in after.items() if before[field] != value]
@@ -1148,6 +1191,9 @@ async def create_emergency_request_postgres(
     if principal.subject != "development-user" and principal.subject != payload.requester_id:
         raise HTTPException(status_code=403, detail="requester_id must match the authenticated user")
     require_verified_email(principal)
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
     requester_id = payload.requester_id
     await enforce_rate_limit(f"request-create:{principal.subject}", 5, 300)
     if idempotency_header and idempotency_header != payload.idempotency_key:
@@ -1314,6 +1360,33 @@ async def contact_selected_donors_postgres(
         raise HTTPException(status_code=403, detail="Not allowed to contact donors for this request")
     if principal.subject in payload.donor_ids:
         raise HTTPException(status_code=403, detail="You cannot contact your own donor profile")
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
+    donor_capabilities = list((await session.execute(
+        select(
+            DonorRow.id,
+            LifeLinkProfile.can_donate,
+            LifeLinkProfile.donor_access_restricted,
+        )
+        .join(
+            LifeLinkProfile,
+            LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id),
+        )
+        .where(DonorRow.id.in_(payload.donor_ids))
+        .order_by(LifeLinkProfile.user_id)
+        .with_for_update(of=LifeLinkProfile)
+    )).all())
+    disabled_donors = [
+        donor_id
+        for donor_id, can_donate, donor_access_restricted in donor_capabilities
+        if not can_donate or donor_access_restricted
+    ]
+    if disabled_donors:
+        raise HTTPException(
+            status_code=409,
+            detail="One or more selected donors are no longer eligible for contact",
+        )
     await enforce_rate_limit(f"contact-request:{principal.subject}", 20, 300)
     try:
         _, newly_contacted, donors_to_notify = await store.contact_selected_donors_async(
@@ -1452,6 +1525,9 @@ async def manual_broadcast_postgres(
         raise HTTPException(status_code=404, detail="Request not found")
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to broadcast this request")
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
     await enforce_rate_limit(f"manual-broadcast:{principal.subject}", 5, 300)
     try:
         record = await store.set_manual_broadcast_async(request_id, audit_actor_id=principal.subject)
@@ -1613,6 +1689,9 @@ async def edit_pending_emergency_request(
         raise HTTPException(status_code=404, detail="Request not found")
     if existing.payload.requester_id != principal.subject:
         raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
 
     row = await session.scalar(
         select(EmergencyRequestRow)
@@ -1799,6 +1878,9 @@ async def repost_inactive_emergency_request(
     if principal.subject == "development-user":
         raise HTTPException(status_code=401, detail="An authenticated user is required")
     require_verified_email(principal)
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
     await enforce_rate_limit(f"request-repost:{principal.subject}", 5, 300)
 
     store = SqlAlchemyRequestStore(session)
@@ -2032,6 +2114,7 @@ async def upsert_donor_profile(
         raise HTTPException(status_code=400, detail="Select a confirmed blood type before becoming a donor")
     await enforce_rate_limit(f"donor-profile-upsert:{principal.subject}", 20, 300)
     try:
+        await _require_donor_enrollment_allowed(session, principal.subject)
         profile = await session.get(LifeLinkProfile, principal.subject)
         if profile is not None:
             profile.can_donate = True
@@ -2170,6 +2253,7 @@ async def register_donor_postgres(
             "pause_reason": previous.pause_reason if previous is not None else None,
             "profile_visible": previous.profile_visible if previous is not None else None,
         }
+        await _require_donor_enrollment_allowed(session, donor_id)
         profile = await session.get(LifeLinkProfile, donor_id)
         previous_can_donate = bool(profile.can_donate) if profile is not None else False
         if profile is not None:
@@ -2224,6 +2308,8 @@ async def register_donor_postgres(
             await session.rollback()
             logger.exception("Donor match recompute failed after profile save for donor_id=%s", donor_id)
         return out
+    except HTTPException:
+        raise
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.exception("Donor profile save database failure for operation donor_profile_save")
@@ -2342,6 +2428,9 @@ async def donor_request_inbox_postgres(
 ):
     if principal.subject != "development-user" and principal.subject != donor_id:
         raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    await _require_profile_capability(
+        session, principal.subject, "can_donate", detail="Donor participation is disabled for this account"
+    )
     donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
     if donor_row is None or not donor_setup_complete(donor_row):
         return []
@@ -2371,6 +2460,9 @@ async def donor_response_postgres(
 ):
     if principal.subject != "development-user" and principal.subject != donor_id:
         raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    await _require_profile_capability(
+        session, principal.subject, "can_donate", detail="Donor participation is disabled for this account"
+    )
     try:
         donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
         if donor_row is None:
@@ -2432,6 +2524,29 @@ async def donor_map(
     )
 
 
+@app.get("/v1/donors/{donor_id}/map-visibility", response_model=DonorMapVisibilityOut)
+async def get_donor_map_visibility(
+    donor_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return the signed-in donor's persisted map and exact-location consent."""
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    if principal.subject != donor_id:
+        raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    row = await SqlAlchemyPrivacyStore(session).donor_row(donor_id)
+    if row is None:
+        raise HTTPException(status_code=404, detail="Donor profile not found")
+    return DonorMapVisibilityOut(
+        donor_id=row.id,
+        map_visible=row.map_visible,
+        exact_location_sharing_enabled=row.exact_location_sharing_enabled,
+        map_visibility_updated_at=row.map_visibility_updated_at,
+        freshness_at=row.last_presence_at,
+    )
+
+
 @app.put("/v1/donors/{donor_id}/map-visibility", response_model=DonorMapVisibilityOut)
 async def set_donor_map_visibility(
     donor_id: str,
@@ -2443,7 +2558,9 @@ async def set_donor_map_visibility(
 
     Hiding from the map also revokes any live exact-location share.
     """
-    if principal.subject != "development-user" and principal.subject != donor_id:
+    if principal.subject == "development-user":
+        raise HTTPException(status_code=401, detail="An authenticated user is required")
+    if principal.subject != donor_id:
         raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
     store = SqlAlchemyPrivacyStore(session)
     try:

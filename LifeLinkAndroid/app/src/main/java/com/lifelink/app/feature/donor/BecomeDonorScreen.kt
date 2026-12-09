@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkFeedbackCard
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
@@ -114,45 +115,49 @@ private fun BecomeDonorContent(
     onAction: (BecomeDonorAction) -> Unit,
     padding: PaddingValues,
 ) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .padding(padding)
-            .verticalScroll(rememberScrollState())
-            .imePadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Text(
-            if (state.optedIn) "Manage your donor profile" else "Offer to donate",
-            Modifier.semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Text(
-            "Your account is already created. Becoming a donor is optional and separate: fill in a donor " +
-                "profile only when you want to help. You can pause or opt out at any time.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (state.optedIn) {
-            VerificationCard(state.draft)
-            AvailabilityCard(state.draft, state.saving, onAction)
-        }
-        DonorDetailsCard(state, onAction)
-        state.message?.let { message ->
-            LifeLinkFeedbackCard(
-                title = "Donor profile",
-                message = message,
-                level = state.messageLevel,
-                modifier = Modifier.testTag("donor-feedback"),
+    LifeLinkAdaptiveContent(
+        modifier = Modifier.fillMaxSize().padding(padding),
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 880.dp,
+    ) { contentModifier ->
+        Column(
+            contentModifier
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                if (state.optedIn) "Manage your donor profile" else "Offer to donate",
+                Modifier.semantics { heading() },
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
             )
-        }
-        if (state.optedIn) {
-            OutlinedButton(
-                onClick = { onAction(BecomeDonorAction.OptOut) },
-                enabled = !state.saving,
-                modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
-            ) { Text("Stop being a donor") }
+            Text(
+                "Your account is already created. Becoming a donor is optional and separate: fill in a donor " +
+                    "profile only when you want to help. You can pause or opt out at any time.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (state.optedIn) {
+                VerificationCard(state.draft)
+                AvailabilityCard(state.draft, state.saving, onAction)
+            }
+            DonorDetailsCard(state, onAction)
+            state.message?.let { message ->
+                LifeLinkFeedbackCard(
+                    title = "Donor profile",
+                    message = message,
+                    level = state.messageLevel,
+                    modifier = Modifier.testTag("donor-feedback"),
+                )
+            }
+            if (state.optedIn) {
+                OutlinedButton(
+                    onClick = { onAction(BecomeDonorAction.OptOut) },
+                    enabled = !state.saving,
+                    modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
+                ) { Text("Stop being a donor") }
+            }
         }
     }
 }
@@ -186,7 +191,10 @@ private fun VerificationCard(profile: DonorProfileMe) {
 /** Availability choices; only a verified + available profile is matchable. */
 @Composable
 private fun AvailabilityCard(profile: DonorProfileMe, saving: Boolean, onAction: (BecomeDonorAction) -> Unit) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Availability",
@@ -228,7 +236,10 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
         kotlinx.coroutines.delay(remainingMillis)
         if (gpsCapturedAtElapsedMillis == capturedAt) gpsCapturedAtElapsedMillis = null
     }
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Donor details",
@@ -281,18 +292,22 @@ private fun RadiusAndSave(
     onRadiusChange: (String) -> Unit,
     onAction: (BecomeDonorAction) -> Unit,
 ) {
+    val parsedRadius = radius.toIntOrNull()
+    val radiusValid = parsedRadius != null && parsedRadius in 1..500
     OutlinedTextField(
         value = radius,
         onValueChange = { value -> if (value.length <= 3 && value.all(Char::isDigit)) onRadiusChange(value) },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().testTag("donor-service-radius"),
         label = { Text("Service radius (km)") },
+        supportingText = { Text("Choose a whole number from 1 to 500 km.") },
+        isError = radius.isNotBlank() && !radiusValid,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
     )
     NotificationToggle(state.draft.notificationsEnabled) { value ->
         onAction(BecomeDonorAction.UpdateDraft { it.copy(notificationsEnabled = value) })
     }
-    SaveButton(state, radius, locationCaptured, onAction) { value ->
+    SaveButton(state, parsedRadius, radiusValid, locationCaptured, onAction) { value ->
         onAction(BecomeDonorAction.UpdateDraft { it.copy(serviceRadiusKm = value) })
     }
 }
@@ -301,17 +316,18 @@ private fun RadiusAndSave(
 @Composable
 private fun SaveButton(
     state: BecomeDonorUiState,
-    radius: String,
+    radius: Int?,
+    radiusValid: Boolean,
     locationCaptured: Boolean,
     onAction: (BecomeDonorAction) -> Unit,
     onRadiusCommit: (Int) -> Unit,
 ) {
     Button(
         onClick = {
-            radius.toIntOrNull()?.let(onRadiusCommit)
+            radius?.takeIf { radiusValid }?.let(onRadiusCommit)
             onAction(BecomeDonorAction.Save)
         },
-        enabled = !state.saving && locationCaptured,
+        enabled = !state.saving && locationCaptured && radiusValid,
         modifier = Modifier.fillMaxWidth().testTag("donor-save"),
     ) {
         Text(

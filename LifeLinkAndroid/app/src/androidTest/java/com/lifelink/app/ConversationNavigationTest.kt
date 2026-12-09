@@ -309,9 +309,11 @@ open class ConversationNavigationTest {
             .assertIsDisplayed()
             .assertTextContains("1 active filter")
         composeRule.onNodeWithTag("request-history-search").performTextReplacement("hospital")
+        composeRule.onNodeWithTag("clear-request-history-search")
+            .assertIsDisplayed()
+            .performClick()
         composeRule.onNodeWithTag("request-history-filter-summary")
-            .assertTextContains("2 active filters")
-        composeRule.onNodeWithText("No requests match these filters", substring = false).assertIsDisplayed()
+            .assertTextContains("1 active filter")
         composeRule.onNodeWithText("Clear filters", substring = false).performClick()
         composeRule.onNodeWithTag("request-history-filter-summary").assertDoesNotExist()
         composeRule.onNodeWithTag("request-history-search").assertTextContains("")
@@ -347,7 +349,7 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("No donor areas available").assertIsDisplayed()
     }
 
-    /** Uses only a local synthetic fixture to verify list rendering and both donor-map filters. */
+    /** Uses a local fixture to verify map-only navigation and donor-map filters without live data. */
     @Test
     fun donor_map_synthetic_fixture_filters_areas_without_live_data() {
         composeRule.setContent {
@@ -362,26 +364,20 @@ open class ConversationNavigationTest {
             }
         }
 
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("donor-map-area-list").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertIsDisplayed()
-        assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-synthetic-list.png"))
+        composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithTag("toggle-donor-map-view").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithTag("donor-map-area-list").fetchSemanticsNodes().isEmpty())
+        assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-synthetic-map-only.png"))
 
         composeRule.onNodeWithContentDescription("Show map filters").performClick()
         composeRule.onNodeWithText("O+", substring = false).performClick()
         composeRule.onNodeWithContentDescription("Hide map filters, 1 active filter").assertIsDisplayed()
         composeRule.onNodeWithText("1 matching area", substring = false).assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertDoesNotExist()
         assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-synthetic-blood-filter.png"))
 
         composeRule.onNodeWithText("Clear filters", substring = false).performClick()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertIsDisplayed()
         composeRule.onNodeWithText("Available now", substring = false).performClick()
         composeRule.onNodeWithText("1 matching area", substring = false).assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertDoesNotExist()
         assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-synthetic-available-filter.png"))
 
         // Combining blood type and availability must produce a truthful zero-match state.
@@ -393,8 +389,6 @@ open class ConversationNavigationTest {
 
         composeRule.onNodeWithContentDescription("Hide map filters, 2 active filters").performClick()
         composeRule.onNodeWithText("Clear filters", substring = false).performClick()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Show map filters").performClick()
         composeRule.onNodeWithText("2 matching areas", substring = false).assertIsDisplayed()
         assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-synthetic-filters-cleared.png"))

@@ -14,12 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +60,12 @@ private const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/li
 // so the picker does not spin forever.
 private const val MAP_LOAD_TIMEOUT_MS = 30_000L
 private const val MAP_RENDER_TIMEOUT_MS = 25_000L
+private const val MIN_MAP_LATITUDE = -90.0
+private const val MAX_MAP_LATITUDE = 90.0
+private const val MIN_MAP_LONGITUDE = -180.0
+private const val MAX_MAP_LONGITUDE = 180.0
+
+internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view"
 
 /**
  * Optional observation hooks for a privacy-safe donor map. Tile callbacks expose
@@ -223,10 +230,6 @@ fun MapLibreLocationPicker(
                                 select(position)
                                 true
                             }
-                            map.addOnMapLongClickListener { position ->
-                                select(position)
-                                true
-                            }
                         }
                     }
                 }
@@ -246,6 +249,7 @@ fun MapLibreLocationPicker(
                             val currentPosition = latestLatitude?.let { lat ->
                                 latestLongitude?.let { lon -> LatLng(lat, lon) }
                             }
+                            marker?.let(map::removeMarker)
                             marker = currentPosition?.let { position ->
                                 map.addMarker(
                                     MarkerOptions().position(position).title("Selected approximate location"),
@@ -284,7 +288,7 @@ fun MapLibreLocationPicker(
         when {
             mapLoading -> Card(
                 Modifier.align(androidx.compose.ui.Alignment.Center).padding(16.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             ) {
                 RowLoading()
@@ -302,7 +306,7 @@ fun MapLibreLocationPicker(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(mapError.orEmpty(), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
-                    Button(onClick = { retryRequest++ }) { Text("Retry map") }
+                    FilledTonalButton(onClick = { retryRequest++ }) { Text("Retry map") }
                 }
             }
         }
@@ -312,6 +316,7 @@ fun MapLibreLocationPicker(
                 IconButton(
                     onClick = { recenterBump++ },
                     modifier = Modifier.align(androidx.compose.ui.Alignment.BottomEnd).padding(12.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
                 ) {
                     Icon(Icons.Default.MyLocation, contentDescription = "Recenter map on selected location")
                 }
@@ -332,6 +337,12 @@ private fun RowLoading() {
     }
 }
 
+private fun hasValidDonorAreaCoordinates(area: DonorMapArea): Boolean =
+    area.latitude.isFinite() &&
+        area.longitude.isFinite() &&
+        area.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+        area.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
+
 private fun addAreaMarkers(
     map: MapLibreMap,
     areas: List<DonorMapArea>,
@@ -339,7 +350,7 @@ private fun addAreaMarkers(
 ) {
     map.clear()
     markerAreas.clear()
-    areas.forEach { area ->
+    areas.filter(::hasValidDonorAreaCoordinates).forEach { area ->
         val marker = map.addMarker(
             MarkerOptions()
                 .position(LatLng(area.latitude, area.longitude))
@@ -438,6 +449,7 @@ fun MapLibrePrivacySafeDonorMap(
             },
             factory = {
                 mapView.apply {
+                    tag = MAPLIBRE_DONOR_MAP_VIEW_TAG
                     addOnDidFailLoadingMapListener {
                         styleReady = false
                         mapLoading = false
@@ -483,6 +495,10 @@ fun MapLibrePrivacySafeDonorMap(
                             mapError = false
                             addAreaMarkers(map, areas, markerAreas)
                             appliedAreas = areas.toList()
+                            map.cameraPosition = CameraPosition.Builder()
+                                .target(center)
+                                .zoom(12.0)
+                                .build()
                             appliedCenter = center
                             appliedRecenterRequest = recenterRequest
                             map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
@@ -545,11 +561,14 @@ fun MapLibrePrivacySafeDonorMap(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "Donor results remain available in the list, so you can still review and select donors.",
+                        "Map-based donor areas are temporarily unavailable. Your privacy controls " +
+                            "and existing conversations remain accessible.",
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Button(onClick = { retryRequest++ }) { Text("Retry map") }
+                    FilledTonalButton(onClick = { retryRequest++ }) {
+                        Text("Retry map")
+                    }
                 }
             }
         }

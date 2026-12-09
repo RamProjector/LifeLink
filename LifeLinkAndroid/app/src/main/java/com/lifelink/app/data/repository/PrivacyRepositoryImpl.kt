@@ -16,6 +16,8 @@ import com.lifelink.app.domain.PrivacyRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+private const val HTTP_NOT_FOUND = 404
+
 /**
  * Remote-only repository for the privacy features. Nothing here caches exact
  * coordinates: every read re-asks the server, which re-checks the live share.
@@ -47,6 +49,22 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                             isStale = it.isStale,
                         )
                     },
+                )
+            }
+        }
+
+    override suspend fun donorMapVisibility(): Result<DonorMapVisibility?> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val response = api.getDonorMapVisibility(donorId())
+                if (response.code() == HTTP_NOT_FOUND) return@runCatching null
+                check(response.isSuccessful) { "Map visibility could not be loaded (${response.code()})." }
+                val body = checkNotNull(response.body()) { "The server returned an empty visibility response." }
+                DonorMapVisibility(
+                    mapVisible = body.mapVisible,
+                    exactLocationSharingEnabled = body.exactLocationSharingEnabled,
+                    updatedAt = body.mapVisibilityUpdatedAt,
+                    freshnessAt = body.freshnessAt,
                 )
             }
         }
@@ -99,6 +117,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                     requestId = body.requestId,
                     donorId = body.donorId,
                     shared = body.shared,
+                    canRequest = body.canRequest,
                     latitude = body.latitude,
                     longitude = body.longitude,
                     precisionMeters = body.precisionMeters,

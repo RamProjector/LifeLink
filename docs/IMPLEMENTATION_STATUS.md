@@ -6,7 +6,7 @@
 
 ## Confirmed deployment state
 
-The repository currently contains Supabase SQL migrations 001 through 034. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–034 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
+The repository currently contains Supabase SQL migrations 001 through 036. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–036 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
 
 The previously confirmed sequence is:
 
@@ -18,9 +18,11 @@ The previously confirmed sequence is:
 6. lifelink_fastapi/sql/006_donor_operational_profile.sql
 7. lifelink_fastapi/sql/007_donor_map_chat_contact_sharing.sql (applied 2026-09-29)
 
-The later migrations include conversation blocks, shared rate-limit counters, RBAC normalization, notification/push delivery, security telemetry, and UUID identity enforcement. Their production application state must be checked against the live migration ledger before any deployment. create_all_tables() (app/db.py) may create model-backed tables and indexes at startup, but it does **not** install PostGIS types, triggers, functions, or row-level-security policies from the migration scripts. It is not a substitute for applying and verifying migrations.
+The later migrations include conversation blocks, shared rate-limit counters, RBAC normalization, notification/push delivery, security telemetry, and UUID identity enforcement, and the administrator-managed donor restriction flag. Their production application state must be checked against the live migration ledger before any deployment. create_all_tables() (app/db.py) may create model-backed tables and indexes at startup, but it does **not** install PostGIS types, triggers, functions, or row-level-security policies from the migration scripts. It is not a substitute for applying and verifying migrations.
 
-No production migration or production-data change was performed as part of the current PR work. Before applying 008–034, reconcile the live migration ledger and schema, take a verified backup, rehearse the exact migration set on a disposable PostgreSQL database, and obtain explicit production approval.
+Migration 036 initializes `donor_access_restricted` from the latest explicit `admin.user.update` audit event for each profile when the event includes `target_type='user'`, a matching `target_id`, and a boolean `metadata.after.can_donate` value. A latest `can_donate=false` decision becomes restricted; a latest `true` decision remains unrestricted. It does not infer administrator restrictions from a donor's ordinary opt-out or from unrelated audit actions. Historical events without a target account identifier cannot be safely mapped and require a separate read-only reconciliation before rollout. Replaying migration 036 does not overwrite an already-existing restriction column. The migration has only been rehearsed in disposable PostgreSQL; it has not been applied to production.
+
+No production migration or production-data change was performed as part of the current PR work. Before applying 008–036, reconcile the live migration ledger and schema, take a verified backup, rehearse the exact migration set on a disposable PostgreSQL database, and obtain explicit production approval.
 
 The live database is documented as supporting the initial schema, GPS-based requester locations, requester/donor roles, profiles, controlled contact-request records, contact lifecycle states, append-only audit events, donor operational profiles, and donor map/chat/contact sharing through migration 007. Conversation blocks and later security/push schema must remain marked unverified until the live database is checked.
 
@@ -63,7 +65,7 @@ The API may use exact coordinates internally for matching, but donor coordinates
 
 The following behavior is now implemented in the FastAPI service and the Android client, and is covered by end-to-end tests in `lifelink_fastapi/tests/test_privacy_flows.py`:
 
-1. **Donor map visibility** — the map (`GET /v1/donor-map`) shows available donors as approximate areas with a freshness timestamp. Coordinates are coarsened to a ~1 km grid and no donor identity is returned. It never shows individual exact pins.
+1. **Donor map visibility** — the map (`GET /v1/donor-map`) shows available donors as approximate areas with a freshness timestamp. Coordinates are coarsened to a fixed 0.01-degree lower-bound grid shared by both API backends; its physical dimensions vary with latitude. The API returns one anonymous approximate entry per eligible donor, not aggregated density or minimum-cohort-suppressed cells. It never shows exact pins.
 2. **Donor control** — donors opt in explicitly via `PUT /v1/donors/{donor_id}/map-visibility` ("Show me on the donor map"), can pause/hide at any time, and see a location-freshness timestamp. Hiding also revokes any live exact-location share.
 3. **Location precision** — the map shows an approximate area/radius by default; exact coordinates are disclosed only after a match and only while the donor allows it.
 4. **Matched-requester-only exact location** — `POST /v1/emergency-requests/{request_id}/donors/{donor_id}/location-share` activates sharing for a matched donor that enabled it; `GET .../location` returns exact coordinates only to the requester of that request while a live, unexpired share exists. The donor can revoke at any time (`DELETE .../location-share`), and shares expire when the request is cancelled, fulfilled, or expires.
@@ -158,3 +160,19 @@ The connected LifeLink project was rechecked read-only after migration 024 was a
 - Migration 024 has **not** been applied. No production role definitions, role assignments, permission mappings, grants, or user records were changed by this verification.
 
 The current zero-assignment result means migration 024's legacy-assignment guard is expected to pass if the database remains unchanged, but it must be rechecked immediately before any deployment. The migration is still not authorized for production application by this read-only verification. Keep RBAC in observe mode.
+
+
+## Donor location eligibility and client recovery — 2026-12-09
+
+PR #247 adds a server-computed `can_request` field to the matched-requester exact-location response. The field is true only for an active, unexpired request with a current donor match, enabled donor consent, fresh server-recorded GPS presence, valid finite coordinates, and no permanent revocation. Android uses this field to gate the request action rather than inferring authorization from local UI state.
+
+The Android matched-location card now exposes an inline retry after a failed location read. The view model clears stale coordinates before retrying, records a location-specific error, and clears that error after a successful response. A unit regression test covers failure followed by successful retry.
+
+Both in-memory and PostgreSQL donor-map paths validate coordinate pairs before returning approximate entries; the exact-location read also rejects invalid stored coordinates. Backend tests cover finite/range validation and eligibility conditions.
+
+This is branch implementation status. The latest-head CI checks and connected-device UI behavior must pass before considering the work verified. The donor map still returns individual anonymous entries rather than aggregated cohorts; sparse-area density risk remains open.
+
+
+## Donor-map freshness minimization — 2026-12-09
+
+Both donor-map backends now disclose presence freshness only in 15-minute buckets. Server-side freshness eligibility continues to use the original timestamp, so stale donor locations are still excluded at the configured threshold. Regression tests cover bucket boundaries, negative ages, timezone normalization, and timestamp rounding. This reduces activity-timing precision but does not replace donor aggregation or resolve sparse-area density disclosure.

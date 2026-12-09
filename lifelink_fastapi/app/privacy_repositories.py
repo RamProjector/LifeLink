@@ -7,12 +7,11 @@ showing a pin after the donor revokes it or the request ends.
 """
 from __future__ import annotations
 
-import math
 import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import exists, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -22,6 +21,7 @@ from .db_models import (
     Conversation,
     ConversationBlock,
     DonorLocationShare,
+    LifeLinkProfile,
     Message,
     RequestMatch,
     RequestStatusEnum,
@@ -35,6 +35,13 @@ from .db_models import (
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
 from .main import donor_location_max_age_minutes
+from .map_privacy import (
+    coarsen_freshness_age_minutes,
+    coarsen_freshness_timestamp,
+    coarsen_map_coordinate,
+    coarsened_location_uncertainty_radius_meters,
+    has_valid_coordinate_pair,
+)
 from .privacy_api import (
     ContactShareIn,
     DonorMapEntry,
@@ -45,10 +52,8 @@ from .privacy_api import (
 # Exact location is disclosed for a bounded window even while the request is
 # open, so a donor who stops refreshing is not exposed indefinitely.
 DEFAULT_LOCATION_SHARE_MINUTES = 120
-# The map never shows a finer grid than this, regardless of device accuracy.
-MAP_GRID_METERS = 1000
-
-
+# Minimum uncertainty radius disclosed with a coarsened map coordinate.
+# The coordinate grid is degree-based and is not a globally uniform metric grid.
 class LocationShareRevokedError(Exception):
     """Raised when a request-scoped donor consent has already been revoked."""
 
@@ -77,17 +82,6 @@ def _as_utc(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
-def _coarsen(value: float) -> float:
-    """Snap a coordinate to a ~1 km grid so the map cannot pinpoint a donor.
-
-    Rounding to two decimals is not a real grid: it can move a point by up to
-    ~1.1 km and, near a cell boundary, two donors a few metres apart can land on
-    different cells. Snapping to a fixed 0.01-degree lattice keeps every donor
-    inside the same ~1 km cell together and never reveals sub-cell precision.
-    """
-    return math.floor(value * 100) / 100
-
-
 class SqlAlchemyPrivacyStore:
     def __init__(self, session: AsyncSession) -> None:
         """Bind the store to an open async SQLAlchemy session."""
@@ -98,17 +92,28 @@ class SqlAlchemyPrivacyStore:
         """Approximate donor areas for the map.
 
         Only donors who explicitly opted in (``map_visible``) and are currently
-        available and profile-visible appear. Coordinates are coarsened and no
-        donor identity is returned.
+        available and profile-visible appear. Coordinates use the shared fixed
+        0.01-degree lower-bound grid. This is not metric-uniform coarsening or
+        donor aggregation; each eligible donor still contributes one entry.
         """
         now = datetime.now(UTC)
         max_age = donor_location_max_age_minutes()
         freshness = DonorRow.last_presence_at
         rows = await self.session.scalars(
-            select(DonorRow).where(
+            select(DonorRow)
+            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id))
+            .where(
                 DonorRow.map_visible.is_(True),
                 DonorRow.available.is_(True),
                 DonorRow.profile_visible.is_(True),
+                # A persisted donor opt-out also removes the public approximate pin.
+                or_(
+                    LifeLinkProfile.user_id.is_(None),
+                    and_(
+                        LifeLinkProfile.can_donate.is_(True),
+                        LifeLinkProfile.donor_access_restricted.is_(False),
+                    ),
+                ),
                 # A stale snapshot is not a current location: never show it.
                 freshness.is_not(None),
                 freshness >= now - timedelta(minutes=max_age),
@@ -120,18 +125,23 @@ class SqlAlchemyPrivacyStore:
             # creation/profile timestamps are never substitutes for GPS presence.
             if row.last_presence_at is None:
                 continue
+            if not has_valid_coordinate_pair(row.latitude, row.longitude):
+                continue
             freshness_at = _as_utc(row.last_presence_at)
             age_minutes = max(0, int((now - freshness_at).total_seconds() // 60))
             entries.append(
                 DonorMapEntry(
                     area_label="Approximate donor area",
-                    latitude=_coarsen(float(row.latitude)),
-                    longitude=_coarsen(float(row.longitude)),
-                    radius_meters=max(MAP_GRID_METERS, int(row.last_location_precision_meters or MAP_GRID_METERS)),
+                    latitude=coarsen_map_coordinate(float(row.latitude)),
+                    longitude=coarsen_map_coordinate(float(row.longitude)),
+                    radius_meters=coarsened_location_uncertainty_radius_meters(
+                        float(row.latitude),
+                        int(row.last_location_precision_meters or 0),
+                    ),
                     blood_type=_enum_value(row.blood_type),
                     availability="available",
-                    freshness_at=freshness_at,
-                    freshness_age_minutes=age_minutes,
+                    freshness_at=coarsen_freshness_timestamp(freshness_at),
+                    freshness_age_minutes=coarsen_freshness_age_minutes(age_minutes),
                     is_stale=False,
                 )
             )
@@ -153,10 +163,14 @@ class SqlAlchemyPrivacyStore:
         if row is None:
             raise KeyError(donor_id)
         now = datetime.now(UTC)
+        # Exact-location sharing is a stricter capability layered on top of
+        # donor-map consent. Keep the persisted state internally consistent:
+        # hiding the approximate map pin also disables exact-location sharing.
+        exact_sharing_enabled = payload.map_visible and payload.exact_location_sharing_enabled
         row.map_visible = payload.map_visible
-        row.exact_location_sharing_enabled = payload.exact_location_sharing_enabled
+        row.exact_location_sharing_enabled = exact_sharing_enabled
         row.map_visibility_updated_at = now
-        if not payload.map_visible or not payload.exact_location_sharing_enabled:
+        if not payload.map_visible or not exact_sharing_enabled:
             # Hiding from the map, or turning off exact-location sharing, must
             # withdraw any live exact-location share immediately.
             await self._revoke_all_shares_for_donor(row.id, now)
@@ -169,7 +183,7 @@ class SqlAlchemyPrivacyStore:
             donor_id=row.id,
             event_metadata={
                 "map_visible": payload.map_visible,
-                "exact_location_sharing_enabled": payload.exact_location_sharing_enabled,
+                "exact_location_sharing_enabled": exact_sharing_enabled,
             },
         ))
         await self.session.commit()
@@ -371,24 +385,48 @@ class SqlAlchemyPrivacyStore:
             if freshness_at is None
             else max(0.0, (now - freshness_at).total_seconds() / 60)
         )
+        request_active = (
+            _enum_value(request.status) in ACTIVE_REQUEST_STATUSES
+            and not is_request_expired(_enum_value(request.status), request.response_deadline, now)
+        )
+        donor_matched = await self.donor_matched_to_request(request_id, donor.id)
+        donor_consent_enabled = donor.map_visible and donor.exact_location_sharing_enabled
+        location_is_fresh = freshness_age_minutes <= donor_location_max_age_minutes()
+        coordinates_are_valid = has_valid_coordinate_pair(donor.latitude, donor.longitude)
+        share_can_be_reactivated = share is None or (
+            share.status != "revoked"
+            and (share.status == "expired" or _as_utc(share.expires_at) <= now)
+        )
+        can_request = (
+            request_active
+            and donor_matched
+            and donor_consent_enabled
+            and location_is_fresh
+            and coordinates_are_valid
+            and share_can_be_reactivated
+        )
         reason = None
         live = False
         if share is None:
             reason = "No location share exists for this request and donor"
-        elif share.status != "active":
+        elif share.status == "revoked":
             reason = "The donor revoked exact location sharing"
-        elif _as_utc(share.expires_at) <= now:
+        elif share.status == "expired" or _as_utc(share.expires_at) <= now:
             reason = "Exact location sharing has expired"
+        elif share.status != "active":
+            reason = "Exact location sharing is unavailable"
         elif is_request_expired(_enum_value(request.status), request.response_deadline, now):
             reason = "The request has expired"
         elif _enum_value(request.status) not in ACTIVE_REQUEST_STATUSES:
             reason = "The request is no longer active"
-        elif not await self.donor_matched_to_request(request_id, donor.id):
+        elif not donor_matched:
             reason = "The donor is not matched to this request"
-        elif not donor.exact_location_sharing_enabled:
+        elif not donor.map_visible or not donor.exact_location_sharing_enabled:
             reason = "The donor disabled exact location sharing"
         elif freshness_age_minutes > donor_location_max_age_minutes():
             reason = "The donor's location is no longer fresh"
+        elif not has_valid_coordinate_pair(donor.latitude, donor.longitude):
+            reason = "The donor's location is invalid"
         else:
             live = True
 
@@ -401,6 +439,7 @@ class SqlAlchemyPrivacyStore:
                 "request_id": request_id,
                 "donor_id": donor.id,
                 "shared": False,
+                "can_request": can_request,
                 "reason": reason,
             }
         # Exact coordinates are a sensitive disclosure. Persist one audit event
@@ -436,6 +475,7 @@ class SqlAlchemyPrivacyStore:
             "request_id": request_id,
             "donor_id": donor.id,
             "shared": True,
+            "can_request": False,
             "latitude": float(donor.latitude),
             "longitude": float(donor.longitude),
             "precision_meters": int(donor.last_location_precision_meters or 500),

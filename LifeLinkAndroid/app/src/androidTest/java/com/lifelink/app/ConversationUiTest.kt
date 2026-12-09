@@ -1,0 +1,118 @@
+package com.lifelink.app
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.lifelink.app.core.ui.theme.LifeLinkTheme
+import com.lifelink.app.core.ui.theme.ThemeMode
+import com.lifelink.app.domain.ChatMessage
+import com.lifelink.app.feature.privacy.ConversationScreen
+import com.lifelink.app.feature.privacy.PrivacyAction
+import com.lifelink.app.feature.privacy.PrivacyUiState
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ConversationUiTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun messageComposerDisablesSendForBlankDraft() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                    ConversationScreen(
+                        state = PrivacyUiState(conversationId = "conversation-1"),
+                        requestId = "request-1",
+                        donorId = "donor-1",
+                        currentUserId = "requester-1",
+                        onAction = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Send message")
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun messageComposerSendsNonBlankDraftToActiveConversation() {
+        val actions = mutableStateListOf<PrivacyAction>()
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                    ConversationScreen(
+                        state = PrivacyUiState(conversationId = "conversation-1"),
+                        requestId = "request-1",
+                        donorId = "donor-1",
+                        currentUserId = "requester-1",
+                        onAction = { actions.add(it) },
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Message").performTextInput("Hello, I can help.")
+        composeRule.onNodeWithContentDescription("Send message").performClick()
+        composeRule.runOnIdle {
+            assertTrue(actions.contains(PrivacyAction.SendMessage("Hello, I can help.")))
+        }
+    }
+
+    @Test
+    fun conversationMessageBubbleUsesAProportionalWidthInsteadOfFillingTheThread() {
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(
+                        conversationId = "conversation-1",
+                        messages = listOf(
+                            ChatMessage(
+                                messageId = "message-1",
+                                conversationId = "conversation-1",
+                                senderId = "donor-1",
+                                body = "I can help with this request.",
+                                createdAt = "2026-12-09T10:00:00Z",
+                            ),
+                        ),
+                    ),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val rootWidth = composeRule.onRoot().fetchSemanticsNode().boundsInRoot.width
+        val bubbleWidth = composeRule.onNodeWithTag("conversation-message-bubble")
+            .fetchSemanticsNode().boundsInRoot.width
+
+        assertTrue(bubbleWidth > 0f)
+        assertTrue(
+            "Conversation bubbles should not occupy the entire available thread width",
+            bubbleWidth < rootWidth * 0.9f,
+        )
+    }
+}
