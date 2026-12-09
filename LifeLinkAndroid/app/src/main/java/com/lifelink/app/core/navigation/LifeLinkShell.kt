@@ -1686,30 +1686,68 @@ private fun SettingsContent(
                             Text("All settings", style = MaterialTheme.typography.labelLarge)
                         }
                     }
-                    when (section ?: SettingsSection.ACCOUNT) {
-                        SettingsSection.ACCOUNT ->
-                            ProfileContent(
-                                role,
-                                accountEmail,
-                                accountDisplayName,
-                                profileSaving,
-                                profileMessage,
-                                onSaveProfile,
-                                onRequestEmailChange,
-                                onChangePassword,
-                                onSwitchRole,
-                                onOpenDonor,
-                                onBecomeDonor,
-                                onSignOut,
-                            )
-                        SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
-                        SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
-                        SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
-                        SettingsSection.HELP -> HelpFaqContent()
-                    }
+                    SettingsSectionContent(
+                        section = section ?: SettingsSection.ACCOUNT,
+                        role = role,
+                        accountEmail = accountEmail,
+                        accountDisplayName = accountDisplayName,
+                        profileSaving = profileSaving,
+                        profileMessage = profileMessage,
+                        onSaveProfile = onSaveProfile,
+                        onRequestEmailChange = onRequestEmailChange,
+                        onChangePassword = onChangePassword,
+                        themeMode = themeMode,
+                        onThemeModeChange = onThemeModeChange,
+                        onRequestPasswordReset = onRequestPasswordReset,
+                        onSwitchRole = onSwitchRole,
+                        onOpenDonor = onOpenDonor,
+                        onBecomeDonor = onBecomeDonor,
+                        onSignOut = onSignOut,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingsSectionContent(
+    section: SettingsSection,
+    role: UserRole,
+    accountEmail: String,
+    accountDisplayName: String,
+    profileSaving: Boolean,
+    profileMessage: String?,
+    onSaveProfile: (String) -> Unit,
+    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
+    themeMode: ThemeMode,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onRequestPasswordReset: ((String) -> Unit) -> Unit,
+    onSwitchRole: () -> Unit,
+    onOpenDonor: () -> Unit,
+    onBecomeDonor: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    when (section) {
+        SettingsSection.ACCOUNT -> ProfileContent(
+            role,
+            accountEmail,
+            accountDisplayName,
+            profileSaving,
+            profileMessage,
+            onSaveProfile,
+            onRequestEmailChange,
+            onChangePassword,
+            onSwitchRole,
+            onOpenDonor,
+            onBecomeDonor,
+            onSignOut,
+        )
+        SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
+        SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
+        SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
+        SettingsSection.HELP -> HelpFaqContent()
     }
 }
 
