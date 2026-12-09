@@ -2711,12 +2711,12 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         # An explicit administrator re-enable restores eligibility. A later
         # disable revokes inbox access and blocks responses on existing matches.
         await set_admin_donor_capability(True, "enable")
-        current["id"] = requester
-        existing = await submit_request(client, current, new_user("requester-existing"))
+        existing_requester = new_user("requester-existing")
+        existing = await submit_request(client, current, existing_requester)
         assert donor in [match["donor_id"] for match in existing["matches"]]
 
         await set_admin_donor_capability(False, "disable-again")
-        current["id"] = requester
+        current["id"] = existing_requester
         contact_disabled = await client.post(
             f"/v1/emergency-requests/{existing['request_id']}/contact",
             json={"donor_ids": [donor]},
