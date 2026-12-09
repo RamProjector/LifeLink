@@ -35,6 +35,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.domain.DiscoveredDonor
 
 /**
@@ -62,15 +63,17 @@ fun MatchedDonorProfileScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        LifeLinkAdaptiveContent(
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().padding(padding),
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 880.dp,
+        ) { contentModifier ->
+            Column(
+                contentModifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             MatchedDonorIdentityCard(donor)
             MatchedDonorMatchDetails(donor)
             MatchedDonorPrivacyCard()
@@ -87,6 +90,7 @@ fun MatchedDonorProfileScreen(
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
                 Text("Back to donors")
             }
+        }
         }
     }
 }
