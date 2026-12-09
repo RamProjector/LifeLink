@@ -15,11 +15,11 @@ import com.lifelink.app.feature.emergencyrequest.SubmissionState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -228,8 +228,6 @@ class EmergencyRequestViewModelTest {
         assertTrue(error.message.contains("already have an active request"))
     }
 
-
-
     @Test
     fun save_draft_calls_repository() = runTest {
         val repository = FakeRepository()
@@ -239,7 +237,6 @@ class EmergencyRequestViewModelTest {
         assertEquals(1, repository.savedDrafts)
         assertTrue(viewModel.uiState.value.draftSaved)
     }
-
 
     @Test
     fun reopening_results_loads_matches_for_the_requested_request_id() = runTest {
@@ -260,8 +257,6 @@ class EmergencyRequestViewModelTest {
         assertEquals("saved-request", viewModel.uiState.value.resultsRequestId)
         assertEquals(null, viewModel.uiState.value.matchesError)
     }
-
-
 
     @Test
     fun active_request_refresh_does_not_replace_another_open_results_request() = runTest {
