@@ -1344,7 +1344,8 @@ private fun BottomBar(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .testTag("emergency-request-bottom-actions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (reviewStep) {
