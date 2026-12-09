@@ -701,8 +701,11 @@ private fun RequestsContent(
         state.historyError == null
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
-            Modifier.fillMaxSize().testTag("request-history"),
-            contentPadding = PaddingValues(20.dp),
+            Modifier.widthIn(max = 960.dp)
+                .fillMaxSize()
+                .align(Alignment.TopCenter)
+                .testTag("request-history"),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { LifeLinkPageHeader("Requests") }
