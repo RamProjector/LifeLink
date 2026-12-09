@@ -286,6 +286,8 @@ fun DonorMapScreen(
 
         Row(
             Modifier.fillMaxWidth()
+                .widthIn(max = 1_120.dp)
+                .align(Alignment.TopCenter)
                 .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -406,6 +408,7 @@ fun DonorMapScreen(
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                     .padding(top = 68.dp, start = 16.dp, end = 16.dp)
                     .fillMaxWidth()
+                    .widthIn(max = 960.dp)
                     .testTag("matched-donors-map-strip"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
@@ -452,6 +455,8 @@ fun DonorMapScreen(
                 Modifier.align(Alignment.TopCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                     .padding(top = if (eligibleDonors.isEmpty()) 72.dp else 132.dp, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth()
                     .semantics { paneTitle = "Donor map filters" }.testTag("donor-map-filter-panel"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
@@ -525,7 +530,9 @@ fun DonorMapScreen(
             Card(
                 Modifier.align(Alignment.BottomCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.navigationBarsPadding())
-                    .padding(16.dp),
+                    .padding(16.dp)
+                    .widthIn(max = 720.dp)
+                    .fillMaxWidth(),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             ) {
