@@ -16,6 +16,7 @@ from app.map_privacy import (
     coarsen_freshness_age_minutes,
     coarsen_freshness_timestamp,
     coarsen_map_coordinate,
+    coarsened_location_uncertainty_radius_meters,
     has_valid_coordinate_pair,
 )
 from app.security import Principal, get_principal
@@ -64,7 +65,7 @@ def test_map_grid_is_explicitly_degree_based_not_a_metric_distance() -> None:
     assert MAP_COORDINATE_GRID_DEGREES == 0.01
 
 
-def test_in_memory_map_radius_uses_location_precision_not_service_radius(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_in_memory_map_radius_includes_grid_displacement_and_gps_precision(monkeypatch: pytest.MonkeyPatch) -> None:
     now = datetime.now(timezone.utc)
     donors = [
         Donor(
@@ -111,7 +112,7 @@ def test_in_memory_map_radius_uses_location_precision_not_service_radius(monkeyp
 
     entries = memory_main._approximate_map_entries(max_age_minutes=15)
 
-    assert [entry.radius_meters for entry in entries] == [2500, 1000]
+    assert [entry.radius_meters for entry in entries] == [4060, 1810]
 
 
 def test_in_memory_donor_map_requires_a_real_authenticated_principal(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -146,3 +147,20 @@ def test_public_map_freshness_timestamp_is_rounded_down_to_utc_bucket() -> None:
 def test_public_map_freshness_timestamp_treats_naive_storage_value_as_utc() -> None:
     timestamp = datetime(2026, 12, 9, 10, 44, 30)
     assert coarsen_freshness_timestamp(timestamp) == datetime(2026, 12, 9, 10, 30, tzinfo=timezone.utc)
+
+
+@pytest.mark.parametrize(
+    ("latitude", "precision_meters", "expected"),
+    [(0.0, 0, 1573), (10.3, 0, 1560), (90.0, 250, 1362)],
+)
+def test_map_uncertainty_radius_covers_the_whole_coarsening_cell(
+    latitude: float,
+    precision_meters: int,
+    expected: int,
+) -> None:
+    assert coarsened_location_uncertainty_radius_meters(latitude, precision_meters) == expected
+
+
+def test_map_uncertainty_radius_rejects_invalid_latitude() -> None:
+    with pytest.raises(ValueError, match="latitude"):
+        coarsened_location_uncertainty_radius_meters(math.inf, 100)
