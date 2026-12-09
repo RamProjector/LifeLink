@@ -11,7 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -107,7 +107,13 @@ class SqlAlchemyPrivacyStore:
                 DonorRow.available.is_(True),
                 DonorRow.profile_visible.is_(True),
                 # A persisted donor opt-out also removes the public approximate pin.
-                or_(LifeLinkProfile.user_id.is_(None), LifeLinkProfile.can_donate.is_(True)),
+                or_(
+                    LifeLinkProfile.user_id.is_(None),
+                    and_(
+                        LifeLinkProfile.can_donate.is_(True),
+                        LifeLinkProfile.donor_access_restricted.is_(False),
+                    ),
+                ),
                 # A stale snapshot is not a current location: never show it.
                 freshness.is_not(None),
                 freshness >= now - timedelta(minutes=max_age),
