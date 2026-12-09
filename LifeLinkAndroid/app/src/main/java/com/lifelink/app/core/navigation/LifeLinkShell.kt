@@ -998,19 +998,13 @@ private fun RequestHistoryCard(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             RequestHistoryMetadata(request)
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    "View details",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                RequestHistoryRepostButton(request, reposting, onRepost)
-            }
+            Text(
+                "View details",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelLarge,
+            )
+            RequestHistoryRepostButton(request, reposting, onRepost)
         }
     }
 }
