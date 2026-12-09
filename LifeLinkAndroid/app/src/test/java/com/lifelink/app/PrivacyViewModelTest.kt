@@ -149,6 +149,28 @@ class PrivacyViewModelTest {
     }
 
     @Test
+    fun failed_visibility_save_preserves_confirmed_consent_and_exposes_inline_error() = runTest {
+        val confirmedVisibility = DonorMapVisibility(
+            mapVisible = true,
+            exactLocationSharingEnabled = true,
+        )
+        repository.visibilityRead = { Result.success(confirmedVisibility) }
+        viewModel.onAction(PrivacyAction.LoadMapVisibility)
+        repository.visibility = { _, _ ->
+            Result.failure(IllegalStateException("Server rejected the update"))
+        }
+
+        viewModel.onAction(
+            PrivacyAction.SetMapVisibility(mapVisible = false, exactLocationSharingEnabled = false),
+        )
+
+        assertEquals(confirmedVisibility, viewModel.state.value.visibility)
+        assertFalse(viewModel.state.value.visibilitySaving)
+        assertEquals("Map visibility could not be updated.", viewModel.state.value.visibilitySaveError)
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
     fun missing_donor_profile_marks_privacy_controls_unavailable() = runTest {
         repository.visibilityRead = { Result.success(null) }
 
