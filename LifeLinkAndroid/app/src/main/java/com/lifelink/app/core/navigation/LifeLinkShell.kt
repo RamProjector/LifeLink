@@ -1921,7 +1921,7 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
                     ) {
                         MaterialTheme.colorScheme.primaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surface
+                        MaterialTheme.colorScheme.surfaceContainerLow
                     },
                 ),
             ) {
