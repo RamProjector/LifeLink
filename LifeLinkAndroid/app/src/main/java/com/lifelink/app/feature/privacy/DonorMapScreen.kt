@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,8 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -162,7 +159,6 @@ fun DonorMapScreen(
     }
     val mapStyleJson = LocalMapLibreStyleJson.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
-    var showList by rememberSaveable { mutableStateOf(false) }
     var privacyOpen by rememberSaveable { mutableStateOf(false) }
     var shellShortcutsOpen by rememberSaveable { mutableStateOf(false) }
     var selectedBloodType by rememberSaveable { mutableStateOf("All") }
@@ -185,12 +181,11 @@ fun DonorMapScreen(
         DonorAreaDetailsScreen(selectedArea) { selectedAreaKey = "" }
         return
     }
-    BackHandler(enabled = filtersOpen || privacyOpen || shellShortcutsOpen || showList) {
+    BackHandler(enabled = filtersOpen || privacyOpen || shellShortcutsOpen) {
         when {
             shellShortcutsOpen -> shellShortcutsOpen = false
             privacyOpen -> privacyOpen = false
-            filtersOpen -> filtersOpen = false
-            else -> showList = false
+            else -> filtersOpen = false
         }
     }
     val bloodTypes = listOf("All") + areas.map { it.bloodType }.distinct().sorted()
@@ -208,137 +203,17 @@ fun DonorMapScreen(
     val mapCenterDescription = mapCenter.description
 
     Box(Modifier.fillMaxSize().testTag("donor-map-fullscreen")) {
-        if (showList) {
-            Column(
-                Modifier.fillMaxSize().padding(top = 80.dp, bottom = 8.dp),
-            ) {
-                Text(
-                    if (eligibleDonors.isNotEmpty()) "Eligible donors" else "Donor areas",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().testTag("donor-map-area-list"),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (eligibleDonors.isNotEmpty()) {
-                        item {
-                            Text(
-                                "Matched to your active request",
-                                Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        items(eligibleDonors, key = { it.donorId }) { donor ->
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sizeIn(minHeight = 72.dp)
-                                    .clickable(
-                                        role = Role.Button,
-                                        onClickLabel = "View donor profile",
-                                    ) { selectedDonorId = donor.donorId }
-                                    .testTag("eligible-donor-card"),
-                            ) {
-                                Column(
-                                    Modifier.fillMaxWidth().padding(16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                                ) {
-                                    Text(
-                                        donor.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                    Text(
-                                        "${donor.bloodType} · ${"%.1f".format(donor.distanceKm)} km · " +
-                                            "about ${donor.travelMinutes} min",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                    )
-                                    Text(
-                                        "View privacy-safe profile",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                        }
-                        item {
-                            Text(
-                                "Approximate donor areas",
-                                Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (filteredAreas.isEmpty()) {
-                            item {
-                                Text(
-                                    "No approximate area pins are available for these filters. " +
-                                        "Matched donor profiles remain available above.",
-                                    Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                    items(filteredAreas) { area ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .sizeIn(minHeight = 56.dp)
-                                .clickable(
-                                    role = Role.Button,
-                                    onClickLabel = "View donor area details",
-                                ) { selectedAreaKey = donorAreaKey(area) }
-                                .testTag("donor-area-card"),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
-                        ) {
-                            Column(
-                                Modifier.fillMaxWidth().padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Text(
-                                    area.areaLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    "${area.bloodType} · ${area.availability}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    if (area.isStale) {
-                                        "Location may be out of date"
-                                    } else {
-                                        "Approximate area · updated ${area.freshnessAgeMinutes} min ago"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            MapLibrePrivacySafeDonorMap(
-                latitude = mapLatitude,
-                longitude = mapLongitude,
-                areas = filteredAreas,
-                modifier = Modifier.fillMaxSize(),
-                fullScreen = true,
-                callbacks = MapLibreMapCallbacks(
-                    onAreaSelected = { area -> selectedAreaKey = donorAreaKey(area) },
-                ),
-                styleJson = mapStyleJson,
-            )
-        }
+        MapLibrePrivacySafeDonorMap(
+            latitude = mapLatitude,
+            longitude = mapLongitude,
+            areas = filteredAreas,
+            modifier = Modifier.fillMaxSize(),
+            fullScreen = true,
+            callbacks = MapLibreMapCallbacks(
+                onAreaSelected = { area -> selectedAreaKey = donorAreaKey(area) },
+            ),
+            styleJson = mapStyleJson,
+        )
 
         // Never show an empty result while a request is loading or has failed.
         // Those states need their own truthful feedback and recovery action.
@@ -346,7 +221,7 @@ fun DonorMapScreen(
             !state.mapLoading &&
                 state.mapError == null &&
                 filteredAreas.isEmpty() &&
-                (!showList || eligibleDonors.isEmpty())
+
         if (shouldShowEmptyState) {
             Surface(
                 Modifier.align(Alignment.BottomCenter)
@@ -441,12 +316,6 @@ fun DonorMapScreen(
                     )
                 }
             }
-            OutlinedButton(
-                onClick = { showList = !showList },
-                modifier = Modifier.testTag("toggle-donor-map-view"),
-            ) {
-                Text(if (showList) "Map" else "List")
-            }
             BadgedBox(
                 badge = {
                     if (activeFilterCount > 0) {
@@ -528,11 +397,54 @@ fun DonorMapScreen(
             }
         }
 
+        if (eligibleDonors.isNotEmpty()) {
+            Card(
+                Modifier.align(Alignment.TopCenter)
+                    .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
+                    .padding(top = 68.dp, start = 16.dp, end = 16.dp)
+                    .fillMaxWidth()
+                    .testTag("matched-donors-map-strip"),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Matched", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    eligibleDonors.forEach { donor ->
+                        Surface(
+                            modifier = Modifier
+                                .sizeIn(minHeight = 40.dp)
+                                .clickable(role = Role.Button, onClickLabel = "View matched donor profile") {
+                                    selectedDonorId = donor.donorId
+                                }
+                                .testTag("matched-donor-map-${donor.donorId}"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                        ) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text(donor.displayName, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+                                Text(
+                                    "${donor.bloodType} · ${"%.1f".format(donor.distanceKm)} km",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         if (filtersOpen) {
             Card(
                 Modifier.align(Alignment.TopCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
-                    .padding(top = 72.dp, start = 16.dp, end = 16.dp)
+                    .padding(top = if (eligibleDonors.isEmpty()) 72.dp else 132.dp, start = 16.dp, end = 16.dp)
                     .semantics { paneTitle = "Donor map filters" }.testTag("donor-map-filter-panel"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
