@@ -561,7 +561,7 @@ fun MapLibrePrivacySafeDonorMap(
                         modifier = Modifier.semantics { heading() },
                     )
                     Text(
-                        "Donor results remain available in the list, so you can still review and select donors.",
+                        "Map-based donor areas are temporarily unavailable. Your privacy controls and existing conversations remain accessible.",
                         color = MaterialTheme.colorScheme.onErrorContainer,
                         style = MaterialTheme.typography.bodySmall,
                     )
