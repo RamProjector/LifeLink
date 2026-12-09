@@ -29,6 +29,7 @@ import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.feature.privacy.DonorMapScreen
 import com.lifelink.app.feature.privacy.MatchedDonorLocationCard
 import com.lifelink.app.feature.privacy.PrivacyUiState
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -213,7 +214,7 @@ class DonorMapPrivacyUiTest {
             .assertIsEnabled()
             .performClick()
         composeRule.runOnIdle {
-            assert(requestedDonorId == "donor-1")
+            assertEquals("donor-1", requestedDonorId)
         }
     }
 
