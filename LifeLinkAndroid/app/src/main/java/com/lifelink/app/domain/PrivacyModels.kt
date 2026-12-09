@@ -33,6 +33,7 @@ data class MatchedDonorLocation(
     val requestId: String,
     val donorId: String,
     val shared: Boolean,
+    val canRequest: Boolean = false,
     val latitude: Double? = null,
     val longitude: Double? = null,
     val precisionMeters: Int? = null,
