@@ -109,11 +109,16 @@ private fun NoActiveRequestScreen(onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-        ) {
+        LifeLinkAdaptiveContent(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            compactMaxWidth = 640.dp,
+            expandedMaxWidth = 760.dp,
+        ) { contentModifier ->
+            Column(
+                contentModifier.padding(vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
             Icon(
                 Icons.Default.HourglassEmpty,
                 contentDescription = null,
@@ -135,6 +140,7 @@ private fun NoActiveRequestScreen(onBack: () -> Unit) {
             )
             Spacer(Modifier.size(20.dp))
             Button(onClick = onBack) { Text("Return to Home") }
+            }
         }
     }
 }
