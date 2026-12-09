@@ -651,11 +651,14 @@ async function loadUsers() {
       tableEl.querySelectorAll("button[data-capability]").forEach(btn=>btn.addEventListener("click",async()=>{
         const row=data.items.find(user=>user.user_id===btn.dataset.id);if(!row)return;
         const capability=btn.dataset.capability,enabled=btn.dataset.enabled==="true";
-        const next={role:row.role,can_request:!!row.can_request,can_donate:!!row.can_donate};
-        if(capability==="request")next.can_request=!enabled;else next.can_donate=!enabled;
-        const action=(next[capability==="request"?"can_request":"can_donate"]?"Enable ":"Disable ")+(capability==="request"?"requester":"donor")+" capability";
+        const next={role:row.role,can_request:!!row.can_request,can_donate:!!row.can_donate,donor_access_restricted:!!row.donor_access_restricted};
+        if(capability==="request")next.can_request=!enabled;
+        else if(row.donor_access_restricted){next.can_donate=true;next.donor_access_restricted=false;}
+        else if(row.can_donate){next.can_donate=false;next.donor_access_restricted=true;}
+        else {next.can_donate=true;next.donor_access_restricted=false;}
+        const action=capability==="request"?(next.can_request?"Enable requester":"Disable requester"):(next.donor_access_restricted?"Restrict donor access":row.donor_access_restricted?"Restore donor access":"Enable donor access");
         const identity=[row.display_name||"Unnamed account",row.email||"Email unavailable","User ID: "+row.user_id].join("\n");
-         const consequence=next[capability==="request"?"can_request":"can_donate"]?"This enables the capability for this account.":"This disables the capability for this account and may limit the user’s access to that app mode.";
+         const consequence=capability==="donate"?(next.donor_access_restricted?"This applies an administrator donor restriction; the donor cannot re-enable participation themselves.":"This enables donor participation and clears any administrator restriction."):next.can_request?"This enables requester access for this account.":"This disables requester access for this account.";
          if(!confirm("Review capability change\n\n"+action+"\n"+identity+"\n\n"+consequence+"\n\nThis change will be sent to the admin API and recorded in the audit log. Continue?"))return;
         btn.disabled=true;
         try{
