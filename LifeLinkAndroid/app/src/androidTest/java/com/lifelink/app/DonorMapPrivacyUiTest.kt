@@ -23,6 +23,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
+import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.feature.privacy.DonorMapScreen
@@ -173,6 +174,47 @@ class DonorMapPrivacyUiTest {
         ).assertIsDisplayed()
         composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
         composeRule.onAllNodesWithTag("donor-visibility-exact-row").assertCountEquals(0)
+    }
+
+    @Test
+    fun eligibleDonorProfileCanOpenTheMatchedRequestConversation() {
+        val donor = DiscoveredDonor(
+            donorId = "donor-1",
+            displayName = "Alex Donor",
+            bloodType = "O+",
+            distanceKm = 2.4,
+            travelMinutes = 12,
+            score = 0.92,
+            explanation = listOf("Available for this request"),
+        )
+        var requestedDonorId: String? = null
+
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
+                        DonorMapScreen(
+                            state = PrivacyUiState(),
+                            onAction = {},
+                            onBack = {},
+                            eligibleDonors = listOf(donor),
+                            onRequestChat = { requestedDonorId = it.donorId },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
+        composeRule.onNodeWithTag("eligible-donor-card").performClick()
+        composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
+        composeRule.onNodeWithTag("matched-donor-message")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.runOnIdle {
+            assert(requestedDonorId == "donor-1")
+        }
     }
 
     @Test
