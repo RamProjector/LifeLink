@@ -513,6 +513,7 @@ private fun DonorHomeContent(
                         locationCapturedThisSession = locationCapturedThisSession,
                     )
                 }
+            }
         }
     }
 }
