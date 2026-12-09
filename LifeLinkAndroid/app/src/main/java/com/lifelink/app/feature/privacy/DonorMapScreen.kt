@@ -110,7 +110,7 @@ private fun DonorAreaDetailsScreen(area: DonorMapArea, onBack: () -> Unit) {
                 Text(area.areaLabel, style = MaterialTheme.typography.titleMedium)
                 Text("Blood type: ${area.bloodType}")
                 Text("Availability: ${area.availability}")
-                Text("Approximate coverage: at least ${area.radiusMeters} m")
+                Text("Approximate location uncertainty: up to ±${area.radiusMeters} m")
                 Text(
                     if (area.isStale) {
                         "Location may be out of date"
