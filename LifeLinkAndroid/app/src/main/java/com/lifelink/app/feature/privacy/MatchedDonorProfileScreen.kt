@@ -73,7 +73,6 @@ fun MatchedDonorProfileScreen(
     }
 }
 
-
 @Composable
 private fun MatchedDonorProfileBody(
     donor: DiscoveredDonor,
@@ -86,52 +85,52 @@ private fun MatchedDonorProfileBody(
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 880.dp,
     ) { contentModifier ->
-                BoxWithConstraints(contentModifier) {
-                    val expandedLayout = maxWidth >= 840.dp
-                    if (expandedLayout) {
+        BoxWithConstraints(contentModifier) {
+            val expandedLayout = maxWidth >= 840.dp
+            if (expandedLayout) {
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp)
+                        .testTag("matched-donor-profile-expanded"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
                         Column(
-                            Modifier.fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 16.dp)
-                                .testTag("matched-donor-profile-expanded"),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                                verticalAlignment = Alignment.Top,
-                            ) {
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    MatchedDonorIdentityCard(donor)
-                                    MatchedDonorMatchDetails(donor)
-                                }
-                                Column(
-                                    Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                                ) {
-                                    MatchedDonorPrivacyCard()
-                                    MatchedDonorActions(onBack, onRequestChat)
-                                }
-                            }
-                        }
-                    } else {
-                        Column(
-                            Modifier.fillMaxSize()
-                                .verticalScroll(rememberScrollState())
-                                .padding(vertical = 16.dp)
-                                .testTag("matched-donor-profile-compact"),
+                            Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             MatchedDonorIdentityCard(donor)
                             MatchedDonorMatchDetails(donor)
+                        }
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
                             MatchedDonorPrivacyCard()
                             MatchedDonorActions(onBack, onRequestChat)
                         }
                     }
                 }
+            } else {
+                Column(
+                    Modifier.fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(vertical = 16.dp)
+                        .testTag("matched-donor-profile-compact"),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    MatchedDonorIdentityCard(donor)
+                    MatchedDonorMatchDetails(donor)
+                    MatchedDonorPrivacyCard()
+                    MatchedDonorActions(onBack, onRequestChat)
+                }
+            }
+        }
     }
 }
 
