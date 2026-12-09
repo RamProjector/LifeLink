@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -233,7 +234,10 @@ private fun ActiveRequestBody(
                 onReviewContacts = onReviewContacts,
             )
         } else {
-            Column(pageModifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                pageModifier.testTag("active-request-compact-layout"),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
                 StatusCard(active)
                 requestDetails?.let { RequestDetailsCard(it) }
                 ProgressCard(active, contactedDonors)
@@ -262,12 +266,18 @@ private fun ActiveRequestExpandedColumns(
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.weight(1.1f).testTag("active-request-expanded-primary"),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             StatusCard(active)
             requestDetails?.let { RequestDetailsCard(it) }
             ProgressCard(active, contactedDonors)
         }
-        Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.weight(0.9f).testTag("active-request-expanded-secondary"),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             ContactActivityCard(state, active, onAction, onReviewContacts)
             PendingRequestEditControls(state, active, onAction)
             if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
