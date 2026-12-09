@@ -13,6 +13,7 @@ DECLARE
     restriction_nullable TEXT;
     restriction_default TEXT;
     audit_column_count INTEGER;
+    unmapped_admin_event_count INTEGER;
 BEGIN
     IF to_regclass('public.lifelink_profiles') IS NULL THEN
         RAISE EXCEPTION 'lifelink_profiles must exist before migration 036';
