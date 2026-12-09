@@ -74,23 +74,24 @@ fun MatchedDonorProfileScreen(
                     .padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-            MatchedDonorIdentityCard(donor)
-            MatchedDonorMatchDetails(donor)
-            MatchedDonorPrivacyCard()
-            onRequestChat?.let { requestChat ->
-                Button(
-                    onClick = requestChat,
-                    modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                    Text("Message donor", Modifier.padding(start = 8.dp))
+                MatchedDonorIdentityCard(donor)
+                MatchedDonorMatchDetails(donor)
+                MatchedDonorPrivacyCard()
+                onRequestChat?.let { requestChat ->
+                    Button(
+                        onClick = requestChat,
+                        modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
+                        Text("Message donor", Modifier.padding(start = 8.dp))
+                    }
                 }
+                OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
+                    Text("Back to donors")
+                }
+
             }
-            OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-                Text("Back to donors")
-            }
-        }
         }
     }
 }
