@@ -36,7 +36,6 @@ def test_coarsen_map_coordinate_rejects_non_finite_values(value: float) -> None:
         coarsen_map_coordinate(value)
 
 
-
 @pytest.mark.parametrize(
     ("latitude", "longitude", "expected"),
     [
@@ -88,7 +87,7 @@ def test_in_memory_map_radius_uses_location_precision_not_service_radius(monkeyp
             last_location_precision_meters=250,
             estimated_response_probability=0.5,
         ),
-        Donor(
+        Donor.model_construct(
             donor_id="invalid-coordinate",
             display_name="Invalid Coordinate",
             blood_type=BloodType.B_POS,
