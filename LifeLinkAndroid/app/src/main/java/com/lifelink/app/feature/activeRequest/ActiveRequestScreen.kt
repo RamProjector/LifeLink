@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.ActiveRequestSnapshot
@@ -178,14 +179,20 @@ private fun ActiveRequestContent(
             )
         },
     ) { padding ->
-        ActiveRequestBody(
-            state = state,
-            active = active,
-            requestDetails = requestDetails,
-            onAction = onAction,
-            onReviewContacts = onReviewContacts,
-            modifier = Modifier.padding(padding),
-        )
+        LifeLinkAdaptiveContent(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 960.dp,
+        ) { contentModifier ->
+            ActiveRequestBody(
+                state = state,
+                active = active,
+                requestDetails = requestDetails,
+                onAction = onAction,
+                onReviewContacts = onReviewContacts,
+                modifier = contentModifier,
+            )
+        }
     }
 }
 
