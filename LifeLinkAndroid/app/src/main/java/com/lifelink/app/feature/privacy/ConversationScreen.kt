@@ -257,99 +257,100 @@ fun ConversationScreen(
                 .padding(vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Conversation",
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            androidx.compose.material3.IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Conversation",
+                    Modifier.weight(1f).semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                androidx.compose.material3.IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
             }
-        }
-        Text(
-            "Messages are shared with the matched requester and donor. Contact details stay hidden until you choose to share them.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        state.message?.let {
             Text(
-                it,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                "Messages are shared with the matched requester and donor. Contact details stay hidden until you choose to share them.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        state.conversationRefreshError?.let { refreshError ->
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+            state.message?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            state.conversationRefreshError?.let { refreshError ->
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                 ) {
-                    Text(
-                        refreshError,
-                        Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
-                        Text("Retry")
+                    Row(
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            refreshError,
+                            Modifier.weight(1f),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
+                            Text("Retry")
+                        }
                     }
                 }
             }
-        }
 
-        ConversationMessagesList(
-            ConversationMessagesListParams(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                listState = listState,
-                state = state,
-                currentUserId = currentUserId,
-                chatReady = chatReady,
-                contactField = contactField,
-                contactValue = contactValue,
-                actions = ConversationListActions(
-                    onContactFieldChange = { contactField = it },
-                    onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
-                    onShareContact = { onAction(PrivacyAction.ShareContact(contactField, contactValue)) },
-                    onReport = { showReport = true },
-                    onBlock = { showBlockConfirm = true },
-                    onAction = onAction,
+            ConversationMessagesList(
+                ConversationMessagesListParams(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    listState = listState,
+                    state = state,
+                    currentUserId = currentUserId,
+                    chatReady = chatReady,
+                    contactField = contactField,
+                    contactValue = contactValue,
+                    actions = ConversationListActions(
+                        onContactFieldChange = { contactField = it },
+                        onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
+                        onShareContact = { onAction(PrivacyAction.ShareContact(contactField, contactValue)) },
+                        onReport = { showReport = true },
+                        onBlock = { showBlockConfirm = true },
+                        onAction = onAction,
+                    ),
                 ),
-            ),
-        )
-
-        if (state.conversationId == null && !state.chatLoading) {
-            Button(
-                onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Try again")
-            }
-        } else {
-            MessageComposer(
-                draft = draft,
-                sending = state.sending,
-                enabled = chatReady,
-                onDraftChange = {
-                    if (it.length <= MAX_MESSAGE_LENGTH) {
-                        draft = it
-                        draftRevision += 1
-                    }
-                },
-                onSend = {
-                    if (chatReady) {
-                        submittedDraftRevision = draftRevision
-                        onAction(PrivacyAction.SendMessage(draft))
-                    }
-                },
             )
+
+            if (state.conversationId == null && !state.chatLoading) {
+                Button(
+                    onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Try again")
+                }
+            } else {
+                MessageComposer(
+                    draft = draft,
+                    sending = state.sending,
+                    enabled = chatReady,
+                    onDraftChange = {
+                        if (it.length <= MAX_MESSAGE_LENGTH) {
+                            draft = it
+                            draftRevision += 1
+                        }
+                    },
+                    onSend = {
+                        if (chatReady) {
+                            submittedDraftRevision = draftRevision
+                            onAction(PrivacyAction.SendMessage(draft))
+                        }
+                    },
+                )
+            }
+
         }
-    }
     }
 
     ConversationSafetyDialogs(
