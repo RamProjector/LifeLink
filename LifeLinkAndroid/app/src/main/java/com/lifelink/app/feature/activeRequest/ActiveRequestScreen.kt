@@ -2,6 +2,7 @@ package com.lifelink.app.feature.activeRequest
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -211,35 +212,75 @@ private fun ActiveRequestBody(
     onReviewContacts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
+    val contactedDonors = when {
+        state.contacts.isNotEmpty() -> state.contacts.size
+        state.contactsRefreshing || state.contactsError != null -> null
+        else -> 0
+    }
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val expanded = maxWidth >= 840.dp
+        val pageModifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        StatusCard(active)
-        requestDetails?.let { RequestDetailsCard(it) }
-        val contactedDonors = when {
-            state.contacts.isNotEmpty() -> state.contacts.size
-            state.contactsRefreshing || state.contactsError != null -> null
-            else -> 0
+            .padding(vertical = 20.dp)
+        if (expanded) {
+            Row(
+                pageModifier,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                Column(
+                    Modifier.weight(1.1f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    StatusCard(active)
+                    requestDetails?.let { RequestDetailsCard(it) }
+                    ProgressCard(active, contactedDonors)
+                }
+                Column(
+                    Modifier.weight(0.9f),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ContactActivityCard(state, active, onAction, onReviewContacts)
+                    PendingRequestEditControls(state, active, onAction)
+                    if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
+                        ManualReviewPendingCard()
+                    }
+                    if (!active.isTerminal) {
+                        ActiveRequestActions(state = state, onAction = onAction)
+                    }
+                    RequestUpdateFootnote(active)
+                }
+            }
+        } else {
+            Column(
+                pageModifier,
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                StatusCard(active)
+                requestDetails?.let { RequestDetailsCard(it) }
+                ProgressCard(active, contactedDonors)
+                ContactActivityCard(state, active, onAction, onReviewContacts)
+                PendingRequestEditControls(state, active, onAction)
+                if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
+                    ManualReviewPendingCard()
+                }
+                if (!active.isTerminal) {
+                    ActiveRequestActions(state = state, onAction = onAction)
+                }
+                RequestUpdateFootnote(active)
+            }
         }
-        ProgressCard(active, contactedDonors)
-        ContactActivityCard(state, active, onAction, onReviewContacts)
-        PendingRequestEditControls(state, active, onAction)
-        if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-            ManualReviewPendingCard()
-        }
-        if (!active.isTerminal) {
-            ActiveRequestActions(state = state, onAction = onAction)
-        }
-        Text(
-            "Request ${active.requestId.take(12)} · Updates automatically while active.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
     }
+}
+
+@Composable
+private fun RequestUpdateFootnote(active: ActiveRequestSnapshot) {
+    Text(
+        "Request ${active.requestId.take(12)} · Updates automatically while active.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 @Composable
@@ -380,9 +421,22 @@ private fun RequestDetailsCard(request: RequestHistoryItem) {
 
 @Composable
 private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 16.dp))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(0.8f),
+        )
+        Text(
+            value,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1.2f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
     }
 }
 
