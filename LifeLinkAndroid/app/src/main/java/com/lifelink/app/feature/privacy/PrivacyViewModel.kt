@@ -113,7 +113,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             is PrivacyAction.ToggleSavedMessage,
             is PrivacyAction.ShareContact,
             is PrivacyAction.ReportParticipant,
-            is PrivacyAction.BlockParticipant -> handleConversationAction(action)
+            is PrivacyAction.BlockParticipant,
+            -> handleConversationAction(action)
         }
     }
 
@@ -216,11 +217,11 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         visibilityLoadGeneration++
         viewModelScope.launch {
             _state.value = _state.value.copy(
-            visibilitySaving = true,
-            visibilityLoading = false,
-            visibilityError = null,
-            message = null,
-        )
+                visibilitySaving = true,
+                visibilityLoading = false,
+                visibilityError = null,
+                message = null,
+            )
             repository
                 .setMapVisibility(mapVisible, exactLocationSharingEnabled)
                 .onSuccess {
