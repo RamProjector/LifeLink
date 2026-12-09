@@ -621,6 +621,7 @@ data class ExactLocationResponse(
     @SerializedName("request_id") val requestId: String,
     @SerializedName("donor_id") val donorId: String,
     val shared: Boolean,
+    @SerializedName("can_request") val canRequest: Boolean = false,
     val latitude: Double? = null,
     val longitude: Double? = null,
     @SerializedName("precision_meters") val precisionMeters: Int? = null,
