@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -66,7 +65,6 @@ fun MatchedDonorProfileScreen(
         Column(
             Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
@@ -114,7 +112,12 @@ private fun MatchedDonorIdentityCard(donor: DiscoveredDonor) {
 private fun MatchedDonorMatchDetails(donor: DiscoveredDonor) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Match details", style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
-        Card(Modifier.fillMaxWidth()) {
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+            ),
+        ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DetailRow("Blood type", donor.bloodType)
                 DetailRow("Approximate distance", "${"%.1f".format(donor.distanceKm)} km")
