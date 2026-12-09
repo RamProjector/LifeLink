@@ -687,7 +687,12 @@ private fun ProfileCard(
     // unsaved service radius and manual coordinates are owned by DonorScreen so they
     // survive switching between the tabbed and full-screen editors.
     var showMoreSettings by rememberSaveable(profile.donorId) { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    val parsedServiceRadius = serviceRadius.toIntOrNull()
+    val serviceRadiusValid = parsedServiceRadius != null && parsedServiceRadius in 1..100
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 "Donor profile",
@@ -799,8 +804,10 @@ private fun ProfileCard(
             OutlinedTextField(
                 value = serviceRadius,
                 onValueChange = onServiceRadiusChange,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().testTag("donor-profile-service-radius"),
                 label = { Text("Service radius (km)") },
+                supportingText = { Text("Choose a whole number from 1 to 100 km.") },
+                isError = serviceRadius.isNotBlank() && !serviceRadiusValid,
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
@@ -859,7 +866,7 @@ private fun ProfileCard(
                     profile.bloodType != null &&
                     profile.latitude != null &&
                     profile.longitude != null &&
-                    serviceRadius.toIntOrNull() in 1..100,
+                    serviceRadiusValid,
                 modifier = Modifier.fillMaxWidth().testTag("donor-profile-save"),
             ) {
                 Text(
@@ -889,7 +896,10 @@ private fun ProfileCard(
     donorId: String,
     onOpenConversation: (String, String) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val urgencyColors =
                 when (request.urgency.lowercase()) {
