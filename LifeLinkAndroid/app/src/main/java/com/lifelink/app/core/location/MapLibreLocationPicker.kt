@@ -1,7 +1,5 @@
 @file:Suppress("DEPRECATION")
 
-package com.lifelink.app.core.location
-
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
