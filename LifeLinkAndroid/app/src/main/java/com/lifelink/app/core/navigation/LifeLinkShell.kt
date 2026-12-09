@@ -1557,8 +1557,34 @@ private fun StartActions(
     }
 }
 
+private data class SettingsSectionBindings(
+    val role: UserRole,
+    val accountEmail: String,
+    val accountDisplayName: String,
+    val profileSaving: Boolean,
+    val profileMessage: String?,
+    val onSaveProfile: (String) -> Unit,
+    val onRequestEmailChange: (String, (String) -> Unit) -> Unit,
+    val onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
+    val themeMode: ThemeMode,
+    val onThemeModeChange: (ThemeMode) -> Unit,
+    val onRequestPasswordReset: ((String) -> Unit) -> Unit,
+    val onSwitchRole: () -> Unit,
+    val onOpenDonor: () -> Unit,
+    val onBecomeDonor: () -> Unit,
+    val onSignOut: () -> Unit,
+)
+
+private val settingsSections = listOf(
+    SettingsSection.ACCOUNT,
+    SettingsSection.NOTIFICATIONS,
+    SettingsSection.PRIVACY,
+    SettingsSection.THEME,
+    SettingsSection.HELP,
+)
+
 /** Routes the selected settings section to account, notifications, privacy, appearance, or guidance. */
-@Suppress("LongParameterList", "LongMethod")
+@Suppress("LongParameterList")
 @Composable
 private fun SettingsContent(
     role: UserRole,
@@ -1579,174 +1605,183 @@ private fun SettingsContent(
     expandedLayout: Boolean = false,
 ) {
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
-    val sections = listOf(
-        SettingsSection.ACCOUNT,
-        SettingsSection.NOTIFICATIONS,
-        SettingsSection.PRIVACY,
-        SettingsSection.THEME,
-        SettingsSection.HELP,
+    val bindings = SettingsSectionBindings(
+        role = role,
+        accountEmail = accountEmail,
+        accountDisplayName = accountDisplayName,
+        profileSaving = profileSaving,
+        profileMessage = profileMessage,
+        onSaveProfile = onSaveProfile,
+        onRequestEmailChange = onRequestEmailChange,
+        onChangePassword = onChangePassword,
+        themeMode = themeMode,
+        onThemeModeChange = onThemeModeChange,
+        onRequestPasswordReset = onRequestPasswordReset,
+        onSwitchRole = onSwitchRole,
+        onOpenDonor = onOpenDonor,
+        onBecomeDonor = onBecomeDonor,
+        onSignOut = onSignOut,
     )
     BackHandler(enabled = !expandedLayout && section != null) { section = null }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        Column(
-            Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text(
-                if (section == null || expandedLayout) "Settings" else section!!.label,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
-            )
-            if (section == null || expandedLayout) {
-                Text(
-                    "Manage your account, privacy, notifications, and app preferences.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-
+        SettingsHeader(section, expandedLayout)
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (expandedLayout) {
-                NavigationRail(
-                    modifier = Modifier.widthIn(min = 168.dp, max = 220.dp).fillMaxHeight(),
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    header = {
-                        Text(
-                            "Preferences",
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                    },
-                ) {
-                    sections.forEach { item ->
-                        NavigationRailItem(
-                            selected = (section ?: SettingsSection.ACCOUNT) == item,
-                            onClick = { section = item },
-                            icon = { SettingsSectionIcon(item) },
-                            label = { Text(item.label, maxLines = 2) },
-                            alwaysShowLabel = true,
-                            modifier = Modifier.testTag("settings-${item.name}"),
-                        )
-                    }
-                }
+                SettingsNavigationRail(section, onSectionSelected = { section = it })
                 HorizontalDivider(
                     modifier = Modifier.fillMaxHeight().width(1.dp),
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
             }
-
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                if (!expandedLayout && section == null) {
-                    Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        sections.forEach { item ->
-                            ListItem(
-                                headlineContent = { Text(item.label) },
-                                supportingContent = {
-                                    Text(
-                                        when (item) {
-                                            SettingsSection.ACCOUNT -> "Profile details, email, password, and role"
-                                            SettingsSection.NOTIFICATIONS -> "Control device notification permissions"
-                                            SettingsSection.PRIVACY -> "Safety guidance, privacy, and legal documents"
-                                            SettingsSection.THEME -> "Choose light, dark, or system appearance"
-                                            SettingsSection.HELP -> "Answers to common LifeLink questions"
-                                        },
-                                    )
-                                },
-                                leadingContent = { SettingsSectionIcon(item) },
-                                trailingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ArrowForward,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { section = item }
-                                    .testTag("settings-${item.name}"),
-                                colors = androidx.compose.material3.ListItemDefaults.colors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                ),
-                            )
-                        }
-                    }
-                } else {
-                    if (!expandedLayout) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(onClick = { section = null }) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
-                            }
-                            Text("All settings", style = MaterialTheme.typography.labelLarge)
-                        }
-                    }
-                    SettingsSectionContent(
-                        section = section ?: SettingsSection.ACCOUNT,
-                        role = role,
-                        accountEmail = accountEmail,
-                        accountDisplayName = accountDisplayName,
-                        profileSaving = profileSaving,
-                        profileMessage = profileMessage,
-                        onSaveProfile = onSaveProfile,
-                        onRequestEmailChange = onRequestEmailChange,
-                        onChangePassword = onChangePassword,
-                        themeMode = themeMode,
-                        onThemeModeChange = onThemeModeChange,
-                        onRequestPasswordReset = onRequestPasswordReset,
-                        onSwitchRole = onSwitchRole,
-                        onOpenDonor = onOpenDonor,
-                        onBecomeDonor = onBecomeDonor,
-                        onSignOut = onSignOut,
-                    )
-                }
+                SettingsSectionBody(
+                    section = section,
+                    expandedLayout = expandedLayout,
+                    bindings = bindings,
+                    onBack = { section = null },
+                    onSectionSelected = { section = it },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SettingsSectionContent(
-    section: SettingsSection,
-    role: UserRole,
-    accountEmail: String,
-    accountDisplayName: String,
-    profileSaving: Boolean,
-    profileMessage: String?,
-    onSaveProfile: (String) -> Unit,
-    onRequestEmailChange: (String, (String) -> Unit) -> Unit,
-    onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
-    themeMode: ThemeMode,
-    onThemeModeChange: (ThemeMode) -> Unit,
-    onRequestPasswordReset: ((String) -> Unit) -> Unit,
-    onSwitchRole: () -> Unit,
-    onOpenDonor: () -> Unit,
-    onBecomeDonor: () -> Unit,
-    onSignOut: () -> Unit,
+private fun SettingsHeader(section: SettingsSection?, expandedLayout: Boolean) {
+    Column(
+        Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            if (section == null || expandedLayout) "Settings" else section.label,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
+        )
+        if (section == null || expandedLayout) {
+            Text(
+                "Manage your account, privacy, notifications, and app preferences.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavigationRail(
+    section: SettingsSection?,
+    onSectionSelected: (SettingsSection) -> Unit,
 ) {
+    NavigationRail(
+        modifier = Modifier.widthIn(min = 168.dp, max = 220.dp).fillMaxHeight(),
+        containerColor = MaterialTheme.colorScheme.surface,
+        header = {
+            Text(
+                "Preferences",
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        },
+    ) {
+        settingsSections.forEach { item ->
+            NavigationRailItem(
+                selected = (section ?: SettingsSection.ACCOUNT) == item,
+                onClick = { onSectionSelected(item) },
+                icon = { SettingsSectionIcon(item) },
+                label = { Text(item.label, maxLines = 2) },
+                alwaysShowLabel = true,
+                modifier = Modifier.testTag("settings-${item.name}"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionBody(
+    section: SettingsSection?,
+    expandedLayout: Boolean,
+    bindings: SettingsSectionBindings,
+    onBack: () -> Unit,
+    onSectionSelected: (SettingsSection) -> Unit,
+) {
+    if (!expandedLayout && section == null) {
+        SettingsSectionList(onSectionSelected)
+    } else {
+        if (!expandedLayout) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                }
+                Text("All settings", style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        SettingsSectionContent(section ?: SettingsSection.ACCOUNT, bindings)
+    }
+}
+
+@Composable
+private fun SettingsSectionList(onSectionSelected: (SettingsSection) -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        settingsSections.forEach { item ->
+            ListItem(
+                headlineContent = { Text(item.label) },
+                supportingContent = {
+                    Text(
+                        when (item) {
+                            SettingsSection.ACCOUNT -> "Profile details, email, password, and role"
+                            SettingsSection.NOTIFICATIONS -> "Control device notification permissions"
+                            SettingsSection.PRIVACY -> "Safety guidance, privacy, and legal documents"
+                            SettingsSection.THEME -> "Choose light, dark, or system appearance"
+                            SettingsSection.HELP -> "Answers to common LifeLink questions"
+                        },
+                    )
+                },
+                leadingContent = { SettingsSectionIcon(item) },
+                trailingContent = {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSectionSelected(item) }
+                    .testTag("settings-${item.name}"),
+                colors = androidx.compose.material3.ListItemDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSectionContent(section: SettingsSection, bindings: SettingsSectionBindings) {
     when (section) {
         SettingsSection.ACCOUNT -> ProfileContent(
-            role,
-            accountEmail,
-            accountDisplayName,
-            profileSaving,
-            profileMessage,
-            onSaveProfile,
-            onRequestEmailChange,
-            onChangePassword,
-            onSwitchRole,
-            onOpenDonor,
-            onBecomeDonor,
-            onSignOut,
+            bindings.role,
+            bindings.accountEmail,
+            bindings.accountDisplayName,
+            bindings.profileSaving,
+            bindings.profileMessage,
+            bindings.onSaveProfile,
+            bindings.onRequestEmailChange,
+            bindings.onChangePassword,
+            bindings.onSwitchRole,
+            bindings.onOpenDonor,
+            bindings.onBecomeDonor,
+            bindings.onSignOut,
         )
         SettingsSection.NOTIFICATIONS -> NotificationSettingsContent()
-        SettingsSection.PRIVACY -> PrivacySafetyContent(onRequestPasswordReset)
-        SettingsSection.THEME -> ThemeContent(themeMode, onThemeModeChange)
+        SettingsSection.PRIVACY -> PrivacySafetyContent(bindings.onRequestPasswordReset)
+        SettingsSection.THEME -> ThemeContent(bindings.themeMode, bindings.onThemeModeChange)
         SettingsSection.HELP -> HelpFaqContent()
     }
 }
