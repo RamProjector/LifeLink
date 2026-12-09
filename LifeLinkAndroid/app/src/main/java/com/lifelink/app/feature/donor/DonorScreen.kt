@@ -468,53 +468,52 @@ private fun DonorHomeContent(
         androidx.compose.foundation.layout
             .PaddingValues(vertical = 20.dp),
     ) {
-        item {
-            Text(
-                "Ready to help",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Manage your availability, profile, and private location settings.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (!state.profile.isSetupComplete) {
-            item { SetupRequiredCard(state.profile) }
-        } else {
-            item { AvailabilityCard(state.profile, onAction, state.saving) }
-        }
-        (locationMessage ?: state.message)?.let { message ->
             item {
-                StatusMessage(
-                    message = message,
-                    level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
-                    actionLabel = if (locationMessage != null && onOpenAppSettings != null) "Open app settings" else null,
-                    onAction = if (locationMessage != null) onOpenAppSettings else null,
+                Text(
+                    "Ready to help",
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Manage your availability, profile, and private location settings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        item {
-            OutlinedButton(onClick = onToggleProfile, modifier = Modifier.fillMaxWidth()) {
-                Text(if (profileExpanded) "Hide profile editor" else "Edit donor profile")
+            if (!state.profile.isSetupComplete) {
+                item { SetupRequiredCard(state.profile) }
+            } else {
+                item { AvailabilityCard(state.profile, onAction, state.saving) }
             }
-        }
-        if (profileExpanded) {
+            (locationMessage ?: state.message)?.let { message ->
+                item {
+                    StatusMessage(
+                        message = message,
+                        level = if (locationMessage != null) locationMessageLevel else state.messageLevel,
+                        actionLabel = if (locationMessage != null && onOpenAppSettings != null) "Open app settings" else null,
+                        onAction = if (locationMessage != null) onOpenAppSettings else null,
+                    )
+                }
+            }
             item {
-                ProfileCard(
-                    profile = state.profile,
-                    saving = state.saving,
-                    onAction = onAction,
-                    onCaptureLocation = onCaptureLocation,
-                    locationSource = locationSource,
-                    serviceRadius = serviceRadius,
-                    onServiceRadiusChange = onServiceRadiusChange,
-                    locationCapturedThisSession = locationCapturedThisSession,
-                )
+                OutlinedButton(onClick = onToggleProfile, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (profileExpanded) "Hide profile editor" else "Edit donor profile")
+                }
             }
+            if (profileExpanded) {
+                item {
+                    ProfileCard(
+                        profile = state.profile,
+                        saving = state.saving,
+                        onAction = onAction,
+                        onCaptureLocation = onCaptureLocation,
+                        locationSource = locationSource,
+                        serviceRadius = serviceRadius,
+                        onServiceRadiusChange = onServiceRadiusChange,
+                        locationCapturedThisSession = locationCapturedThisSession,
+                    )
+                }
         }
-    }
     }
 }
 
@@ -540,48 +539,48 @@ private fun DonorRequestsContent(
         androidx.compose.foundation.layout
             .PaddingValues(vertical = 20.dp),
     ) {
-        item {
-            Text(
-                "Requests near you",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Only requests matching your saved profile and availability appear here.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        if (state.requestsRefreshing) item { StatusMessage("Refreshing eligible requests\u2026", compact = true, loading = true) }
-        state.message?.let { message ->
-            if (!state.requestsRefreshing) {
-                item { StatusMessage(message, compact = true, level = state.messageLevel) }
-            }
-        }
-        if (!state.profile.isSetupComplete) {
-            item { SetupRequiredCard(state.profile) }
-        } else if (state.requests.isEmpty() && !state.requestsRefreshing && state.messageLevel != LifeLinkFeedbackLevel.Error) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    LifeLinkEmptyState(
-                        icon = Icons.Default.Refresh,
-                        title = "No matching requests",
-                        body =
-                        "New requests will appear here when available. Refreshing does not change your availability.",
-                    )
-                    OutlinedButton(
-                        onClick = { onAction(DonorAction.RefreshRequests) },
-                        enabled = !state.requestsRefreshing,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Refresh requests") }
+                Text(
+                    "Requests near you",
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "Only requests matching your saved profile and availability appear here.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (state.requestsRefreshing) item { StatusMessage("Refreshing eligible requests\u2026", compact = true, loading = true) }
+            state.message?.let { message ->
+                if (!state.requestsRefreshing) {
+                    item { StatusMessage(message, compact = true, level = state.messageLevel) }
                 }
             }
-        } else {
-            items(state.requests, key = { it.requestId }) { request ->
-                RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
+            if (!state.profile.isSetupComplete) {
+                item { SetupRequiredCard(state.profile) }
+            } else if (state.requests.isEmpty() && !state.requestsRefreshing && state.messageLevel != LifeLinkFeedbackLevel.Error) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        LifeLinkEmptyState(
+                            icon = Icons.Default.Refresh,
+                            title = "No matching requests",
+                            body =
+                            "New requests will appear here when available. Refreshing does not change your availability.",
+                        )
+                        OutlinedButton(
+                            onClick = { onAction(DonorAction.RefreshRequests) },
+                            enabled = !state.requestsRefreshing,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Refresh requests") }
+                    }
+                }
+            } else {
+                items(state.requests, key = { it.requestId }) { request ->
+                    RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
+                }
             }
         }
-    }
     }
 }
 
