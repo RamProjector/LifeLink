@@ -2620,10 +2620,58 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
         await setup_donor(client, current, donor, map_visible=True)
-        await run_sql(
-            "UPDATE lifelink_profiles SET can_donate = false "
-            f"WHERE user_id = '{donor}'"
+
+        async def set_admin_donor_capability(enabled: bool, event_key: str) -> None:
+            value = "true" if enabled else "false"
+            await run_sql(
+                "UPDATE lifelink_profiles SET can_donate = "
+                f"{value} WHERE user_id = '{donor}'"
+            )
+            metadata = '{"after":{"can_donate":' + value + '}}'
+            await run_sql(
+                "INSERT INTO audit_events "
+                "(id, log_id, actor_id, action, actions, description, device_used, "
+                "metadata, outcome, target_type, target_id) VALUES "
+                f"('audit_{event_key}_{donor}', '{uuid.uuid4()}', 'admin-test', "
+                "'admin.user.update', 'EDIT', 'Admin updated user capabilities', "
+                f"'test', '{metadata}'::json, 'success', 'user', '{donor}')"
+            )
+
+        await set_admin_donor_capability(False, "disable")
+
+        # Self-service enrollment and the legacy donor registration route must
+        # not override a later administrator restriction.
+        current["id"] = donor
+        enrollment = await client.put(
+            "/v1/donor-profile",
+            json={
+                "blood_type": "O+",
+                "latitude": 11.244,
+                "longitude": 125.001,
+                "area": "Tacloban",
+                "service_radius_km": 15,
+                "availability_status": "available",
+                "notifications_enabled": True,
+                "display_name": "Test Donor",
+                "donor_note": "",
+                "preferred_contact_method": "in_app",
+                "profile_visible": True,
+            },
         )
+        assert enrollment.status_code == 403, enrollment.text
+        legacy_enrollment = await client.put(
+            f"/v1/donors/{donor}",
+            json={
+                "donor_id": donor,
+                "display_name": "Test Donor",
+                "blood_type": "O+",
+                "latitude": 11.244,
+                "longitude": 125.001,
+                "service_radius_km": 15,
+                "verified": False,
+            },
+        )
+        assert legacy_enrollment.status_code == 403, legacy_enrollment.text
 
         current["id"] = new_user("viewer")
         map_result = await client.get("/v1/donor-map")
@@ -2638,18 +2686,14 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         assert inbox.status_code == 200, inbox.text
         assert inbox.json() == []
 
-        # Even a previously persisted match cannot be acted on after opt-out.
-        await run_sql(
-            "UPDATE lifelink_profiles SET can_donate = true "
-            f"WHERE user_id = '{donor}'"
-        )
+        # An explicit administrator re-enable restores eligibility. A later
+        # disable revokes inbox access and blocks responses on existing matches.
+        await set_admin_donor_capability(True, "enable")
         current["id"] = requester
         existing = await submit_request(client, current, new_user("requester-existing"))
         assert donor in [match["donor_id"] for match in existing["matches"]]
-        await run_sql(
-            "UPDATE lifelink_profiles SET can_donate = false "
-            f"WHERE user_id = '{donor}'"
-        )
+
+        await set_admin_donor_capability(False, "disable-again")
         current["id"] = donor
         disabled_inbox = await client.get(f"/v1/donors/{donor}/requests")
         assert disabled_inbox.status_code == 200, disabled_inbox.text
