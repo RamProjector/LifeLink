@@ -3073,7 +3073,7 @@ def test_admin_user_update_persists_donor_restriction_separately():
         user_id="target-user",
         role=LifeLinkRoleEnum.REQUESTER,
         can_request=True,
-        can_donate=True,
+        can_donate=False,
         donor_access_restricted=False,
         updated_at=None,
     )
@@ -3092,12 +3092,30 @@ def test_admin_user_update_persists_donor_restriction_separately():
             session_id="admin-session",
             assurance_level="aal2",
         )
+        requester_only = await admin_api.admin_update_user(
+            user_id="target-user",
+            payload=AdminProfileUpdate(
+                role="requester",
+                can_request=False,
+                can_donate=False,
+                donor_access_restricted=False,
+            ),
+            request=_request_context(),
+            session=session,
+            principal=principal,
+            x_correlation_id="donor-restriction-test",
+        )
+        assert requester_only["can_donate"] is False
+        assert profile.donor_access_restricted is False
+        assert session.commit_calls == 1
+
         disabled = await admin_api.admin_update_user(
             user_id="target-user",
             payload=AdminProfileUpdate(
                 role="requester",
                 can_request=True,
                 can_donate=False,
+                donor_access_restricted=True,
             ),
             request=_request_context(),
             session=session,
@@ -3106,7 +3124,7 @@ def test_admin_user_update_persists_donor_restriction_separately():
         )
         assert disabled["can_donate"] is False
         assert profile.donor_access_restricted is True
-        assert session.commit_calls == 1
+        assert session.commit_calls == 2
         assert '"donor_access_restricted": true' in session.executed[-1][1]["metadata"]
 
         enabled = await admin_api.admin_update_user(
@@ -3115,6 +3133,7 @@ def test_admin_user_update_persists_donor_restriction_separately():
                 role="requester",
                 can_request=True,
                 can_donate=True,
+                donor_access_restricted=False,
             ),
             request=_request_context(),
             session=session,
@@ -3123,7 +3142,7 @@ def test_admin_user_update_persists_donor_restriction_separately():
         )
         assert enabled["can_donate"] is True
         assert profile.donor_access_restricted is False
-        assert session.commit_calls == 2
+        assert session.commit_calls == 3
         assert '"donor_access_restricted": false' in session.executed[-1][1]["metadata"]
 
     asyncio.run(check())
