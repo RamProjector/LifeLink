@@ -97,6 +97,7 @@ import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.ContactMethod
@@ -213,11 +214,16 @@ fun EmergencyRequestScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
+        LifeLinkAdaptiveContent(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 900.dp,
+        ) { contentModifier ->
+            LazyColumn(
+                modifier = contentModifier,
+                contentPadding = PaddingValues(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
             item { Progress(step = state.step.index, total = RequestStep.entries.size) }
             if (state.submission is SubmissionState.Error) {
                 item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
@@ -248,6 +254,7 @@ fun EmergencyRequestScreen(
             }
             if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
                 item { DonorPicker(state, onAction, onOpenConversation) }
+            }
             }
         }
     }
