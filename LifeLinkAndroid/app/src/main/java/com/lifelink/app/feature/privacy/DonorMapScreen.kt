@@ -354,7 +354,7 @@ fun DonorMapScreen(
                     .widthIn(max = 360.dp)
                     .testTag("donor-map-screen-empty-state"),
                 shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 4.dp,
             ) {
                 Column(
@@ -420,7 +420,7 @@ fun DonorMapScreen(
             Surface(
                 Modifier.weight(1f),
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 shadowElevation = 3.dp,
             ) {
                 Column(
@@ -534,7 +534,7 @@ fun DonorMapScreen(
                     .then(if (embeddedInShell) Modifier else Modifier.statusBarsPadding())
                     .padding(top = 72.dp, start = 16.dp, end = 16.dp)
                     .semantics { paneTitle = "Donor map filters" }.testTag("donor-map-filter-panel"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -596,7 +596,7 @@ fun DonorMapScreen(
                     .padding(16.dp)
                     .semantics { paneTitle = "Donor map privacy controls" }
                     .testTag("donor-map-privacy-panel"),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
             ) {
                 DonorVisibilityControls(state, onAction)
@@ -607,7 +607,7 @@ fun DonorMapScreen(
                 Modifier.align(Alignment.BottomCenter)
                     .then(if (embeddedInShell) Modifier else Modifier.navigationBarsPadding())
                     .padding(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.94f)),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
             ) {
                 Row(
