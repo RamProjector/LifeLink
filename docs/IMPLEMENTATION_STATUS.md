@@ -6,7 +6,7 @@
 
 ## Confirmed deployment state
 
-The repository currently contains Supabase SQL migrations 001 through 034. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–034 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
+The repository currently contains Supabase SQL migrations 001 through 036. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–036 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
 
 The previously confirmed sequence is:
 
@@ -18,9 +18,9 @@ The previously confirmed sequence is:
 6. lifelink_fastapi/sql/006_donor_operational_profile.sql
 7. lifelink_fastapi/sql/007_donor_map_chat_contact_sharing.sql (applied 2026-09-29)
 
-The later migrations include conversation blocks, shared rate-limit counters, RBAC normalization, notification/push delivery, security telemetry, and UUID identity enforcement. Their production application state must be checked against the live migration ledger before any deployment. create_all_tables() (app/db.py) may create model-backed tables and indexes at startup, but it does **not** install PostGIS types, triggers, functions, or row-level-security policies from the migration scripts. It is not a substitute for applying and verifying migrations.
+The later migrations include conversation blocks, shared rate-limit counters, RBAC normalization, notification/push delivery, security telemetry, and UUID identity enforcement, and the administrator-managed donor restriction flag. Their production application state must be checked against the live migration ledger before any deployment. create_all_tables() (app/db.py) may create model-backed tables and indexes at startup, but it does **not** install PostGIS types, triggers, functions, or row-level-security policies from the migration scripts. It is not a substitute for applying and verifying migrations.
 
-No production migration or production-data change was performed as part of the current PR work. Before applying 008–034, reconcile the live migration ledger and schema, take a verified backup, rehearse the exact migration set on a disposable PostgreSQL database, and obtain explicit production approval.
+No production migration or production-data change was performed as part of the current PR work. Before applying 008–036, reconcile the live migration ledger and schema, take a verified backup, rehearse the exact migration set on a disposable PostgreSQL database, and obtain explicit production approval.
 
 The live database is documented as supporting the initial schema, GPS-based requester locations, requester/donor roles, profiles, controlled contact-request records, contact lifecycle states, append-only audit events, donor operational profiles, and donor map/chat/contact sharing through migration 007. Conversation blocks and later security/push schema must remain marked unverified until the live database is checked.
 
