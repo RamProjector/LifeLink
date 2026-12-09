@@ -14,6 +14,7 @@ from sqlalchemy.orm import joinedload
 from .db_models import (
     AuditEvent,
     DonorContactRequest,
+    LifeLinkProfile,
     MatchStatusEnum,
     RequestStatusEnum,
 )
@@ -158,9 +159,11 @@ class SqlAlchemyDonorStore:
         )
         active_requests = list(result.unique().all())
 
-        # Mirror request-time matching: a donor only matches while available and
-        # profile-visible, and only when the eligibility predicate accepts them.
-        donor_visible = bool(row.profile_visible)
+        # Mirror request-time matching: a donor only matches while available,
+        # profile-visible, opted into donor capability, and eligible for the request.
+        account_profile = await self.session.get(LifeLinkProfile, row.user_id or donor_id)
+        donor_capability_enabled = account_profile is None or bool(account_profile.can_donate)
+        donor_visible = bool(row.profile_visible) and donor_capability_enabled
         eligible: dict[str, object] = {}
         for request_row in active_requests:
             try:
