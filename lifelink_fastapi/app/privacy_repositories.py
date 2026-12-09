@@ -25,6 +25,7 @@ from .db_models import (
     RequestMatch,
     RequestStatusEnum,
     SavedMessage,
+    LifeLinkProfile,
 )
 from .db_models import (
     Donor as DonorRow,
@@ -101,10 +102,14 @@ class SqlAlchemyPrivacyStore:
         max_age = donor_location_max_age_minutes()
         freshness = DonorRow.last_presence_at
         rows = await self.session.scalars(
-            select(DonorRow).where(
+            select(DonorRow)
+            .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == DonorRow.user_id)
+            .where(
                 DonorRow.map_visible.is_(True),
                 DonorRow.available.is_(True),
                 DonorRow.profile_visible.is_(True),
+                # A persisted donor opt-out also removes the public approximate pin.
+                or_(LifeLinkProfile.user_id.is_(None), LifeLinkProfile.can_donate.is_(True)),
                 # A stale snapshot is not a current location: never show it.
                 freshness.is_not(None),
                 freshness >= now - timedelta(minutes=max_age),
