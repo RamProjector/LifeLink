@@ -11,9 +11,9 @@ synthetic auth identities and audit rows; it never connects to Supabase.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
 import tempfile
 import uuid
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
