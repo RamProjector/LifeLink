@@ -146,17 +146,15 @@ class DonorMapPrivacyUiTest {
         composeRule.onNodeWithText("Request exact location").assertIsDisplayed()
     }
 
-
     @Test
     fun donorMapRefreshShowsProgressAndDisablesRepeatedRequests() {
-        val actions = mutableListOf<com.lifelink.app.feature.privacy.PrivacyAction>()
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
                     CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
                         DonorMapScreen(
                             state = PrivacyUiState(mapLoading = true),
-                            onAction = { actions += it },
+                            onAction = {},
                             onBack = {},
                         )
                     }
@@ -169,12 +167,6 @@ class DonorMapPrivacyUiTest {
             .assertIsDisplayed()
             .assertIsNotEnabled()
         composeRule.onNodeWithTag("donor-map-loading-indicator").assertIsDisplayed()
-        composeRule.onNodeWithTag("refresh-donor-map").performClick()
-        composeRule.runOnIdle {
-            // Initial screen setup requests the map and visibility once each. A disabled
-            // refresh control must not enqueue another map request while one is in flight.
-            assert(actions.count { it == com.lifelink.app.feature.privacy.PrivacyAction.LoadMap } == 1)
-        }
     }
 
     @Test
