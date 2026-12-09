@@ -2627,14 +2627,14 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
                 "UPDATE lifelink_profiles SET can_donate = "
                 f"{value} WHERE user_id = '{donor}'"
             )
-            metadata = '{"after":{"can_donate":' + value + '}}'
             await run_sql(
                 "INSERT INTO audit_events "
                 "(id, log_id, actor_id, action, actions, description, device_used, "
                 "metadata, outcome, target_type, target_id) VALUES "
                 f"('audit_{event_key}_{donor}', '{uuid.uuid4()}', 'admin-test', "
                 "'admin.user.update', 'EDIT', 'Admin updated user capabilities', "
-                f"'test', '{metadata}'::json, 'success', 'user', '{donor}')"
+                f"'test', json_build_object('after', json_build_object('can_donate', {value})), "
+                f"'success', 'user', '{donor}')"
             )
 
         await set_admin_donor_capability(False, "disable")
