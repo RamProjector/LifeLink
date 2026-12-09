@@ -855,10 +855,9 @@ async def _conversation_recipient(
 
 
 class ProfileIn(BaseModel):
+    # Capabilities are output-only; legacy client payloads are ignored by Pydantic.
     role: str = Field(pattern="^(requester|donor)$")
     display_name: str | None = Field(default=None, max_length=160)
-    can_request: bool = True
-    can_donate: bool = False
 
 
 class ProfileOut(BaseModel):
