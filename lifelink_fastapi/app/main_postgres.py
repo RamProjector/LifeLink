@@ -2297,6 +2297,8 @@ async def register_donor_postgres(
             await session.rollback()
             logger.exception("Donor match recompute failed after profile save for donor_id=%s", donor_id)
         return out
+    except HTTPException:
+        raise
     except SQLAlchemyError as exc:
         await session.rollback()
         logger.exception("Donor profile save database failure for operation donor_profile_save")
