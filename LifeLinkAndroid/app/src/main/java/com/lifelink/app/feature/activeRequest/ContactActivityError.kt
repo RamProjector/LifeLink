@@ -15,6 +15,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.domain.RequesterContact
 
 /** Error surface with a retry action for refreshing contact activity. */
 @Composable
@@ -37,5 +38,22 @@ internal fun ContactActivityError(error: String, onRetry: () -> Unit) {
             )
             TextButton(onClick = onRetry) { Text("Retry") }
         }
+    }
+}
+
+/** One contact-activity row: donor name and a human-readable status label. */
+@Composable
+internal fun ContactActivityRow(contact: RequesterContact) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(contact.displayName, Modifier.weight(1f), fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+        Text(
+            contact.status.replace('_', ' ').replaceFirstChar { it.uppercase() },
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
