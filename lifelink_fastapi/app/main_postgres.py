@@ -889,7 +889,10 @@ async def _require_profile_capability(
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    if profile is not None and not bool(getattr(profile, capability)):
+    if profile is not None and (
+        not bool(getattr(profile, capability))
+        or (capability == "can_donate" and profile.donor_access_restricted)
+    ):
         raise HTTPException(status_code=403, detail=detail)
 
 
@@ -1361,7 +1364,11 @@ async def contact_selected_donors_postgres(
         session, principal.subject, "can_request", detail="Requesting is disabled for this account"
     )
     donor_capabilities = list((await session.execute(
-        select(DonorRow.id, LifeLinkProfile.can_donate)
+        select(
+            DonorRow.id,
+            LifeLinkProfile.can_donate,
+            LifeLinkProfile.donor_access_restricted,
+        )
         .join(
             LifeLinkProfile,
             LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id),
@@ -1371,7 +1378,9 @@ async def contact_selected_donors_postgres(
         .with_for_update(of=LifeLinkProfile)
     )).all())
     disabled_donors = [
-        donor_id for donor_id, can_donate in donor_capabilities if not can_donate
+        donor_id
+        for donor_id, can_donate, donor_access_restricted in donor_capabilities
+        if not can_donate or donor_access_restricted
     ]
     if disabled_donors:
         raise HTTPException(
