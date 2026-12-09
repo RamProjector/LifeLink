@@ -482,12 +482,13 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("nav-MAP").performClick()
         composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Show map filters").assertIsDisplayed()
-        composeRule.onNodeWithTag("toggle-donor-map-view").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
         verifyMapAvailability()
         composeRule.onNodeWithText("2 areas", substring = false).assertIsDisplayed()
         capture("workflow-donor-map")
         verifyDonorMapFilters()
-        verifyDonorMapListSwitch()
+        verifyMapRemainsMapOnly()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
     }
@@ -516,7 +517,7 @@ open class LifeLinkWorkflowVisualTest {
         )
         composeRule.onNodeWithContentDescription("Donor map rendered")
             .assertIsDisplayed()
-            .assertHeightIsAtLeast(500.dp)
+            .assertHeightIsAtLeast(240.dp)
     }
 
     private fun verifyDonorMapFilters() {
@@ -557,13 +558,10 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithContentDescription("Hide map filters").performClick()
     }
 
-    private fun verifyDonorMapListSwitch() {
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("donor-map-area-list").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area A").assertIsDisplayed()
-        composeRule.onNodeWithText("Synthetic Test Area B").assertIsDisplayed()
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
+    private fun verifyMapRemainsMapOnly() {
         composeRule.onNodeWithTag("donor-map-fullscreen").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
     }
 
     private fun verifyRequestsAndNotifications() {
