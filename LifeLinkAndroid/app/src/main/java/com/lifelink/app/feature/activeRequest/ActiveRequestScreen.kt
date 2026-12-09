@@ -350,7 +350,7 @@ private fun ActiveRequestActions(
 /** Shows the requester's own blood need and facility details alongside live status. */
 @Composable
 private fun RequestDetailsCard(request: RequestHistoryItem) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Request details", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             request.bloodType?.let { DetailRow("Blood type", it) }
@@ -426,7 +426,7 @@ private fun StatusCard(active: ActiveRequestSnapshot) {
 /** Two metric tiles summarizing how many donors were notified and how many responded. */
 @Composable
 private fun ProgressCard(active: ActiveRequestSnapshot, contactedDonors: Int?) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Response activity", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -465,7 +465,7 @@ private fun ContactActivityCard(
     onAction: (EmergencyRequestAction) -> Unit,
     onReviewContacts: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth(), elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Donor contact activity", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
             when {
