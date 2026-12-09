@@ -963,16 +963,23 @@ async def admin_update_user(
         "role": row.role.value if hasattr(row.role, "value") else str(row.role),
         "can_request": row.can_request,
         "can_donate": row.can_donate,
+        "donor_access_restricted": row.donor_access_restricted,
     }
     from .db_models import LifeLinkRoleEnum
     row.role = LifeLinkRoleEnum(payload.role)
     row.can_request = payload.can_request
     row.can_donate = payload.can_donate
+    # Keep voluntary enrollment separate from the administrator's restriction.
+    # A donor may opt in only while this server-managed restriction is false.
+    row.donor_access_restricted = not payload.can_donate
     row.updated_at = datetime.now(timezone.utc)
+    after = payload.model_dump() | {
+        "donor_access_restricted": row.donor_access_restricted,
+    }
     await _write_audit(
         session, principal.subject, "admin.user.update", request=request, session_id=principal.session_id, session_expires_at=principal.session_expires_at, target_type="user", target_id=user_id,
         correlation_id=_correlation_id(x_correlation_id),
-        metadata={"before": before, "after": payload.model_dump()},
+        metadata={"before": before, "after": after},
     )
     await session.commit()
     return {"user_id": row.user_id, "role": payload.role, "can_request": row.can_request, "can_donate": row.can_donate}
