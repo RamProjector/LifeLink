@@ -206,8 +206,10 @@ class DonorMapPrivacyUiTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("toggle-donor-map-view").performClick()
-        composeRule.onNodeWithTag("eligible-donor-card").performClick()
+        composeRule.onNodeWithTag("toggle-donor-map-view").assertDoesNotExist()
+        composeRule.onNodeWithTag("donor-map-area-list").assertDoesNotExist()
+        composeRule.onNodeWithTag("matched-donors-map-strip").assertIsDisplayed()
+        composeRule.onNodeWithTag("matched-donor-map-donor-1").performClick()
         composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
         composeRule.onNodeWithTag("matched-donor-message")
             .assertIsDisplayed()
