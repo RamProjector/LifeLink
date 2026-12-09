@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from app import main as memory_main
 from app.main import BloodType, Donor
 from app.main import app as memory_app
-from app.map_privacy import MAP_COORDINATE_GRID_DEGREES, coarsen_map_coordinate
+from app.map_privacy import MAP_COORDINATE_GRID_DEGREES, coarsen_map_coordinate, has_valid_coordinate_pair
 from app.security import Principal, get_principal
 
 
@@ -34,6 +34,25 @@ def test_coarsen_map_coordinate_uses_lower_fixed_grid_boundary(value: float, exp
 def test_coarsen_map_coordinate_rejects_non_finite_values(value: float) -> None:
     with pytest.raises(ValueError, match="finite"):
         coarsen_map_coordinate(value)
+
+
+
+@pytest.mark.parametrize(
+    ("latitude", "longitude", "expected"),
+    [
+        (10.3, 123.9, True),
+        (-90.0, -180.0, True),
+        (90.0, 180.0, True),
+        (90.01, 0.0, False),
+        (0.0, -180.01, False),
+        (math.nan, 123.9, False),
+        (10.3, math.inf, False),
+        (None, 123.9, False),
+        (10.3, None, False),
+    ],
+)
+def test_coordinate_pair_validation(latitude, longitude, expected: bool) -> None:
+    assert has_valid_coordinate_pair(latitude, longitude) is expected
 
 
 def test_map_grid_is_explicitly_degree_based_not_a_metric_distance() -> None:
