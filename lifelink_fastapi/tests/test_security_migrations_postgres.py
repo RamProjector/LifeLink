@@ -1656,6 +1656,23 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
                 SET action = 'profile.updated'
                 WHERE id = 'audit-ignore'
             """)
+            # An explicit admin decision without a target cannot safely be
+            # assigned to an account. The migration must stop until reconciled.
+            await conn.execute("""
+                INSERT INTO public.audit_events
+                    (id, actor_id, action, target_type, target_id, metadata, "timestamp")
+                VALUES (
+                    'audit-unmapped', 'synthetic-admin', 'admin.user.update',
+                    'user', NULL, '{"after":{"can_donate":false}}',
+                    '2026-01-05T00:00:00Z'
+                )
+            """)
+            with pytest.raises(asyncpg.exceptions.RaiseError, match="cannot safely map"):
+                await apply(conn, "036_admin_donor_access_restriction.sql")
+            await conn.execute("ROLLBACK")
+            await conn.execute("""
+                DELETE FROM public.audit_events WHERE id = 'audit-unmapped'
+            """)
 
             await apply(conn, "036_admin_donor_access_restriction.sql")
             rows = await conn.fetch("""
