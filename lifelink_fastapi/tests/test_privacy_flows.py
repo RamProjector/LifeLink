@@ -2644,23 +2644,16 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         donor, requester = new_user("donor"), new_user("requester")
         await setup_donor(client, current, donor, map_visible=True)
 
-        async def set_admin_donor_capability(enabled: bool, event_key: str) -> None:
+        async def set_admin_donor_capability(enabled: bool) -> None:
             value = "true" if enabled else "false"
+            restricted = "false" if enabled else "true"
             await run_sql(
-                "UPDATE lifelink_profiles SET can_donate = "
-                f"{value} WHERE user_id = '{donor}'"
-            )
-            await run_sql(
-                "INSERT INTO audit_events "
-                "(id, log_id, actor_id, action, actions, description, device_used, "
-                "metadata, outcome, target_type, target_id) VALUES "
-                f"('audit_{event_key}_{donor}', '{uuid.uuid4()}', 'admin-test', "
-                "'admin.user.update', 'EDIT', 'Admin updated user capabilities', "
-                f"'test', json_build_object('after', json_build_object('can_donate', {value})), "
-                f"'success', 'user', '{donor}')"
+                "UPDATE lifelink_profiles SET "
+                f"can_donate = {value}, donor_access_restricted = {restricted} "
+                f"WHERE user_id = '{donor}'"
             )
 
-        await set_admin_donor_capability(False, "disable")
+        await set_admin_donor_capability(False)
 
         # Self-service enrollment and the legacy donor registration route must
         # not override a later administrator restriction.
@@ -2710,12 +2703,12 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
 
         # An explicit administrator re-enable restores eligibility. A later
         # disable revokes inbox access and blocks responses on existing matches.
-        await set_admin_donor_capability(True, "enable")
+        await set_admin_donor_capability(True)
         existing_requester = new_user("requester-existing")
         existing = await submit_request(client, current, existing_requester)
         assert donor in [match["donor_id"] for match in existing["matches"]]
 
-        await set_admin_donor_capability(False, "disable-again")
+        await set_admin_donor_capability(False)
         current["id"] = existing_requester
         contact_disabled = await client.post(
             f"/v1/emergency-requests/{existing['request_id']}/contact",
