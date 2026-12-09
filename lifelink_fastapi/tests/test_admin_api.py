@@ -3145,4 +3145,24 @@ def test_admin_user_update_persists_donor_restriction_separately():
         assert session.commit_calls == 3
         assert '"donor_access_restricted": false' in session.executed[-1][1]["metadata"]
 
+        # A migrated legacy row can have can_donate=true while the persisted
+        # administrator restriction is true. Explicit restore must clear it.
+        profile.donor_access_restricted = True
+        restored = await admin_api.admin_update_user(
+            user_id="target-user",
+            payload=AdminProfileUpdate(
+                role="requester",
+                can_request=True,
+                can_donate=True,
+                donor_access_restricted=False,
+            ),
+            request=_request_context(),
+            session=session,
+            principal=principal,
+            x_correlation_id="donor-restriction-test",
+        )
+        assert restored["donor_access_restricted"] is False
+        assert profile.donor_access_restricted is False
+        assert session.commit_calls == 4
+
     asyncio.run(check())
