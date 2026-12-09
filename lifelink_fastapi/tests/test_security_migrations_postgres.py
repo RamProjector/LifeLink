@@ -1629,7 +1629,9 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
                     (user_id, email, role, can_request, can_donate)
                 VALUES ($1, $2, 'requester', $3, $4)
             """, [
-                ("legacy-restricted", "restricted@example.invalid", True, False),
+                # Simulate a donor who re-enabled themselves after an older
+                # administrator decision; the persisted restriction must still win.
+                ("legacy-restricted", "restricted@example.invalid", True, True),
                 ("legacy-enabled", "enabled@example.invalid", False, True),
                 ("no-admin-history", "new@example.invalid", True, False),
             ])
@@ -1682,7 +1684,7 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
             """)
             assert [tuple(row) for row in rows] == [
                 ("legacy-enabled", False, True, False),
-                ("legacy-restricted", True, False, True),
+                ("legacy-restricted", True, True, True),
                 ("no-admin-history", True, False, False),
             ]
 
