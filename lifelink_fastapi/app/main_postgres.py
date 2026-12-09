@@ -888,29 +888,13 @@ async def _require_profile_capability(
         raise HTTPException(status_code=403, detail=detail)
 
 
-async def _require_admin_enabled_donor_capability(
+async def _require_donor_enrollment_allowed(
     session: AsyncSession,
     user_id: str,
 ) -> None:
-    """Prevent self-service donor enrollment from overriding an admin restriction.
-
-    Admin user updates are recorded with the resulting capability snapshot. The
-    latest such snapshot remains authoritative until another admin update changes it.
-    """
-    latest_admin_update = await session.scalar(
-        select(AuditEvent)
-        .where(
-            AuditEvent.action == "admin.user.update",
-            AuditEvent.target_type == "user",
-            AuditEvent.target_id == user_id,
-        )
-        .order_by(AuditEvent.timestamp.desc(), AuditEvent.created_at.desc())
-        .limit(1)
-    )
-    if latest_admin_update is None:
-        return
-    after = (latest_admin_update.event_metadata or {}).get("after")
-    if isinstance(after, dict) and after.get("can_donate") is False:
+    """Reject self-service enrollment when an administrator has restricted it."""
+    profile = await session.get(LifeLinkProfile, user_id)
+    if profile is not None and profile.donor_access_restricted:
         raise HTTPException(
             status_code=403,
             detail="Donor participation is disabled by an administrator",
@@ -2109,7 +2093,7 @@ async def upsert_donor_profile(
         raise HTTPException(status_code=400, detail="Select a confirmed blood type before becoming a donor")
     await enforce_rate_limit(f"donor-profile-upsert:{principal.subject}", 20, 300)
     try:
-        await _require_admin_enabled_donor_capability(session, principal.subject)
+        await _require_donor_enrollment_allowed(session, principal.subject)
         profile = await session.get(LifeLinkProfile, principal.subject)
         if profile is not None:
             profile.can_donate = True
