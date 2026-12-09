@@ -617,7 +617,7 @@ private fun RowScope.ShellNavigationBarItem(
                     }
                 }
             } else {
-                ShellNavigationIcon(tab)
+                ShellNavigationIcon(tab, role)
             }
         },
         label = {
