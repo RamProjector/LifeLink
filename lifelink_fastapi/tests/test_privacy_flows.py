@@ -2651,6 +2651,9 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
             f"WHERE user_id = '{donor}'"
         )
         current["id"] = donor
+        disabled_inbox = await client.get(f"/v1/donors/{donor}/requests")
+        assert disabled_inbox.status_code == 200, disabled_inbox.text
+        assert disabled_inbox.json() == []
         response = await client.post(
             f"/v1/donors/{donor}/requests/{existing['request_id']}/response",
             json={"response": "accepted"},
