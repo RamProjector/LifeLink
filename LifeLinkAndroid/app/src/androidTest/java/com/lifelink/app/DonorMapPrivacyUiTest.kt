@@ -121,6 +121,37 @@ class DonorMapPrivacyUiTest {
     }
 
     @Test
+    fun donorVisibilitySaveFailureIsShownAsInlineError() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
+                        DonorMapScreen(
+                            state = PrivacyUiState(
+                                visibility = DonorMapVisibility(
+                                    mapVisible = true,
+                                    exactLocationSharingEnabled = true,
+                                ),
+                                visibilityAvailable = true,
+                                visibilitySaveError = "Map visibility could not be updated.",
+                            ),
+                            onAction = {},
+                            onBack = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
+
+        composeRule.onNodeWithTag("donor-visibility-save-error")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Map visibility could not be updated.")
+            .assertIsDisplayed()
+    }
+
+    @Test
     fun nonDonorDoesNotSeeInactiveDonorPrivacySwitches() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
