@@ -134,6 +134,14 @@ private enum class ShellTab(val label: String) {
     SETTINGS("Settings"),
 }
 
+private fun ShellTab.labelFor(role: UserRole): String =
+    when {
+        role == UserRole.DONOR && this == ShellTab.REQUESTS -> "Opportunities"
+        role == UserRole.DONOR && this == ShellTab.MAP -> "Map"
+        role == UserRole.DONOR && this == ShellTab.UPDATES -> "Messages"
+        else -> label
+    }
+
 private enum class SettingsSection(val label: String) {
     ACCOUNT("Account"),
     NOTIFICATIONS("Notifications"),
@@ -235,6 +243,15 @@ fun LifeLinkShell(
     val markWelcomeSeen = {
         if (accountUserId.isNotBlank()) welcomePrefs.edit().putBoolean("seen_$accountUserId", true).apply()
         showStart = false
+    }
+    val selectShellTab: (ShellTab) -> Unit = { destination ->
+        if (role == UserRole.DONOR && destination == ShellTab.REQUESTS) {
+            markWelcomeSeen()
+            donorSelectedTab = "REQUESTS"
+            showDonor = true
+        } else {
+            tab = destination
+        }
     }
     // Route changes must close any competing overlay. This keeps a stale request,
     // notification, or conversation flag from masking the donor workspace.
@@ -412,7 +429,7 @@ fun LifeLinkShell(
                             }
                         }
                         Text(
-                            tab.label,
+                            tab.labelFor(role),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(start = 8.dp),
@@ -446,8 +463,8 @@ fun LifeLinkShell(
                 if (!useRail) {
                     NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
                         ShellTab.entries.forEach { destination ->
-                            ShellNavigationBarItem(destination, tab == destination) {
-                                tab = destination
+                            ShellNavigationBarItem(destination, tab == destination, role) {
+                                selectShellTab(destination)
                             }
                         }
                     }
@@ -463,9 +480,9 @@ fun LifeLinkShell(
                         ShellTab.entries.forEach { destination ->
                             NavigationRailItem(
                                 selected = tab == destination,
-                                onClick = { tab = destination },
+                                onClick = { selectShellTab(destination) },
                                 icon = { ShellNavigationIcon(destination) },
-                                label = { Text(destination.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                label = { Text(destination.labelFor(role), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                 modifier = Modifier.testTag("nav-${destination.name}"),
                             )
                         }
@@ -473,10 +490,16 @@ fun LifeLinkShell(
                 }
                 Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                     val destinationModifier =
-                        if (tab == ShellTab.UPDATES && windowSize.widthSizeClass == WindowWidthSizeClass.Expanded) {
+                        if (tab == ShellTab.MAP) {
                             Modifier.fillMaxSize()
                         } else {
-                            Modifier.widthIn(max = 840.dp).fillMaxSize()
+                            Modifier.widthIn(
+                                max = when (windowSize.widthSizeClass) {
+                                    WindowWidthSizeClass.Compact -> 840.dp
+                                    WindowWidthSizeClass.Medium -> 960.dp
+                                    else -> 1_120.dp
+                                },
+                            ).fillMaxSize()
                         }
                     screenStateHolder.SaveableStateProvider("tab-${tab.name}") {
                         Surface(destinationModifier, color = MaterialTheme.colorScheme.background) {
@@ -524,7 +547,7 @@ fun LifeLinkShell(
                                         onAction = onPrivacyAction,
                                         onOpenConversation = openConversation,
                                         currentUserId = accountUserId,
-                                        useListDetailLayout = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
+                                        useListDetailLayout = windowSize.widthSizeClass != WindowWidthSizeClass.Compact,
                                         targetConversationId = notificationRequestId
                                             ?.takeIf { it.startsWith("conversation:") }
                                             ?.substringAfter("conversation:")
@@ -566,7 +589,12 @@ fun LifeLinkShell(
 
 /** Renders one labelled top-level destination in the app navigation. */
 @Composable
-private fun RowScope.ShellNavigationBarItem(tab: ShellTab, selected: Boolean, onClick: () -> Unit) {
+private fun RowScope.ShellNavigationBarItem(
+    tab: ShellTab,
+    selected: Boolean,
+    role: UserRole,
+    onClick: () -> Unit,
+) {
     val isPrimaryMap = tab == ShellTab.MAP
     NavigationBarItem(
         selected = selected,
@@ -593,7 +621,7 @@ private fun RowScope.ShellNavigationBarItem(tab: ShellTab, selected: Boolean, on
         },
         label = {
             Text(
-                tab.label,
+                tab.labelFor(role),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 fontWeight = if (isPrimaryMap) FontWeight.Bold else FontWeight.Medium,
