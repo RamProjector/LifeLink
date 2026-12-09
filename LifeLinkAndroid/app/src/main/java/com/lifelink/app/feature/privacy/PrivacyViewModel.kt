@@ -27,6 +27,7 @@ data class PrivacyUiState(
     val visibilitySaving: Boolean = false,
     val matchedLocation: MatchedDonorLocation? = null,
     val locationLoading: Boolean = false,
+    val locationError: String? = null,
     val conversationId: String? = null,
     val conversations: List<Conversation> = emptyList(),
     val conversationsLoading: Boolean = false,
@@ -250,13 +251,21 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     private fun loadMatchedLocation(requestId: String, donorId: String) {
         // A later request or revocation invalidates any earlier in-flight exact-location read.
         val generation = ++matchedLocationGeneration
-        _state.value = _state.value.copy(matchedLocation = null, locationLoading = true)
+        _state.value = _state.value.copy(
+            matchedLocation = null,
+            locationLoading = true,
+            locationError = null,
+        )
         viewModelScope.launch {
             repository
                 .matchedDonorLocation(requestId, donorId)
                 .onSuccess {
                     if (generation != matchedLocationGeneration) return@onSuccess
-                    _state.value = _state.value.copy(matchedLocation = it, locationLoading = false)
+                    _state.value = _state.value.copy(
+                        matchedLocation = it,
+                        locationLoading = false,
+                        locationError = null,
+                    )
                 }
                 .onFailure { error ->
                     if (generation != matchedLocationGeneration) return@onFailure
@@ -266,6 +275,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                         _state.value.copy(
                             matchedLocation = null,
                             locationLoading = false,
+                            locationError = userFacingError(error, "Donor location could not be loaded."),
                             message = userFacingError(error, "Donor location could not be loaded."),
                         )
                 }
@@ -289,7 +299,11 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     private fun revokeShare(requestId: String, donorId: String) {
         // Invalidate an in-flight read immediately so it cannot restore a revoked pin.
         matchedLocationGeneration++
-        _state.value = _state.value.copy(matchedLocation = null, locationLoading = false)
+        _state.value = _state.value.copy(
+            matchedLocation = null,
+            locationLoading = false,
+            locationError = null,
+        )
         viewModelScope.launch {
             repository
                 .revokeLocationShare(requestId, donorId)
