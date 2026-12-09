@@ -249,7 +249,7 @@ open class LifeLinkWorkflowVisualTest {
     }
 
     private fun verifyMapAvailability() {
-        // Switching to List disposes MapView, so wait for a reported map state first.
+        // Wait for MapLibre to report a rendered, unavailable, or error state before asserting the map.
         composeRule.waitUntil(timeoutMillis = 70_000) {
             composeRule.onAllNodesWithContentDescription("Donor map rendered")
                 .fetchSemanticsNodes().isNotEmpty() ||
