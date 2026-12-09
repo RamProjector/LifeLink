@@ -34,7 +34,7 @@ from .db_models import (
 )
 from .expiry import ACTIVE_REQUEST_STATUSES, is_request_expired
 from .main import donor_location_max_age_minutes
-from .map_privacy import coarsen_map_coordinate
+from .map_privacy import coarsen_map_coordinate, has_valid_coordinate_pair
 from .privacy_api import (
     ContactShareIn,
     DonorMapEntry,
@@ -110,6 +110,8 @@ class SqlAlchemyPrivacyStore:
             # Keep the invariant explicit even if the query changes later:
             # creation/profile timestamps are never substitutes for GPS presence.
             if row.last_presence_at is None:
+                continue
+            if not has_valid_coordinate_pair(row.latitude, row.longitude):
                 continue
             freshness_at = _as_utc(row.last_presence_at)
             age_minutes = max(0, int((now - freshness_at).total_seconds() // 60))
@@ -384,6 +386,8 @@ class SqlAlchemyPrivacyStore:
             reason = "The donor disabled exact location sharing"
         elif freshness_age_minutes > donor_location_max_age_minutes():
             reason = "The donor's location is no longer fresh"
+        elif not has_valid_coordinate_pair(donor.latitude, donor.longitude):
+            reason = "The donor's location is invalid"
         else:
             live = True
 
