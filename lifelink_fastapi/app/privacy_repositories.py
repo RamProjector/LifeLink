@@ -392,10 +392,12 @@ class SqlAlchemyPrivacyStore:
         live = False
         if share is None:
             reason = "No location share exists for this request and donor"
-        elif share.status != "active":
+        elif share.status == "revoked":
             reason = "The donor revoked exact location sharing"
-        elif _as_utc(share.expires_at) <= now:
+        elif share.status == "expired" or _as_utc(share.expires_at) <= now:
             reason = "Exact location sharing has expired"
+        elif share.status != "active":
+            reason = "Exact location sharing is unavailable"
         elif is_request_expired(_enum_value(request.status), request.response_deadline, now):
             reason = "The request has expired"
         elif _enum_value(request.status) not in ACTIVE_REQUEST_STATUSES:
