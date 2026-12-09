@@ -2348,6 +2348,8 @@ def test_admin_web_push_delivery_persists_success_retry_and_gone_states(
             sql = str(statement)
             values = params or {}
             self.calls.append((sql, values))
+            # Match the final ownership query before the broader delivery
+            # selection predicate; both queries reference the delivery table.
             if "SELECT delivery.id, subscription.user_id" in sql:
                 return Rows([{
                     "id": "delivery-1",
