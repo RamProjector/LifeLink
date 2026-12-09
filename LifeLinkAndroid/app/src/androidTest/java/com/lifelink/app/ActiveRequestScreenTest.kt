@@ -36,7 +36,7 @@ class ActiveRequestScreenTest {
                         ),
                         contactsError = "Could not refresh contact activity",
                     ),
-                    onAction = actions::add,
+                    onAction = { action -> actions.add(action) },
                     onBack = {},
                     onReviewContacts = {},
                 )
