@@ -122,3 +122,10 @@ The Android requester card displays **Request exact location** only when `can_re
 Both in-memory and PostgreSQL approximate-map implementations now validate coordinate pairs before coarsening or returning them. The PostgreSQL matched-location read also fails closed for malformed stored coordinates. Unit and integration coverage exercise coordinate validation, eligibility gating, and the Android retry state.
 
 **Remaining limitation:** the public map still emits one anonymous approximate entry per eligible donor. Coordinate coarsening is not donor aggregation or a minimum-cohort privacy guarantee. The existing per-donor blood-type field also means aggregation requires a deliberate API and filter redesign; do not treat this change as resolving sparse-area density disclosure.
+
+
+## Coarse public freshness disclosure — 2026-12-09
+
+The public donor-map response now rounds `freshness_at` down to a 15-minute UTC bucket and rounds `freshness_age_minutes` down to the same interval in both the in-memory and PostgreSQL implementations. The original server-side presence timestamp remains unchanged and is still used for stale-location eligibility; this is response minimization, not a change to the freshness threshold.
+
+This reduces the precision of presence/activity timing exposed to map viewers. It does **not** address the separate open issue that the map emits one anonymous entry per donor or provide a minimum-cohort privacy guarantee.
