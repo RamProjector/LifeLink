@@ -665,7 +665,21 @@ open class LifeLinkWorkflowVisualTest {
     @Test
     fun returningDonorLandsOnHome() {
         render(role = UserRole.DONOR)
-        assertVisible("Your requests")
+        assertVisible("Donor dashboard")
+        composeRule.onNodeWithTag("nav-REQUESTS")
+            .assert(hasText("Opportunities", substring = false))
+            .performClick()
+        composeRule.onNodeWithTag("donor-workspace-screen").assertIsDisplayed()
+        assertVisible("Requests near you")
+        val widthDp = composeRule.activity.resources.configuration.screenWidthDp
+        if (widthDp >= 840) {
+            composeRule.onNodeWithTag("donor-navigation-rail").assertIsDisplayed()
+        } else {
+            composeRule.onNodeWithTag("donor-tab-REQUESTS").assertIsDisplayed()
+            org.junit.Assert.assertTrue(
+                composeRule.onAllNodesWithTag("donor-navigation-rail").fetchSemanticsNodes().isEmpty(),
+            )
+        }
     }
 
     @Test
