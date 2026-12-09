@@ -162,7 +162,9 @@ class SqlAlchemyDonorStore:
         # Mirror request-time matching: a donor only matches while available,
         # profile-visible, opted into donor capability, and eligible for the request.
         account_profile = await self.session.get(LifeLinkProfile, row.user_id or donor_id)
-        donor_capability_enabled = account_profile is None or bool(account_profile.can_donate)
+        donor_capability_enabled = account_profile is None or (
+            bool(account_profile.can_donate) and not account_profile.donor_access_restricted
+        )
         donor_visible = bool(row.profile_visible) and donor_capability_enabled
         eligible: dict[str, object] = {}
         for request_row in active_requests:
