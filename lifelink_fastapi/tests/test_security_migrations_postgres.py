@@ -1605,35 +1605,24 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
-            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+            await reset_database(conn)
+            # Apply the real profile/contact migration against its minimal
+            # declared prerequisites, then add the capability columns installed
+            # by the application's schema bootstrap and the real audit contract.
             await conn.execute("""
-                CREATE TYPE public.lifelink_role_enum AS ENUM ('requester', 'donor')
-            """)
-            # Match the profile columns established by migration 003 plus the
-            # server-managed capability columns added by the application schema.
-            await conn.execute("""
-                CREATE TABLE public.lifelink_profiles (
-                    user_id varchar(128) PRIMARY KEY,
-                    email varchar(320) NOT NULL,
-                    role public.lifelink_role_enum NOT NULL,
-                    can_request boolean NOT NULL DEFAULT true,
-                    can_donate boolean NOT NULL DEFAULT false,
-                    display_name varchar(160),
-                    fcm_token varchar(4096),
-                    created_at timestamptz NOT NULL DEFAULT now(),
-                    updated_at timestamptz NOT NULL DEFAULT now()
-                )
+                CREATE TABLE public.emergency_requests (id varchar(128) PRIMARY KEY)
             """)
             await conn.execute("""
-                CREATE TABLE public.audit_events (
-                    id varchar(128) PRIMARY KEY,
-                    action varchar(128) NOT NULL,
-                    target_type varchar(64),
-                    target_id varchar(128),
-                    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-                    "timestamp" timestamptz NOT NULL DEFAULT now()
-                )
+                CREATE TABLE public.donors (id varchar(128) PRIMARY KEY)
             """)
+            await apply(conn, "003_roles_profiles_contacts.sql")
+            await conn.execute("""
+                ALTER TABLE public.lifelink_profiles
+                    ADD COLUMN can_request boolean NOT NULL DEFAULT true,
+                    ADD COLUMN can_donate boolean NOT NULL DEFAULT false,
+                    ADD COLUMN fcm_token varchar(4096)
+            """)
+            await apply(conn, "026_audit_event_contract.sql")
             await conn.executemany("""
                 INSERT INTO public.lifelink_profiles
                     (user_id, email, role, can_request, can_donate)
@@ -1645,8 +1634,8 @@ def test_036_backfills_latest_explicit_admin_decision_and_is_idempotent(pg_url):
             ])
             await conn.executemany("""
                 INSERT INTO public.audit_events
-                    (id, action, target_type, target_id, metadata, "timestamp")
-                VALUES ($1, 'admin.user.update', 'user', $2, $3::jsonb, $4)
+                    (id, actor_id, action, target_type, target_id, metadata, "timestamp")
+                VALUES ($1, 'synthetic-admin', 'admin.user.update', 'user', $2, $3::jsonb, $4)
             """, [
                 ("audit-r1", "legacy-restricted",
                  '{"after":{"can_donate":false}}', "2026-01-01T00:00:00Z"),
@@ -1714,23 +1703,21 @@ def test_036_rejects_incompatible_preexisting_restriction_column(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
-            await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
+            await reset_database(conn)
             await conn.execute("""
-                CREATE TABLE public.lifelink_profiles (
-                    user_id varchar(128) PRIMARY KEY,
-                    donor_access_restricted varchar(8) NOT NULL DEFAULT 'false'
-                )
+                CREATE TABLE public.emergency_requests (id varchar(128) PRIMARY KEY)
             """)
             await conn.execute("""
-                CREATE TABLE public.audit_events (
-                    id varchar(128) PRIMARY KEY,
-                    action varchar(128) NOT NULL,
-                    target_type varchar(64),
-                    target_id varchar(128),
-                    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
-                    "timestamp" timestamptz NOT NULL DEFAULT now()
-                )
+                CREATE TABLE public.donors (id varchar(128) PRIMARY KEY)
             """)
+            await apply(conn, "003_roles_profiles_contacts.sql")
+            await conn.execute("""
+                ALTER TABLE public.lifelink_profiles
+                    ADD COLUMN can_request boolean NOT NULL DEFAULT true,
+                    ADD COLUMN can_donate boolean NOT NULL DEFAULT false,
+                    ADD COLUMN donor_access_restricted varchar(8) NOT NULL DEFAULT 'false'
+            """)
+            await apply(conn, "026_audit_event_contract.sql")
             with pytest.raises(asyncpg.exceptions.RaiseError, match="must be BOOLEAN NOT NULL DEFAULT FALSE"):
                 await apply(conn, "036_admin_donor_access_restriction.sql")
             await conn.execute("ROLLBACK")
