@@ -460,6 +460,7 @@ class AdminProfileUpdate(BaseModel):
     role: str = Field(pattern="^(requester|donor)$")
     can_request: bool
     can_donate: bool
+    donor_access_restricted: bool | None = None
 
 
 class AdminUserSuspensionIn(BaseModel):
@@ -970,9 +971,13 @@ async def admin_update_user(
     row.role = LifeLinkRoleEnum(payload.role)
     row.can_request = payload.can_request
     row.can_donate = payload.can_donate
-    # Keep voluntary enrollment separate from the administrator's restriction.
-    # A donor may opt in only while this server-managed restriction is false.
-    row.donor_access_restricted = not payload.can_donate
+    # The restriction is an independent administrator decision. Preserve it
+    # when an unrelated capability changes; legacy clients that explicitly
+    # change donor capability retain the historical disable/enable behavior.
+    if payload.donor_access_restricted is not None:
+        row.donor_access_restricted = payload.donor_access_restricted
+    elif payload.can_donate != before["can_donate"]:
+        row.donor_access_restricted = not payload.can_donate
     row.updated_at = datetime.now(timezone.utc)
     after = payload.model_dump() | {
         "donor_access_restricted": row.donor_access_restricted,
