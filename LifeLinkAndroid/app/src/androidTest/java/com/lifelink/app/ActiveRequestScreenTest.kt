@@ -13,7 +13,7 @@ import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.feature.activeRequest.ActiveRequestScreen
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,12 +43,15 @@ class ActiveRequestScreenTest {
             }
         }
 
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { actions.clear() }
         composeRule.onNodeWithText("Could not refresh contact activity").assertIsDisplayed()
         composeRule.onNodeWithText("Retry").performClick()
 
         composeRule.runOnIdle {
-            assertTrue(
-                actions.contains(EmergencyRequestAction.RefreshContacts("active-request-retry")),
+            assertEquals(
+                listOf(EmergencyRequestAction.RefreshContacts("active-request-retry")),
+                actions,
             )
         }
     }
