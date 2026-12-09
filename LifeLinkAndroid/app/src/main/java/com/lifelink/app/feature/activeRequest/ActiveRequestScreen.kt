@@ -218,58 +218,61 @@ private fun ActiveRequestBody(
         else -> 0
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val expanded = maxWidth >= 840.dp
         val pageModifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(vertical = 20.dp)
-        if (expanded) {
-            Row(
-                pageModifier,
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Column(
-                    Modifier.weight(1.1f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    StatusCard(active)
-                    requestDetails?.let { RequestDetailsCard(it) }
-                    ProgressCard(active, contactedDonors)
-                }
-                Column(
-                    Modifier.weight(0.9f),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    ContactActivityCard(state, active, onAction, onReviewContacts)
-                    PendingRequestEditControls(state, active, onAction)
-                    if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-                        ManualReviewPendingCard()
-                    }
-                    if (!active.isTerminal) {
-                        ActiveRequestActions(state = state, onAction = onAction)
-                    }
-                    RequestUpdateFootnote(active)
-                }
-            }
+        if (maxWidth >= 840.dp) {
+            ActiveRequestExpandedColumns(
+                modifier = pageModifier,
+                state = state,
+                active = active,
+                requestDetails = requestDetails,
+                contactedDonors = contactedDonors,
+                onAction = onAction,
+                onReviewContacts = onReviewContacts,
+            )
         } else {
-            Column(
-                pageModifier,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
+            Column(pageModifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 StatusCard(active)
                 requestDetails?.let { RequestDetailsCard(it) }
                 ProgressCard(active, contactedDonors)
                 ContactActivityCard(state, active, onAction, onReviewContacts)
                 PendingRequestEditControls(state, active, onAction)
-                if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) {
-                    ManualReviewPendingCard()
-                }
-                if (!active.isTerminal) {
-                    ActiveRequestActions(state = state, onAction = onAction)
-                }
+                if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
+                if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
                 RequestUpdateFootnote(active)
             }
+        }
+    }
+}
+
+@Composable
+private fun ActiveRequestExpandedColumns(
+    modifier: Modifier,
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    requestDetails: RequestHistoryItem?,
+    contactedDonors: Int?,
+    onAction: (EmergencyRequestAction) -> Unit,
+    onReviewContacts: () -> Unit,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Column(Modifier.weight(1.1f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            StatusCard(active)
+            requestDetails?.let { RequestDetailsCard(it) }
+            ProgressCard(active, contactedDonors)
+        }
+        Column(Modifier.weight(0.9f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            ContactActivityCard(state, active, onAction, onReviewContacts)
+            PendingRequestEditControls(state, active, onAction)
+            if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
+            if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
+            RequestUpdateFootnote(active)
         }
     }
 }
