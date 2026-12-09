@@ -8,6 +8,7 @@ import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Assignment
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Map
@@ -826,12 +828,24 @@ private fun RequestsContent(
                     modifier = Modifier.fillMaxWidth().testTag("request-history-search"),
                     label = { Text("Search requests") },
                     placeholder = { Text("Blood type, facility, status, or ID") },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(
+                                onClick = { searchQuery = "" },
+                                modifier = Modifier.testTag("clear-request-history-search"),
+                            ) {
+                                Icon(Icons.Default.Close, contentDescription = "Clear search")
+                            }
+                        }
+                    },
                     singleLine = true,
                 )
             }
             item {
                 Row(
                     Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .testTag("request-history-filters")
                         .semantics { paneTitle = "Request history filters" },
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -959,39 +973,71 @@ private fun RequestHistoryCard(
             .fillMaxWidth()
             .clickable(role = Role.Button, onClickLabel = "View request details", onClick = onOpen)
             .testTag("request-history-${request.requestId}"),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(
-                    request.status.label,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp),
-                    fontWeight = FontWeight.SemiBold,
-                )
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        request.status.label,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Text(
+                        "Request ${request.requestId.take(12)}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
                 RequestHistoryStateLabel(request)
             }
-            Text(
-                "Request ${request.requestId.take(12)}",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             RequestHistoryMetadata(request)
-            Text(
-                "View request details",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.labelLarge,
-            )
-            RequestHistoryRepostButton(request, reposting, onRepost)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "View details",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                RequestHistoryRepostButton(request, reposting, onRepost)
+            }
         }
     }
 }
 
 @Composable
 private fun RequestHistoryStateLabel(request: RequestHistoryItem) {
-    Text(
-        if (request.isPastRequest()) "Past" else "Active",
-        color = MaterialTheme.colorScheme.primary,
-    )
+    val isPast = request.isPastRequest()
+    Surface(
+        color = if (isPast) {
+            MaterialTheme.colorScheme.surfaceContainerHighest
+        } else {
+            MaterialTheme.colorScheme.secondaryContainer
+        },
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            if (isPast) "Past" else "Active",
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            color = if (isPast) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            },
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
 }
 
 @Composable
