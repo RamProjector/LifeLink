@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
@@ -243,15 +244,19 @@ fun ConversationScreen(
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.messages, listState)
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .imePadding()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
+    LifeLinkAdaptiveContent(
+        modifier = Modifier.fillMaxSize(),
+        compactMaxWidth = 760.dp,
+        expandedMaxWidth = 960.dp,
+    ) { contentModifier ->
+        Column(
+            contentModifier
+                .imePadding()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "Conversation",
@@ -344,6 +349,7 @@ fun ConversationScreen(
                 },
             )
         }
+    }
     }
 
     ConversationSafetyDialogs(
