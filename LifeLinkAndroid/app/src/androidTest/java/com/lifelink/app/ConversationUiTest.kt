@@ -7,8 +7,8 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -77,6 +77,7 @@ class ConversationUiTest {
             assertTrue(actions.contains(PrivacyAction.SendMessage("Hello, I can help.")))
         }
     }
+
     @Test
     fun conversationMessageBubbleUsesAProportionalWidthInsteadOfFillingTheThread() {
         composeRule.activity.setContent {
@@ -114,5 +115,4 @@ class ConversationUiTest {
             bubbleWidth < rootWidth * 0.9f,
         )
     }
-
 }
