@@ -42,6 +42,7 @@ import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorProfileMe
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.feature.donor.BecomeDonorScreen
@@ -205,13 +206,17 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
-                    DonorScreen(state = DonorUiState(), onAction = {}, onBack = {})
+                    DonorScreen(state = DonorUiState(profile = DonorProfile(serviceRadiusKm = 101)), onAction = {}, onBack = {})
                 }
             }
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Edit donor profile").performClick()
         composeRule.onNodeWithText("Use my current location").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-profile-service-radius")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a whole number from 1 to 100 km.").assertIsDisplayed()
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Latitude").fetchSemanticsNodes().isEmpty())
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Longitude").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("donor-profile-save").assertIsNotEnabled()
