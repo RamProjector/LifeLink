@@ -9,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
-from .map_privacy import coarsen_map_coordinate
+from .map_privacy import coarsen_map_coordinate, has_valid_coordinate_pair
 from .security import Principal, get_principal, require_owner
 
 
@@ -838,6 +838,8 @@ def _approximate_map_entries(max_age_minutes: float) -> list[DonorMapEntry]:
             freshness_at = freshness_at.replace(tzinfo=timezone.utc)
         age_minutes = int((now - freshness_at).total_seconds() // 60)
         if age_minutes > max_age_minutes:
+            continue
+        if not has_valid_coordinate_pair(donor.latitude, donor.longitude):
             continue
         entries.append(
             DonorMapEntry(
