@@ -1655,6 +1655,7 @@ def test_036_fails_closed_when_profile_table_is_missing(pg_url):
             await conn.execute("DROP SCHEMA public CASCADE; CREATE SCHEMA public")
             with pytest.raises(asyncpg.exceptions.UndefinedTableError):
                 await apply(conn, "036_admin_donor_access_restriction.sql")
+            await conn.execute("ROLLBACK")
             assert await conn.fetchval("SELECT to_regclass('public.lifelink_profiles')") is None
         finally:
             await conn.close()
