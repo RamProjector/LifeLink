@@ -2720,13 +2720,17 @@ def test_disabled_donor_is_hidden_from_map_inbox_and_responses(pg_url):
         assert inbox.status_code == 403, inbox.text
 
         # An explicit administrator re-enable restores eligibility. A later
-        # disable revokes inbox access and blocks responses on existing matches.
+        # persisted restriction blocks contact, inbox, and response access even
+        # if the legacy capability flag remains true.
         await set_admin_donor_capability(True)
         existing_requester = new_user("requester-existing")
         existing = await submit_request(client, current, existing_requester)
         assert donor in [match["donor_id"] for match in existing["matches"]]
 
-        await set_admin_donor_capability(False)
+        await run_sql(
+            "UPDATE lifelink_profiles SET donor_access_restricted = true "
+            f"WHERE user_id = '{donor}'"
+        )
         current["id"] = existing_requester
         contact_disabled = await client.post(
             f"/v1/emergency-requests/{existing['request_id']}/contact",
