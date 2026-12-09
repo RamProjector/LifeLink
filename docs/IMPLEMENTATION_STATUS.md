@@ -169,3 +169,8 @@ The Android matched-location card now exposes an inline retry after a failed loc
 Both in-memory and PostgreSQL donor-map paths validate coordinate pairs before returning approximate entries; the exact-location read also rejects invalid stored coordinates. Backend tests cover finite/range validation and eligibility conditions.
 
 This is branch implementation status. The latest-head CI checks and connected-device UI behavior must pass before considering the work verified. The donor map still returns individual anonymous entries rather than aggregated cohorts; sparse-area density risk remains open.
+
+
+## Donor-map freshness minimization — 2026-12-09
+
+Both donor-map backends now disclose presence freshness only in 15-minute buckets. Server-side freshness eligibility continues to use the original timestamp, so stale donor locations are still excluded at the configured threshold. Regression tests cover bucket boundaries, negative ages, timezone normalization, and timestamp rounding. This reduces activity-timing precision but does not replace donor aggregation or resolve sparse-area density disclosure.
