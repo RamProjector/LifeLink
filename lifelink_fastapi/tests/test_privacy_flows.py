@@ -679,6 +679,15 @@ def test_exact_location_requires_a_match_and_donor_opt_in(pg_url):
         assert [m["donor_id"] for m in created["matches"]] == [matched]
 
         current["id"] = requester
+        unmatched_location = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{unmatched}/location"
+        )
+        assert unmatched_location.json()["can_request"] is False
+        matched_location = await client.get(
+            f"/v1/emergency-requests/{created['request_id']}/donors/{matched}/location"
+        )
+        assert matched_location.json()["can_request"] is True
+
         not_matched = await client.post(
             f"/v1/emergency-requests/{created['request_id']}/donors/{unmatched}/location-share"
         )
@@ -690,6 +699,10 @@ def test_exact_location_requires_a_match_and_donor_opt_in(pg_url):
         await setup_donor(client, current, no_optin, blood_type="O+", exact_sharing=False)
         created2 = await submit_request(client, current, second_requester)
         assert no_optin in [m["donor_id"] for m in created2["matches"]]
+        no_consent_location = await client.get(
+            f"/v1/emergency-requests/{created2['request_id']}/donors/{no_optin}/location"
+        )
+        assert no_consent_location.json()["can_request"] is False
         blocked = await client.post(
             f"/v1/emergency-requests/{created2['request_id']}/donors/{no_optin}/location-share"
         )
@@ -1020,6 +1033,7 @@ def test_donor_can_revoke_exact_location_share(pg_url):
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
         )
         assert after.json()["shared"] is False
+        assert after.json()["can_request"] is False
 
         # Defense in depth: even callers that bypass the HTTP pre-check cannot
         # reactivate a revoked consent through the repository write method.
@@ -1475,6 +1489,7 @@ def test_exact_location_requires_a_fresh_donor_location(pg_url):
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/location"
         )
         assert after.json()["shared"] is False
+        assert after.json()["can_request"] is False
         assert "fresh" in (after.json()["reason"] or "").lower()
 
         # A missing GPS timestamp must also deny disclosure; profile edits or
