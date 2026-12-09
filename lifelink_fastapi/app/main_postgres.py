@@ -1360,17 +1360,19 @@ async def contact_selected_donors_postgres(
     await _require_profile_capability(
         session, principal.subject, "can_request", detail="Requesting is disabled for this account"
     )
-    disabled_donors = list((await session.scalars(
-        select(DonorRow.id)
+    donor_capabilities = list((await session.execute(
+        select(DonorRow.id, LifeLinkProfile.can_donate)
         .join(
             LifeLinkProfile,
             LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id),
         )
-        .where(
-            DonorRow.id.in_(payload.donor_ids),
-            LifeLinkProfile.can_donate.is_(False),
-        )
+        .where(DonorRow.id.in_(payload.donor_ids))
+        .order_by(LifeLinkProfile.user_id)
+        .with_for_update(of=LifeLinkProfile)
     )).all())
+    disabled_donors = [
+        donor_id for donor_id, can_donate in donor_capabilities if not can_donate
+    ]
     if disabled_donors:
         raise HTTPException(
             status_code=409,
