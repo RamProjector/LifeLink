@@ -7,7 +7,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -207,14 +206,14 @@ class DonorMapPrivacyUiTest {
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("toggle-donor-map-view").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-map-area-list").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("toggle-donor-map-view").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("donor-map-area-list").assertCountEquals(0)
         composeRule.onNodeWithTag("matched-donors-map-strip").assertIsDisplayed()
         composeRule.onNodeWithTag("matched-donor-map-donor-1").performClick()
         composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
         composeRule.onNodeWithTag("matched-donor-message")
             .assertIsDisplayed()
-            .assertIsEnabled()
+            .assert(!SemanticsMatcher.keyIsDefined(SemanticsProperties.Disabled))
             .performClick()
         composeRule.runOnIdle {
             assertEquals("donor-1", requestedDonorId)
