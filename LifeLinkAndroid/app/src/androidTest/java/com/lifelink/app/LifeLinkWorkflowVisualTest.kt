@@ -401,6 +401,7 @@ open class LifeLinkWorkflowVisualTest {
         render()
         composeRule.onNodeWithText("Create emergency request").performScrollTo().performClick()
         assertVisible("Blood need")
+        composeRule.onNodeWithTag("emergency-request-bottom-actions").assertIsDisplayed()
         capture("request-form")
     }
 
