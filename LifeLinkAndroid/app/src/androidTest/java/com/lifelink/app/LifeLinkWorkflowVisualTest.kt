@@ -42,6 +42,7 @@ import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorProfileMe
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
@@ -173,6 +174,29 @@ open class LifeLinkWorkflowVisualTest {
         composeRule.onNodeWithTag("capture-donor-gps").assertIsDisplayed()
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Latitude").fetchSemanticsNodes().isEmpty())
         org.junit.Assert.assertTrue(composeRule.onAllNodesWithText("Longitude").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("donor-save").performScrollTo().assertIsNotEnabled()
+    }
+
+    @Test
+    fun donorServiceRadiusOutsideSupportedRangeIsShownAsInvalid() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme(themeMode = testTheme) {
+                    BecomeDonorScreen(
+                        state = BecomeDonorUiState(
+                            loading = false,
+                            draft = DonorProfileMe(serviceRadiusKm = 501),
+                        ),
+                        onAction = {},
+                        onBack = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("donor-service-radius").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a whole number from 1 to 500 km.").assertIsDisplayed()
         composeRule.onNodeWithTag("donor-save").performScrollTo().assertIsNotEnabled()
     }
 
