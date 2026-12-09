@@ -1520,6 +1520,9 @@ async def manual_broadcast_postgres(
         raise HTTPException(status_code=404, detail="Request not found")
     if principal.subject != "development-user" and principal.subject != record.payload.requester_id:
         raise HTTPException(status_code=403, detail="Not allowed to broadcast this request")
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
     await enforce_rate_limit(f"manual-broadcast:{principal.subject}", 5, 300)
     try:
         record = await store.set_manual_broadcast_async(request_id, audit_actor_id=principal.subject)
@@ -1681,6 +1684,9 @@ async def edit_pending_emergency_request(
         raise HTTPException(status_code=404, detail="Request not found")
     if existing.payload.requester_id != principal.subject:
         raise HTTPException(status_code=403, detail="Not allowed to edit this request")
+    await _require_profile_capability(
+        session, principal.subject, "can_request", detail="Requesting is disabled for this account"
+    )
 
     row = await session.scalar(
         select(EmergencyRequestRow)
