@@ -31,6 +31,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -78,11 +79,11 @@ fun MatchedDonorProfileScreen(
             onRequestChat?.let { requestChat ->
                 Button(
                     onClick = requestChat,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().testTag("matched-donor-message"),
                     contentPadding = PaddingValues(vertical = 14.dp),
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null)
-                    Text("Request chat", Modifier.padding(start = 8.dp))
+                    Text("Message donor", Modifier.padding(start = 8.dp))
                 }
             }
             OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
