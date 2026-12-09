@@ -140,7 +140,6 @@ private fun NoActiveRequestScreen(onBack: () -> Unit) {
                 )
                 Spacer(Modifier.size(20.dp))
                 Button(onClick = onBack) { Text("Return to Home") }
-
             }
         }
     }
