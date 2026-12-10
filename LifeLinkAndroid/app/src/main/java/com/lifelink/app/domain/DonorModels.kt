@@ -29,6 +29,14 @@ data class DonorProfile(
             serviceRadiusKm in 1..100
 }
 
+data class DonorRequestLocation(
+    val requestId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val precisionMeters: Int,
+    val source: String,
+)
+
 data class DonorRequest(
     val requestId: String,
     val bloodType: String,
@@ -47,4 +55,6 @@ interface DonorRepository {
     suspend fun setAvailability(availability: DonorAvailability)
     suspend fun refresh()
     suspend fun respond(requestId: String, response: DonorResponse): Result<Unit>
+    suspend fun getRequestLocation(requestId: String): Result<DonorRequestLocation> =
+        Result.failure(UnsupportedOperationException("Request location is not supported by this repository."))
 }
