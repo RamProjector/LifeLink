@@ -13,10 +13,25 @@ import com.lifelink.app.domain.DonorMapArea
 import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val HTTP_NOT_FOUND = 404
+
+/**
+ * Converts ordinary repository failures into [Result] without swallowing coroutine cancellation.
+ * Cancellation must propagate so navigation and lifecycle changes can stop obsolete network work.
+ */
+internal suspend inline fun <T> runCatchingCancellable(crossinline block: suspend () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (failure: Exception) {
+        Result.failure(failure)
+    }
+
 
 /**
  * Remote-only repository for the privacy features. Nothing here caches exact
@@ -28,7 +43,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun donorMap(): Result<DonorMap> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.donorMap()
                 check(response.isSuccessful) { "Donor map could not be loaded (${response.code()})." }
                 val body = checkNotNull(response.body()) { "The server returned an empty donor map." }
@@ -57,7 +72,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         withContext(Dispatchers.IO) {
             runCatching {
                 val response = api.getDonorMapVisibility(donorId())
-                if (response.code() == HTTP_NOT_FOUND) return@runCatching null
+                if (response.code() == HTTP_NOT_FOUND) return@runCatchingCancellable null
                 check(response.isSuccessful) { "Map visibility could not be loaded (${response.code()})." }
                 val body = checkNotNull(response.body()) { "The server returned an empty visibility response." }
                 DonorMapVisibility(
