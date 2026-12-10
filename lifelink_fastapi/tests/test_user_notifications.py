@@ -1,6 +1,11 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+import pytest
 
 
 class FakeSession:
@@ -167,3 +172,82 @@ def test_notification_endpoints_always_scope_queries_to_authenticated_principal(
     asyncio.run(mark_all_user_notifications_read(session, principal))
     assert session.calls[-1][1] == {"recipient_user_id": "account-a"}
     assert "WHERE recipient_user_id = :recipient_user_id" in session.calls[-1][0]
+
+
+def test_notification_migrations_create_private_multi_recipient_inbox():
+    pgserver = pytest.importorskip("pgserver")
+    import asyncpg
+
+    sql_dir = Path(__file__).resolve().parents[1] / "sql"
+    migration_paths = [
+        sql_dir / "038_user_notifications.sql",
+        sql_dir / "039_user_notifications_recipient_key.sql",
+        sql_dir / "040_user_notifications_service_role_grants.sql",
+    ]
+
+    server = pgserver.get_server(tempfile.mkdtemp(prefix="lifelink-notification-pg-"))
+    host = parse_qs(urlsplit(server.get_uri()).query)["host"][0]
+
+    async def scenario():
+        connection = await asyncpg.connect(user="postgres", database="postgres", host=host)
+        try:
+            await connection.execute("CREATE ROLE anon")
+            await connection.execute("CREATE ROLE authenticated")
+            await connection.execute("CREATE ROLE service_role BYPASSRLS")
+            for migration_path in migration_paths:
+                await connection.execute(migration_path.read_text(encoding="utf-8"))
+
+            rls_enabled = await connection.fetchval(
+                "SELECT relrowsecurity FROM pg_class "
+                "WHERE oid = 'public.lifelink_user_notifications'::regclass"
+            )
+            assert rls_enabled is True
+
+            primary_key = await connection.fetchval(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'public.lifelink_user_notifications'::regclass "
+                "AND contype = 'p'"
+            )
+            assert primary_key == "PRIMARY KEY (recipient_user_id, id)"
+
+            await connection.execute(
+                "INSERT INTO public.lifelink_user_notifications "
+                "(id, recipient_user_id, event_type, event_key) "
+                "VALUES ($1, $2, $3, $4), ($1, $5, $3, $4)",
+                "message:shared-event",
+                "recipient-a",
+                "message",
+                "shared-event",
+                "recipient-b",
+            )
+            assert await connection.fetchval(
+                "SELECT count(*) FROM public.lifelink_user_notifications "
+                "WHERE id = 'message:shared-event'"
+            ) == 2
+
+            grants = await connection.fetch(
+                "SELECT grantee, privilege_type FROM information_schema.role_table_grants "
+                "WHERE table_schema = 'public' AND table_name = 'lifelink_user_notifications'"
+            )
+            grant_set = {(row["grantee"], row["privilege_type"]) for row in grants}
+            assert not any(grantee in {"anon", "authenticated"} for grantee, _ in grant_set)
+            assert {
+                (grantee, privilege)
+                for grantee, privilege in grant_set
+                if grantee == "service_role"
+            } == {
+                ("service_role", "SELECT"),
+                ("service_role", "INSERT"),
+                ("service_role", "UPDATE"),
+            }
+            assert await connection.fetchval(
+                "SELECT count(*) FROM pg_policies "
+                "WHERE schemaname = 'public' AND tablename = 'lifelink_user_notifications'"
+            ) == 0
+        finally:
+            await connection.close()
+
+    try:
+        asyncio.run(scenario())
+    finally:
+        server.cleanup()
