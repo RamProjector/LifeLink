@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import java.util.regex.Pattern
 
 private val emailPattern = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]{2,}$")
+private val e164PhonePattern = Regex("^\\+[1-9]\\d{7,14}$")
 
 // Password-strength scoring thresholds (see passwordStrength).
 private const val MIN_PASSWORD_LENGTH = 6
@@ -107,12 +108,17 @@ private fun passwordStrength(password: String): Int {
 fun AuthScreen(
     state: AuthState,
     onSignIn: (String, String) -> Unit,
-    onSignUp: (String, String) -> Unit,
+    onSignUp: (String, String, String, String) -> Unit,
     onPasswordReset: (String) -> Unit,
     onResendConfirmation: (String) -> Unit,
+    onStartPhoneVerification: (String) -> Unit,
+    onVerifyPhone: (String, String) -> Unit,
     onUpdatePassword: (String, String) -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var phoneCode by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var confirmPassword by rememberSaveable { mutableStateOf("") }
     var createAccount by rememberSaveable { mutableStateOf(false) }
@@ -129,6 +135,8 @@ fun AuthScreen(
     var legalDocument by remember { mutableStateOf<LegalDocument?>(null) }
     val focusManager = LocalFocusManager.current
     val busy = state is AuthState.Loading
+    val phoneVerification = state as? AuthState.PhoneVerificationRequired
+    val phoneVerificationMode = phoneVerification != null
     val resetReady = state is AuthState.PasswordResetReady
     val resetComplete = state is AuthState.PasswordResetComplete && !resetCompleteDismissed
     val isCreatingOrResettingPassword = resetReady || (createAccount && !recoveryMode)
@@ -136,6 +144,8 @@ fun AuthScreen(
     val isRegularSignIn = !createAccount && !recoveryMode && !resetReady
     val shouldShowForgotPassword = isRegularSignIn && !resetComplete
     val emailValid = emailPattern.matcher(email.trim()).matches()
+    val fullNameValid = fullName.trim().length in 2..160
+    val phoneValid = e164PhonePattern.matches(phone.trim())
     val passwordValid = password.length >= 6
     val passwordsMatch = !(createAccount || resetReady) || password == confirmPassword
     // Remind the user to accept the legal documents only once the rest of the form is otherwise valid.
@@ -154,6 +164,11 @@ fun AuthScreen(
     LaunchedEffect(state) {
         if (state !is AuthState.PasswordResetComplete) resetCompleteDismissed = false
     }
+    LaunchedEffect(phoneVerification?.phone) {
+        if (!phoneVerification?.phone.isNullOrBlank()) {
+            phone = phoneVerification?.phone.orEmpty()
+        }
+    }
 
     val submit = {
         if (resetReady) {
@@ -161,8 +176,8 @@ fun AuthScreen(
         } else if (recoveryMode) {
             onPasswordReset(email.trim())
         } else if (createAccount) {
-            onSignUp(email.trim(), password)
-        } else {
+            onSignUp(fullName.trim(), phone.trim(), email.trim(), password)
+        } else if (!phoneVerificationMode) {
             onSignIn(email.trim(), password)
         }
     }
@@ -244,8 +259,10 @@ fun AuthScreen(
                             "Your recovery link is confirmed. Enter and confirm your new password below."
                         } else if (recoveryMode) {
                             "We\u2019ll email a secure password-reset link."
+                        } else if (phoneVerificationMode) {
+                            "Verify your mobile number before continuing. LifeLink will not mark it verified until the SMS code is accepted."
                         } else if (createAccount) {
-                            "Use an email you can access. Check your inbox for a confirmation link."
+                            "Enter your name, email, and mobile number. You must verify both email and phone before using LifeLink."
                         } else {
                             "Use the email and password associated with your LifeLink account."
                         },
@@ -253,7 +270,7 @@ fun AuthScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    if (!resetReady && !resetComplete) {
+                    if (!phoneVerificationMode && !resetReady && !resetComplete) {
                         OutlinedTextField(
                             value = email,
                             onValueChange = { email = it },
@@ -295,7 +312,48 @@ fun AuthScreen(
                         )
                     }
 
-                    if ((!recoveryMode || resetReady) && !resetComplete) {
+                    if (createAccount && !phoneVerificationMode && !recoveryMode && !resetReady && !resetComplete) {
+                        OutlinedTextField(
+                            value = fullName,
+                            onValueChange = { fullName = it.take(160) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PersonFullName },
+                            label = { Text("Full name") },
+                            placeholder = { Text("Your first and last name") },
+                            singleLine = true,
+                            isError = fullName.isNotBlank() && !fullNameValid,
+                            supportingText = if (fullName.isNotBlank() && !fullNameValid) {
+                                { Text("Enter at least 2 characters.") }
+                            } else {
+                                null
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                        )
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it.filterNot(Char::isWhitespace).take(16) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.TelephoneNumber },
+                            label = { Text("Mobile number") },
+                            placeholder = { Text("+639171234567") },
+                            singleLine = true,
+                            isError = phone.isNotBlank() && !phoneValid,
+                            supportingText = {
+                                Text(
+                                    if (phone.isBlank() || phoneValid) {
+                                        "Use international format starting with +, for example +63."
+                                    } else {
+                                        "Enter a valid international number, such as +639171234567."
+                                    },
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
+                            keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
+                        )
+                    }
+
+                    if (!phoneVerificationMode && (!recoveryMode || resetReady) && !resetComplete) {
                         PasswordField(
                             value = password,
                             onValueChange = { password = it },
@@ -361,7 +419,7 @@ fun AuthScreen(
                         )
                     }
 
-                    if (createAccount && !recoveryMode && !resetReady) {
+                    if (createAccount && !phoneVerificationMode && !recoveryMode && !resetReady) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier =
@@ -444,13 +502,16 @@ fun AuthScreen(
                             )
                         AuthState.EmailConfirmationRequired ->
                             MessageCard(
-                                "Account created. Check your inbox and click the confirmation link, then choose Sign in.",
+                                "Supabase accepted the signup request, but that does not confirm email delivery. Check your inbox and spam folder. If no message arrives, use Resend confirmation; do not keep creating duplicate accounts.",
                                 isError = false,
                             )
+                        is AuthState.PhoneVerificationRequired -> state.message?.let {
+                            MessageCard(it, isError = state.isError)
+                        }
                         else -> Unit
                     }
 
-                    if (!resetComplete) {
+                    if (!resetComplete && !phoneVerificationMode) {
                         Button(
                             onClick = submit,
                             enabled = canSubmit,
@@ -485,7 +546,55 @@ fun AuthScreen(
                         }
                     }
 
-                    if (shouldShowForgotPassword) {
+                    if (phoneVerification != null) {
+                        Text(
+                            "Verify your phone number",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.semantics { heading() },
+                        )
+                        OutlinedTextField(
+                            value = phone,
+                            onValueChange = { phone = it.filterNot(Char::isWhitespace).take(16) },
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text("Mobile number") },
+                            placeholder = { Text("+639171234567") },
+                            singleLine = true,
+                            isError = phone.isNotBlank() && !phoneValid,
+                            supportingText = {
+                                Text("Use international format. The number is not verified until the code is accepted.")
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        )
+                        Button(
+                            onClick = { onStartPhoneVerification(phone.trim()) },
+                            enabled = phoneValid && !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (phoneVerification.codeSent) "Resend SMS code" else "Send SMS code")
+                        }
+                        if (phoneVerification.codeSent) {
+                            OutlinedTextField(
+                                value = phoneCode,
+                                onValueChange = { phoneCode = it.filter(Char::isDigit).take(10) },
+                                enabled = !busy,
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("SMS verification code") },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                            )
+                            Button(
+                                onClick = { onVerifyPhone(phone.trim(), phoneCode.trim()) },
+                                enabled = phoneVerification.codeSent && phoneCode.length in 4..10 && !busy,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Verify phone")
+                            }
+                        }
+                    }
+
+                    if (!phoneVerificationMode && shouldShowForgotPassword) {
                         TextButton(onClick = { recoveryMode = true }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
                             Text("Forgot password?")
                         }
@@ -498,7 +607,10 @@ fun AuthScreen(
                             confirmPassword = ""
                         }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Back to sign in") }
                     }
-                    if (state is AuthState.EmailConfirmationRequired) {
+                    if (
+                        state is AuthState.EmailConfirmationRequired ||
+                        (createAccount && !recoveryMode && state is AuthState.Message)
+                    ) {
                         OutlinedButton(
                             onClick = { onResendConfirmation(email.trim()) },
                             enabled =
@@ -507,7 +619,7 @@ fun AuthScreen(
                         ) { Text("Resend confirmation email") }
                     }
                 }
-                if (!recoveryMode && !resetReady && !resetComplete) {
+                if (!phoneVerificationMode && !recoveryMode && !resetReady && !resetComplete) {
                     TextButton(
                         onClick = {
                             createAccount = !createAccount
