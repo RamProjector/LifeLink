@@ -710,8 +710,9 @@ class EmergencyRequestViewModel(
             is SubmitResult.OfflineQueued -> _uiState.update { it.copy(submission = SubmissionState.QueuedOffline(result.draftId)) }
             is SubmitResult.Error -> {
                 if (result.conflict) {
-                    // The server is authoritative for active-request conflicts.
-                    // Refresh persisted history before the user returns to Home.
+                    // A terminal local snapshot can be stale. Let the server's
+                    // refreshed history determine whether an active request exists.
+                    _uiState.update { it.copy(activeRequest = null, historyError = null) }
                     refreshHistory()
                 }
                 _uiState.update {
