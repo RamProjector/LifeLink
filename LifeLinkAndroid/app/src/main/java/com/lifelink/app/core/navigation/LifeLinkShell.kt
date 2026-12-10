@@ -246,6 +246,25 @@ fun LifeLinkShell(
     }
     var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
     var donorSelectedTab by rememberSaveable(accountUserId) { mutableStateOf("HOME") }
+    LaunchedEffect(role, accountUserId) {
+        if (role == UserRole.DONOR) {
+            // Donor mode opens its real Home destination, not the requester shell's
+            // summary card or a separate dashboard landing page.
+            showStart = false
+            tab = ShellTab.HOME
+            donorSelectedTab = "HOME"
+            showRequest = false
+            showActive = false
+            showBecomeDonor = false
+            showNotifications = false
+            showConversation = false
+            showDonor = true
+        } else {
+            showDonor = false
+            donorSelectedTab = "HOME"
+            tab = ShellTab.HOME
+        }
+    }
     val markWelcomeSeen = {
         if (accountUserId.isNotBlank()) welcomePrefs.edit().putBoolean("seen_$accountUserId", true).apply()
         showStart = false
@@ -256,6 +275,7 @@ fun LifeLinkShell(
             donorSelectedTab = "REQUESTS"
             showDonor = true
         } else {
+            showDonor = false
             tab = destination
         }
     }
@@ -263,6 +283,7 @@ fun LifeLinkShell(
     // notification, or conversation flag from masking the donor workspace.
     val openDonorWorkspace = {
         markWelcomeSeen()
+        donorSelectedTab = "HOME"
         showRequest = false
         showActive = false
         showBecomeDonor = false
@@ -376,9 +397,12 @@ fun LifeLinkShell(
             onAction = onAction,
             onBack = { showActive = false },
             onReviewContacts = {
+                // Donor discovery belongs on the GPS map. The active-request screen
+                // remains the place for request-scoped contact management.
                 onAction(EmergencyRequestAction.ShowContactResults(activeRequestId))
                 showActive = false
-                showRequest = true
+                showRequest = false
+                tab = ShellTab.MAP
             },
         )
         return
@@ -393,12 +417,12 @@ fun LifeLinkShell(
         return
     }
     if (showDonor) {
-        BackHandler { showDonor = false }
+        BackHandler { donorSelectedTab = "HOME" }
         screenStateHolder.SaveableStateProvider("donor-workspace") {
             DonorScreen(
                 state = donorState,
                 onAction = onDonorAction,
-                onBack = { showDonor = false },
+                onBack = { donorSelectedTab = "HOME" },
                 onOpenConversation = openDonorConversation,
                 selectedTabKey = donorSelectedTab,
                 onSelectedTabKeyChange = { donorSelectedTab = it },
@@ -727,24 +751,7 @@ private fun RequestsContent(
                 }
             }
             item {
-                if (state.step == com.lifelink.app.domain.RequestStep.RESULTS &&
-                    state.submission is com.lifelink.app.feature.emergencyrequest.SubmissionState.Matching
-                ) {
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                "Matching results ready",
-                                style = MaterialTheme.typography.titleLarge,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                            Text("Review nearby donors and choose who to contact.")
-                            Button(
-                                onClick = onOpen,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                            ) { Text("Open matching results") }
-                        }
-                    }
-                } else if (state.activeRequest != null) {
+                if (state.activeRequest != null) {
                     ActiveRequestSummary(state, onActive)
                 } else {
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
