@@ -115,6 +115,10 @@ def _verify_supabase_token(token: str) -> Principal:
         email=claims.get("email"),
         role=app_metadata.get("role") or user_metadata.get("role"),
         email_verified=not _claim_says_unverified(claims) if _has_verification_claim(claims) else None,
+        phone_verification_required=(
+            app_metadata.get("lifelink_phone_verification_required") is True
+            or bool(claims.get("phone"))
+        ),
         session_id=claims.get("session_id") if isinstance(claims.get("session_id"), str) else None,
         session_expires_at=datetime.fromtimestamp(claims["exp"], timezone.utc)
         if isinstance(claims.get("exp"), (int, float)) else None,
@@ -202,6 +206,20 @@ async def get_active_postgres_principal(
             detail="Session context is missing. Sign in again to establish a secure session.",
             headers={"WWW-Authenticate": "Bearer"},
         )
+
+    if principal.phone_verification_required:
+        phone_result = await session.execute(
+            text(
+                "SELECT phone_confirmed_at IS NOT NULL "
+                "FROM auth.users WHERE id::varchar = CAST(:user_id AS varchar)"
+            ),
+            {"user_id": principal.subject},
+        )
+        if phone_result.scalar_one_or_none() is not True:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Phone number is not verified",
+            )
 
     now = datetime.now(timezone.utc)
     result = await session.execute(
