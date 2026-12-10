@@ -130,7 +130,6 @@ fun DonorScreen(
             showAppSettings = false
         }
         if (wasSaving && !state.saving) {
-            locationCapturedAtElapsedRealtime = null
             locationMessage = null
             showAppSettings = false
         }
