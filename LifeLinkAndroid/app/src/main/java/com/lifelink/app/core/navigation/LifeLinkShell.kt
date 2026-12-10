@@ -360,7 +360,6 @@ fun LifeLinkShell(
                 showRequest = false
                 tab = ShellTab.HOME
             },
-            onOpenConversation = openConversation,
         )
         return
     }
@@ -504,7 +503,6 @@ fun LifeLinkShell(
                                         role = role,
                                         onCreate = { showRequest = true },
                                         onActive = { showActive = true },
-                                        onDonor = openDonorWorkspace,
                                         updates = updates,
                                         onRequests = { tab = ShellTab.REQUESTS },
                                         onDonorAction = onDonorAction,
@@ -529,9 +527,7 @@ fun LifeLinkShell(
                                             embeddedInShell = true,
                                         )
                                     } else {
-                                        RequestsContent(state, onAction = onAction, onCreate = { showRequest = true }, onOpen = {
-                                            showRequest = true
-                                        }, onActive = { showActive = true })
+                                        RequestsContent(state, onAction = onAction, onCreate = { showRequest = true }, onActive = { showActive = true })
                                     }
                                 ShellTab.MAP ->
                                     DonorMapScreen(
@@ -666,7 +662,6 @@ private fun RequestsContent(
     state: EmergencyRequestUiState,
     onAction: (EmergencyRequestAction) -> Unit,
     onCreate: () -> Unit,
-    onOpen: () -> Unit,
     onActive: () -> Unit,
 ) {
     var selectedRequest by remember { mutableStateOf<RequestHistoryItem?>(null) }
@@ -1191,7 +1186,6 @@ private fun HomeContent(
     role: UserRole,
     onCreate: () -> Unit,
     onActive: () -> Unit,
-    onDonor: () -> Unit,
     updates: List<UpdateItem>,
     onRequests: () -> Unit,
     onOpenUpdate: (UpdateItem) -> Unit,
