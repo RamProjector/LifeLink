@@ -120,6 +120,7 @@ fun LifeLinkApp(state: EmergencyRequestUiState, onAction: (EmergencyRequestActio
  * [onExit] leaves the flow; [onOpenConversation] opens a contacted donor conversation
  * using the request ID and donor ID supplied by the contact card.
  */
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EmergencyRequestScreen(

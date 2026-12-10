@@ -527,7 +527,12 @@ fun LifeLinkShell(
                                             embeddedInShell = true,
                                         )
                                     } else {
-                                        RequestsContent(state, onAction = onAction, onCreate = { showRequest = true }, onActive = { showActive = true })
+                                        RequestsContent(
+                                            state,
+                                            onAction = onAction,
+                                            onCreate = { showRequest = true },
+                                            onActive = { showActive = true },
+                                        )
                                     }
                                 ShellTab.MAP ->
                                     DonorMapScreen(
