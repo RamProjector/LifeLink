@@ -97,6 +97,7 @@ class ConversationOut(BaseModel):
     participant_name: str = "LifeLink participant"
     last_message_at: datetime | None = None
     created_at: datetime
+    last_message_preview: str | None = None
 
 
 class MessageIn(BaseModel):
