@@ -32,6 +32,27 @@ class ConversationUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    fun conversationUsesTheSelectedLightThemeSurface() {
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1"),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val surface = composeRule.onNodeWithTag("conversation-screen-surface").fetchSemanticsNode()
+        assertTrue(surface.boundsInRoot.width > 0f)
+        assertTrue(surface.boundsInRoot.height > 0f)
+    }
+
+    @Test
     fun messageComposerDisablesSendForBlankDraft() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
