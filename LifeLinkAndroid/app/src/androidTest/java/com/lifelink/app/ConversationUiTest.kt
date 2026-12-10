@@ -194,6 +194,7 @@ class ConversationUiTest {
             bubbleWidth < rootWidth * 0.9f,
         )
     }
+
     @Test
     fun incomingMessageDoesNotPullReaderAwayFromOlderMessages() {
         val messages = mutableStateListOf<ChatMessage>().apply {
@@ -266,7 +267,25 @@ class ConversationUiTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithContentDescription("Save message").assertExists()
+        val actions = mutableStateListOf<PrivacyAction>()
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1", messages = listOf(message)),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = { actions.add(it) },
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Save message").performClick()
+        composeRule.runOnIdle {
+            assertTrue(actions.contains(PrivacyAction.ToggleSavedMessage("message-save")))
+        }
     }
 
 }
