@@ -524,7 +524,7 @@ def test_matched_donor_can_view_shared_request_location_and_access_is_audited(pg
             "latitude": 11.2433,
             "longitude": 125.0,
             "precision_meters": 100,
-            "source": "gps",
+            "source": "unknown",
         }
 
         # A different account cannot impersonate the matched donor.
