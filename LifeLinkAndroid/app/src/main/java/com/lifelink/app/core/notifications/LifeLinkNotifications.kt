@@ -3,6 +3,8 @@ package com.lifelink.app.core.notifications
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.media.AudioAttributes
+import android.provider.Settings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -35,7 +37,9 @@ internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Lo
 }
 
 object LifeLinkNotifications {
-    const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests"
+    // A new ID is required because Android keeps the sound/importance settings of
+    // an existing channel and ignores attempts to change them after creation.
+    const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -46,6 +50,13 @@ object LifeLinkNotifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Time-sensitive updates from LifeLink"
+                setSound(
+                    Settings.System.DEFAULT_NOTIFICATION_URI,
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
                 enableVibration(true)
             },
         )
