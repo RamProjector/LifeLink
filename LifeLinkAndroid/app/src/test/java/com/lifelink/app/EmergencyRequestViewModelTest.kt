@@ -198,11 +198,22 @@ class EmergencyRequestViewModelTest {
     }
 
     @Test
-    fun active_request_blocks_a_second_submission_before_network_call() = runTest {
-        val repository = FakeRepository().apply {
+    fun server_active_request_conflict_refreshes_persisted_history() = runTest {
+        val repository = FakeRepository(
+            SubmitResult.Error(
+                "You already have an active request. Manage it before starting another request.",
+                conflict = true,
+            ),
+        ).apply {
             activeRequest = ActiveRequestSnapshot(
                 "already-active",
                 com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+            )
+            history = listOf(
+                RequestHistoryItem(
+                    "already-active",
+                    com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+                ),
             )
         }
         val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
@@ -223,7 +234,9 @@ class EmergencyRequestViewModelTest {
         viewModel.onAction(EmergencyRequestAction.Submit)
         advanceUntilIdle()
 
-        assertEquals(0, repository.submitCalls)
+        assertEquals(1, repository.submitCalls)
+        assertEquals(1, repository.historyRefreshCalls)
+        assertTrue(viewModel.uiState.value.hasActiveRequest)
         val error = viewModel.uiState.value.submission as SubmissionState.Error
         assertTrue(error.message.contains("already have an active request"))
     }
