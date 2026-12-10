@@ -134,7 +134,7 @@ fun EmergencyRequestScreen(
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val handleBack = {
-        if (state.step == RequestStep.BLOOD_NEED || state.step == RequestStep.RESULTS) {
+        if (state.step == RequestStep.BLOOD_NEED) {
             onExit()
         } else {
             onAction(EmergencyRequestAction.Back)
@@ -166,6 +166,16 @@ fun EmergencyRequestScreen(
             }
         }
         if (state.contactRequestSent) snackbarHostState.showSnackbar("Contact request sent")
+    }
+    LaunchedEffect(state.submission) {
+        // Only a server-confirmed persisted request returns to Home. Offline-queued,
+        // uncertain, and failed submissions remain visible in this flow.
+        if (state.submission is SubmissionState.Matching ||
+            state.submission is SubmissionState.ManualFallback
+        ) {
+            onAction(EmergencyRequestAction.SubmissionHandled)
+            onExit()
+        }
     }
     LaunchedEffect(state.draftSavedManually) {
         if (state.draftSavedManually) {
@@ -199,14 +209,12 @@ fun EmergencyRequestScreen(
             )
         },
         bottomBar = {
-            if (state.step != RequestStep.RESULTS) {
-                BottomBar(
+            BottomBar(
                     state = state,
                     onContinue = { onAction(EmergencyRequestAction.Continue) },
                     onSubmit = { onAction(EmergencyRequestAction.Submit) },
                     onSave = { onAction(EmergencyRequestAction.SaveDraft) },
                 )
-            }
         },
         snackbarHost = {
             SnackbarHost(
@@ -241,20 +249,8 @@ fun EmergencyRequestScreen(
                                 nearbyFacilitiesError = state.nearbyFacilitiesError,
                                 onAction = onAction,
                             )
-                        RequestStep.CONTACT -> ContactStep(state.draft, onAction)
                         RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
-                        RequestStep.RESULTS -> DonorPicker(state, onAction, onOpenConversation)
                     }
-                }
-                if (state.step == RequestStep.RESULTS) {
-                    item {
-                        TextButton(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-                            Text("Back to Home")
-                        }
-                    }
-                }
-                if (state.step != RequestStep.RESULTS && state.discoveredDonors.isNotEmpty()) {
-                    item { DonorPicker(state, onAction, onOpenConversation) }
                 }
             }
         }
@@ -939,7 +935,7 @@ private fun LocationStep(
             if (result.resultCode == Activity.RESULT_OK) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location services remain off. You can choose a point on the map or enter coordinates manually."
+                locationMessage = "Location services remain off. You can choose a point on the map or choose a point on the map."
             }
         }
     val appSettingsLauncher =
@@ -951,8 +947,6 @@ private fun LocationStep(
                 locationMessage = "Location access is still off. You can choose a point on the map or enter coordinates manually."
             }
         }
-    var manualLatitude by remember { mutableStateOf(draft.requesterLatitude?.toString().orEmpty()) }
-    var manualLongitude by remember { mutableStateOf(draft.requesterLongitude?.toString().orEmpty()) }
     val locationPermissionLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -1008,13 +1002,13 @@ private fun LocationStep(
                         }
                         LocationCaptureResult.TimedOut ->
                             locationMessage = "No recent GPS fix was available before the request timed out. " +
-                                "Try again or choose a location manually."
+                                "Try again or move the pin on the map."
                         LocationCaptureResult.InvalidFix ->
                             locationMessage = "The device returned an invalid location or accuracy reading. " +
                                 "Choose a point on the map or enter coordinates manually."
                         LocationCaptureResult.PermissionDenied -> {
                             refreshLocationPermissionState()
-                            locationMessage = "Location permission was denied or revoked. Grant access or choose a point manually."
+                            locationMessage = "Location permission was denied or revoked. Grant access or move the pin on the map."
                         }
                         LocationCaptureResult.Unavailable ->
                             locationMessage = "The location service could not complete the request. " +
@@ -1073,37 +1067,51 @@ private fun LocationStep(
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                if (hasLocationPermission) {
-                    locationCaptureRequest++
-                } else {
-                    locationPermissionLauncher.launch(
-                        arrayOf(
-                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = {
+                    if (hasLocationPermission) {
+                        locationCaptureRequest++
+                    } else {
+                        locationPermissionLauncher.launch(
+                            arrayOf(
+                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                            ),
+                        )
+                    }
+                },
+            ) { Text(if (draft.requesterLatitude == null) "Use my location" else "Recenter") }
+            OutlinedButton(
+                modifier = Modifier.weight(1f),
+                onClick = { fullMapVisible = true },
+            ) { Text("Expand map") }
+        }
+        Text("Move the pin to adjust the approximate request area.", fontWeight = FontWeight.SemiBold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            LocationMapPicker(
+                draft = draft,
+                onLocationSelected = { latitude, longitude ->
+                    onAction(
+                        EmergencyRequestAction.SetGpsLocation(
+                            latitude,
+                            longitude,
+                            500,
+                            source = RequestLocationSource.MANUAL_PIN,
                         ),
                     )
-                }
-            },
-        ) { Text(if (draft.requesterLatitude == null) "Show my location" else "Show my location again") }
-        Text("Choose a point", fontWeight = FontWeight.SemiBold)
-        LocationMapPicker(
-            draft = draft,
-            onLocationSelected = { latitude, longitude ->
-                onAction(
-                    EmergencyRequestAction.SetGpsLocation(
-                        latitude,
-                        longitude,
-                        500,
-                        source = RequestLocationSource.MANUAL_PIN,
-                    ),
-                )
-            },
-            recenterRequest = locationCaptureRequest,
-            modifier = Modifier.height(260.dp),
-        )
+                },
+                recenterRequest = locationCaptureRequest,
+                modifier = Modifier.height(220.dp).padding(4.dp),
+            )
+        }
         if (draft.requesterLatitude != null && draft.requesterLongitude != null) {
             Text(
                 "$locationSource · reported accuracy about ${draft.locationPrecisionMeters} m",
@@ -1132,54 +1140,6 @@ private fun LocationStep(
                 },
             )
         }
-        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { fullMapVisible = true }) {
-            Text("Open full map")
-        }
-        Text("Or enter coordinates", fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedTextField(
-                value = manualLatitude,
-                onValueChange = { manualLatitude = it },
-                modifier = Modifier.weight(1f),
-                label = { Text("Latitude") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-            OutlinedTextField(
-                value = manualLongitude,
-                onValueChange = { manualLongitude = it },
-                modifier = Modifier.weight(1f),
-                label = { Text("Longitude") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            )
-        }
-        OutlinedButton(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                val latitude = manualLatitude.toDoubleOrNull()
-                val longitude = manualLongitude.toDoubleOrNull()
-                when {
-                    manualLatitude.isBlank() || manualLongitude.isBlank() ->
-                        locationMessage = "Enter both a latitude and a longitude, or choose a point on the map."
-                    latitude == null || longitude == null ->
-                        locationMessage = "Use decimal numbers, for example 14.5995 and 120.9842."
-                    latitude !in -90.0..90.0 || longitude !in -180.0..180.0 ->
-                        locationMessage = "Latitude must be between -90 and 90, and longitude between -180 and 180."
-                    else -> {
-                        onAction(
-                            EmergencyRequestAction.SetGpsLocation(
-                                latitude,
-                                longitude,
-                                500,
-                                source = RequestLocationSource.MANUAL_COORDINATES,
-                            ),
-                        )
-                        locationMessage = "Approximate location set from your coordinates."
-                    }
-                }
-            },
-        ) { Text("Use this approximate location") }
         Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
@@ -1238,41 +1198,6 @@ private fun LocationStep(
     }
 }
 
-/** Edits contact preferences and the genuine-request and sharing-consent confirmations. */
-@Composable private fun ContactStep(draft: EmergencyRequestDraft, onAction: (EmergencyRequestAction) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Heading("Contact preferences", "Choose how an accepting donor can reach you.")
-        Text("Preferred contact", fontWeight = FontWeight.SemiBold)
-        ContactMethod.entries.forEach { method ->
-            SelectableRow(method.label, draft.contactMethod == method) {
-                onAction(EmergencyRequestAction.UpdateDraft { it.copy(contactMethod = method) })
-            }
-        }
-        CheckRow(draft.genuineRequestConfirmed, "I confirm this is a genuine blood request.") { checked ->
-            onAction(
-                EmergencyRequestAction.UpdateDraft { draftValue ->
-                    draftValue.copy(genuineRequestConfirmed = checked)
-                },
-            )
-        }
-        CheckRow(
-            draft.sharingConsentConfirmed,
-            "I agree to share the listed request details with potential donors for this request.",
-        ) { checked ->
-            onAction(
-                EmergencyRequestAction.UpdateDraft { draftValue ->
-                    draftValue.copy(sharingConsentConfirmed = checked)
-                },
-            )
-        }
-        Text(
-            "A licensed facility remains responsible for eligibility, screening, and care.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-    }
-}
-
 /** Summarizes the request draft with edit actions and an optional matching preference. */
 @Composable private fun ReviewStep(draft: EmergencyRequestDraft, onAction: (EmergencyRequestAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -1311,7 +1236,23 @@ private fun LocationStep(
         )
         Summary("Urgency", "${draft.urgency.label} · ${draft.urgency.description}", 1, onAction)
         Summary("Request location", locationSummary(draft), 2, onAction)
-        Summary("Contact", draft.contactMethod.label, 3, onAction)
+        CheckRow(
+            checked = draft.genuineRequestConfirmed,
+            label = "I confirm this is a genuine blood request.",
+        ) { checked ->
+            onAction(EmergencyRequestAction.UpdateDraft { it.copy(genuineRequestConfirmed = checked) })
+        }
+        CheckRow(
+            checked = draft.sharingConsentConfirmed,
+            label = "I agree to share the listed request details with eligible donors for this request.",
+        ) { checked ->
+            onAction(EmergencyRequestAction.UpdateDraft { it.copy(sharingConsentConfirmed = checked) })
+        }
+        Text(
+            "A licensed facility remains responsible for eligibility, screening, and care.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
         CheckRow(
             checked = draft.aiMatchingEnabled,
             label = "Use assisted donor ranking",
