@@ -2,6 +2,7 @@ package com.lifelink.app.feature.privacy
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -164,9 +167,23 @@ private fun ConversationContactShareEffect(
 }
 
 @Composable
-private fun ConversationAutoScrollEffect(messages: List<ChatMessage>, listState: LazyListState) {
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex)
+private fun ConversationAutoScrollEffect(
+    conversationId: String?,
+    messages: List<ChatMessage>,
+    listState: LazyListState,
+) {
+    var didInitialScroll by remember(conversationId) { mutableStateOf(false) }
+    LaunchedEffect(conversationId, messages.size, messages.lastOrNull()?.messageId) {
+        if (messages.isEmpty()) return@LaunchedEffect
+        if (!didInitialScroll) {
+            listState.scrollToItem(messages.lastIndex)
+            didInitialScroll = true
+            return@LaunchedEffect
+        }
+        val layout = listState.layoutInfo
+        val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+        val readerIsNearBottom = lastVisibleIndex >= layout.totalItemsCount - 2
+        if (readerIsNearBottom) listState.animateScrollToItem(messages.lastIndex)
     }
 }
 
@@ -240,7 +257,7 @@ fun ConversationScreen(
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
-    ConversationAutoScrollEffect(state.messages, listState)
+    ConversationAutoScrollEffect(state.conversationId, state.messages, listState)
 
     Surface(
         modifier = Modifier.fillMaxSize().testTag("conversation-screen-surface"),
@@ -256,10 +273,13 @@ fun ConversationScreen(
                     .imePadding()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onBack, modifier = Modifier.testTag("conversation-back")) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             if (participantName.isNotBlank()) "Chat with $participantName" else "Chat with $participantRole",
@@ -275,9 +295,6 @@ fun ConversationScreen(
                     }
                     IconButton(onClick = { showConversationOptions = true }, enabled = chatReady) {
                         Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
-                    }
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 }
                 state.message?.let {
@@ -483,8 +500,9 @@ private fun ConversationOptionsDialog(
 @Composable
 private fun ConversationMessagesList(params: ConversationMessagesListParams) {
     LazyColumn(
-        params.modifier,
+        params.modifier.testTag("conversation-message-list"),
         state = params.listState,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         conversationStatusItems(params.state)
@@ -552,16 +570,12 @@ private fun LazyListScope.conversationMessageItems(
         val mine = message.senderId == currentUserId
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
             MessageBubble(
-                message,
-                mine,
+                message = message,
+                mine = mine,
                 deliveryStatus = if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
+                onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
+                saveActionEnabled = chatReady,
             )
-            TextButton(
-                onClick = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
-                enabled = chatReady,
-            ) {
-                Text(if (message.isSaved) "Remove saved message" else "Save message")
-            }
         }
     }
 }
@@ -587,8 +601,11 @@ private fun MessageComposer(
             onValueChange = onDraftChange,
             enabled = enabled,
             modifier = Modifier.weight(1f),
-            label = { Text("Message") },
+            placeholder = { Text("Write a message…") },
             maxLines = 4,
+            minLines = 1,
+            shape = MaterialTheme.shapes.extraLarge,
+            modifier = Modifier.weight(1f).testTag("conversation-message-input"),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
         )
@@ -652,37 +669,52 @@ private fun ShareContactCard(
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage, mine: Boolean, deliveryStatus: String? = null) {
+private fun MessageBubble(
+    message: ChatMessage,
+    mine: Boolean,
+    deliveryStatus: String? = null,
+    onToggleSaved: () -> Unit,
+    saveActionEnabled: Boolean,
+) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
             modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 560.dp).testTag("conversation-message-bubble"),
-            colors =
-            CardDefaults.cardColors(
-                containerColor =
-                if (mine) {
-                    MaterialTheme.colorScheme.primaryContainer
-                } else {
-                    MaterialTheme.colorScheme.surfaceContainerLow
-                },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(
+                topStart = 18.dp,
+                topEnd = 18.dp,
+                bottomEnd = if (mine) 6.dp else 18.dp,
+                bottomStart = if (mine) 18.dp else 6.dp,
+            ),
+            colors = CardDefaults.cardColors(
+                containerColor = if (mine) MaterialTheme.colorScheme.primaryContainer
+                else MaterialTheme.colorScheme.surfaceContainerLow,
             ),
         ) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(message.body)
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        formatConversationTimestamp(message.createdAt),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    deliveryStatus?.let {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            it,
+                            formatConversationTimestamp(message.createdAt),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        deliveryStatus?.let {
+                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    IconButton(
+                        onClick = onToggleSaved,
+                        enabled = saveActionEnabled,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (message.isSaved) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                            contentDescription = if (message.isSaved) "Remove saved message" else "Save message",
                         )
                     }
                 }
