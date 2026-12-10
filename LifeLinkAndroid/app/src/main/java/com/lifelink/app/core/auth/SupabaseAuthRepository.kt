@@ -146,7 +146,10 @@ class SupabaseAuthRepository(
                 require(E164_PHONE_PATTERN.matches(normalizedPhone)) {
                     "Enter a phone number in international format, such as +639171234567."
                 }
-                require(code.length in 4..10 && code.all(Char::isDigit)) {
+                require(
+                    code.length in MIN_PHONE_OTP_LENGTH..MAX_PHONE_OTP_LENGTH &&
+                        code.all(Char::isDigit),
+                ) {
                     "Enter the verification code from your SMS."
                 }
                 if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
@@ -222,10 +225,7 @@ class SupabaseAuthRepository(
                     phone = user.phone?.takeIf { it.isNotBlank() }
                         ?: user.userMetadata?.get("phone_number").orEmpty(),
                     phoneLinked = !user.phone.isNullOrBlank(),
-                    phoneVerificationRequired =
-                        user.appMetadata?.get("lifelink_phone_verification_required")?.toString()?.equals("true", ignoreCase = true) == true ||
-                            !user.phone.isNullOrBlank() ||
-                            !user.userMetadata?.get("phone_number").isNullOrBlank(),
+                    phoneVerificationRequired = user.requiresPhoneVerification(),
                     phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                 ).also {
                     sessionStore.save(it)
@@ -498,12 +498,10 @@ class SupabaseAuthRepository(
                         userId = user.id,
                         email = user.email.orEmpty(),
                         displayName = user.userMetadata?.get("display_name").orEmpty(),
-                        phone = user.phone?.takeIf { it.isNotBlank() } ?: user.userMetadata?.get("phone_number").orEmpty(),
+                        phone = user.phone?.takeIf { it.isNotBlank() }
+                            ?: user.userMetadata?.get("phone_number").orEmpty(),
                         phoneLinked = !user.phone.isNullOrBlank(),
-                        phoneVerificationRequired =
-                        user.appMetadata?.get("lifelink_phone_verification_required")?.toString()?.equals("true", ignoreCase = true) == true ||
-                            !user.phone.isNullOrBlank() ||
-                            !user.userMetadata?.get("phone_number").isNullOrBlank(),
+                        phoneVerificationRequired = user.requiresPhoneVerification(),
                         phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                     )
                     sessionStore.save(newSession)
@@ -569,6 +567,8 @@ class SupabaseAuthRepository(
         const val EMAIL_CHANGE_FIRST_CONFIRMATION_MESSAGE =
             "Confirmation link accepted. Please proceed to confirm link sent to the other email"
         const val MIN_PASSWORD_LENGTH = 6
+        const val MIN_PHONE_OTP_LENGTH = 4
+        const val MAX_PHONE_OTP_LENGTH = 10
         val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
         val E164_PHONE_PATTERN = Regex("^\\+[1-9]\\d{7,14}$")
     }
@@ -713,3 +713,12 @@ data class SupabaseUser(
     @SerializedName("user_metadata") val userMetadata: Map<String, String>? = null,
     @SerializedName("app_metadata") val appMetadata: Map<String, Any>? = null,
 )
+
+private fun SupabaseUser.requiresPhoneVerification(): Boolean {
+    val serverRequired = appMetadata
+        ?.get("lifelink_phone_verification_required")
+        ?.toString()
+        ?.equals("true", ignoreCase = true) == true
+    return serverRequired || !phone.isNullOrBlank() ||
+        !userMetadata?.get("phone_number").isNullOrBlank()
+}
