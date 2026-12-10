@@ -95,7 +95,7 @@ class ConversationUiTest {
                         messages = listOf(sent),
                         lastSentMessage = sent,
                     ),
-                    requestId = "request-1",
+                    requestId = "req-1234",
                     donorId = "donor-1",
                     currentUserId = "requester-1",
                     participantName = "Alex Donor",
@@ -107,7 +107,7 @@ class ConversationUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Chat with Alex Donor").assertExists()
         composeRule.onNodeWithText("Sent").assertExists()
-        composeRule.onNodeWithText("Request #request-1").assertExists()
+        composeRule.onNodeWithText("Request #req-1234").assertExists()
     }
 
     @Test
