@@ -205,9 +205,11 @@ class EmergencyRequestViewModelTest {
                 conflict = true,
             ),
         ).apply {
+            // The cached active snapshot is terminal, but the server's
+            // conflict response is authoritative and its history still has an active request.
             activeRequest = ActiveRequestSnapshot(
                 "already-active",
-                com.lifelink.app.domain.ActiveRequestStatus.AWAITING_RESPONSES,
+                com.lifelink.app.domain.ActiveRequestStatus.CANCELLED,
             )
             history = listOf(
                 RequestHistoryItem(
@@ -236,6 +238,7 @@ class EmergencyRequestViewModelTest {
 
         assertEquals(1, repository.submitCalls)
         assertEquals(2, repository.historyRefreshCalls)
+        assertEquals(null, viewModel.uiState.value.activeRequest)
         assertTrue(viewModel.uiState.value.hasActiveRequest)
         val error = viewModel.uiState.value.submission as SubmissionState.Error
         assertTrue(error.message.contains("already have an active request"))
