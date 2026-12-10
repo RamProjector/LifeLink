@@ -74,6 +74,27 @@ class DonorRepositoryTest {
         assertEquals(1, server.requestCount)
     }
 
+    @Test fun fetches_request_location_through_the_authenticated_donor_route() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"request_id":"request-1","latitude":11.2433,"longitude":125.0,"precision_meters":100,"source":"gps"}""",
+            ),
+        )
+
+        val result = repository.getRequestLocation("request-1")
+
+        assertTrue(result.isSuccess)
+        val location = result.getOrThrow()
+        assertEquals("request-1", location.requestId)
+        assertEquals(11.2433, location.latitude, 0.000001)
+        assertEquals(125.0, location.longitude, 0.000001)
+        assertEquals(100, location.precisionMeters)
+        assertEquals("gps", location.source)
+        val request = server.takeRequest()
+        assertEquals("/v1/donors/alice/requests/request-1/location", request.path)
+        assertEquals("GET", request.method)
+    }
+
     private fun enqueueProfile() {
         server.enqueue(MockResponse().setBody("""{"donor_id":"alice","display_name":"Alice","blood_type":"O-","latitude":14.6,"longitude":121.0,"service_radius_km":10,"availability":"available","verified":false,"donor_note":"","preferred_contact_method":"in_app","profile_visible":true}"""))
     }
