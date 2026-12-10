@@ -577,7 +577,6 @@ fun LifeLinkShell(
                                         onThemeModeChange,
                                         onRequestPasswordReset,
                                         onSwitchRole,
-                                        onOpenDonor = openDonorWorkspace,
                                         onBecomeDonor = {
                                             showStart = false
                                             showBecomeDonor = true
@@ -1523,7 +1522,6 @@ private fun StartContent(
     onGetStarted: () -> Unit,
     onCreateRequest: () -> Unit,
     onOpenActiveRequest: () -> Unit,
-    onOpenDonor: () -> Unit,
 ) {
     Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
         Column(
@@ -1542,8 +1540,7 @@ private fun StartContent(
                 onGetStarted = onGetStarted,
                 onCreateRequest = onCreateRequest,
                 onOpenActiveRequest = onOpenActiveRequest,
-                onOpenDonor = onOpenDonor,
-            )
+                    )
         }
     }
 }
@@ -1609,7 +1606,6 @@ private fun StartActions(
     onGetStarted: () -> Unit,
     onCreateRequest: () -> Unit,
     onOpenActiveRequest: () -> Unit,
-    onOpenDonor: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (role == UserRole.REQUESTER && hasActiveRequest) {
@@ -1672,7 +1668,6 @@ private data class SettingsSectionBindings(
     val onThemeModeChange: (ThemeMode) -> Unit,
     val onRequestPasswordReset: ((String) -> Unit) -> Unit,
     val onSwitchRole: () -> Unit,
-    val onOpenDonor: () -> Unit,
     val onBecomeDonor: () -> Unit,
     val onSignOut: () -> Unit,
 )
@@ -1885,7 +1880,6 @@ private fun SettingsSectionContent(section: SettingsSection, bindings: SettingsS
             bindings.onRequestEmailChange,
             bindings.onChangePassword,
             bindings.onSwitchRole,
-            bindings.onOpenDonor,
             bindings.onBecomeDonor,
             bindings.onSignOut,
         )
