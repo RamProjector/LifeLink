@@ -936,6 +936,7 @@ class EmergencyRequestViewModel(
         }
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun openRequest(requestId: String) {
         refreshContacts(requestId)
         viewModelScope.launch {
