@@ -187,7 +187,7 @@ private fun ConversationAutoScrollEffect(messages: List<ChatMessage>, listState:
  * stay hidden until either participant explicitly shares them. [participantRole]
  * is resolved by the caller from the authenticated participant's request role.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 fun ConversationScreen(
     state: PrivacyUiState,
