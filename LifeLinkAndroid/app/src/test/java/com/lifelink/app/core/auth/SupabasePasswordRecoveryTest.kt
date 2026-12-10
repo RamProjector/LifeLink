@@ -385,7 +385,20 @@ class SupabasePasswordRecoveryTest {
     fun signInRestoresPendingPhoneFromSignupMetadataAndRequiresOtp() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"access_token":"access","refresh_token":"refresh","user":{"id":"alice","email":"alice@example.test","user_metadata":{"display_name":"Alice Example","phone_number":"+639171234567"}}}""",
+                """
+                    {
+                        "access_token": "access",
+                        "refresh_token": "refresh",
+                        "user": {
+                            "id": "alice",
+                            "email": "alice@example.test",
+                            "user_metadata": {
+                                "display_name": "Alice Example",
+                                "phone_number": "+639171234567"
+                            }
+                        }
+                    }
+                    """.trimIndent(),
             ),
         )
 
@@ -410,7 +423,17 @@ class SupabasePasswordRecoveryTest {
     fun legacyAccountWithoutPhoneMetadataDoesNotRequirePhoneOtp() = runBlocking {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody(
-                """{"access_token":"access","refresh_token":"refresh","user":{"id":"legacy","email":"legacy@example.test","user_metadata":{"display_name":"Legacy User"}}}""",
+                """
+                    {
+                        "access_token": "access",
+                        "refresh_token": "refresh",
+                        "user": {
+                            "id": "legacy",
+                            "email": "legacy@example.test",
+                            "user_metadata": { "display_name": "Legacy User" }
+                        }
+                    }
+                    """.trimIndent(),
             ),
         )
 
