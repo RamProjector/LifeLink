@@ -626,7 +626,7 @@ def test_unknown_blood_type_is_rejected(pg_url):
     run_scenario(pg_url, scenario)
 
 
-def test_profile_save_without_gps_presence_is_not_matchable(pg_url):
+def test_saved_donor_profile_remains_matchable_without_recent_gps_presence(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
         await create_account(client, current, donor)
@@ -651,14 +651,15 @@ def test_profile_save_without_gps_presence_is_not_matchable(pg_url):
         )
         assert enabled.status_code == 200, enabled.text
 
-        # Profile saves and availability toggles must not impersonate a GPS fix.
+        # Saved profile/service-area coordinates support discovery; missing GPS
+        # freshness must not silently change the donor's explicit availability.
         created_request = await submit_request(client, current, requester)
-        assert created_request["matches"] == [], "a donor without GPS presence must not be matchable"
+        assert any(match["donor_id"] == donor for match in created_request["matches"])
 
     run_scenario(pg_url, scenario)
 
 
-def test_stale_donor_presence_is_excluded_from_matching(pg_url):
+def test_stale_donor_presence_does_not_remove_explicit_availability(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
         await create_account(client, current, donor)
@@ -671,68 +672,22 @@ def test_stale_donor_presence_is_excluded_from_matching(pg_url):
         )
         assert changed.status_code == 200, changed.text
 
-        # A stale availability flag must not keep an old location matchable.
+        # A stale GPS snapshot affects location freshness only, not willingness.
         await run_sql(
             f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
             f"WHERE id = '{donor}'"
         )
         created = await submit_request(client, current, requester)
-        assert created["matches"] == [], "stale donor presence must be excluded"
+        assert any(match["donor_id"] == donor for match in created["matches"])
 
     run_scenario(pg_url, scenario)
 
 
-def test_presence_sweeper_expires_stale_donor_but_keeps_fresh_donor(pg_url):
+def test_deprecated_presence_sweeper_never_changes_availability(pg_url):
     async def scenario(client, current, run_sql):
-        stale_donor, fresh_donor = new_user("stale"), new_user("fresh")
-        for donor in (stale_donor, fresh_donor):
-            await create_account(client, current, donor)
-            await opt_in_donor(client, current, donor, availability="offline")
-            await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
-            current["id"] = donor
-            enabled = await client.patch(
-                "/v1/donor-profile/availability",
-                json={"availability_status": "available"},
-            )
-            assert enabled.status_code == 200, enabled.text
-
-        await run_sql(
-            f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
-            f"WHERE user_id = '{stale_donor}'"
-        )
-        async with current["_session_factory"]() as session:
-            expired_count = await SqlAlchemyDonorProfileStore(session).expire_stale_presence()
-            stale_row = await session.scalar(
-                select(db_models.Donor).where(db_models.Donor.user_id == stale_donor)
-            )
-            fresh_row = await session.scalar(
-                select(db_models.Donor).where(db_models.Donor.user_id == fresh_donor)
-            )
-
-        assert expired_count == 1
-        assert stale_row is not None and stale_row.available is False
-        assert fresh_row is not None and fresh_row.available is True
-        async with current["_session_factory"]() as audit_session:
-            expiry_events = list((await audit_session.scalars(
-                select(db_models.AuditEvent).where(
-                    db_models.AuditEvent.action == "donor_presence_expired",
-                    db_models.AuditEvent.donor_id == stale_row.id,
-                )
-            )).all())
-        assert len(expiry_events) == 1
-        assert expiry_events[0].actor_id == "system:presence_sweeper"
-        assert expiry_events[0].event_metadata == {"reason": "stale_presence"}
-
-    run_scenario(pg_url, scenario)
-
-
-
-def test_presence_sweeper_audit_failure_rolls_back_expiry(pg_url):
-    async def scenario(client, current, run_sql):
-        donor = new_user("presence-expiry-rollback")
+        donor = new_user("presence-stays-available")
         await create_account(client, current, donor)
         await opt_in_donor(client, current, donor, availability="available")
-        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
         current["id"] = donor
         enabled = await client.patch(
             "/v1/donor-profile/availability",
@@ -743,83 +698,13 @@ def test_presence_sweeper_audit_failure_rolls_back_expiry(pg_url):
             f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
             f"WHERE user_id = '{donor}'"
         )
-        await run_sql(
-            "CREATE OR REPLACE FUNCTION reject_presence_expiry_audit() RETURNS trigger "
-            "LANGUAGE plpgsql AS 'BEGIN "
-            "IF NEW.action = ''donor_presence_expired'' THEN "
-            "RAISE EXCEPTION ''forced presence expiry audit failure''; "
-            "END IF; RETURN NEW; END;'"
-        )
-        await run_sql(
-            "CREATE TRIGGER reject_presence_expiry_audit_trigger "
-            "BEFORE INSERT ON audit_events FOR EACH ROW "
-            "EXECUTE FUNCTION reject_presence_expiry_audit()"
-        )
-
-        with pytest.raises(DBAPIError, match="forced presence expiry audit failure"):
-            async with current["_session_factory"]() as session:
-                await SqlAlchemyDonorProfileStore(session).expire_stale_presence()
-
-        async with current["_session_factory"]() as verify_session:
-            donor_row = await verify_session.scalar(
-                select(db_models.Donor).where(db_models.Donor.user_id == donor)
-            )
-        assert donor_row is not None
-        assert donor_row.available is True
-
-    run_scenario(pg_url, scenario)
-
-
-
-def test_presence_sweeper_preserves_heartbeat_after_candidate_select(pg_url, monkeypatch):
-    async def scenario(client, current, run_sql):
-        donor = new_user("donor-heartbeat-race")
-        await create_account(client, current, donor)
-        await opt_in_donor(client, current, donor, availability="available")
-        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
-        current["id"] = donor
-        enabled = await client.patch(
-            "/v1/donor-profile/availability",
-            json={"availability_status": "available"},
-        )
-        assert enabled.status_code == 200, enabled.text
-        await run_sql(
-            f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
-            f"WHERE user_id = '{donor}'"
-        )
-
-        heartbeat_at = datetime.now(UTC)
-        heartbeat_written = False
         async with current["_session_factory"]() as session:
-            original_scalars = session.scalars
-
-            async def scalars_with_concurrent_heartbeat(statement, *args, **kwargs):
-                nonlocal heartbeat_written
-                result = await original_scalars(statement, *args, **kwargs)
-                if not heartbeat_written:
-                    async with current["_session_factory"]() as heartbeat_session:
-                        await heartbeat_session.execute(
-                            text(
-                                "UPDATE donors SET last_presence_at = :heartbeat_at "
-                                "WHERE user_id = :user_id"
-                            ),
-                            {"heartbeat_at": heartbeat_at, "user_id": donor},
-                        )
-                        await heartbeat_session.commit()
-                    heartbeat_written = True
-                return result
-
-            monkeypatch.setattr(session, "scalars", scalars_with_concurrent_heartbeat)
             expired_count = await SqlAlchemyDonorProfileStore(session).expire_stale_presence()
-
-        assert heartbeat_written
-        async with current["_session_factory"]() as verify_session:
-            donor_row = await verify_session.scalar(
+            donor_row = await session.scalar(
                 select(db_models.Donor).where(db_models.Donor.user_id == donor)
             )
         assert expired_count == 0
         assert donor_row is not None and donor_row.available is True
-        assert donor_row.last_presence_at == heartbeat_at
 
     run_scenario(pg_url, scenario)
 
