@@ -450,7 +450,8 @@ class EmergencyRequestViewModel(
             }
         }
         if (_uiState.value.activeRequest?.requestId != requestId) return
-        repository.refreshActiveRequest(result.requestId)
+        // The edit response is authoritative. A follow-up refresh may fail transiently.
+        runCatching { repository.refreshActiveRequest(result.requestId) }
         refreshHistory()
     }
 
@@ -472,7 +473,8 @@ class EmergencyRequestViewModel(
             }
         }
         if (_uiState.value.activeRequest?.requestId != requestId) return
-        repository.refreshActiveRequest(result.requestId)
+        // The edit response is authoritative. A follow-up refresh may fail transiently.
+        runCatching { repository.refreshActiveRequest(result.requestId) }
         refreshHistory()
     }
 
@@ -919,17 +921,17 @@ class EmergencyRequestViewModel(
         refreshContacts(requestId)
         viewModelScope.launch {
             _uiState.update { it.copy(statusRefreshing = true) }
-            val loaded = repository.refreshActiveRequest(requestId)
+            val result = runCatching { repository.refreshActiveRequest(requestId) }
+            val loaded = result.getOrNull()
             _uiState.update {
                 it.copy(
                     statusRefreshing = false,
-                    submission =
-                    if (loaded ==
-                        null
-                    ) {
-                        SubmissionState.Error("This request could not be loaded. Try refreshing.")
-                    } else {
-                        SubmissionState.Matching(requestId)
+                    submission = when {
+                        result.isFailure ->
+                            SubmissionState.Error("This request could not be loaded. Check your connection and retry.")
+                        loaded == null ->
+                            SubmissionState.Error("This request is no longer available.")
+                        else -> SubmissionState.Matching(requestId)
                     },
                 )
             }
