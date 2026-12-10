@@ -101,7 +101,7 @@ fun UpdatesScreen(
                 )
             }
         }
-        if (updates.isEmpty()) {
+        if (updates.isEmpty() && errorMessage == null && !isRefreshing) {
             item {
                 LifeLinkEmptyState(
                     icon = Icons.Default.CheckCircle,
