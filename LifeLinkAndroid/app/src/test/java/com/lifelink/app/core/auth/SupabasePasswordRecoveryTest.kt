@@ -44,6 +44,22 @@ class SupabasePasswordRecoveryTest {
     }
 
     @Test
+    fun signupConfirmationResendUsesAppRedirectAndEmailBody() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(200))
+
+        val result = repository.resendConfirmation("user@example.test")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/resend", request.requestUrl?.encodedPath)
+        assertEquals("lifelink://auth/confirm", request.requestUrl?.queryParameter("redirect_to"))
+        val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals("signup", body.get("type").asString)
+        assertEquals("user@example.test", body.get("email").asString)
+    }
+
+    @Test
     fun resetRedirectIsSentAsQueryParameterAndEmailAsJson() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(200))
 
