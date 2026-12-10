@@ -700,9 +700,11 @@ async def _push_recipients_for_donors(session: AsyncSession, donor_ids: list[str
     result = await session.execute(
         select(LifeLinkProfile.user_id, LifeLinkProfile.fcm_token)
         .join(DonorRow, DonorRow.user_id == LifeLinkProfile.user_id)
-        .where(DonorRow.id.in_(donor_ids), LifeLinkProfile.fcm_token.is_not(None))
+        .where(DonorRow.id.in_(donor_ids))
     )
-    return [(owner_id, token) for owner_id, token in result.all() if owner_id and token]
+    # Keep recipients without a registered device in the inbox. The FCM sender
+    # filters empty tokens, while the durable notification writer still records them.
+    return [(owner_id, token or "") for owner_id, token in result.all() if owner_id]
 
 
 async def _clear_unregistered_fcm_tokens(
@@ -785,6 +787,46 @@ async def _persist_fcm_delivery_outcomes(
         logger.exception("Unable to persist FCM delivery outcome ledger")
 
 
+async def _persist_user_notifications(
+    session: AsyncSession,
+    *,
+    event_type: str,
+    event_key: str,
+    recipients: list[tuple[str, str]],
+    request_id: str | None,
+    conversation_id: str | None,
+) -> None:
+    """Persist one privacy-safe inbox row per recipient, independent of FCM availability."""
+    allowed_types = {"contact_request", "donor_response", "location_share", "message", "contact_share"}
+    if event_type not in allowed_types or not event_key or len(event_key) > 160:
+        raise ValueError("invalid_user_notification_event")
+    owner_ids = sorted({owner_id for owner_id, _token in recipients if owner_id and len(owner_id) <= 160})
+    if not owner_ids:
+        return
+    try:
+        for owner_id in owner_ids:
+            await session.execute(
+                text(
+                    "INSERT INTO lifelink_user_notifications "
+                    "(id, recipient_user_id, event_type, event_key, request_id, conversation_id) "
+                    "VALUES (:id, :recipient_user_id, :event_type, :event_key, :request_id, :conversation_id) "
+                    "ON CONFLICT (recipient_user_id, event_type, event_key) DO NOTHING"
+                ),
+                {
+                    "id": f"{event_type}:{event_key}",
+                    "recipient_user_id": owner_id,
+                    "event_type": event_type,
+                    "event_key": event_key,
+                    "request_id": request_id,
+                    "conversation_id": conversation_id,
+                },
+            )
+        await session.commit()
+    except Exception:
+        await session.rollback()
+        logger.exception("Unable to persist durable user notification inbox rows")
+
+
 async def _send_and_record_fcm(
     session: AsyncSession,
     *,
@@ -795,11 +837,20 @@ async def _send_and_record_fcm(
     body: str,
     data: dict[str, str],
 ) -> None:
-    """Send one event and persist privacy-safe per-recipient delivery outcomes."""
+    """Persist inbox rows first, then attempt best-effort high-priority device delivery."""
     event_key = str(event_key)
     if len(event_key) > 160:
         event_key = hashlib.sha256(event_key.encode("utf-8")).hexdigest()
-    outcomes = await send_push_safely(recipients, title, body, data)
+    event_data = {**data, "event_id": f"{event_type}:{event_key}"}
+    await _persist_user_notifications(
+        session,
+        event_type=event_type,
+        event_key=event_key,
+        recipients=recipients,
+        request_id=event_data.get("request_id"),
+        conversation_id=event_data.get("conversation_id"),
+    )
+    outcomes = await send_push_safely(recipients, title, body, event_data)
     outcomes = outcomes or []
     await _clear_unregistered_fcm_tokens(session, recipients, outcomes)
     await _persist_fcm_delivery_outcomes(
@@ -808,8 +859,10 @@ async def _send_and_record_fcm(
 
 
 async def _push_recipient_for_user(session: AsyncSession, user_id: str) -> list[tuple[str, str]]:
+    if not user_id:
+        return []
     token = await session.scalar(select(LifeLinkProfile.fcm_token).where(LifeLinkProfile.user_id == user_id))
-    return [(user_id, token)] if token else []
+    return [(user_id, token or "")]
 
 
 async def _conversation_recipient(
@@ -835,6 +888,15 @@ async def _conversation_recipient(
     if not recipient or recipient == sender_id:
         return []
     return await _push_recipient_for_user(session, recipient)
+
+
+class UserNotificationOut(BaseModel):
+    id: str
+    event_type: str
+    request_id: str | None = None
+    conversation_id: str | None = None
+    created_at_epoch_millis: int
+    is_read: bool
 
 
 class ProfileIn(BaseModel):
@@ -994,6 +1056,70 @@ async def upsert_profile(
         can_request=row.can_request,
         can_donate=row.can_donate,
     )
+
+
+@app.get("/v1/notifications", response_model=list[UserNotificationOut])
+async def list_user_notifications(
+    limit: int = 50,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return only the authenticated account's durable notification history."""
+    bounded_limit = min(max(limit, 1), 100)
+    result = await session.execute(
+        text(
+            "SELECT id, event_type, request_id, conversation_id, "
+            "(EXTRACT(EPOCH FROM created_at) * 1000)::bigint AS created_at_epoch_millis, "
+            "(read_at IS NOT NULL) AS is_read "
+            "FROM lifelink_user_notifications "
+            "WHERE recipient_user_id = :recipient_user_id "
+            "ORDER BY created_at DESC, id DESC LIMIT :limit"
+        ),
+        {"recipient_user_id": principal.subject, "limit": bounded_limit},
+    )
+    return [UserNotificationOut(**dict(row)) for row in result.mappings().all()]
+
+
+@app.patch("/v1/notifications/{notification_id}/read")
+async def mark_user_notification_read(
+    notification_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Mark a notification read only when it belongs to the authenticated account."""
+    if not notification_id or len(notification_id) > 224:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_user_notifications "
+            "SET read_at = COALESCE(read_at, now()) "
+            "WHERE id = :id AND recipient_user_id = :recipient_user_id "
+            "RETURNING id"
+        ),
+        {"id": notification_id, "recipient_user_id": principal.subject},
+    )
+    if result.first() is None:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    await session.commit()
+    return {"updated": True}
+
+
+@app.post("/v1/notifications/read-all")
+async def mark_all_user_notifications_read(
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Mark only the authenticated account's unread notifications as read."""
+    result = await session.execute(
+        text(
+            "UPDATE lifelink_user_notifications SET read_at = now() "
+            "WHERE recipient_user_id = :recipient_user_id AND read_at IS NULL"
+        ),
+        {"recipient_user_id": principal.subject},
+    )
+    updated = max(0, int(result.rowcount or 0))
+    await session.commit()
+    return {"updated": updated}
 
 
 @app.get("/v1/profile", response_model=ProfileOut)
