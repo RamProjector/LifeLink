@@ -161,6 +161,12 @@ interface LifeLinkApi {
         @Path("donorId") donorId: String,
     ): Response<List<DonorRequestResponse>>
 
+    @GET("v1/donors/{donorId}/requests/{requestId}/location")
+    suspend fun donorRequestLocation(
+        @Path("donorId") donorId: String,
+        @Path("requestId") requestId: String,
+    ): Response<DonorRequestLocationResponse>
+
     @POST("v1/donors/{donorId}/requests/{requestId}/response")
     suspend fun respondToDonorRequest(
         @Path("donorId") donorId: String,
@@ -540,6 +546,14 @@ data class DonorRequestResponse(
     val area: String,
     @SerializedName("distance_km") val distanceKm: Double,
     val status: String,
+)
+
+data class DonorRequestLocationResponse(
+    @SerializedName("request_id") val requestId: String,
+    val latitude: Double,
+    val longitude: Double,
+    @SerializedName("precision_meters") val precisionMeters: Int,
+    val source: String,
 )
 
 data class DonorResponseRequest(val response: String)
