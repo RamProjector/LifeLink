@@ -26,12 +26,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -244,6 +248,10 @@ fun ConversationScreen(
     var showReport by remember { mutableStateOf(false) }
     var reportReason by remember { mutableStateOf("") }
     var showBlockConfirm by remember { mutableStateOf(false) }
+    var showConversationMenu by remember { mutableStateOf(false) }
+    var showSavedMessages by remember { mutableStateOf(false) }
+    var showSharedContacts by remember { mutableStateOf(false) }
+    var showShareContact by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
@@ -276,15 +284,40 @@ fun ConversationScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                androidx.compose.material3.IconButton(onClick = onBack) {
+                IconButton(onClick = { showConversationMenu = true }, enabled = chatReady) {
+                    Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
+                }
+                DropdownMenu(
+                    expanded = showConversationMenu,
+                    onDismissRequest = { showConversationMenu = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Saved messages") },
+                        enabled = state.savedMessages.isNotEmpty(),
+                        onClick = { showConversationMenu = false; showSavedMessages = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Shared contacts") },
+                        enabled = state.contactShares.isNotEmpty(),
+                        onClick = { showConversationMenu = false; showSharedContacts = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Share contact") },
+                        onClick = { showConversationMenu = false; showShareContact = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Report") },
+                        onClick = { showConversationMenu = false; showReport = true },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Block") },
+                        onClick = { showConversationMenu = false; showBlockConfirm = true },
+                    )
+                }
+                IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             }
-            Text(
-                "Messages are shared with the matched requester and donor. Contact details stay hidden until you choose to share them.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             state.message?.let {
                 Text(
                     it,
@@ -375,6 +408,53 @@ fun ConversationScreen(
         }
     }
 
+    if (showSavedMessages) {
+        AlertDialog(
+            onDismissRequest = { showSavedMessages = false },
+            title = { Text("Saved messages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.savedMessages.forEach { Text(it.body, style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSavedMessages = false }) { Text("Close") } },
+        )
+    }
+    if (showSharedContacts) {
+        AlertDialog(
+            onDismissRequest = { showSharedContacts = false },
+            title = { Text("Shared contacts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.contactShares.forEach { share ->
+                        Text("${share.field.replaceFirstChar { it.uppercase() }}: ${share.value}")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSharedContacts = false }) { Text("Close") } },
+        )
+    }
+    if (showShareContact) {
+        AlertDialog(
+            onDismissRequest = { showShareContact = false },
+            title = { Text("Share contact") },
+            text = {
+                ShareContactCard(
+                    contactField = contactField,
+                    contactValue = contactValue,
+                    enabled = chatReady && !state.sharingContact,
+                    onFieldChange = { contactField = it },
+                    onValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
+                    onShare = {
+                        onAction(PrivacyAction.ShareContact(contactField, contactValue))
+                        showShareContact = false
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { showShareContact = false }) { Text("Close") } },
+        )
+    }
+
     ConversationSafetyDialogs(
         conversationId = state.conversationId.orEmpty(),
         dialogState = ConversationDialogState(
@@ -404,13 +484,6 @@ private fun ConversationMessagesList(params: ConversationMessagesListParams) {
     ) {
         conversationStatusItems(params.state)
         conversationMessageItems(params.state, params.currentUserId, params.chatReady, params.actions.onAction)
-        conversationSupplementalItems(
-            params.state,
-            params.chatReady,
-            params.contactField,
-            params.contactValue,
-            params.actions,
-        )
     }
 }
 
