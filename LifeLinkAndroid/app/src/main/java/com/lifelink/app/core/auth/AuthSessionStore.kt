@@ -238,6 +238,10 @@ class AuthSessionStore internal constructor(
             .put("refresh_token", session.refreshToken)
             .put("user_id", session.userId)
             .put("email", session.email)
+            .put("display_name", session.displayName)
+            .put("phone", session.phone)
+            .put("phone_linked", session.phoneLinked)
+            .put("phone_verified", session.phoneVerified)
             .put("session_identity", session.sessionIdentity)
             .toString()
             .toByteArray(UTF_8)
@@ -249,6 +253,10 @@ class AuthSessionStore internal constructor(
             refreshToken = json.optString("refresh_token"),
             userId = json.optString("user_id"),
             email = json.optString("email"),
+            displayName = json.optString("display_name"),
+            phone = json.optString("phone"),
+            phoneLinked = json.optBoolean("phone_linked", false),
+            phoneVerified = json.optBoolean("phone_verified", false),
             sessionIdentity = json.optString("session_identity").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
         )
     }
@@ -264,5 +272,9 @@ data class AuthSession(
     val refreshToken: String,
     val userId: String,
     val email: String,
+    val displayName: String = "",
+    val phone: String = "",
+    val phoneLinked: Boolean = false,
+    val phoneVerified: Boolean = false,
     val sessionIdentity: String = UUID.randomUUID().toString(),
 )
