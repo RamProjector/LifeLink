@@ -79,6 +79,29 @@ class ConversationUiTest {
     }
 
     @Test
+    fun conversationToolsStayOutsideTheMessageFeedUntilOpened() {
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1"),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Share contact").assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Conversation options").performClick()
+        composeRule.onNodeWithText("Share contact").assertExists()
+        composeRule.onNodeWithText("Report").assertExists()
+        composeRule.onNodeWithText("Block").assertExists()
+    }
+
+    @Test
     fun conversationShowsParticipantIdentityAndConfirmedSentState() {
         val sent = ChatMessage(
             messageId = "message-sent",
