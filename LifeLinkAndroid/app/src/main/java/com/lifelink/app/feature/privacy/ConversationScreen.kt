@@ -34,6 +34,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -241,7 +242,11 @@ fun ConversationScreen(
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.messages, listState)
 
-    LifeLinkAdaptiveContent(
+    Surface(
+        modifier = Modifier.fillMaxSize().testTag("conversation-screen-surface"),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        LifeLinkAdaptiveContent(
         modifier = Modifier.fillMaxSize(),
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 960.dp,
@@ -353,6 +358,7 @@ fun ConversationScreen(
                     },
                 )
             }
+        }
         }
     }
 
