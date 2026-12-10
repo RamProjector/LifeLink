@@ -210,7 +210,7 @@ class MainActivity : ComponentActivity() {
                                     canDonate = profile.canDonate
                                     // A missing legacy display name is backfilled from Auth metadata
                                     // before the account is allowed into the app shell.
-                                    if (storedName.isBlank() && metadataName != null) {
+                                    if (storedName.length !in 2..160 && metadataName != null) {
                                         val backfill = runCatching {
                                             profileWriteMutex.withLock {
                                                 api.upsertProfile(
