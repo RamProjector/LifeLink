@@ -158,6 +158,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                     participantName = body.participantName,
                     lastMessageAt = body.lastMessageAt,
                     createdAt = body.createdAt,
+                    lastMessagePreview = body.lastMessagePreview,
                 )
             }
         }
@@ -176,6 +177,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                         participantName = it.participantName,
                         lastMessageAt = it.lastMessageAt,
                         createdAt = it.createdAt,
+                        lastMessagePreview = it.lastMessagePreview,
                     )
                 }
             }
