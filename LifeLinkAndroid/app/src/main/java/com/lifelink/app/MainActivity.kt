@@ -309,6 +309,7 @@ class MainActivity : ComponentActivity() {
                     AccountProfileCompletionScreen(
                         saving = profileSaving,
                         message = profileMessage,
+                        onSignOut = authViewModel::signOut,
                         onSave = { updatedName ->
                             roleSyncScope.launch {
                                 profileSaving = true
