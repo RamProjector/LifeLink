@@ -30,7 +30,7 @@ Supabase's built-in default email service is restricted and is not a substitute 
 ## Phone OTP
 
 The Android client uses Supabase Auth's existing-user phone-change flow:
-1. After email confirmation (or on sign-in to an account without a verified phone), request a phone number in E.164 format.
+1. After email confirmation for a new registration, or on sign-in to an existing account that already has an unverified phone on record, request a phone number in E.164 format. Legacy accounts with no phone on record remain accessible.
 2. `PUT /auth/v1/user` sets the phone and requests an SMS challenge. If the same phone is already linked but unverified, `POST /auth/v1/resend` requests another challenge.
 3. `POST /auth/v1/verify` verifies the submitted code with type `phone_change`.
 4. Only a response containing the authenticated user's confirmed phone is saved as a phone-verified session.
