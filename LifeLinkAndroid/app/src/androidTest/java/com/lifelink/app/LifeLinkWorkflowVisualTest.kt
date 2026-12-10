@@ -146,7 +146,7 @@ open class LifeLinkWorkflowVisualTest {
     }
 
     @Test
-    fun donorProfileRequiresFreshGpsAndDoesNotOfferManualCoordinates() {
+    fun donorProfileRequiresAnInitialApproximateLocationAndDoesNotOfferManualCoordinates() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
@@ -408,9 +408,9 @@ open class LifeLinkWorkflowVisualTest {
     @Test
     fun returningDonorLandsOnHome() {
         render(role = UserRole.DONOR)
-        assertVisible("Donor dashboard")
+        assertVisible("Ready to help")
         composeRule.onNodeWithTag("nav-REQUESTS")
-            .assert(hasText("Opportunities", substring = false))
+            .assert(hasText("Available Requests", substring = false))
             .performClick()
         composeRule.onNodeWithTag("donor-workspace-screen").assertIsDisplayed()
         assertVisible("Requests near you")
