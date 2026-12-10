@@ -79,6 +79,38 @@ class ConversationUiTest {
     }
 
     @Test
+    fun conversationShowsParticipantIdentityAndConfirmedSentState() {
+        val sent = ChatMessage(
+            messageId = "message-sent",
+            conversationId = "conversation-1",
+            senderId = "requester-1",
+            body = "I can help with this request.",
+            createdAt = "2026-12-09T10:00:00Z",
+        )
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(
+                        conversationId = "conversation-1",
+                        messages = listOf(sent),
+                        lastSentMessage = sent,
+                    ),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    participantName = "Alex Donor",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Chat with Alex Donor").assertExists()
+        composeRule.onNodeWithText("Sent").assertExists()
+        composeRule.onNodeWithText("Request #request-1").assertExists()
+    }
+
+    @Test
     fun conversationMessageBubbleUsesAProportionalWidthInsteadOfFillingTheThread() {
         composeRule.activity.setContent {
             LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
