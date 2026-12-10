@@ -121,23 +121,10 @@ fun DonorScreen(
     var locationMessageLevel by remember(state.profile.donorId) { mutableStateOf(LifeLinkFeedbackLevel.Info) }
     var showAppSettings by remember(state.profile.donorId) { mutableStateOf(false) }
     var locationSource by rememberSaveable(state.profile.donorId) { mutableStateOf<String?>(null) }
-    var locationCapturedAtElapsedRealtime by remember(state.profile.donorId) { mutableStateOf<Long?>(null) }
     var wasSaving by remember(state.profile.donorId) { mutableStateOf(false) }
-    val locationCapturedThisSession = locationCapturedAtElapsedRealtime != null
-    LaunchedEffect(locationCapturedAtElapsedRealtime) {
-        val capturedAt = locationCapturedAtElapsedRealtime ?: return@LaunchedEffect
-        val remaining = GPS_CAPTURE_MAX_AGE_MILLIS - (SystemClock.elapsedRealtime() - capturedAt)
-        if (remaining <= 0L) {
-            locationCapturedAtElapsedRealtime = null
-            locationMessage = "GPS capture expired. Capture your current location again before saving."
-            locationMessageLevel = LifeLinkFeedbackLevel.Warning
-        } else {
-            delay(remaining)
-            locationCapturedAtElapsedRealtime = null
-            locationMessage = "GPS capture expired. Capture your current location again before saving."
-            locationMessageLevel = LifeLinkFeedbackLevel.Warning
-        }
-    }
+    // A saved approximate location remains valid for donor availability until the
+    // donor changes it. GPS freshness is metadata, not a profile-save/availability gate.
+    val locationCapturedThisSession = state.profile.latitude != null && state.profile.longitude != null
     LaunchedEffect(state.saving) {
         if (!wasSaving && state.saving) {
             locationMessage = null
@@ -165,14 +152,15 @@ fun DonorScreen(
         }
     val locationLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
-            if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true) {
+            if (permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                permissions[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            ) {
                 showAppSettings = false
                 locationCaptureRequest++
             } else {
-                showAppSettings = true
-                locationMessage = "Precise location permission is required. " +
-                    "Approximate location is not enough for donor matching."
-                locationMessageLevel = LifeLinkFeedbackLevel.Error
+                showAppSettings = false
+                locationMessage = "Location permission was not granted. Your saved location and availability are unchanged."
+                locationMessageLevel = LifeLinkFeedbackLevel.Info
             }
         }
     LaunchedEffect(locationCaptureRequest) {
@@ -185,7 +173,8 @@ fun DonorScreen(
                 scope.launch {
                     locationMessage = "Finding your current location\u2026"
                     locationMessageLevel = LifeLinkFeedbackLevel.Info
-                    val result = provider.currentLocationResult()
+                    val precisePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val result = provider.currentLocationResult(precise = precisePermission)
                     when (result) {
                         is LocationCaptureResult.Success -> {
                             val fix = result.location
@@ -196,7 +185,6 @@ fun DonorScreen(
                                     fix.precisionMeters,
                                 ),
                             )
-                            locationCapturedAtElapsedRealtime = SystemClock.elapsedRealtime()
                             locationSource = when (fix.provider) {
                                 "fused" -> "Fused location"
                                 "gps" -> "GNSS satellite"
@@ -217,7 +205,7 @@ fun DonorScreen(
                             locationMessageLevel = LifeLinkFeedbackLevel.Error
                         }
                         LocationCaptureResult.PermissionDenied -> {
-                            locationMessage = "Precise location permission was denied or revoked. Open app settings to restore it."
+                            locationMessage = "Location permission was denied or revoked. Your saved location remains unchanged."
                             locationMessageLevel = LifeLinkFeedbackLevel.Error
                             showAppSettings = true
                         }
@@ -441,8 +429,6 @@ fun DonorScreen(
         }
     }
 }
-
-private const val GPS_CAPTURE_MAX_AGE_MILLIS = 2 * 60 * 1000L
 
 private enum class DonorTab(val label: String) {
     HOME("Home"),
@@ -910,8 +896,8 @@ private fun ProfileCard(
                 )
             }
             Text(
-                "For safety, donor location can only be updated from a fresh device GPS capture. " +
-                    "Manual coordinates and map-selected pins are disabled.",
+                "Your saved approximate location stays in use until you update it. " +
+                    "Location freshness does not switch off your donor availability.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
