@@ -18,11 +18,15 @@ The Android Profile screen exposes account email and password management alongsi
 - The locally stored session is replaced only after the password update succeeds and only if the original session is still current. A concurrent account switch or session replacement prevents the old operation from overwriting the new session. Coroutine cancellation is propagated instead of being converted into a successful-looking completion.
 - Access and refresh tokens are not written to logs. The active session remains stored through the existing AES-256-GCM Android Keystore-backed `AuthSessionStore`; the stale plaintext preference format is migrated/cleared by that store and is not reintroduced by these flows.
 
-## Recovery and phone verification
+## Recovery, email delivery, and phone verification
 
 Password-reset requests retain the neutral response that avoids revealing whether an email address has a LifeLink account. The recovery callback remains separate from the authenticated password-change flow.
 
-Phone-number verification is not implemented because no approved SMS OTP provider is configured. The UI explicitly says that a phone number is neither saved nor verified until a real provider is configured.
+Registration now requires a full name and an E.164 mobile number. The name and pending phone number are carried in Supabase Auth user metadata; they are not treated as verified profile claims. Email confirmation is required first, then the user must complete Supabase phone-change OTP verification before the app shell is available. Phone verification state is persisted only after Supabase returns a confirmed phone. Existing accounts without a verified phone are routed through the same verification flow. Existing profiles without a display name must complete their profile before entering the app.
+
+The Android client now implements the Supabase `PUT /auth/v1/user`, `POST /auth/v1/resend`, and `POST /auth/v1/verify` phone-change flow. The LifeLink Supabase project still requires an SMS provider and credentials in Auth provider settings; no provider secret is committed or inferred. Until the provider is configured and a real-device SMS test passes, live SMS delivery is not verified.
+
+Email signup/resend success is not presented as proof of delivery. Auth can record a user before a confirmation email reaches an inbox, and repeated signup can return a non-enumerating success response. Production delivery to ordinary users requires a custom SMTP provider configured in Supabase Auth settings. The live logs reviewed on 2026-12-10 showed successful signup/resend HTTP responses and a repeated-signup event, but no proof of email delivery.
 
 ## Operational boundaries
 
