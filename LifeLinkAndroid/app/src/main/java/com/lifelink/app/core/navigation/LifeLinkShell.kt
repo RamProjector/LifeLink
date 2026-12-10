@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.text.format.DateUtils
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -88,6 +89,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -100,6 +102,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.R
 import com.lifelink.app.core.auth.UserRole
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkPageHeader
@@ -423,11 +426,10 @@ fun LifeLinkShell(
                             color = MaterialTheme.colorScheme.primaryContainer,
                         ) {
                             Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Default.Shield,
+                                Image(
+                                    painter = painterResource(R.drawable.lifelink_icon),
                                     contentDescription = "LifeLink app",
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         }
@@ -435,7 +437,9 @@ fun LifeLinkShell(
                             tab.labelFor(role),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 8.dp),
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .testTag(if (tab == ShellTab.SETTINGS) "settings-screen-title" else "shell-screen-title"),
                         )
                         Spacer(Modifier.weight(1f))
                         IconButton(
@@ -715,7 +719,6 @@ private fun RequestsContent(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { LifeLinkPageHeader("Requests") }
             state.editError?.let { error ->
                 item {
                     Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -1209,13 +1212,6 @@ private fun HomeContent(
     onRefreshHistory: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LifeLinkPageHeader("Home")
-        }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (maxWidth >= 840.dp) {
                 Row(
@@ -1754,12 +1750,14 @@ private fun SettingsHeader(section: SettingsSection?, expandedLayout: Boolean) {
         Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Text(
-            if (section == null || expandedLayout) "Settings" else section.label,
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.testTag("settings-screen-title").semantics { heading() },
-        )
-        if (section == null || expandedLayout) {
+        if (section != null && !expandedLayout) {
+            Text(
+                section.label,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        if (section == null) {
             Text(
                 "Manage your account, privacy, notifications, and app preferences.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

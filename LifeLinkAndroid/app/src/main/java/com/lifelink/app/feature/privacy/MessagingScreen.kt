@@ -42,7 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
-import com.lifelink.app.core.ui.LifeLinkPageHeader
 import com.lifelink.app.domain.Conversation
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
@@ -159,13 +158,10 @@ private fun ConversationListPane(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LifeLinkPageHeader("Chats")
-                Text(
-                    "Chat with matched donors and requesters. Contact details remain private until shared.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                "Chat with matched donors and requesters. Contact details remain private until shared.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         when {
             state.conversationsLoading -> item { LifeLinkLoadingIndicator(label = "Loading conversations…") }
