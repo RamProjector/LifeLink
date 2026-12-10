@@ -252,6 +252,32 @@ class SupabasePasswordRecoveryTest {
     }
 
     @Test
+    fun encryptedSessionPersistsRequiredProfileAndPhoneVerificationState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = AuthSessionStore(context, TestSessionCipher())
+        store.save(
+            AuthSession(
+                accessToken = "verified-access",
+                refreshToken = "verified-refresh",
+                userId = "alice",
+                email = "alice@example.test",
+                displayName = "Alice Example",
+                phone = "+639171234567",
+                phoneLinked = true,
+                phoneVerified = true,
+            ),
+        )
+
+        val restored = AuthSessionStore(context, TestSessionCipher()).session.value
+
+        assertEquals("Alice Example", restored?.displayName)
+        assertEquals("+639171234567", restored?.phone)
+        assertTrue(restored?.phoneLinked == true)
+        assertTrue(restored?.phoneVerified == true)
+        store.clear()
+    }
+
+    @Test
     fun phoneChangeRequestsSmsAndMarksTheNumberAsLinkedButNotVerified() = runBlocking {
         val store = AuthSessionStore(
             ApplicationProvider.getApplicationContext<Context>(),
