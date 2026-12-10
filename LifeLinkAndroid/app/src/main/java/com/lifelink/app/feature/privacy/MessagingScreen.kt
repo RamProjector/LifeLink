@@ -223,6 +223,7 @@ private fun ConversationDetailPane(
                 requestId = selectedConversation.requestId,
                 donorId = selectedConversation.donorId,
                 currentUserId = currentUserId,
+                participantName = selectedConversation.participantName,
                 participantRole = if (selectedConversation.requesterId == currentUserId) "donor" else "requester",
                 onAction = onAction,
                 onBack = onClearSelection,
@@ -300,9 +301,9 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("LifeLink participant", fontWeight = FontWeight.SemiBold)
+                Text(conversation.participantName, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Request conversation",
+                    "Request #${conversation.requestId.takeLast(8)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                 )
