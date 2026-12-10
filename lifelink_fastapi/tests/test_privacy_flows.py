@@ -371,6 +371,11 @@ def test_donor_map_shows_approximate_areas_only(pg_url):
         await setup_donor(client, current, opted_out, map_visible=False)
         await setup_donor(client, current, shown, map_visible=True)
         await setup_donor(client, current, second_shown, map_visible=True)
+        # An old GPS observation remains discoverable, but is explicitly stale.
+        await run_sql(
+            f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
+            f"WHERE user_id = '{opted_out}'"
+        )
 
         current["id"] = new_user("viewer")
         response = await client.get("/v1/donor-map")
@@ -380,6 +385,7 @@ def test_donor_map_shows_approximate_areas_only(pg_url):
         # Approximate discovery is not gated by the legacy map-visible opt-in.
         # Each available, profile-visible donor contributes an anonymous pin.
         assert len(body["entries"]) == 3
+        assert any(entry["is_stale"] for entry in body["entries"])
         entry = body["entries"][0]
         # Treat the public map response as an allowlisted privacy contract:
         # adding an identity, contact, or exact-location field must fail this test.
