@@ -324,6 +324,7 @@ fun LifeLinkShell(
             requestId = conversationRequestId,
             donorId = conversationDonorId,
             currentUserId = accountUserId,
+            participantName = privacyState.participantName.orEmpty(),
             participantRole = if (conversationOpenedFromDonor) "requester" else "donor",
             onAction = onPrivacyAction,
             onBack = { closeConversation() },
