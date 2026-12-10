@@ -149,10 +149,10 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                             _state.value = AuthState.Loading
                             repository.completeEmailConfirmation(callback)
                                 .onSuccess { session ->
-                                    _state.value = if (session.phoneVerified) {
-                                        AuthState.SignedIn(session)
-                                    } else {
+                                    _state.value = if (session.phoneVerificationRequired && !session.phoneVerified) {
                                         AuthState.PhoneVerificationRequired(session.phone, session.displayName)
+                                    } else {
+                                        AuthState.SignedIn(session)
                                     }
                                 }
                                 .onFailure {
