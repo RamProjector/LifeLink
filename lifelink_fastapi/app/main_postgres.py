@@ -699,7 +699,10 @@ async def _push_recipients_for_donors(session: AsyncSession, donor_ids: list[str
         return []
     result = await session.execute(
         select(LifeLinkProfile.user_id, LifeLinkProfile.fcm_token)
-        .join(DonorRow, DonorRow.user_id == LifeLinkProfile.user_id)
+        .join(
+            DonorRow,
+            LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id),
+        )
         .where(DonorRow.id.in_(donor_ids))
     )
     # Keep recipients without a registered device in the inbox. The FCM sender
