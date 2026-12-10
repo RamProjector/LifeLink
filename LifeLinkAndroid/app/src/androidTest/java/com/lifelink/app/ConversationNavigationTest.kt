@@ -82,7 +82,7 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(1)
         restoration.emulateSavedInstanceStateRestore()
-        composeRule.onNodeWithText("Conversation").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(2)
 
         composeRule.onNodeWithText("Back", substring = false).performClick()
