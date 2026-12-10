@@ -1073,6 +1073,12 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester, outsider = new_user("donor"), new_user("requester"), new_user("outsider")
         await setup_donor(client, current, donor)
+        current["id"] = requester
+        requester_profile = await client.put(
+            "/v1/profile",
+            json={"role": "requester", "display_name": "Test Requester", "can_request": True, "can_donate": False},
+        )
+        assert requester_profile.status_code == 200, requester_profile.text
         created = await submit_request(client, current, requester)
 
         current["id"] = requester
@@ -1080,6 +1086,7 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
             f"/v1/emergency-requests/{created['request_id']}/donors/{donor}/conversation"
         )
         assert opened.status_code == 200, opened.text
+        assert opened.json()["participant_name"] == "Test Donor"
         conversation_id = opened.json()["conversation_id"]
         contacts = await client.get(f"/v1/emergency-requests/{created['request_id']}/contacts")
         assert contacts.status_code == 200, contacts.text
@@ -1120,6 +1127,9 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
 
         # The donor can read and reply.
         current["id"] = donor
+        donor_conversations = await client.get("/v1/conversations")
+        assert donor_conversations.status_code == 200, donor_conversations.text
+        assert donor_conversations.json()[0]["participant_name"] == "Test Requester"
         donor_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert donor_view.status_code == 200, donor_view.text
         assert [m["body"] for m in donor_view.json()] == ["Hello, are you available to donate?"]
