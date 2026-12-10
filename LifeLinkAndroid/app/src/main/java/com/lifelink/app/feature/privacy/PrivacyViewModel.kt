@@ -245,7 +245,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     _state.value =
                         _state.value.copy(
                             visibilitySaving = false,
-                            visibilitySaveError = userFacingError(error, "Map visibility could not be updated."),
+                            visibilitySaveError = userFacingError(error, "Exact-location sharing preference could not be updated."),
                             message = null,
                         )
                 }
