@@ -137,12 +137,12 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                     }
                     AuthCallbackKind.EMAIL_CHANGE_PENDING -> {
                         val session = repository.session.value
-                        _state.value =
-                            if (session != null) {
-                                AuthState.SignedIn(session, emailChangePending = true)
-                            } else {
-                                AuthState.EmailChangePending
-                            }
+                        _state.value = when {
+                            session == null -> AuthState.EmailChangePending
+                            session.phoneVerificationRequired && !session.phoneVerified ->
+                                AuthState.PhoneVerificationRequired(session.phone, session.displayName)
+                            else -> AuthState.SignedIn(session, emailChangePending = true)
+                        }
                     }
                     AuthCallbackKind.CONFIRMATION, AuthCallbackKind.EMAIL_CHANGE -> {
                         viewModelScope.launch {
