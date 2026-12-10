@@ -188,7 +188,6 @@ def test_fastapi_lifespan_starts_and_cancels_every_background_worker(monkeypatch
         all_cancelled = asyncio.Event()
         worker_names = (
             "location-share",
-            "donor-presence",
             "request-expiry",
             "rbac-scanner",
             "admin-push",
@@ -212,10 +211,6 @@ def test_fastapi_lifespan_starts_and_cancels_every_background_worker(monkeypatch
         monkeypatch.setattr(
             main_postgres, "_expire_stale_location_shares_forever",
             lambda: worker("location-share"),
-        )
-        monkeypatch.setattr(
-            main_postgres, "_expire_stale_donor_presence_forever",
-            lambda: worker("donor-presence"),
         )
         monkeypatch.setattr(
             main_postgres, "_expire_timed_out_requests_forever",
@@ -252,7 +247,6 @@ def test_fastapi_lifespan_does_not_start_workers_when_schema_setup_fails(monkeyp
 
         monkeypatch.setattr(main_postgres, "create_all_tables", fail_schema_setup)
         monkeypatch.setattr(main_postgres, "_expire_stale_location_shares_forever", worker)
-        monkeypatch.setattr(main_postgres, "_expire_stale_donor_presence_forever", worker)
         monkeypatch.setattr(main_postgres, "_expire_timed_out_requests_forever", worker)
         monkeypatch.setattr(main_postgres, "_scan_rbac_discrepancies_forever", worker)
         monkeypatch.setattr(main_postgres, "_deliver_admin_push_forever", worker)
