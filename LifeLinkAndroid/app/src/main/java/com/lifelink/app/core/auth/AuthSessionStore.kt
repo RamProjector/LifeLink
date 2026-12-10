@@ -241,6 +241,7 @@ class AuthSessionStore internal constructor(
             .put("display_name", session.displayName)
             .put("phone", session.phone)
             .put("phone_linked", session.phoneLinked)
+            .put("phone_verification_required", session.phoneVerificationRequired)
             .put("phone_verified", session.phoneVerified)
             .put("session_identity", session.sessionIdentity)
             .toString()
@@ -256,6 +257,7 @@ class AuthSessionStore internal constructor(
             displayName = json.optString("display_name"),
             phone = json.optString("phone"),
             phoneLinked = json.optBoolean("phone_linked", false),
+            phoneVerificationRequired = json.optBoolean("phone_verification_required", false),
             phoneVerified = json.optBoolean("phone_verified", false),
             sessionIdentity = json.optString("session_identity").takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString(),
         )
@@ -275,6 +277,7 @@ data class AuthSession(
     val displayName: String = "",
     val phone: String = "",
     val phoneLinked: Boolean = false,
+    val phoneVerificationRequired: Boolean = false,
     val phoneVerified: Boolean = false,
     val sessionIdentity: String = UUID.randomUUID().toString(),
 )
