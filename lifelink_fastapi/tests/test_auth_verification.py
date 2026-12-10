@@ -80,8 +80,22 @@ def test_missing_authorization_still_falls_back_when_not_required():
 def test_upsert_profile_rejects_unverified_principal():
     principal = Principal(subject="user-1", email="u@example.com", email_verified=False)
     with pytest.raises(HTTPException) as exc:
-        asyncio.run(upsert_profile(ProfileIn(role="requester"), session=None, principal=principal))
+        asyncio.run(upsert_profile(ProfileIn(role="requester", display_name="Test User"), session=None, principal=principal))
     assert exc.value.status_code == 403
+
+
+def test_upsert_profile_rejects_whitespace_only_full_name():
+    principal = Principal(subject="user-1", email="u@example.com", email_verified=True)
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(
+            upsert_profile(
+                ProfileIn(role="requester", display_name="  "),
+                session=None,
+                principal=principal,
+            )
+        )
+    assert exc.value.status_code == 422
+    assert "Full name is required" in exc.value.detail
 
 
 def test_get_profile_rejects_unverified_principal():
