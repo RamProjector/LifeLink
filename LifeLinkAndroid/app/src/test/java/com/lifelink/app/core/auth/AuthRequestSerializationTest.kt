@@ -23,6 +23,19 @@ class AuthRequestSerializationTest {
         assertEquals("""{"email":"user@example.test","password":"hunter2"}""", json)
     }
 
+
+    @Test
+    fun phoneChangeAndVerificationRequestsUseSupabaseWireNames() {
+        val update = gson.toJson(PhoneUpdateRequest("+639171234567"))
+        assertEquals("""{"phone":"+639171234567"}""", update)
+
+        val verify = gson.toJson(PhoneVerifyRequest("phone_change", "+639171234567", "123456"))
+        assertEquals("""{"type":"phone_change","phone":"+639171234567","token":"123456"}""", verify)
+
+        val resend = gson.toJson(ResendRequest(type = "phone_change", phone = "+639171234567"))
+        assertEquals("""{"type":"phone_change","phone":"+639171234567"}""", resend)
+    }
+
     @Test
     fun passwordRecoveryRequestUsesEmailFieldInJsonBody() {
         val json = gson.toJson(PasswordRecoveryRequest("user@example.test"))
