@@ -47,6 +47,7 @@ data class Conversation(
     val requestId: String,
     val donorId: String,
     val requesterId: String,
+    val participantName: String = "LifeLink participant",
     val lastMessageAt: String? = null,
     val createdAt: String,
 )
