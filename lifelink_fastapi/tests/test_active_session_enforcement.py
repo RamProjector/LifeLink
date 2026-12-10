@@ -178,6 +178,58 @@ class _BlockedSession(_Session):
         return 5
 
 
+class _PhoneRequiredSession(_Session):
+    def __init__(self, phone_verified):
+        super().__init__()
+        self.phone_verified = phone_verified
+
+    async def execute(self, statement, params):
+        self.statement = str(statement)
+        self.statements.append(self.statement)
+        self.params = params
+        self.params_history.append(params)
+        self.execute_count += 1
+        if self.execute_count == 1:
+            return _Result(self.phone_verified)
+        if self.execute_count == 2:
+            return _Result("session-1")
+        return _BlockedResult(None)
+
+
+def test_active_principal_rejects_new_account_without_verified_phone():
+    session = _PhoneRequiredSession(False)
+    principal = Principal(
+        subject="user-1",
+        session_id="session-1",
+        phone_verification_required=True,
+    )
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(get_active_postgres_principal(_request(), principal, session))
+
+    assert error.value.status_code == 403
+    assert error.value.detail == "Phone number is not verified"
+    assert "FROM auth.users" in session.statements[0]
+    assert len(session.statements) == 1
+    assert session.committed is False
+
+
+def test_active_principal_allows_phone_verified_new_account():
+    session = _PhoneRequiredSession(True)
+    principal = Principal(
+        subject="user-1",
+        session_id="session-1",
+        phone_verification_required=True,
+    )
+
+    result = asyncio.run(get_active_postgres_principal(_request(), principal, session))
+
+    assert result is principal
+    assert "FROM auth.users" in session.statements[0]
+    assert "INSERT INTO lifelink_user_sessions" in session.statements[1]
+    assert session.committed is True
+
+
 def test_blocked_access_refresh_preserves_operator_response_history():
     from app.audit_context import reset_audit_request_context, set_audit_request_context
 
