@@ -162,6 +162,7 @@ private class EmergencyRequestObservationRepositoryImpl(
         history
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override suspend fun refreshActiveRequest(requestId: String): ActiveRequestSnapshot? = withContext(Dispatchers.IO) {
         try {
             val response = api.getEmergencyRequest(requestId)
