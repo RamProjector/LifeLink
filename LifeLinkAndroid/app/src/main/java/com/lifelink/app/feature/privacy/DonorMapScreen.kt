@@ -628,36 +628,19 @@ private fun DonorVisibilityEnabledControls(
     onAction: (PrivacyAction) -> Unit,
 ) {
     VisibilitySwitchRow(
-        title = "Show me on the donor map",
-        testTag = "donor-visibility-map-row",
-        subtitle = "Any signed-in user can see your approximate area and location freshness. " +
-            "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
-        checked = visibility.mapVisible,
+        title = "Show my exact location to matched requesters",
+        testTag = "donor-visibility-exact-row",
+        subtitle = "A requester matched to one of your active requests may request your exact location. " +
+            "It is shared only for that request and can be revoked or expires when the request ends. " +
+            "Your approximate donor-map area is available while you are marked available.",
+        checked = visibility.exactLocationSharingEnabled,
         enabled = !state.visibilitySaving,
         saving = state.visibilitySaving,
         onCheckedChange = { checked ->
-            onAction(
-                PrivacyAction.SetMapVisibility(
-                    mapVisible = checked,
-                    exactLocationSharingEnabled = checked && visibility.exactLocationSharingEnabled,
-                ),
-            )
-        },
-    )
-    VisibilitySwitchRow(
-        title = "Show my exact location to matched requesters",
-        testTag = "donor-visibility-exact-row",
-        subtitle = if (visibility.mapVisible) {
-            "A requester matched to one of your active requests may request your exact location. " +
-                "It is shared only for that request and can be revoked or expires when the request ends."
-        } else {
-            "Turn on donor-map visibility first. Exact-location sharing is available only while map visibility is enabled."
-        },
-        checked = visibility.exactLocationSharingEnabled,
-        enabled = !state.visibilitySaving && visibility.mapVisible,
-        saving = state.visibilitySaving,
-        onCheckedChange = { checked ->
-            onAction(PrivacyAction.SetMapVisibility(visibility.mapVisible, checked))
+            // Approximate donor discovery does not require a separate map opt-in.
+            // Keep the legacy map_visible column enabled while controlling only
+            // request-scoped exact-location sharing from this screen.
+            onAction(PrivacyAction.SetMapVisibility(mapVisible = true, exactLocationSharingEnabled = checked))
         },
     )
     visibility.freshnessAt?.let {
