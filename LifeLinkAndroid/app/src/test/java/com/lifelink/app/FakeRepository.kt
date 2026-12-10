@@ -39,6 +39,7 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
             activeRequestFlow.value = value
         }
     var lastRefreshedActiveRequestId: String? = null
+    var activeRequestFailure: Exception? = null
     var contacts: List<RequesterContact> = emptyList()
     var nearbyFacilities: List<NearbyFacility> = emptyList()
     var editableDraft: EmergencyRequestDraft? = null
@@ -150,6 +151,7 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
 
     override suspend fun refreshActiveRequest(requestId: String): ActiveRequestSnapshot? {
         lastRefreshedActiveRequestId = requestId
+        activeRequestFailure?.let { throw it }
         return activeRequest
     }
 }
