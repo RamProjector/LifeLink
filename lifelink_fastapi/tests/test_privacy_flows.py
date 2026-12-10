@@ -367,8 +367,8 @@ async def submit_request(client, current, requester_id: str, **kwargs) -> dict:
 
 def test_donor_map_shows_approximate_areas_only(pg_url):
     async def scenario(client, current, run_sql):
-        hidden, shown, second_shown = new_user("donor"), new_user("donor"), new_user("donor")
-        await setup_donor(client, current, hidden, map_visible=False)
+        opted_out, shown, second_shown = new_user("donor"), new_user("donor"), new_user("donor")
+        await setup_donor(client, current, opted_out, map_visible=False)
         await setup_donor(client, current, shown, map_visible=True)
         await setup_donor(client, current, second_shown, map_visible=True)
 
@@ -377,9 +377,9 @@ def test_donor_map_shows_approximate_areas_only(pg_url):
         assert response.status_code == 200, response.text
         body = response.json()
         assert body["approximate_only"] is True
-        # The current API returns one anonymous approximate entry per eligible
-        # donor; it does not aggregate or suppress small cohorts.
-        assert len(body["entries"]) == 2
+        # Approximate discovery is not gated by the legacy map-visible opt-in.
+        # Each available, profile-visible donor contributes an anonymous pin.
+        assert len(body["entries"]) == 3
         entry = body["entries"][0]
         # Treat the public map response as an allowlisted privacy contract:
         # adding an identity, contact, or exact-location field must fail this test.
