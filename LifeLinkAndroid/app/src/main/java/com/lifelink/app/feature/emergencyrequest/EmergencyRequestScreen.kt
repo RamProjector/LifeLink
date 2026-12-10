@@ -101,7 +101,6 @@ import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.BloodType
-import com.lifelink.app.domain.ContactMethod
 import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
@@ -944,7 +943,7 @@ private fun LocationStep(
             if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location access is still off. You can choose a point on the map or enter coordinates manually."
+                locationMessage = "Location access is still off. Choose the request area on the map."
             }
         }
     val locationPermissionLauncher =
@@ -955,8 +954,7 @@ private fun LocationStep(
             if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location permission was not granted. You can still choose a point on the map " +
-                    "or enter coordinates manually."
+                locationMessage = "Location permission was not granted. You can still choose the request area on the map."
             }
         }
     LaunchedEffect(Unit) {
@@ -972,7 +970,7 @@ private fun LocationStep(
         if (locationCaptureRequest == 0) return@LaunchedEffect
         refreshLocationPermissionState()
         if (!hasPreciseLocationPermission && !hasApproximateLocationPermission) {
-            locationMessage = "Location permission is not available. Choose a point on the map or enter coordinates manually."
+            locationMessage = "Location permission is not available. Choose the request area on the map."
             return@LaunchedEffect
         }
         val precisePermission = hasPreciseLocationPermission
@@ -1005,7 +1003,7 @@ private fun LocationStep(
                                 "Try again or move the pin on the map."
                         LocationCaptureResult.InvalidFix ->
                             locationMessage = "The device returned an invalid location or accuracy reading. " +
-                                "Choose a point on the map or enter coordinates manually."
+                                "Choose the request area on the map."
                         LocationCaptureResult.PermissionDenied -> {
                             refreshLocationPermissionState()
                             locationMessage = "Location permission was denied or revoked. Grant access or move the pin on the map."
@@ -1021,10 +1019,10 @@ private fun LocationStep(
                 runCatching {
                     settingsResolutionLauncher.launch(IntentSenderRequest.Builder(error.resolution).build())
                 }.onFailure {
-                    locationMessage = "Location settings could not be opened. Choose a location manually."
+                    locationMessage = "Location settings could not be opened. Choose the request area on the map."
                 }
             },
-            onFailure = { locationMessage = "Device location is unavailable. Choose a location manually." },
+            onFailure = { locationMessage = "Device location is unavailable. Choose the request area on the map." },
             precise = precisePermission,
         )
     }
