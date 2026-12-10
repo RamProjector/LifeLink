@@ -109,7 +109,6 @@ import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
-import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.UpdateItem
 import com.lifelink.app.feature.activeRequest.ActiveRequestScreen
@@ -1448,52 +1447,6 @@ private fun ActiveRequestSummary(state: EmergencyRequestUiState, onOpen: () -> U
 @Composable
 private fun HomePreview() {
     LifeLinkTheme { HomeContent(EmergencyRequestUiState(), DonorUiState(), UserRole.REQUESTER, {}, {}, {}, emptyList(), {}, {}, {}) }
-}
-
-/** Summarizes donor availability and request count with an action to open donor mode. */
-@Composable
-private fun DonorDashboardSummary(profile: com.lifelink.app.domain.DonorProfile, requestCount: Int, onOpen: () -> Unit) {
-    val statusColor =
-        when (profile.availability) {
-            DonorAvailability.AVAILABLE -> androidx.compose.material3.MaterialTheme.colorScheme.primary
-            DonorAvailability.PAUSED -> androidx.compose.material3.MaterialTheme.colorScheme.tertiary
-            DonorAvailability.OFFLINE -> androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-    ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Donor dashboard",
-                    modifier = Modifier.weight(1f).padding(end = 12.dp).semantics { heading() },
-                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                )
-                Text(profile.availability.label, color = statusColor, fontWeight = FontWeight.Bold)
-            }
-            if (profile.isSetupComplete) {
-                Text("$requestCount matching request${if (requestCount == 1) "" else "s"} in your inbox")
-                Text(
-                    "Your approximate location and profile are ready for matching.",
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            } else {
-                Text(
-                    "Complete your donor profile before choosing availability or receiving matching requests.",
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Button(onClick = onOpen, Modifier.fillMaxWidth()) {
-                Text(if (profile.isSetupComplete) "Manage donor dashboard" else "Complete donor profile")
-            }
-        }
-    }
 }
 
 /** Shows introductory guidance and delegates request creation or donor navigation to the caller. */
