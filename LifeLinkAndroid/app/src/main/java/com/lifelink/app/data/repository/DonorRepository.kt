@@ -13,6 +13,7 @@ import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
+import com.lifelink.app.domain.DonorRequestLocation
 import com.lifelink.app.domain.DonorRepository
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
@@ -171,6 +172,32 @@ class DonorRepositoryImpl(
             dao.clearRequests(ownerId)
         }
     }
+
+    override suspend fun getRequestLocation(requestId: String): Result<DonorRequestLocation> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                require(requestId.isNotBlank()) { "A request must be selected before opening its location." }
+                val remote = checkNotNull(api) { "Request location is unavailable while offline." }
+                val response = remote.donorRequestLocation(donorId(), requestId)
+                check(response.isSuccessful) {
+                    "Request location could not be loaded (\${response.code()})."
+                }
+                val body = checkNotNull(response.body()) { "The server returned an empty request location." }
+                require(body.latitude in -90.0..90.0 && body.longitude in -180.0..180.0) {
+                    "The server returned an invalid request location."
+                }
+                require(body.precisionMeters > 0) { "The server returned an invalid location precision." }
+                DonorRequestLocation(
+                    requestId = body.requestId,
+                    latitude = body.latitude,
+                    longitude = body.longitude,
+                    precisionMeters = body.precisionMeters,
+                    source = body.source,
+                )
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
+        }
 
     override suspend fun respond(
         requestId: String,
