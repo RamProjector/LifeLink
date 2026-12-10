@@ -25,6 +25,19 @@ class AuthRequestSerializationTest {
 
 
     @Test
+    fun signupRequestIncludesRequiredProfileMetadata() {
+        val json = gson.toJson(
+            AuthRequest(
+                "user@example.test",
+                "hunter2",
+                mapOf("display_name" to "Test User", "phone_number" to "+639171234567"),
+            ),
+        )
+        assertTrue(json.contains("\"display_name\":\"Test User\""))
+        assertTrue(json.contains("\"phone_number\":\"+639171234567\""))
+    }
+
+    @Test
     fun phoneChangeAndVerificationRequestsUseSupabaseWireNames() {
         val update = gson.toJson(PhoneUpdateRequest("+639171234567"))
         assertEquals("""{"phone":"+639171234567"}""", update)
