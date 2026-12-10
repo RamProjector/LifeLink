@@ -2566,7 +2566,10 @@ async def donor_request_location_postgres(
     eligible = next((item for item in inbox if item[0].id == request_id), None)
     if eligible is None:
         raise HTTPException(status_code=403, detail="Donor is not eligible for this request")
-    request, _match, _contact = eligible
+    request, match, _contact = eligible
+    match_status = getattr(match.status, "value", match.status)
+    if match_status in {MatchStatusEnum.DECLINED.value, MatchStatusEnum.WITHDRAWN.value}:
+        raise HTTPException(status_code=403, detail="Donor is no longer eligible for this request")
     if not request.sharing_consent_confirmed:
         raise HTTPException(status_code=403, detail="The requester has not shared this location")
     location = DonorRequestLocationOut(
