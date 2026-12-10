@@ -5,9 +5,9 @@ import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.UpdateItem
 import com.lifelink.app.domain.UpdateType
-import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
 private const val HTTP_NOT_FOUND = 404
