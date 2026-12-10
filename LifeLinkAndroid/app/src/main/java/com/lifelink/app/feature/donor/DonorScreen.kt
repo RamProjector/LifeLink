@@ -96,6 +96,7 @@ import kotlinx.coroutines.launch
  * [onOpenConversation] receives the request ID and donor ID when the donor messages
  * a requester from an accepted or arrived request.
  */
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonorScreen(
@@ -171,7 +172,11 @@ fun DonorScreen(
                 scope.launch {
                     locationMessage = "Finding your current location\u2026"
                     locationMessageLevel = LifeLinkFeedbackLevel.Info
-                    val precisePermission = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val precisePermission =
+                        ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                        ) == PackageManager.PERMISSION_GRANTED
                     val result = provider.currentLocationResult(precise = precisePermission)
                     when (result) {
                         is LocationCaptureResult.Success -> {
@@ -732,7 +737,8 @@ private fun ProfileCard(
     // The editable profile lives in the ViewModel, like the emergency-request draft.
     // GPS can therefore update only coordinates without recreating this form. The
     // unsaved service radius and manual coordinates are owned by DonorScreen so they
-    // survive switching between the tabbed and full-screen editors.
+    // survive switching between the tabbed and full-screen editors. Saved approximate
+    // coordinates remain usable until the donor explicitly updates their location.
     var showMoreSettings by rememberSaveable(profile.donorId) { mutableStateOf(false) }
     val parsedServiceRadius = serviceRadius.toIntOrNull()
     val serviceRadiusValid = parsedServiceRadius != null && parsedServiceRadius in 1..100
