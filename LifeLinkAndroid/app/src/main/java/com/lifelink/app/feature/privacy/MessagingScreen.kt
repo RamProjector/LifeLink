@@ -329,7 +329,7 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ConversationAvatar(conversation, selected)
-            ConversationRowDetails(conversation)
+            ConversationRowDetails(conversation, Modifier.weight(1f))
             conversation.lastMessageAt?.let { timestamp ->
                 Text(
                     formatConversationTimestamp(timestamp),
@@ -373,8 +373,8 @@ private fun ConversationAvatar(conversation: Conversation, selected: Boolean) {
 }
 
 @Composable
-private fun ConversationRowDetails(conversation: Conversation) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+private fun ConversationRowDetails(conversation: Conversation, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             conversation.participantName,
             fontWeight = FontWeight.SemiBold,
