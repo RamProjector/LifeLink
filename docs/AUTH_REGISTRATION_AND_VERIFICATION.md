@@ -21,32 +21,18 @@ The Android UI therefore does not claim that an email was sent. It tells the use
 
 The live Auth logs inspected on 2026-12-10 showed a repeated-signup event and successful HTTP responses for signup/resend, but did not provide evidence of inbox delivery. A successful HTTP status is not delivery confirmation.
 
-### Production email requirement (Resend + Supabase Auth)
+### Current email delivery: Supabase built-in service only
 
-Supabase remains LifeLink's identity, OTP-generation, and verification service. Resend is only the SMTP delivery provider; it does not replace Supabase Auth, and its API key must never be placed in the Android app, the FastAPI service, Render environment variables, or this repository.
+LifeLink currently uses Supabase Auth's built-in email service. No Resend account, external SMTP provider, API key, or custom sending domain is part of the current setup. Do not add provider credentials to Android, FastAPI, Render, or this repository.
 
-To use Resend for real recipients, you need a domain or subdomain whose DNS records you can manage:
+The built-in service is suitable only for limited development/testing:
+- It is restricted to email addresses belonging to the Supabase project's organization.
+- Its default sending limit is approximately two emails per hour per project.
+- A successful `/auth/v1/signup` or `/auth/v1/resend` response confirms that Supabase accepted the request, not that an email was delivered.
 
-1. Create a Resend account and add a sending domain in the Resend dashboard.
-2. Publish the DNS records Resend provides (typically SPF and DKIM; configure DMARC as recommended) at your domain's DNS host.
-3. Wait until Resend reports the domain as verified.
-4. Create a Resend API key with permission to send email. Keep the key private.
-5. In the **LifeLink Supabase project**, open **Authentication → SMTP Settings**, enable custom SMTP, and enter:
+Consequently, an external test recipient may not receive confirmation or password-reset mail with the current configuration. Do not work around this by repeatedly creating accounts or by treating an accepted HTTP response as delivery confirmation. Keep the existing accurate UI wording and resend path.
 
-   | Supabase SMTP field | Value |
-   |---|---|
-   | Host | `smtp.resend.com` |
-   | Port | `465` (SSL) or `587` (STARTTLS) |
-   | Username | `resend` |
-   | Password | The Resend API key |
-   | Sender email | An address at the verified domain, e.g. `noreply@yourdomain.com` |
-   | Sender name | `LifeLink` |
-
-6. Save the settings in Supabase. Then test a fresh signup and the resend-confirmation flow using an inbox outside the Supabase organization. Confirm actual receipt and inspect Supabase Auth logs and Resend email logs for delivery or rejection errors.
-
-**LifeLink currently has no custom sending domain documented.** The existing Render address (`*.onrender.com`) is a hosting subdomain, not a domain you own or can use to publish Resend's verification DNS records. The Supabase project URL is also not a domain you own for this purpose. You can create a Resend account and API key now, but production sending to arbitrary recipients must wait until you add and verify a domain. Resend's account-provided testing sender, if available, is limited to its documented test recipients and is not a production workaround.
-
-Supabase's built-in default email service is restricted and is not a substitute for a production SMTP provider for arbitrary recipient addresses. Custom SMTP configuration is performed in the Supabase dashboard; the repository and database tools do not expose the protected SMTP password field. Never commit SMTP credentials or API keys.
+No domain is needed to keep using Supabase Auth's built-in service. If LifeLink later needs reliable email delivery to arbitrary recipients, that will require a separately approved delivery configuration in Supabase Auth; it is not part of the current implementation decision.
 
 ## Phone OTP
 
