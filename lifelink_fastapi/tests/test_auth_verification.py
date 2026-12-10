@@ -192,6 +192,33 @@ def test_supabase_jwt_assurance_claim_is_preserved_or_fails_closed(monkeypatch, 
     assert principal.assurance_level == expected
 
 
+def test_server_managed_app_metadata_marks_new_accounts_for_phone_verification(monkeypatch):
+    from app import security
+
+    monkeypatch.setenv("SUPABASE_URL", "https://project.example")
+    monkeypatch.setenv("SUPABASE_JWT_ISSUER", "https://project.example/auth/v1")
+
+    class _SigningKey:
+        key = object()
+
+    class _Jwks:
+        def get_signing_key_from_jwt(self, token):
+            return _SigningKey()
+
+    claims = {
+        "sub": "new-user",
+        "iat": 1,
+        "exp": 4_102_444_800,
+        "app_metadata": {"lifelink_phone_verification_required": True},
+    }
+    monkeypatch.setattr(security, "_jwks_client", lambda: _Jwks())
+    monkeypatch.setattr(security.jwt, "decode", lambda *args, **kwargs: claims)
+
+    principal = security._verify_supabase_token("signed-access-token")
+
+    assert principal.phone_verification_required is True
+
+
 def test_supabase_jwt_missing_assurance_claim_defaults_to_aal1(monkeypatch):
     from app import security
 
