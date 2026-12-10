@@ -100,6 +100,7 @@ class ConversationOut(BaseModel):
 
 class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
+    idempotency_key: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
 
 
 class MessageOut(BaseModel):
