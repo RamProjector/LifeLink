@@ -14,12 +14,28 @@ class UpdatesViewModel(private val repository: UpdatesRepository) : ViewModel() 
     val updates: StateFlow<List<UpdateItem>> = repository.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    init {
+        viewModelScope.launch {
+            runCatching { repository.sync() }
+        }
+    }
+
+    fun refresh() {
+        viewModelScope.launch {
+            runCatching { repository.sync() }
+        }
+    }
+
     fun markRead(id: String) {
-        viewModelScope.launch { repository.markRead(id) }
+        viewModelScope.launch {
+            runCatching { repository.markRead(id) }
+        }
     }
 
     fun markAllRead() {
-        viewModelScope.launch { repository.markAllRead() }
+        viewModelScope.launch {
+            runCatching { repository.markAllRead() }
+        }
     }
 }
 
