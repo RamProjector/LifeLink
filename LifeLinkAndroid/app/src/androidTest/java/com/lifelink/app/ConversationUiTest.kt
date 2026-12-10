@@ -3,6 +3,7 @@ package com.lifelink.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -20,7 +21,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ChatMessage
+import com.lifelink.app.domain.Conversation
 import com.lifelink.app.feature.privacy.ConversationScreen
+import com.lifelink.app.feature.privacy.MessagingScreen
 import com.lifelink.app.feature.privacy.PrivacyAction
 import com.lifelink.app.feature.privacy.PrivacyUiState
 import org.junit.Assert.assertTrue
@@ -274,6 +277,52 @@ class ConversationUiTest {
         composeRule.onNodeWithContentDescription("Save message").performClick()
         composeRule.runOnIdle {
             assertTrue(actions.contains(PrivacyAction.ToggleSavedMessage("message-save")))
+        }
+    }
+
+
+    @Test
+    fun messageInboxSearchFiltersChatsAndOpensTheSelectedConversation() {
+        val openedConversation = mutableStateOf<Pair<String, String>?>(null)
+        val conversations = listOf(
+            Conversation(
+                conversationId = "chat-alex",
+                requestId = "request-alex-1234",
+                donorId = "donor-alex",
+                requesterId = "requester-1",
+                participantName = "Alex Donor",
+                lastMessageAt = "2026-12-10T10:00:00Z",
+                createdAt = "2026-12-10T09:00:00Z",
+            ),
+            Conversation(
+                conversationId = "chat-mina",
+                requestId = "request-mina-5678",
+                donorId = "donor-mina",
+                requesterId = "requester-1",
+                participantName = "Mina Donor",
+                createdAt = "2026-12-10T09:00:00Z",
+            ),
+        )
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                MessagingScreen(
+                    state = PrivacyUiState(conversations = conversations),
+                    onAction = {},
+                    onOpenConversation = { requestId, donorId ->
+                        openedConversation.value = requestId to donorId
+                    },
+                    currentUserId = "requester-1",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("conversation-search").performTextInput("alex")
+        composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Mina Donor").fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("conversation-row-chat-alex").performClick()
+        composeRule.runOnIdle {
+            assertTrue(openedConversation.value == ("request-alex-1234" to "donor-alex"))
         }
     }
 
