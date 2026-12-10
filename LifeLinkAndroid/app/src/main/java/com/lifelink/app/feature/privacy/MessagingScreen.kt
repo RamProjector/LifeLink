@@ -175,21 +175,7 @@ private fun ConversationListPane(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("conversation-search"),
-            placeholder = { Text("Search chats") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { searchQuery = "" }) {
-                        Icon(Icons.Default.Close, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-        )
+        ConversationSearchField(searchQuery) { searchQuery = it }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
@@ -226,6 +212,25 @@ private fun ConversationListPane(
             }
         }
     }
+}
+
+@Composable
+private fun ConversationSearchField(query: String, onQueryChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("conversation-search"),
+        placeholder = { Text("Search chats") },
+        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange("") }) {
+                    Icon(Icons.Default.Close, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+    )
 }
 
 @Composable
@@ -323,49 +328,8 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                else MaterialTheme.colorScheme.primaryContainer,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    val initials = conversation.participantName
-                        .trim()
-                        .split(Regex("\\s+"))
-                        .filter { it.isNotBlank() }
-                        .take(2)
-                        .joinToString("") { it.take(1).uppercase(Locale.getDefault()) }
-                        .ifBlank { "LL" }
-                    Text(
-                        initials,
-                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                        else MaterialTheme.colorScheme.onPrimaryContainer,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    conversation.participantName,
-                    fontWeight = FontWeight.SemiBold,
-                    style = MaterialTheme.typography.bodyLarge,
-                    maxLines = 1,
-                )
-                Text(
-                    "Request #${conversation.requestId.takeLast(8)}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
-                Text(
-                    conversation.lastMessagePreview?.takeIf { it.isNotBlank() } ?: "No messages yet",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+            ConversationAvatar(conversation, selected)
+            ConversationRowDetails(conversation)
             conversation.lastMessageAt?.let { timestamp ->
                 Text(
                     formatConversationTimestamp(timestamp),
@@ -378,6 +342,57 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
         androidx.compose.material3.HorizontalDivider(
             modifier = Modifier.padding(start = 60.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+    }
+}
+
+@Composable
+private fun ConversationAvatar(conversation: Conversation, selected: Boolean) {
+    val initials = conversation.participantName
+        .trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.take(1).uppercase(Locale.getDefault()) }
+        .ifBlank { "LL" }
+    Surface(
+        modifier = Modifier.size(48.dp),
+        shape = CircleShape,
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+        else MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                initials,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                else MaterialTheme.colorScheme.onPrimaryContainer,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConversationRowDetails(conversation: Conversation) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            conversation.participantName,
+            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+        )
+        Text(
+            "Request #${conversation.requestId.takeLast(8)}",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+        Text(
+            conversation.lastMessagePreview?.takeIf { it.isNotBlank() } ?: "No messages yet",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
