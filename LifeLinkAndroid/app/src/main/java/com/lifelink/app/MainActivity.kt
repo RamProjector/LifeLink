@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
                         onResendConfirmation = authViewModel::resendConfirmation,
                         onStartPhoneVerification = authViewModel::sendPhoneVerification,
                         onVerifyPhone = authViewModel::verifyPhone,
+                        onSignOut = authViewModel::signOut,
                         onUpdatePassword = authViewModel::updatePassword,
                     )
                     return@LifeLinkTheme
