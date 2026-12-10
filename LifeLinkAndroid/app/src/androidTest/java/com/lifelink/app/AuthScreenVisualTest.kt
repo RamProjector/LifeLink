@@ -29,9 +29,11 @@ class AuthScreenVisualTest {
                     AuthScreen(
                         state = AuthState.SignedOut,
                         onSignIn = { _, _ -> },
-                        onSignUp = { _, _ -> },
+                        onSignUp = { _, _, _, _ -> },
                         onPasswordReset = { },
                         onResendConfirmation = { },
+                        onStartPhoneVerification = { },
+                        onVerifyPhone = { _, _ -> },
                         onUpdatePassword = { _, _ -> },
                     )
                 }
@@ -49,6 +51,8 @@ class AuthScreenVisualTest {
 
         composeRule.onNodeWithText("Create an account").performScrollTo().performClick()
         composeRule.onNodeWithText("Confirm password").assertIsDisplayed()
+        composeRule.onNodeWithText("Full name").assertIsDisplayed()
+        composeRule.onNodeWithText("Mobile number").assertIsDisplayed()
         composeRule.onNodeWithText("I agree to the LifeLink Privacy Policy and Terms and Conditions.").assertIsDisplayed()
         composeRule.onNodeWithText("Privacy Policy").performClick()
         composeRule.onNodeWithText("What this app does").assertIsDisplayed()
