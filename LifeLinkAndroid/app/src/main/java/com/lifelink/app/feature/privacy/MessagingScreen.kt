@@ -74,7 +74,11 @@ fun MessagingScreen(
         onSelectConversation = { selectedConversationId = it.conversationId },
         onOpenConversation = onOpenConversation,
     )
-    if (!useListDetailLayout) {
+    Surface(
+        modifier = Modifier.fillMaxSize().testTag("messaging-screen-surface"),
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        if (!useListDetailLayout) {
         ConversationListPane(
             state = state,
             selectedConversationId = null,
@@ -113,6 +117,7 @@ fun MessagingScreen(
                     .testTag("conversation-detail-pane"),
             )
         }
+    }
     }
 }
 
