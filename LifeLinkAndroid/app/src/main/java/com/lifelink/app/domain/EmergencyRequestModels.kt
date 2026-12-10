@@ -42,7 +42,14 @@ enum class RequestLocationSource(val wireValue: String) {
         }
     }
 }
-enum class RequestStep(val index: Int) { BLOOD_NEED(0), URGENCY(1), LOCATION(2), REVIEW(3) }
+enum class RequestStep {
+    BLOOD_NEED,
+    URGENCY,
+    LOCATION,
+    REVIEW;
+
+    val index: Int get() = ordinal
+}
 
 data class Facility(val id: String, val name: String, val area: String, val verified: Boolean = true)
 
