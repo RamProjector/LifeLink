@@ -840,7 +840,7 @@ async def _conversation_recipient(
 class ProfileIn(BaseModel):
     # Capabilities are output-only; legacy client payloads are ignored by Pydantic.
     role: str = Field(pattern="^(requester|donor)$")
-    display_name: str | None = Field(default=None, max_length=160)
+    display_name: str = Field(min_length=2, max_length=160)
 
 
 class ProfileOut(BaseModel):
@@ -938,6 +938,9 @@ async def upsert_profile(
         raise HTTPException(status_code=401, detail="An authenticated user is required")
     # An unverified account must never be persisted or served as a real profile.
     require_verified_email(principal)
+    display_name = payload.display_name.strip()
+    if len(display_name) < 2:
+        raise HTTPException(status_code=422, detail="Full name is required (at least 2 characters)")
     await enforce_rate_limit(f"profile-upsert:{principal.subject}", 20, 300)
     row = await session.get(LifeLinkProfile, principal.subject)
     is_new_profile = row is None
@@ -950,7 +953,7 @@ async def upsert_profile(
             # donor capability is granted only by the explicit donor opt-in flow.
             can_request=True,
             can_donate=False,
-            display_name=payload.display_name,
+            display_name=display_name,
         )
         session.add(row)
         changed_fields = ["email", "role", "display_name"]
@@ -964,7 +967,7 @@ async def upsert_profile(
         # Role remains a display preference for older clients; it grants no permissions.
         # Never accept capability changes from profile sync payloads.
         row.role = LifeLinkRoleEnum(payload.role)
-        row.display_name = payload.display_name
+        row.display_name = display_name
         after = {
             "email": row.email,
             "role": enum_value(row.role),
