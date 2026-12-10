@@ -113,6 +113,7 @@ fun AuthScreen(
     onResendConfirmation: (String) -> Unit,
     onStartPhoneVerification: (String) -> Unit,
     onVerifyPhone: (String, String) -> Unit,
+    onSignOut: () -> Unit,
     onUpdatePassword: (String, String) -> Unit,
 ) {
     var email by rememberSaveable { mutableStateOf("") }
@@ -598,6 +599,13 @@ fun AuthScreen(
                             ) {
                                 Text("Verify phone")
                             }
+                        }
+                        TextButton(
+                            onClick = onSignOut,
+                            enabled = !busy,
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                        ) {
+                            Text("Sign out")
                         }
                     }
 
