@@ -106,6 +106,7 @@ fun DonorScreen(
     onOpenConversation: (String, String) -> Unit = { _, _ -> },
     selectedTabKey: String? = null,
     onSelectedTabKeyChange: ((String) -> Unit)? = null,
+    embeddedInShell: Boolean = false,
 ) {
     var profileExpanded by rememberSaveable { mutableStateOf(false) }
     var fullScreenProfile by rememberSaveable { mutableStateOf(false) }
@@ -281,8 +282,8 @@ fun DonorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().testTag("donor-workspace-screen"),
         topBar = {
-            TopAppBar(
-                title = { Text("Donor workspace") },
+            if (!embeddedInShell) TopAppBar(
+                title = { Text("Home") },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
                 actions = {
                     IconButton(
@@ -370,7 +371,7 @@ fun DonorScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val expandedLayout = maxWidth >= 840.dp
             Row(Modifier.fillMaxSize()) {
-                if (expandedLayout) {
+                if (expandedLayout && !embeddedInShell) {
                     NavigationRail(
                         modifier = Modifier.fillMaxHeight().testTag("donor-navigation-rail"),
                         containerColor = MaterialTheme.colorScheme.surface,
@@ -396,7 +397,7 @@ fun DonorScreen(
                     }
                 }
                 Column(Modifier.weight(1f).fillMaxHeight()) {
-                    if (!expandedLayout) {
+                    if (!expandedLayout && !embeddedInShell) {
                         TabRow(selectedTabIndex = selectedTab.ordinal) {
                             DonorTab.values().forEach { tab ->
                                 Tab(
