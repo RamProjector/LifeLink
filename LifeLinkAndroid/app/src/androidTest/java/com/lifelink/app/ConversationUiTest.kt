@@ -155,6 +155,9 @@ class ConversationUiTest {
         composeRule.onNodeWithText("Chat with Alex Donor").assertExists()
         composeRule.onNodeWithText("Sent").assertExists()
         composeRule.onNodeWithText("Request #req-1234").assertExists()
+        val backLeft = composeRule.onNodeWithTag("conversation-back").fetchSemanticsNode().boundsInRoot.left
+        val titleLeft = composeRule.onNodeWithText("Chat with Alex Donor").fetchSemanticsNode().boundsInRoot.left
+        assertTrue("Back navigation should lead the conversation header", backLeft < titleLeft)
     }
 
     @Test
@@ -253,20 +256,6 @@ class ConversationUiTest {
             body = "Keep this message for later.",
             createdAt = "2026-12-09T10:00:00Z",
         )
-        composeRule.activity.setContent {
-            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
-                ConversationScreen(
-                    state = PrivacyUiState(conversationId = "conversation-1", messages = listOf(message)),
-                    requestId = "request-1",
-                    donorId = "donor-1",
-                    currentUserId = "requester-1",
-                    onAction = {},
-                    onBack = {},
-                )
-            }
-        }
-        composeRule.waitForIdle()
-
         val actions = mutableStateListOf<PrivacyAction>()
         composeRule.activity.setContent {
             LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
