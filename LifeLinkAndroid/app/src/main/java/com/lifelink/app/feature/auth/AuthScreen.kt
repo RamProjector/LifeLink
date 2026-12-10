@@ -149,7 +149,7 @@ fun AuthScreen(
     val passwordValid = password.length >= 6
     val passwordsMatch = !(createAccount || resetReady) || password == confirmPassword
     // Remind the user to accept the legal documents only once the rest of the form is otherwise valid.
-    val showLegalReminder = createAccount && !acceptedLegal && !busy && emailValid && passwordValid && passwordsMatch
+    val showLegalReminder = createAccount && !acceptedLegal && !busy && emailValid && fullNameValid && phoneValid && passwordValid && passwordsMatch
     val canSubmit =
         if (resetComplete) {
             false
@@ -157,6 +157,7 @@ fun AuthScreen(
             passwordValid && passwordsMatch && !busy
         } else {
             !phoneVerificationMode &&
+                !(createAccount && (state is AuthState.EmailConfirmationRequired || state is AuthState.Message)) &&
                 emailValid &&
                 (recoveryMode ||
                     (passwordValid && passwordsMatch &&
@@ -505,11 +506,12 @@ fun AuthScreen(
                                     "for the final confirmation link.",
                                 isError = false,
                             )
-                        AuthState.EmailConfirmationRequired ->
+                        AuthState.EmailConfirmationRequired -> if (createAccount) {
                             MessageCard(
                                 "Supabase accepted the signup request, but that does not confirm email delivery. Check your inbox and spam folder. If no message arrives, use Resend confirmation; do not keep creating duplicate accounts.",
                                 isError = false,
                             )
+                        }
                         is AuthState.PhoneVerificationRequired -> state.message?.let {
                             MessageCard(it, isError = state.isError)
                         }
@@ -613,8 +615,9 @@ fun AuthScreen(
                         }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text("Back to sign in") }
                     }
                     if (
-                        state is AuthState.EmailConfirmationRequired ||
-                        (createAccount && !recoveryMode && state is AuthState.Message)
+                        createAccount &&
+                        !recoveryMode &&
+                        (state is AuthState.EmailConfirmationRequired || state is AuthState.Message)
                     ) {
                         OutlinedButton(
                             onClick = { onResendConfirmation(email.trim()) },
