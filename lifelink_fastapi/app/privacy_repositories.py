@@ -103,7 +103,6 @@ class SqlAlchemyPrivacyStore:
             select(DonorRow)
             .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id))
             .where(
-                DonorRow.map_visible.is_(True),
                 DonorRow.available.is_(True),
                 DonorRow.profile_visible.is_(True),
                 # A persisted donor opt-out also removes the public approximate pin.
@@ -114,21 +113,17 @@ class SqlAlchemyPrivacyStore:
                         LifeLinkProfile.donor_access_restricted.is_(False),
                     ),
                 ),
-                # A stale snapshot is not a current location: never show it.
-                freshness.is_not(None),
-                freshness >= now - timedelta(minutes=max_age),
             )
         )
         entries: list[DonorMapEntry] = []
         for row in rows.all():
-            # Keep the invariant explicit even if the query changes later:
-            # creation/profile timestamps are never substitutes for GPS presence.
-            if row.last_presence_at is None:
-                continue
+            # A saved coordinate may still be useful for approximate discovery,
+            # but its age must be visible. Never present stale GPS as live.
             if not has_valid_coordinate_pair(row.latitude, row.longitude):
                 continue
-            freshness_at = _as_utc(row.last_presence_at)
+            freshness_at = _as_utc(row.last_presence_at) if row.last_presence_at else datetime.min.replace(tzinfo=UTC)
             age_minutes = max(0, int((now - freshness_at).total_seconds() // 60))
+            is_stale = age_minutes > max_age
             entries.append(
                 DonorMapEntry(
                     area_label="Approximate donor area",
@@ -142,7 +137,7 @@ class SqlAlchemyPrivacyStore:
                     availability="available",
                     freshness_at=coarsen_freshness_timestamp(freshness_at),
                     freshness_age_minutes=coarsen_freshness_age_minutes(age_minutes),
-                    is_stale=False,
+                    is_stale=is_stale,
                 )
             )
         return entries

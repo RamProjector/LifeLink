@@ -126,7 +126,6 @@ async def lifespan(_: FastAPI):
     await create_all_tables()
     sweepers = [
         asyncio.create_task(_expire_stale_location_shares_forever()),
-        asyncio.create_task(_expire_stale_donor_presence_forever()),
         asyncio.create_task(_expire_timed_out_requests_forever()),
         asyncio.create_task(_scan_rbac_discrepancies_forever()),
         asyncio.create_task(_deliver_admin_push_forever()),
@@ -175,22 +174,6 @@ async def _deliver_admin_push_forever() -> None:
             except Exception:
                 logger.exception("Could not persist administrator Web Push worker failure status")
         await asyncio.sleep(interval)
-
-
-async def _expire_stale_donor_presence_forever() -> None:
-    """Automatically set stale, previously available donor profiles to offline."""
-    from .db import AsyncSessionLocal
-
-    interval = float(os.getenv("LIFELINK_DONOR_PRESENCE_SWEEP_SECONDS", "300"))
-    while True:
-        try:
-            async with AsyncSessionLocal() as session:
-                await SqlAlchemyDonorProfileStore(session).expire_stale_presence()
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # pragma: no cover - defensive; never kill the loop
-            logger.exception("Donor-presence sweep failed")
-        await asyncio.sleep(max(30.0, interval))
 
 
 async def _expire_stale_location_shares_forever() -> None:

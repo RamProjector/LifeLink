@@ -265,58 +265,12 @@ class SqlAlchemyDonorProfileStore:
         return self.to_out(row, donor_row.display_name, None)
 
     async def expire_stale_presence(self, limit: int = 500) -> int:
-        """Mark available donors offline when their last server-recorded presence is stale."""
-        now = datetime.now(UTC)
-        cutoff = now - timedelta(minutes=donor_location_max_age_minutes())
-        rows = await self.session.scalars(
-            select(DonorRow)
-            .where(
-                DonorRow.available.is_(True),
-                or_(DonorRow.last_presence_at.is_(None), DonorRow.last_presence_at < cutoff),
-            )
-            .limit(max(1, min(limit, 500)))
-        )
-        stale_donors = list(rows.all())
-        if not stale_donors:
-            return 0
+        """Deprecated compatibility hook; GPS freshness never changes availability.
 
-        candidate_owner_ids = [donor.user_id for donor in stale_donors if donor.user_id]
-        if not candidate_owner_ids:
-            return 0
-
-        # Re-check freshness in the UPDATE itself. A heartbeat can arrive after the
-        # candidate SELECT; the conditional predicate prevents this sweeper from
-        # overwriting that fresh presence with an offline state.
-        expired = await self.session.execute(
-            update(DonorRow)
-            .where(
-                DonorRow.user_id.in_(candidate_owner_ids),
-                DonorRow.available.is_(True),
-                or_(DonorRow.last_presence_at.is_(None), DonorRow.last_presence_at < cutoff),
-            )
-            .values(available=False, availability_updated_at=now)
-            .returning(DonorRow.id, DonorRow.user_id)
-        )
-        expired_rows = list(expired.all())
-        expired_owner_ids = [row.user_id for row in expired_rows]
-        # System-driven availability changes are security-relevant state
-        # transitions too. Write one content-free event per affected donor in
-        # the same transaction as the conditional UPDATE, so audit failures
-        # cannot leave an unrecorded offline transition.
-        self.session.add_all(
-            AuditEvent(
-                id=f"audit_{uuid4().hex}",
-                actor_id="system:presence_sweeper",
-                action="donor_presence_expired",
-                donor_id=row.id,
-                event_metadata={"reason": "stale_presence"},
-            )
-            for row in expired_rows
-        )
-        await self.session.commit()
-        for owner_id in expired_owner_ids:
-            await self._recompute(owner_id)
-        return len(expired_owner_ids)
+        Donors remain available until they explicitly change their availability
+        or an independent account/profile restriction disables matching.
+        """
+        return 0
 
     async def set_availability(self, user_id: str, availability: DonorAvailability) -> DonorProfileMeOut:
         """Persist availability, mirror it onto the operational row, and re-match."""

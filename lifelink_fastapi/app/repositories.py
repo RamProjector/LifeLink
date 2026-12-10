@@ -74,13 +74,11 @@ class SqlAlchemyDonorRepository(DonorRepository):
 
     async def list_active_donors(self, excluded_user_id: str | None = None) -> list[Donor]:
         """Return donors that are available and visible, optionally excluding one user."""
-        # An old database flag must not keep a donor matchable after their
-        # last server-recorded availability/location update has gone stale.
-        freshness_cutoff = datetime.now(UTC) - timedelta(minutes=donor_location_max_age_minutes())
+        # Availability is an explicit donor choice. GPS presence freshness is
+        # location metadata and must never silently remove an available donor.
         conditions = [
             DonorRow.available.is_(True),
             DonorRow.profile_visible.is_(True),
-            DonorRow.last_presence_at >= freshness_cutoff,
         ]
         if require_verified_donors():
             conditions.append(DonorRow.verified.is_(True))
@@ -111,7 +109,7 @@ class SqlAlchemyDonorRepository(DonorRepository):
                 latitude=float(row.latitude),
                 longitude=float(row.longitude),
                 available=row.available,
-                availability_updated_at=row.last_presence_at or datetime.min.replace(tzinfo=UTC),
+                availability_updated_at=row.availability_updated_at or datetime.min.replace(tzinfo=UTC),
                 verified=row.verified,
                 service_radius_km=float(row.service_radius_km),
                 estimated_response_probability=float(row.estimated_response_probability),

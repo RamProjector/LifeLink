@@ -568,10 +568,6 @@ def score_donor(request: EmergencyRequestIn, donor: Donor, now: datetime) -> Don
     if not donor.available or (require_verified_donors() and not donor.verified):
         return None
 
-    age_minutes = max(0.0, (now - donor.availability_updated_at).total_seconds() / 60)
-    if age_minutes > donor_location_max_age_minutes():
-        return None
-
     distance_km = haversine_km(
         request.location.latitude,
         request.location.longitude,
@@ -582,7 +578,6 @@ def score_donor(request: EmergencyRequestIn, donor: Donor, now: datetime) -> Don
         return None
 
     travel_minutes = estimate_travel_minutes(distance_km)
-    freshness_score = max(0.0, 1.0 - min(age_minutes, 240.0) / 240.0)
     distance_score = max(0.0, 1.0 - min(distance_km, donor.service_radius_km) / donor.service_radius_km)
     travel_score = max(0.0, 1.0 - min(travel_minutes, 120) / 120.0)
     verification_score = 1.0 if donor.verified else 0.0
@@ -592,7 +587,7 @@ def score_donor(request: EmergencyRequestIn, donor: Donor, now: datetime) -> Don
     breakdown = {
         "distance": round(distance_score * 30, 2),
         "travel_time": round(travel_score * 25, 2),
-        "availability_freshness": round(freshness_score * 15, 2),
+        "availability": 15.0,
         "verification": round(verification_score * 15, 2),
         "response_likelihood": round(donor.estimated_response_probability * 10, 2),
         "urgency_priority": round(urgency_weight * 5, 2),
@@ -602,7 +597,7 @@ def score_donor(request: EmergencyRequestIn, donor: Donor, now: datetime) -> Don
         f"Blood type {donor.blood_type.value} is eligible for {request.blood_type.value}",
         f"Estimated travel time is {travel_minutes} minutes",
         f"Donor is approximately {distance_km:.1f} km from the request location",
-        "Availability was recently confirmed",
+        "Donor has explicitly marked themselves available",
         "Donor verification is complete" if donor.verified else "Donor is self-registered and not yet verified",
     ]
 
