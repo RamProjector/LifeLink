@@ -1100,11 +1100,23 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
             (item["donor_id"], item["status"]) for item in contacts_after_retry.json()
         ] == [(donor, "pending")]
 
+        idempotency_key = "a" * 32
         sent = await client.post(
             f"/v1/conversations/{conversation_id}/messages",
-            json={"body": "Hello, are you available to donate?"},
+            json={"body": "Hello, are you available to donate?", "idempotency_key": idempotency_key},
         )
         assert sent.status_code == 201, sent.text
+        retried = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            json={"body": "Hello, are you available to donate?", "idempotency_key": idempotency_key},
+        )
+        assert retried.status_code == 201, retried.text
+        assert retried.json()["message_id"] == sent.json()["message_id"]
+        key_conflict = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            json={"body": "Different body", "idempotency_key": idempotency_key},
+        )
+        assert key_conflict.status_code == 400, key_conflict.text
 
         # The donor can read and reply.
         current["id"] = donor
@@ -1130,6 +1142,10 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
             "Hello, are you available to donate?",
             "Yes, I can help.",
         ]
+        message_audits = await run_sql(
+            "SELECT id FROM audit_events WHERE action = 'message_sent' ORDER BY created_at"
+        )
+        assert len(message_audits) == 2
 
     run_scenario(pg_url, scenario)
 
