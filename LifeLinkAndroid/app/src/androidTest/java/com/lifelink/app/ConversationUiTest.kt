@@ -293,6 +293,7 @@ class ConversationUiTest {
                 participantName = "Alex Donor",
                 lastMessageAt = "2026-12-10T10:00:00Z",
                 createdAt = "2026-12-10T09:00:00Z",
+                lastMessagePreview = "Latest message preview",
             ),
             Conversation(
                 conversationId = "chat-mina",
@@ -319,6 +320,8 @@ class ConversationUiTest {
 
         composeRule.onNodeWithTag("conversation-search").performTextInput("alex")
         composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
+        composeRule.onNodeWithText("Latest message preview").assertIsDisplayed()
+        composeRule.onNodeWithTag("conversation-row-chat-alex").assertHeightIsAtLeast(48.dp)
         assertTrue(composeRule.onAllNodesWithText("Mina Donor").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithTag("conversation-row-chat-alex").performClick()
         composeRule.runOnIdle {
