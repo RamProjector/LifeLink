@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -192,4 +194,79 @@ class ConversationUiTest {
             bubbleWidth < rootWidth * 0.9f,
         )
     }
+    @Test
+    fun incomingMessageDoesNotPullReaderAwayFromOlderMessages() {
+        val messages = mutableStateListOf<ChatMessage>().apply {
+            repeat(25) { index ->
+                add(
+                    ChatMessage(
+                        messageId = "message-${index + 1}",
+                        conversationId = "conversation-1",
+                        senderId = "donor-1",
+                        body = "Message ${index + 1}",
+                        createdAt = "2026-12-09T10:00:00Z",
+                    ),
+                )
+            }
+        }
+        composeRule.activity.setContent {
+            val currentMessages = messages.toList()
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1", messages = currentMessages),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("conversation-message-list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            messages.add(
+                ChatMessage(
+                    messageId = "message-new",
+                    conversationId = "conversation-1",
+                    senderId = "donor-1",
+                    body = "New incoming message",
+                    createdAt = "2026-12-09T10:01:00Z",
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Message 1").assertIsDisplayed()
+        composeRule.onNodeWithText("New incoming message").assertExists()
+    }
+
+    @Test
+    fun messageSaveActionRemainsAccessibleInsideTheMessageBubble() {
+        val message = ChatMessage(
+            messageId = "message-save",
+            conversationId = "conversation-1",
+            senderId = "donor-1",
+            body = "Keep this message for later.",
+            createdAt = "2026-12-09T10:00:00Z",
+        )
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1", messages = listOf(message)),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithContentDescription("Save message").assertExists()
+    }
+
 }
