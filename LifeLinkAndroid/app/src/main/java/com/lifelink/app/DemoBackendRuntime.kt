@@ -33,6 +33,10 @@ internal object DemoBackendRuntime {
                     refreshToken = "ui-test-only-fake-refresh-token",
                     userId = "demo-user",
                     email = "demo.requester@lifelink.test",
+                    displayName = "Demo Requester",
+                    phone = "+639171234567",
+                    phoneLinked = true,
+                    phoneVerified = true,
                 ),
             )
         }
