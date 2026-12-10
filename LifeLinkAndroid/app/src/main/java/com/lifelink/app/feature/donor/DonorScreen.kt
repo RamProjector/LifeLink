@@ -457,6 +457,7 @@ private fun DonorHomeContent(
     onServiceRadiusChange: (String) -> Unit,
     locationCapturedThisSession: Boolean,
 ) {
+    val context = LocalContext.current
     LifeLinkAdaptiveContent(
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 960.dp,
@@ -521,6 +522,8 @@ private fun DonorHomeContent(
  *
  * Passes the profile donor ID and [onOpenConversation] to each request card.
  */
+@Composable
+@Suppress("LongMethod")
 @Composable
 private fun DonorRequestsContent(
     state: DonorUiState,
@@ -983,6 +986,8 @@ private fun ProfileCard(
  * Accepted or arrived requests can open a conversation using the request ID and
  * [donorId]; [onOpenConversation] delegates navigation to the caller.
  */
+@Suppress("LongMethod")
+@Composable
 private fun RequestCard(
     request: DonorRequest,
     onAction: (DonorAction) -> Unit,
