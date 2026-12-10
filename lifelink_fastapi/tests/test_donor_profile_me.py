@@ -674,7 +674,7 @@ def test_stale_donor_presence_does_not_remove_explicit_availability(pg_url):
         # A stale GPS snapshot affects location freshness only, not willingness.
         await run_sql(
             f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
-            f"WHERE id = '{donor}'"
+            f"WHERE user_id = '{donor}'"
         )
         created = await submit_request(client, current, requester)
         assert any(match["donor_id"] == donor for match in created["matches"])
