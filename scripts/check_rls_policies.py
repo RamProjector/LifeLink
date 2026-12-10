@@ -65,6 +65,7 @@ BACKEND_ONLY_TABLES: dict[str, str] = {
     "lifelink_security_subject_blocks": "Temporary account restrictions and enforcement metadata; RLS is enabled and all reads/writes are mediated by the authenticated FastAPI backend, never client roles.",
     "lifelink_admin_push_worker_heartbeats": "Per-process administrator Web Push worker liveness; RLS is enabled and heartbeat writes and reads are restricted to the FastAPI backend identity.",
     "lifelink_push_delivery_outcomes": "Privacy-safe per-recipient FCM delivery outcomes; RLS is enabled and delivery status is written/read only by the FastAPI backend, never client roles.",
+    "lifelink_user_notifications": "Private account-scoped notification inbox; RLS is enabled and all reads/writes are mediated by the authenticated FastAPI backend, never client roles.",
 }
 
 # SQL comments must be removed before matching: a commented-out

@@ -13,6 +13,7 @@ import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Query
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -45,6 +46,15 @@ interface LifeLinkApi {
 
     @HTTP(method = "DELETE", path = "v1/push-token", hasBody = true)
     suspend fun unregisterPushToken(@Body token: PushTokenRequest): Response<Unit>
+
+    @GET("v1/notifications")
+    suspend fun notifications(@Query("limit") limit: Int = 100): Response<List<UserNotificationResponse>>
+
+    @PATCH("v1/notifications/{notificationId}/read")
+    suspend fun markNotificationRead(@Path("notificationId") notificationId: String): Response<Map<String, Boolean>>
+
+    @POST("v1/notifications/read-all")
+    suspend fun markAllNotificationsRead(): Response<Map<String, Int>>
 
     @POST("v1/emergency-requests")
     suspend fun submitEmergencyRequest(
@@ -291,6 +301,15 @@ data class ProfileResponse(
 )
 
 data class PushTokenRequest(val token: String, val platform: String = "android")
+
+data class UserNotificationResponse(
+    val id: String,
+    @SerializedName("event_type") val eventType: String,
+    @SerializedName("request_id") val requestId: String? = null,
+    @SerializedName("conversation_id") val conversationId: String? = null,
+    @SerializedName("created_at_epoch_millis") val createdAtEpochMillis: Long,
+    @SerializedName("is_read") val isRead: Boolean,
+)
 
 data class EmergencyRequestRequest(
     @SerializedName("requester_id") val requesterId: String,
@@ -640,10 +659,7 @@ data class ConversationResponse(
     @SerializedName("created_at") val createdAt: String,
 )
 
-data class MessageRequest(
-    val body: String,
-    @SerializedName("idempotency_key") val idempotencyKey: String? = null,
-)
+data class MessageRequest(val body: String, @SerializedName("idempotency_key") val idempotencyKey: String? = null)
 
 data class MessageResponse(
     @SerializedName("message_id") val messageId: String,

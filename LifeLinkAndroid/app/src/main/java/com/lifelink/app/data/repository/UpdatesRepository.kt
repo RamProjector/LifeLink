@@ -2,12 +2,15 @@ package com.lifelink.app.data.repository
 
 import com.lifelink.app.data.local.UpdateDao
 import com.lifelink.app.data.local.UpdateEntity
+import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.UpdateItem
 import com.lifelink.app.domain.UpdateType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
+private const val HTTP_NOT_FOUND = 404
 
 internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.REQUEST_STATUS -> "Request status updated"
@@ -20,7 +23,7 @@ internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.SYSTEM -> "LifeLink update"
 }
 
-class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String) {
+class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String, private val api: LifeLinkApi? = null) {
     init {
         require(ownerId.isNotBlank())
     }
@@ -51,9 +54,59 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String)
         )
     }
 
-    suspend fun markRead(id: String) = dao.markRead(ownerId, id)
+    suspend fun sync() {
+        val client = api ?: return
+        val response = client.notifications()
+        if (!response.isSuccessful) {
+            throw IOException("Notifications could not be synchronized (${response.code()}).")
+        }
+        val remoteItems = response.body()
+            ?: throw IOException("Notifications returned an empty response.")
+        remoteItems.forEach { remote ->
+            val type = when (remote.eventType.lowercase()) {
+                "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
+                "donor_response" -> UpdateType.DONOR_RESPONSE
+                "location_share" -> UpdateType.LOCATION_SHARE
+                "message" -> UpdateType.MESSAGE
+                "contact_share" -> UpdateType.CONTACT_SHARE
+                else -> UpdateType.SYSTEM
+            }
+            dao.upsert(
+                UpdateEntity(
+                    ownerId = ownerId,
+                    id = remote.id,
+                    type = type.name,
+                    title = type.safeTitle(),
+                    body = SAFE_UPDATE_BODY,
+                    createdAtEpochMillis = remote.createdAtEpochMillis,
+                    requestId = remote.requestId,
+                    actionKey = if (remote.requestId != null) "request" else "updates",
+                    isRead = remote.isRead,
+                ),
+            )
+        }
+    }
 
-    suspend fun markAllRead() = dao.markAllRead(ownerId)
+    suspend fun markRead(id: String) {
+        api?.let { client ->
+            val response = client.markNotificationRead(id)
+            // A 404 can be a legacy local-only FCM item created before the durable inbox existed.
+            if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) {
+                throw IOException("Notification read state could not be synchronized (${response.code()}).")
+            }
+        }
+        dao.markRead(ownerId, id)
+    }
+
+    suspend fun markAllRead() {
+        api?.let { client ->
+            val response = client.markAllNotificationsRead()
+            if (!response.isSuccessful) {
+                throw IOException("Notification read state could not be synchronized (${response.code()}).")
+            }
+        }
+        dao.markAllRead(ownerId)
+    }
 }
 
 private fun UpdateEntity.toDomain() = UpdateItem(

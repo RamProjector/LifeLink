@@ -17,6 +17,7 @@ from sqlalchemy import (
     Index,
     Integer,
     Numeric,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -538,3 +539,45 @@ class RateLimitCounter(Base):
     bucket_key: Mapped[str] = mapped_column(String(256), primary_key=True)
     window_start: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     hits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
+class LifeLinkUserNotification(Base):
+    """Private account-scoped inbox rows written by the authenticated API."""
+
+    __tablename__ = "lifelink_user_notifications"
+
+    id: Mapped[str] = mapped_column(String(224), nullable=False)
+    recipient_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    event_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    event_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    conversation_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    __table_args__ = (
+        PrimaryKeyConstraint("recipient_user_id", "id", name="lifelink_user_notifications_pkey"),
+        UniqueConstraint(
+            "recipient_user_id",
+            "event_type",
+            "event_key",
+            name="uq_lifelink_user_notifications_recipient_event",
+        ),
+        CheckConstraint(
+            "event_type IN ('contact_request', 'donor_response', 'location_share', 'message', 'contact_share')",
+            name="ck_lifelink_user_notifications_event_type",
+        ),
+        CheckConstraint("length(id) > 0", name="ck_lifelink_user_notifications_id_nonempty"),
+        CheckConstraint(
+            "read_at IS NULL OR read_at >= created_at",
+            name="ck_lifelink_user_notifications_read_after_create",
+        ),
+        Index(
+            "ix_lifelink_user_notifications_recipient_recent",
+            "recipient_user_id",
+            "created_at",
+            "id",
+        ),
+    )
