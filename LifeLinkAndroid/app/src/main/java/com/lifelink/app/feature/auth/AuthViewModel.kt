@@ -20,6 +20,13 @@ sealed interface AuthState {
     data object SessionExpired : AuthState
     data class SignedIn(val session: AuthSession, val emailChangePending: Boolean = false) : AuthState
     data object EmailConfirmationRequired : AuthState
+    data class PhoneVerificationRequired(
+        val phone: String,
+        val displayName: String,
+        val codeSent: Boolean = false,
+        val message: String? = null,
+        val isError: Boolean = false,
+    ) : AuthState
     data object EmailChangePending : AuthState
     data class PasswordResetReady(val email: String?, val accessToken: String) : AuthState
     data object PasswordResetComplete : AuthState
@@ -44,7 +51,12 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                 ) {
                     val emailChangePending = (_state.value as? AuthState.SignedIn)?.emailChangePending == true
                     _state.value =
-                        if (session != null) AuthState.SignedIn(session, emailChangePending) else AuthState.SignedOut
+                        when {
+                            session == null -> AuthState.SignedOut
+                            !session.phoneVerified ->
+                                AuthState.PhoneVerificationRequired(session.phone, session.displayName)
+                            else -> AuthState.SignedIn(session, emailChangePending)
+                        }
                 }
             }
         }
@@ -56,7 +68,50 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
     }
 
     fun signIn(email: String, password: String) = authenticate { repository.signIn(email, password) }
-    fun signUp(email: String, password: String) = authenticate { repository.signUp(email, password) }
+    fun signUp(displayName: String, phone: String, email: String, password: String) =
+        authenticate { repository.signUp(displayName, phone, email, password) }
+
+    fun sendPhoneVerification(phone: String) {
+        viewModelScope.launch {
+            val displayName = repository.session.value?.displayName.orEmpty()
+            _state.value = AuthState.Loading
+            repository.requestPhoneVerification(phone)
+                .onSuccess {
+                    _state.value = AuthState.PhoneVerificationRequired(
+                        phone = phone.trim(),
+                        displayName = displayName,
+                        codeSent = true,
+                        message = "Supabase accepted the SMS request. Delivery is not guaranteed; check your number and try the code.",
+                    )
+                }
+                .onFailure {
+                    _state.value = AuthState.PhoneVerificationRequired(
+                        phone = phone.trim(),
+                        displayName = displayName,
+                        message = it.message ?: "The phone verification code could not be requested.",
+                        isError = true,
+                    )
+                }
+        }
+    }
+
+    fun verifyPhone(phone: String, code: String) {
+        viewModelScope.launch {
+            val displayName = repository.session.value?.displayName.orEmpty()
+            _state.value = AuthState.Loading
+            repository.verifyPhone(phone, code)
+                .onSuccess { session -> _state.value = AuthState.SignedIn(session) }
+                .onFailure {
+                    _state.value = AuthState.PhoneVerificationRequired(
+                        phone = phone.trim(),
+                        displayName = displayName,
+                        codeSent = true,
+                        message = it.message ?: "The phone number could not be verified.",
+                        isError = true,
+                    )
+                }
+        }
+    }
     fun signOut() {
         viewModelScope.launch {
             repository.signOut().onFailure { error ->
@@ -93,7 +148,13 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                         viewModelScope.launch {
                             _state.value = AuthState.Loading
                             repository.completeEmailConfirmation(callback)
-                                .onSuccess { session -> _state.value = AuthState.SignedIn(session) }
+                                .onSuccess { session ->
+                                    _state.value = if (session.phoneVerified) {
+                                        AuthState.SignedIn(session)
+                                    } else {
+                                        AuthState.PhoneVerificationRequired(session.phone, session.displayName)
+                                    }
+                                }
                                 .onFailure {
                                     _state.value =
                                         AuthState.Message(
@@ -119,8 +180,16 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
     private fun runRecovery(email: String, action: suspend () -> Result<Unit>) {
         viewModelScope.launch {
             _state.value = AuthState.Loading
-            action().onSuccess { _state.value = AuthState.Message("Check your inbox for the next step.") }
-                .onFailure { _state.value = AuthState.Message(it.message ?: "Authentication email could not be sent.", true) }
+            action().onSuccess {
+                _state.value = AuthState.Message(
+                    "Supabase accepted the resend request. Email delivery is not confirmed; check your inbox and spam folder before retrying.",
+                )
+            }.onFailure {
+                _state.value = AuthState.Message(
+                    it.message ?: "The confirmation email request could not be accepted. Please try again later.",
+                    true,
+                )
+            }
         }
     }
 
@@ -157,6 +226,8 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                 _state.value = when (result) {
                     is AuthResult.SignedIn -> AuthState.SignedIn(result.session)
                     AuthResult.EmailConfirmationRequired -> AuthState.EmailConfirmationRequired
+                    is AuthResult.PhoneVerificationRequired ->
+                        AuthState.PhoneVerificationRequired(result.session.phone, result.session.displayName)
                 }
             }.onFailure { _state.value = AuthState.Error(it.message ?: "Authentication failed") }
         }
