@@ -659,7 +659,9 @@ private fun feedbackContentColor(level: LifeLinkFeedbackLevel) =
                         "You will not receive new matching requests until you choose Available."
                     profile.availability == DonorAvailability.OFFLINE ->
                         "You will not receive new matching requests until you choose Available."
-                    else -> "Matching also requires a recent location."
+                    else ->
+                        "Your saved approximate location is used until you update it. " +
+                            "Location freshness does not change your availability."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
