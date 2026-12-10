@@ -451,7 +451,7 @@ class EmergencyRequestViewModel(
         }
         if (_uiState.value.activeRequest?.requestId != requestId) return
         // The edit response is authoritative. A follow-up refresh may fail transiently.
-        runCatching { repository.refreshActiveRequest(result.requestId) }
+        refreshAfterSuccessfulEdit(result.requestId)
         refreshHistory()
     }
 
@@ -474,8 +474,19 @@ class EmergencyRequestViewModel(
         }
         if (_uiState.value.activeRequest?.requestId != requestId) return
         // The edit response is authoritative. A follow-up refresh may fail transiently.
-        runCatching { repository.refreshActiveRequest(result.requestId) }
+        refreshAfterSuccessfulEdit(result.requestId)
         refreshHistory()
+    }
+
+    private suspend fun refreshAfterSuccessfulEdit(requestId: String) {
+        try {
+            repository.refreshActiveRequest(requestId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // The mutation response is authoritative; a transient follow-up read
+            // must not turn a successful edit into a reported failure.
+        }
     }
 
     private fun updateEditFailure(requestId: String, message: String) {
@@ -910,9 +921,17 @@ class EmergencyRequestViewModel(
         val requestId = _uiState.value.activeRequest?.requestId ?: return
         viewModelScope.launch {
             _uiState.update { it.copy(statusRefreshing = true) }
-            runCatching { repository.refreshActiveRequest(requestId) }
-                .onFailure { _uiState.update { it.copy(submission = SubmissionState.Error("Status could not be refreshed. Try again.")) } }
-            _uiState.update { it.copy(statusRefreshing = false) }
+            try {
+                repository.refreshActiveRequest(requestId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                _uiState.update {
+                    it.copy(submission = SubmissionState.Error("Status could not be refreshed. Check your connection and retry."))
+                }
+            } finally {
+                _uiState.update { it.copy(statusRefreshing = false) }
+            }
             refreshContacts(requestId, adopt = false)
         }
     }
@@ -921,7 +940,13 @@ class EmergencyRequestViewModel(
         refreshContacts(requestId)
         viewModelScope.launch {
             _uiState.update { it.copy(statusRefreshing = true) }
-            val result = runCatching { repository.refreshActiveRequest(requestId) }
+            val result = try {
+                Result.success(repository.refreshActiveRequest(requestId))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
+            }
             val loaded = result.getOrNull()
             _uiState.update {
                 it.copy(
