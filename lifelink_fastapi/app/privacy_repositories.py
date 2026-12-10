@@ -621,6 +621,16 @@ class SqlAlchemyPrivacyStore:
             raise PermissionError("Not a participant in this conversation")
         return conversation
 
+    async def participant_display_name(self, conversation: Conversation, viewer_id: str) -> str:
+        """Return only the other participant's chosen public display name."""
+        donor = await self.session.get(DonorRow, conversation.donor_id)
+        donor_user_id = donor.user_id if donor and donor.user_id else conversation.donor_id
+        if viewer_id in {conversation.donor_id, donor_user_id}:
+            requester_profile = await self.session.get(LifeLinkProfile, conversation.requester_id)
+            name = requester_profile.display_name if requester_profile else None
+            return name.strip() if name and name.strip() else "Requester"
+        return donor.display_name.strip() if donor and donor.display_name.strip() else "Donor"
+
     async def list_conversations_for_user(self, user_id: str) -> list[Conversation]:
         """List a user's conversations, newest activity first.
 
