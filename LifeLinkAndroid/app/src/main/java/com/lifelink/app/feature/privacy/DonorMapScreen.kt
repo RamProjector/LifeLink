@@ -603,7 +603,7 @@ private fun DonorVisibilityControls(state: PrivacyUiState, onAction: (PrivacyAct
                 modifier = Modifier.fillMaxWidth(),
             )
             state.visibilityAvailable == false -> Text(
-                "Create a donor profile to manage your map visibility and exact-location sharing.",
+                "Create a donor profile to manage exact-location sharing.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
