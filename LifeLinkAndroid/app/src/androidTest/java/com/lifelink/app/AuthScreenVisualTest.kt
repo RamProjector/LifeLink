@@ -39,6 +39,7 @@ class AuthScreenVisualTest {
                         onResendConfirmation = { },
                         onStartPhoneVerification = { },
                         onVerifyPhone = { _, _ -> },
+                        onSignOut = { },
                         onUpdatePassword = { _, _ -> },
                     )
                 }
