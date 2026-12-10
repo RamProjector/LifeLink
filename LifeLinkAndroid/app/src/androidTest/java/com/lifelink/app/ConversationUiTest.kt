@@ -4,9 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -95,11 +95,11 @@ class ConversationUiTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Share contact").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("Share contact").fetchSemanticsNodes().isEmpty())
         composeRule.onNodeWithContentDescription("Conversation options").performClick()
-        composeRule.onNodeWithText("Share contact").assertExists()
-        composeRule.onNodeWithText("Report").assertExists()
-        composeRule.onNodeWithText("Block").assertExists()
+        assertTrue(composeRule.onAllNodesWithText("Share contact").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Report").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Block").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
