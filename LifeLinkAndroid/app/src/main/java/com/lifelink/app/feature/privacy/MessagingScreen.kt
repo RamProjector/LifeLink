@@ -18,8 +18,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
@@ -226,6 +227,7 @@ private fun ConversationListPane(
         }
     }
 }
+
 @Composable
 private fun ConversationLoadError(error: String, onRetry: () -> Unit) {
     Card(
@@ -353,16 +355,25 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                 Text(
                     "Request #${conversation.requestId.takeLast(8)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                )
+                Text(
+                    conversation.lastMessagePreview?.takeIf { it.isNotBlank() } ?: "No messages yet",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            conversation.lastMessageAt?.let { timestamp ->
+                Text(
+                    formatConversationTimestamp(timestamp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                 )
             }
-            Text(
-                conversation.lastMessageAt?.let(::formatConversationTimestamp) ?: "No messages",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-            )
         }
         androidx.compose.material3.HorizontalDivider(
             modifier = Modifier.padding(start = 60.dp),
