@@ -101,6 +101,8 @@ sealed interface EmergencyRequestAction {
 
     data object DraftSaveHandled : EmergencyRequestAction
 
+    data object SubmissionHandled : EmergencyRequestAction
+
     data object Submit : EmergencyRequestAction
 
     data object ConfirmCriticalSubmit : EmergencyRequestAction
@@ -262,6 +264,7 @@ class EmergencyRequestViewModel(
             is EmergencyRequestAction.EditStep -> _uiState.update { it.copy(step = action.step) }
             EmergencyRequestAction.SaveDraft -> saveDraft(manual = true)
             EmergencyRequestAction.DraftSaveHandled -> _uiState.update { it.copy(draftSavedManually = false) }
+            EmergencyRequestAction.SubmissionHandled -> finishSubmission()
             EmergencyRequestAction.Submit -> requestSubmit()
             EmergencyRequestAction.ConfirmCriticalSubmit -> {
                 _uiState.update { it.copy(criticalConfirmationVisible = false) }
@@ -684,7 +687,7 @@ class EmergencyRequestViewModel(
                 // Do not keep the submit button spinning while the optional contacts refresh waits on the API.
                 _uiState.update {
                     it.copy(
-                        step = RequestStep.RESULTS,
+                        step = RequestStep.REVIEW,
                         submission = SubmissionState.Matching(result.requestId),
                         resultsRequestId = result.requestId,
                         discoveredDonors = result.donors,
@@ -935,7 +938,7 @@ class EmergencyRequestViewModel(
         val sameRequest = previous.resultsRequestId == requestId
         _uiState.update {
             it.copy(
-                step = RequestStep.RESULTS,
+                step = RequestStep.REVIEW,
                 submission = SubmissionState.Matching(requestId),
                 resultsRequestId = requestId,
                 discoveredDonors = emptyList(),
@@ -1159,6 +1162,24 @@ class EmergencyRequestViewModel(
         }
     }
 
+    private fun finishSubmission() {
+        _uiState.update { state ->
+            state.copy(
+                draft = EmergencyRequestDraft(),
+                step = RequestStep.BLOOD_NEED,
+                submission = SubmissionState.Idle,
+                criticalConfirmationVisible = false,
+                draftSaved = false,
+                draftSavedManually = false,
+                selectedDonorIds = emptySet(),
+                contactRequestSent = false,
+                contactSubmissionInFlight = false,
+                contactActionInFlightDonorId = null,
+            )
+        }
+        refreshHistory()
+    }
+
     private fun validateStep(step: RequestStep, draft: EmergencyRequestDraft): String? = when (step) {
         RequestStep.BLOOD_NEED ->
             when {
@@ -1168,21 +1189,17 @@ class EmergencyRequestViewModel(
             }
         RequestStep.URGENCY -> if (draft.responseDeadline.isBlank()) "Choose a response deadline." else null
         RequestStep.LOCATION ->
-            if (draft.requesterLatitude == null ||
-                draft.requesterLongitude == null
-            ) {
-                "Capture your approximate location or choose a manual location."
+            if (draft.requesterLatitude == null || draft.requesterLongitude == null) {
+                "Capture your approximate location or move the map pin to the request area."
             } else {
                 null
             }
-        RequestStep.CONTACT ->
+        RequestStep.REVIEW ->
             when {
-                !draft.genuineRequestConfirmed -> "Confirm this is a genuine request for a verified facility."
+                !draft.genuineRequestConfirmed -> "Confirm this is a genuine blood request."
                 !draft.sharingConsentConfirmed -> "Confirm that request details may be shared with eligible donors."
                 else -> null
             }
-        RequestStep.REVIEW -> null
-        RequestStep.RESULTS -> null
     }
 
     private fun validateFullDraft(draft: EmergencyRequestDraft): String? = RequestStep.entries.firstNotNullOfOrNull {
