@@ -115,10 +115,8 @@ fun LifeLinkApp(state: EmergencyRequestUiState, onAction: (EmergencyRequestActio
 }
 
 /**
- * Renders the request wizard and donor results, dispatching edits through [onAction].
- *
- * [onExit] leaves the flow; [onOpenConversation] opens a contacted donor conversation
- * using the request ID and donor ID supplied by the contact card.
+ * Renders the four-step request wizard. Successful persisted submissions leave the
+ * wizard and return to Home; donor responses remain in request management.
  */
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
@@ -257,7 +255,7 @@ fun EmergencyRequestScreen(
 
 /** Displays the current wizard step label and highlights progress through the supplied number of steps. */
 @Composable private fun Progress(step: Int, total: Int) {
-    val labels = listOf("Blood need", "Timing", "Location", "Contact", "Review", "Results")
+    val labels = listOf("Blood need", "Timing", "Location", "Review")
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(
             "Step ${step + 1} of $total · ${labels.getOrElse(step) { "Request" }}",
@@ -708,7 +706,7 @@ private fun LocationStep(
     }
 }
 
-/** Summarizes the request draft with edit actions and an optional matching preference. */
+/** Summarizes the request draft with edit actions and request-sharing consent. */
 @Suppress("LongMethod")
 @Composable
 private fun ReviewStep(draft: EmergencyRequestDraft, onAction: (EmergencyRequestAction) -> Unit) {
