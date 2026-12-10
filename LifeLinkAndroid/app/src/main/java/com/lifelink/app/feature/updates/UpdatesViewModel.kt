@@ -5,9 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.domain.UpdateItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class UpdatesViewModel(private val repository: UpdatesRepository) : ViewModel() {
@@ -16,7 +19,16 @@ class UpdatesViewModel(private val repository: UpdatesRepository) : ViewModel() 
 
     init {
         viewModelScope.launch {
-            runCatching { repository.sync() }
+            while (isActive) {
+                try {
+                    repository.sync()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the local inbox available while offline; retry on the next interval.
+                }
+                delay(60_000)
+            }
         }
     }
 
