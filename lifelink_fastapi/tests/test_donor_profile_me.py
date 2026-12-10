@@ -494,6 +494,74 @@ def test_verified_and_available_profile_donor_is_matched(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_matched_donor_can_view_shared_request_location_and_access_is_audited(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester, stranger = (
+            new_user("request-location-donor"),
+            new_user("request-location-requester"),
+            new_user("request-location-stranger"),
+        )
+        await create_account(client, current, donor)
+        await opt_in_donor(client, current, donor, availability="available")
+        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
+        current["id"] = donor
+        enabled = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert enabled.status_code == 200, enabled.text
+
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+        location_path = f"/v1/donors/{donor}/requests/{request_id}/location"
+
+        current["id"] = donor
+        visible = await client.get(location_path)
+        assert visible.status_code == 200, visible.text
+        body = visible.json()
+        assert body == {
+            "request_id": request_id,
+            "latitude": 11.2433,
+            "longitude": 125.0,
+            "precision_meters": 100,
+            "source": "gps",
+        }
+
+        # A different account cannot impersonate the matched donor.
+        current["id"] = stranger
+        denied = await client.get(location_path)
+        assert denied.status_code == 403
+
+        # Requesters cannot call the donor-only location route either.
+        current["id"] = requester
+        requester_denied = await client.get(location_path)
+        assert requester_denied.status_code == 403
+
+        async with current["_session_factory"]() as session:
+            events = list((await session.scalars(
+                select(db_models.AuditEvent).where(
+                    db_models.AuditEvent.action == "donor_request_location_viewed",
+                    db_models.AuditEvent.request_id == request_id,
+                    db_models.AuditEvent.actor_id == donor,
+                )
+            )).all())
+        assert len(events) == 1
+        assert events[0].event_metadata == {"precision_meters": 100}
+        assert "latitude" not in events[0].event_metadata
+        assert "longitude" not in events[0].event_metadata
+
+        # Once the request is cancelled it disappears from the eligible inbox,
+        # so its location is no longer disclosed.
+        current["id"] = requester
+        cancelled = await client.post(f"/v1/emergency-requests/{request_id}/cancel")
+        assert cancelled.status_code == 200, cancelled.text
+        current["id"] = donor
+        closed_request = await client.get(location_path)
+        assert closed_request.status_code == 403
+
+    run_scenario(pg_url, scenario)
+
+
 def test_verified_but_unavailable_profile_donor_is_excluded(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
