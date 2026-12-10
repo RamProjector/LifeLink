@@ -117,7 +117,7 @@ fun MessagingScreen(
                         .testTag("conversation-detail-pane"),
                 )
             }
-    }
+        }
     }
 }
 
