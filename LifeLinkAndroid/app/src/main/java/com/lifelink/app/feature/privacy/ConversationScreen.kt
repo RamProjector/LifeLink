@@ -247,118 +247,118 @@ fun ConversationScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
         LifeLinkAdaptiveContent(
-        modifier = Modifier.fillMaxSize(),
-        compactMaxWidth = 760.dp,
-        expandedMaxWidth = 960.dp,
-    ) { contentModifier ->
-        Column(
-            contentModifier
-                .imePadding()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        if (participantName.isNotBlank()) "Chat with $participantName" else "Chat with $participantRole",
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "Request #${requestId.takeLast(8)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { showConversationOptions = true }, enabled = chatReady) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
-                }
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-            }
-            state.message?.let {
-                Text(
-                    it,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            state.conversationRefreshError?.let { refreshError ->
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
+            modifier = Modifier.fillMaxSize(),
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 960.dp,
+        ) { contentModifier ->
+            Column(
+                contentModifier
+                    .imePadding()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+                    .padding(vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            refreshError,
-                            Modifier.weight(1f),
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodySmall,
+                            if (participantName.isNotBlank()) "Chat with $participantName" else "Chat with $participantRole",
+                            Modifier.semantics { heading() },
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
                         )
-                        TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
-                            Text("Retry")
+                        Text(
+                            "Request #${requestId.takeLast(8)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    IconButton(onClick = { showConversationOptions = true }, enabled = chatReady) {
+                        Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
+                    }
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                }
+                state.message?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
+                state.conversationRefreshError?.let { refreshError ->
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                refreshError,
+                                Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            TextButton(onClick = { onAction(PrivacyAction.RefreshConversation) }) {
+                                Text("Retry")
+                            }
                         }
                     }
                 }
-            }
 
-            ConversationMessagesList(
-                ConversationMessagesListParams(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    listState = listState,
-                    state = state,
-                    currentUserId = currentUserId,
-                    chatReady = chatReady,
-                    onAction = onAction,
-                ),
-            )
+                ConversationMessagesList(
+                    ConversationMessagesListParams(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        listState = listState,
+                        state = state,
+                        currentUserId = currentUserId,
+                        chatReady = chatReady,
+                        onAction = onAction,
+                    ),
+                )
 
-            if (state.conversationId == null && !state.chatLoading) {
-                Button(
-                    onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Try again")
-                }
-            } else {
-                if (state.messageSendFailed) {
-                    Text(
-                        "Message not sent. Tap Retry to safely try again.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
+                if (state.conversationId == null && !state.chatLoading) {
+                    Button(
+                        onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Try again")
+                    }
+                } else {
+                    if (state.messageSendFailed) {
+                        Text(
+                            "Message not sent. Tap Retry to safely try again.",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    MessageComposer(
+                        draft = draft,
+                        sending = state.sending,
+                        sendFailed = state.messageSendFailed,
+                        enabled = chatReady,
+                        onDraftChange = {
+                            if (it.length <= MAX_MESSAGE_LENGTH) {
+                                if (state.messageSendFailed && it != state.pendingMessageBody) {
+                                    onAction(PrivacyAction.ClearMessage)
+                                }
+                                draft = it
+                                draftRevision += 1
+                            }
+                        },
+                        onSend = {
+                            if (chatReady) {
+                                submittedDraftRevision = draftRevision
+                                onAction(PrivacyAction.SendMessage(draft))
+                            }
+                        },
                     )
                 }
-                MessageComposer(
-                    draft = draft,
-                    sending = state.sending,
-                    sendFailed = state.messageSendFailed,
-                    enabled = chatReady,
-                    onDraftChange = {
-                        if (it.length <= MAX_MESSAGE_LENGTH) {
-                            if (state.messageSendFailed && it != state.pendingMessageBody) {
-                                onAction(PrivacyAction.ClearMessage)
-                            }
-                            draft = it
-                            draftRevision += 1
-                        }
-                    },
-                    onSend = {
-                        if (chatReady) {
-                            submittedDraftRevision = draftRevision
-                            onAction(PrivacyAction.SendMessage(draft))
-                        }
-                    },
-                )
             }
-        }
         }
     }
 
