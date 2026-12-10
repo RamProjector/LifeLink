@@ -79,14 +79,14 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Create emergency request").performScrollTo().performClick()
         composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
 
-        composeRule.onNodeWithText("Conversation").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(1)
         restoration.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithText("Conversation").assertIsDisplayed()
         assertOpenedTimes(2)
 
         composeRule.onNodeWithText("Back", substring = false).performClick()
-        composeRule.onNodeWithText("Conversation").assertDoesNotExist()
+        composeRule.onNodeWithText("Chat with donor").assertDoesNotExist()
         composeRule.onNodeWithText("Message Alex Donor").performScrollTo().assertIsDisplayed()
         assertOpenedTimes(2)
     }
@@ -108,16 +108,18 @@ open class ConversationNavigationTest {
         // screenshot in the CI artifact rather than only a line-number failure.
         assertTrue(VisualEvidence.capture("lifelink-donor-workspace-after-open.png"))
         composeRule.onNodeWithTag("donor-workspace-screen").assertIsDisplayed()
-        composeRule.onNodeWithText("Donor workspace", substring = false).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-tab-REQUESTS").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Ready to help", substring = false).assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-tab-REQUESTS").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav-REQUESTS").performClick()
+        composeRule.onNodeWithText("Available Requests", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("Message requester").performScrollTo().performClick()
 
-        composeRule.onNodeWithText("Conversation").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with requester").assertIsDisplayed()
         assertOpenedTimes(1)
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
 
-        composeRule.onNodeWithText("Conversation").assertDoesNotExist()
-        composeRule.onNodeWithTag("donor-tab-REQUESTS").assertIsDisplayed().assertIsSelected()
+        composeRule.onNodeWithText("Chat with requester").assertDoesNotExist()
+        composeRule.onNodeWithTag("nav-REQUESTS").assertIsDisplayed().assertIsSelected()
         composeRule.onNodeWithText("Message requester").performScrollTo().assertIsDisplayed()
         assertOpenedTimes(1)
     }
