@@ -63,6 +63,7 @@ import java.util.UUID
 // API together rather than splitting persistence, matching, and contact operations.
 @Suppress("TooManyFunctions")
 private const val REPOST_RESPONSE_WINDOW_HOURS = 24
+private const val HTTP_NOT_FOUND = 404
 
 class EmergencyRequestRepositoryImpl(
     draftDao: EmergencyRequestDraftDao,
@@ -167,7 +168,7 @@ private class EmergencyRequestObservationRepositoryImpl(
             if (!response.isSuccessful) {
                 // A missing request is a legitimate absence; every other HTTP failure
                 // must remain distinguishable from "not found" for the UI.
-                if (response.code() == 404) return@withContext null
+                if (response.code() == HTTP_NOT_FOUND) return@withContext null
                 throw IOException("Request status could not be refreshed (${response.code()}).")
             }
             val body = response.body()
