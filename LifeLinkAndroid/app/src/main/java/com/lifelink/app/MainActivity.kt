@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -292,18 +294,24 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (role == null) {
-                    Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
                     ) {
-                        if (roleLoadError == null) {
-                            AnimatedLifeLinkIcon()
-                            Text("Loading your profile\u2026")
-                        } else {
-                            Text(roleLoadError.orEmpty())
-                            Button(onClick = { roleAttempt++ }) { Text("Retry") }
-                            Button(onClick = authViewModel::signOut) { Text("Sign out") }
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (roleLoadError == null) {
+                                AnimatedLifeLinkIcon()
+                                Text("Loading your profile\\u2026")
+                            } else {
+                                Text(roleLoadError.orEmpty())
+                                Button(onClick = { roleAttempt++ }) { Text("Retry") }
+                                Button(onClick = authViewModel::signOut) { Text("Sign out") }
+                            }
                         }
                     }
                     return@LifeLinkTheme
