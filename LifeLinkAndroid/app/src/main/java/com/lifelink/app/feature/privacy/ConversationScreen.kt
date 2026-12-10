@@ -87,15 +87,6 @@ private fun ConversationRefreshEffect(
     }
 }
 
-private data class ConversationListActions(
-    val onContactFieldChange: (String) -> Unit,
-    val onContactValueChange: (String) -> Unit,
-    val onShareContact: () -> Unit,
-    val onReport: () -> Unit,
-    val onBlock: () -> Unit,
-    val onAction: (PrivacyAction) -> Unit,
-)
-
 private data class ConversationDraftAcknowledgementState(
     val sentMessage: ChatMessage?,
     val sending: Boolean,
@@ -114,9 +105,7 @@ private data class ConversationMessagesListParams(
     val state: PrivacyUiState,
     val currentUserId: String,
     val chatReady: Boolean,
-    val contactField: String,
-    val contactValue: String,
-    val actions: ConversationListActions,
+    val onAction: (PrivacyAction) -> Unit,
 )
 
 private data class ConversationDialogState(val showReport: Boolean, val reportReason: String, val showBlockConfirm: Boolean)
@@ -355,16 +344,7 @@ fun ConversationScreen(
                     state = state,
                     currentUserId = currentUserId,
                     chatReady = chatReady,
-                    contactField = contactField,
-                    contactValue = contactValue,
-                    actions = ConversationListActions(
-                        onContactFieldChange = { contactField = it },
-                        onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
-                        onShareContact = { onAction(PrivacyAction.ShareContact(contactField, contactValue)) },
-                        onReport = { showReport = true },
-                        onBlock = { showBlockConfirm = true },
-                        onAction = onAction,
-                    ),
+                    onAction = onAction,
                 ),
             )
 
@@ -483,7 +463,7 @@ private fun ConversationMessagesList(params: ConversationMessagesListParams) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         conversationStatusItems(params.state)
-        conversationMessageItems(params.state, params.currentUserId, params.chatReady, params.actions.onAction)
+        conversationMessageItems(params.state, params.currentUserId, params.chatReady, params.onAction)
     }
 }
 
@@ -561,70 +541,9 @@ private fun LazyListScope.conversationMessageItems(
     }
 }
 
-private fun LazyListScope.conversationSupplementalItems(
-    state: PrivacyUiState,
-    chatReady: Boolean,
-    contactField: String,
-    contactValue: String,
-    actions: ConversationListActions,
-) {
-    if (state.savedMessages.isNotEmpty()) {
-        item(key = "saved-messages") { SavedMessagesCard(state.savedMessages) }
-    }
-    if (state.contactShares.isNotEmpty()) {
-        item(key = "shared-contacts") { SharedContactsCard(shares = state.contactShares) }
-    }
-    item(key = "share-contact") {
-        ShareContactCard(
-            contactField = contactField,
-            contactValue = contactValue,
-            enabled = chatReady && !state.sharingContact,
-            onFieldChange = actions.onContactFieldChange,
-            onValueChange = actions.onContactValueChange,
-            onShare = actions.onShareContact,
-        )
-    }
-    item(key = "conversation-safety") {
-        ConversationSafetyCard(onReport = actions.onReport, onBlock = actions.onBlock)
-    }
-}
-
 // Field length limits for the message composer and the contact-share input.
 private const val MAX_MESSAGE_LENGTH = 2000
 private const val MAX_CONTACT_VALUE_LENGTH = 320
-
-/** Card listing the contact details each participant has chosen to share. Bounded and scrollable. */
-@Composable
-private fun SharedContactsCard(shares: List<ContactShare>) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-        Column(
-            Modifier.padding(12.dp).heightIn(max = 180.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Text("Shared contact details", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            shares.forEach { share ->
-                Text(
-                    "${share.field.replaceFirstChar { it.uppercase() }}: ${share.value}",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
-}
-
-/** Displays this participant's server-owned saved messages in the open conversation. */
-@Composable
-private fun SavedMessagesCard(messages: List<ChatMessage>) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-        Column(
-            Modifier.padding(12.dp).heightIn(max = 140.dp).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text("Saved messages", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            messages.forEach { message -> Text(message.body, style = MaterialTheme.typography.bodySmall) }
-        }
-    }
-}
 
 /** Message input row with an IME send action and a send button that shows progress while sending. */
 @Composable
@@ -742,28 +661,6 @@ private fun MessageBubble(message: ChatMessage, mine: Boolean, deliveryStatus: S
                         )
                     }
                 }
-            }
-        }
-    }
-}
-
-/** Keeps safety actions and confirmation dialogs separate from conversation layout. */
-@Composable
-private fun ConversationSafetyCard(
-    onReport: () -> Unit,
-    onBlock: () -> Unit,
-) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Safety", fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
-            Text(
-                "If this conversation feels unsafe, report or block the other person. Reports are reviewed by our team.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onReport, modifier = Modifier.weight(1f)) { Text("Report") }
-                OutlinedButton(onClick = onBlock, modifier = Modifier.weight(1f)) { Text("Block") }
             }
         }
     }
