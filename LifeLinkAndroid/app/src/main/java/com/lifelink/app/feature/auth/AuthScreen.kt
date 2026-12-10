@@ -243,6 +243,8 @@ fun AuthScreen(
                             "Create a new password"
                         } else if (recoveryMode) {
                             "Reset your password"
+                        } else if (phoneVerificationMode) {
+                            "Verify your phone"
                         } else if (createAccount) {
                             "Create your account"
                         } else {
@@ -385,7 +387,7 @@ fun AuthScreen(
                         )
                     }
 
-                    if (shouldShowPasswordConfirmation) {
+                    if (shouldShowPasswordConfirmation && !phoneVerificationMode) {
                         PasswordStrengthMeter(password)
                         PasswordField(
                             value = confirmPassword,
