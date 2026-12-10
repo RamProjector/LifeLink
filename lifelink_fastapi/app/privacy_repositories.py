@@ -653,6 +653,35 @@ class SqlAlchemyPrivacyStore:
         )
         return list(rows.all())
 
+    async def latest_message_previews(self, conversation_ids: list[str]) -> dict[str, str]:
+        """Return bounded previews for only the supplied, already-authorized conversations."""
+        if not conversation_ids:
+            return {}
+        ranked_messages = (
+            select(
+                Message.conversation_id.label("conversation_id"),
+                Message.body.label("body"),
+                func.row_number()
+                .over(
+                    partition_by=Message.conversation_id,
+                    order_by=(Message.created_at.desc(), Message.id.desc()),
+                )
+                .label("message_rank"),
+            )
+            .where(Message.conversation_id.in_(conversation_ids))
+            .subquery()
+        )
+        rows = await self.session.execute(
+            select(ranked_messages.c.conversation_id, ranked_messages.c.body).where(
+                ranked_messages.c.message_rank == 1
+            )
+        )
+        previews: dict[str, str] = {}
+        for conversation_id, body in rows.all():
+            normalized = " ".join(str(body).split())
+            previews[conversation_id] = normalized[:120] + ("…" if len(normalized) > 120 else "")
+        return previews
+
     async def list_messages(self, conversation_id: str) -> list[Message]:
         """List a conversation's messages in chronological order."""
         rows = await self.session.scalars(
