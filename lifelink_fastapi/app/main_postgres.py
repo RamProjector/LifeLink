@@ -2969,7 +2969,7 @@ async def send_conversation_message(
     if await store.is_blocked(conversation, principal.subject):
         raise HTTPException(status_code=403, detail="You cannot message this person")
     try:
-        message = await store.add_message(conversation, principal.subject, payload)
+        message, created = await store.add_message(conversation, principal.subject, payload)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SQLAlchemyError:
@@ -2978,15 +2978,16 @@ async def send_conversation_message(
             status_code=503,
             detail="The message could not be sent because its audit record could not be saved. Please retry.",
         ) from None
-    await _send_and_record_fcm(
-        session,
-        event_type="message",
-        event_key=message.id,
-        recipients=await _conversation_recipient(session, conversation, principal.subject),
-        title="New message",
-        body="You have a new message in your LifeLink conversation.",
-        data={"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
-    )
+    if created:
+        await _send_and_record_fcm(
+            session,
+            event_type="message",
+            event_key=message.id,
+            recipients=await _conversation_recipient(session, conversation, principal.subject),
+            title="New message",
+            body="You have a new message in your LifeLink conversation.",
+            data={"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
+        )
     return MessageOut(
         message_id=message.id,
         conversation_id=message.conversation_id,

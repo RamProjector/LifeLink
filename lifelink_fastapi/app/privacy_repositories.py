@@ -652,7 +652,7 @@ class SqlAlchemyPrivacyStore:
         )
         return list(rows.all())
 
-    async def add_message(self, conversation: Conversation, sender_id: str, payload: MessageIn) -> Message:
+    async def add_message(self, conversation: Conversation, sender_id: str, payload: MessageIn) -> tuple[Message, bool]:
         """Persist a message and bump the conversation's activity timestamps.
 
         Raises ``ValueError`` when the trimmed body is empty.
@@ -672,7 +672,7 @@ class SqlAlchemyPrivacyStore:
                     raise ValueError("This idempotency key was already used for a different message")
                 # A retried POST returns the original persisted message without
                 # creating a second audit event or changing conversation ordering.
-                return existing
+                return existing, False
         now = datetime.now(UTC)
         message = Message(
             id=message_id,
@@ -695,7 +695,7 @@ class SqlAlchemyPrivacyStore:
             )
         )
         await self.session.commit()
-        return message
+        return message, True
 
     async def saved_message_ids(self, user_id: str, conversation_id: str) -> set[str]:
         """Return saved message IDs for this user and conversation only."""

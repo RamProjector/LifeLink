@@ -11,12 +11,11 @@ import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
+import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import java.util.UUID
-
 data class PrivacyUiState(
     val map: DonorMap? = null,
     val mapLoading: Boolean = false,
