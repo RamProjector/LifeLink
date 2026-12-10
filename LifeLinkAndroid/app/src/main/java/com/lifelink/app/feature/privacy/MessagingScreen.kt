@@ -317,7 +317,7 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                 .heightIn(min = 72.dp)
                 .clickable(onClickLabel = "Open chat", onClick = onOpen)
                 .padding(vertical = 10.dp, horizontal = 4.dp)
-                .testTag("conversation-row-\${conversation.conversationId}"),
+                .testTag("conversation-row-${conversation.conversationId}"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -351,7 +351,7 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                     maxLines = 1,
                 )
                 Text(
-                    "Request #\${conversation.requestId.takeLast(8)}",
+                    "Request #${conversation.requestId.takeLast(8)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
