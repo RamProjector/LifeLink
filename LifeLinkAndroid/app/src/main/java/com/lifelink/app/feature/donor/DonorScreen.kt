@@ -522,7 +522,6 @@ private fun DonorHomeContent(
  *
  * Passes the profile donor ID and [onOpenConversation] to each request card.
  */
-@Composable
 @Suppress("LongMethod")
 @Composable
 private fun DonorRequestsContent(
@@ -530,6 +529,7 @@ private fun DonorRequestsContent(
     onAction: (DonorAction) -> Unit,
     onOpenConversation: (String, String) -> Unit,
 ) {
+    val context = LocalContext.current
     LifeLinkAdaptiveContent(
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 960.dp,
