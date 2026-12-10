@@ -47,7 +47,7 @@ class DonorMapPrivacyUiTest {
         }
 
     @Test
-    fun donorMapVisibilitySwitchRowsMeetMinimumTouchTarget() {
+    fun donorMapDoesNotRequireVisibilityOptInAndExactShareControlMeetsTouchTarget() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
@@ -76,23 +76,13 @@ class DonorMapPrivacyUiTest {
                     "Donor map privacy controls",
                 ),
             )
-        composeRule.onNodeWithText("Show me on the donor map").assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "Any signed-in user can see your approximate area and location freshness. " +
-                "Your exact coordinates are not shown. Hiding your map area also turns off exact-location sharing.",
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            "A requester matched to one of your active requests may request your exact location. " +
-                "It is shared only for that request and can be revoked or expires when the request ends.",
-        ).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row")
-            .assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("donor-visibility-exact-row")
-            .assertHeightIsAtLeast(48.dp)
+        composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
+        composeRule.onNodeWithText("Show my exact location to matched requesters").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-visibility-exact-row").assertHeightIsAtLeast(48.dp)
     }
 
     @Test
-    fun donorVisibilitySaveShowsProgressAndDisablesBothControls() {
+    fun exactLocationSharingSaveShowsProgressAndDisablesTheControl() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
@@ -117,7 +107,6 @@ class DonorMapPrivacyUiTest {
         composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
 
         composeRule.onNodeWithTag("donor-visibility-save-progress").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-visibility-map-row").assertIsNotEnabled()
         composeRule.onNodeWithTag("donor-visibility-exact-row").assertIsNotEnabled()
     }
 
@@ -134,7 +123,7 @@ class DonorMapPrivacyUiTest {
                                     exactLocationSharingEnabled = true,
                                 ),
                                 visibilityAvailable = true,
-                                visibilitySaveError = "Map visibility could not be updated.",
+                                visibilitySaveError = "Exact-location sharing preference could not be updated.",
                             ),
                             onAction = {},
                             onBack = {},
@@ -170,7 +159,7 @@ class DonorMapPrivacyUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("Map privacy controls").performClick()
         composeRule.onNodeWithText(
-            "Create a donor profile to manage your map visibility and exact-location sharing.",
+            "Create a donor profile to manage exact-location sharing.",
         ).assertIsDisplayed()
         composeRule.onAllNodesWithTag("donor-visibility-map-row").assertCountEquals(0)
         composeRule.onAllNodesWithTag("donor-visibility-exact-row").assertCountEquals(0)
