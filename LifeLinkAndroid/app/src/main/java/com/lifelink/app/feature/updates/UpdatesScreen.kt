@@ -49,9 +49,7 @@ fun UpdatesScreen(
     onOpen: (UpdateItem) -> Unit,
     onMarkAllRead: () -> Unit,
     onBack: () -> Unit = {},
-    isRefreshing: Boolean = false,
-    actionInProgress: Boolean = false,
-    errorMessage: String? = null,
+    state: UpdatesUiState = UpdatesUiState(),
     onRetry: () -> Unit = {},
 ) {
     val unread = updates.count { !it.isRead }
@@ -60,59 +58,77 @@ fun UpdatesScreen(
         contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                androidx.compose.material3.IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    LifeLinkPageHeader("Activity")
-                    Text(
-                        if (unread == 0) "You\u2019re up to date." else "$unread item${if (unread == 1) "" else "s"} need your attention.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                if (unread > 0) TextButton(
-                    onClick = onMarkAllRead,
-                    enabled = !actionInProgress,
-                ) { Text(if (actionInProgress) "Saving…" else "Mark all read") }
-            }
+        item { UpdatesHeader(unread, state.actionInProgress, onBack, onMarkAllRead) }
+        if (state.errorMessage != null) {
+            item { ActivitySyncFeedback(state, onRetry) }
+        } else if (state.isRefreshing && updates.isEmpty()) {
+            item { ActivityLoadingState() }
         }
-        if (errorMessage != null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        errorMessage,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = onRetry, enabled = !isRefreshing) {
-                        Text(if (isRefreshing) "Refreshing…" else "Retry")
-                    }
-                }
-            }
-        } else if (isRefreshing && updates.isEmpty()) {
-            item {
-                Text(
-                    "Loading activity…",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
-        if (updates.isEmpty() && errorMessage == null && !isRefreshing) {
-            item {
-                LifeLinkEmptyState(
-                    icon = Icons.Default.CheckCircle,
-                    title = "Nothing needs your attention",
-                    body = "Request changes, donor responses, and account notices will appear here when something changes.",
-                )
-            }
+        if (updates.isEmpty() && state.errorMessage == null && !state.isRefreshing) {
+            item { ActivityEmptyState() }
         } else {
             items(updates, key = { it.id }) { update -> UpdateRow(update, onOpen) }
         }
     }
+}
+
+@Composable
+private fun UpdatesHeader(
+    unread: Int,
+    actionInProgress: Boolean,
+    onBack: () -> Unit,
+    onMarkAllRead: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LifeLinkPageHeader("Activity")
+            Text(
+                if (unread == 0) "You’re up to date." else "$unread item${if (unread == 1) "" else "s"} need your attention.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        if (unread > 0) {
+            TextButton(onClick = onMarkAllRead, enabled = !actionInProgress) {
+                Text(if (actionInProgress) "Saving…" else "Mark all read")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivitySyncFeedback(state: UpdatesUiState, onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            state.errorMessage.orEmpty(),
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        TextButton(onClick = onRetry, enabled = !state.isRefreshing) {
+            Text(if (state.isRefreshing) "Refreshing…" else "Retry")
+        }
+    }
+}
+
+@Composable
+private fun ActivityLoadingState() {
+    Text(
+        "Loading activity…",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun ActivityEmptyState() {
+    LifeLinkEmptyState(
+        icon = Icons.Default.CheckCircle,
+        title = "Nothing needs your attention",
+        body = "Request changes, donor responses, and account notices will appear here when something changes.",
+    )
 }
 
 /** Displays [update] with unread emphasis, a leading status icon, and a relative timestamp. */
