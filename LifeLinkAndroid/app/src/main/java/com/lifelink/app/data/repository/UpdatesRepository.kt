@@ -4,8 +4,8 @@ import com.lifelink.app.data.local.UpdateDao
 import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.domain.UpdateItem
-import java.io.IOException
 import com.lifelink.app.domain.UpdateType
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
