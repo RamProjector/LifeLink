@@ -1,5 +1,7 @@
 package com.lifelink.app
 
+import com.lifelink.app.domain.ActiveRequestSnapshot
+import com.lifelink.app.domain.ActiveRequestStatus
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.SubmitResult
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
@@ -55,6 +57,45 @@ class EmergencyRequestSubmissionTest {
 
         assertTrue(submittedDraftId in repository.deletedDraftIds)
         assertEquals(SubmissionState.Matching("request-accepted"), viewModel.uiState.value.submission)
+    }
+
+    @Test
+    fun server_active_request_conflict_refreshes_history_instead_of_trusting_stale_client_state() = runTest {
+        val repository = FakeRepository(
+            SubmitResult.Error(
+                "An active request already exists.",
+                retryable = false,
+                conflict = true,
+            ),
+        )
+        repository.activeRequest = ActiveRequestSnapshot(
+            "existing-request",
+            ActiveRequestStatus.AWAITING_RESPONSES,
+        )
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        val historyRefreshesBeforeSubmit = repository.historyRefreshCalls
+        viewModel.onAction(
+            EmergencyRequestAction.UpdateDraft {
+                it.copy(
+                    bloodType = com.lifelink.app.domain.BloodType.O_NEG,
+                    facility = facility,
+                    requesterLatitude = 14.6466,
+                    requesterLongitude = 121.0437,
+                    genuineRequestConfirmed = true,
+                    sharingConsentConfirmed = true,
+                )
+            },
+        )
+
+        viewModel.onAction(EmergencyRequestAction.Submit)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.submitCalls)
+        assertEquals(historyRefreshesBeforeSubmit + 1, repository.historyRefreshCalls)
+        assertEquals(
+            SubmissionState.Error("An active request already exists.", retryable = false),
+            viewModel.uiState.value.submission,
+        )
     }
 
     @Test

@@ -288,6 +288,7 @@ private class EmergencyRequestSubmissionRepositoryImpl(
                     serverError(response.code(), response.errorBody()?.string()),
                     retryable =
                     response.code() == 408 || response.code() == 429 || response.code() >= 500,
+                    conflict = response.code() == 409,
                 )
             } else {
                 val body = response.body()

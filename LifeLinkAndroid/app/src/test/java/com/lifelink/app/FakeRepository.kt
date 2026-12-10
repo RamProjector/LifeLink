@@ -25,6 +25,7 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
     var contactCalls = 0
     var contactGate: CompletableDeferred<SubmitResult>? = null
     var historyFailure: Exception? = null
+    var historyRefreshCalls = 0
     var history: List<RequestHistoryItem> = emptyList()
     var matches: List<DiscoveredDonor> = emptyList()
     var lastMatchesRequestId: String? = null
@@ -142,6 +143,7 @@ internal class FakeRepository(private val submitResult: SubmitResult = SubmitRes
     override fun observeRequestHistory(): Flow<List<ActiveRequestSnapshot>> = flowOf(emptyList())
 
     override suspend fun refreshRequestHistory(): List<RequestHistoryItem> {
+        historyRefreshCalls++
         historyFailure?.let { throw it }
         return history
     }

@@ -650,16 +650,6 @@ class EmergencyRequestViewModel(
         // network requests for the same emergency draft.
         val current = _uiState.value
         if (current.submission is SubmissionState.Submitting) return
-        if (current.hasActiveRequest) {
-            _uiState.update {
-                it.copy(
-                    submission = SubmissionState.Error(
-                        "You already have an active request. Manage it before starting another request.",
-                    ),
-                )
-            }
-            return
-        }
         if (!_uiState.compareAndSet(current, current.copy(submission = SubmissionState.Submitting))) return
 
         draftSaveJob?.cancel()
@@ -718,7 +708,19 @@ class EmergencyRequestViewModel(
             is SubmitResult.Cancelled -> _uiState.update { it.copy(submission = SubmissionState.Idle) }
             is SubmitResult.Fulfilled -> _uiState.update { it.copy(submission = SubmissionState.Idle) }
             is SubmitResult.OfflineQueued -> _uiState.update { it.copy(submission = SubmissionState.QueuedOffline(result.draftId)) }
-            is SubmitResult.Error -> _uiState.update { it.copy(submission = SubmissionState.Error(result.message, result.retryable)) }
+            is SubmitResult.Error -> {
+                if (result.conflict) {
+                    // The server is authoritative for active-request conflicts.
+                    // Refresh persisted history before the user returns to Home.
+                    refreshHistory()
+                }
+                _uiState.update {
+                    it.copy(
+                        historyError = if (result.conflict) null else it.historyError,
+                        submission = SubmissionState.Error(result.message, result.retryable),
+                    )
+                }
+            }
         }
     }
 

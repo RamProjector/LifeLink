@@ -134,7 +134,7 @@ sealed interface SubmitResult {
     data class Cancelled(val requestId: String) : SubmitResult
     data class Fulfilled(val requestId: String) : SubmitResult
     data class OfflineQueued(val draftId: String) : SubmitResult
-    data class Error(val message: String, val retryable: Boolean = false) : SubmitResult
+    data class Error(val message: String, val retryable: Boolean = false, val conflict: Boolean = false) : SubmitResult
 }
 
 interface EmergencyRequestDraftRepository {
