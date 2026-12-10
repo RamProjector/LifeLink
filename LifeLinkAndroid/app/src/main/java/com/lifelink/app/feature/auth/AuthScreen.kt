@@ -103,7 +103,7 @@ private fun passwordStrength(password: String): Int {
  * primary action is reachable from the keyboard via IME actions, and status messages are announced
  * through a polite live region.
  */
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList", "ComplexCondition")
 @Composable
 fun AuthScreen(
     state: AuthState,
@@ -150,7 +150,9 @@ fun AuthScreen(
     val passwordValid = password.length >= 6
     val passwordsMatch = !(createAccount || resetReady) || password == confirmPassword
     // Remind the user to accept the legal documents only once the rest of the form is otherwise valid.
-    val showLegalReminder = createAccount && !acceptedLegal && !busy && emailValid && fullNameValid && phoneValid && passwordValid && passwordsMatch
+    val showLegalReminder =
+        createAccount && !acceptedLegal && !busy && emailValid && fullNameValid &&
+            phoneValid && passwordValid && passwordsMatch
     val canSubmit =
         if (resetComplete) {
             false
@@ -267,7 +269,8 @@ fun AuthScreen(
                         } else if (recoveryMode) {
                             "We\u2019ll email a secure password-reset link."
                         } else if (phoneVerificationMode) {
-                            "Verify your mobile number before continuing. LifeLink will not mark it verified until the SMS code is accepted."
+                            "Verify your mobile number before continuing. LifeLink will not mark it verified " +
+                                "until the SMS code is accepted."
                         } else if (createAccount) {
                             "Enter your name, email, and mobile number. You must verify both email and phone before using LifeLink."
                         } else {
@@ -509,7 +512,9 @@ fun AuthScreen(
                             )
                         AuthState.EmailConfirmationRequired -> if (createAccount) {
                             MessageCard(
-                                "Supabase accepted the signup request, but that does not confirm email delivery. Check your inbox and spam folder. If no message arrives, use Resend confirmation; do not keep creating duplicate accounts.",
+                                "Supabase accepted the signup request, but that does not confirm email delivery. " +
+                                    "Check your inbox and spam folder. If no message arrives, use Resend confirmation; " +
+                                    "do not keep creating duplicate accounts.",
                                 isError = false,
                             )
                         }
