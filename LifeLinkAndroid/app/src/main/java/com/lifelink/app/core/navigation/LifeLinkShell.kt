@@ -142,7 +142,7 @@ private enum class ShellTab(val label: String) {
 
 private fun ShellTab.labelFor(role: UserRole): String =
     when {
-        role == UserRole.DONOR && this == ShellTab.REQUESTS -> "Opportunities"
+        role == UserRole.DONOR && this == ShellTab.REQUESTS -> "Available Requests"
         role == UserRole.DONOR && this == ShellTab.MAP -> "Map"
         role == UserRole.DONOR && this == ShellTab.UPDATES -> "Messages"
         else -> label
@@ -206,7 +206,6 @@ fun LifeLinkShell(
     val screenStateHolder = rememberSaveableStateHolder()
     var showRequest by rememberSaveable { mutableStateOf(false) }
     var showActive by rememberSaveable { mutableStateOf(false) }
-    var showDonor by rememberSaveable { mutableStateOf(false) }
     // Separate donor-profile flow: opt in to donating after account creation.
     var showBecomeDonor by rememberSaveable { mutableStateOf(false) }
     var showNotifications by rememberSaveable { mutableStateOf(false) }
@@ -222,7 +221,7 @@ fun LifeLinkShell(
         // Restore the exact workspace that opened this conversation. Assign both
         // states explicitly so a stale donor flag cannot leak into requester flows
         // (or leave a donor returning to the shell after system Back).
-        showDonor = conversationOpenedFromDonor
+        if (conversationOpenedFromDonor) tab = ShellTab.REQUESTS
         showConversation = false
         conversationOpenedFromDonor = false
     }
@@ -230,7 +229,7 @@ fun LifeLinkShell(
         conversationRequestId = requestId
         conversationDonorId = donorId
         conversationOpenedFromDonor = fromDonor
-        if (fromDonor) showDonor = true
+        if (fromDonor) tab = ShellTab.REQUESTS
         showConversation = true
     }
     val openConversation: (String, String) -> Unit = { requestId, donorId ->
@@ -245,54 +244,30 @@ fun LifeLinkShell(
         )
     }
     var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
-    var donorSelectedTab by rememberSaveable(accountUserId) { mutableStateOf("HOME") }
     LaunchedEffect(role, accountUserId) {
-        if (role == UserRole.DONOR) {
-            // Donor mode opens its real Home destination, not the requester shell's
-            // summary card or a separate dashboard landing page.
-            showStart = false
-            tab = ShellTab.HOME
-            donorSelectedTab = "HOME"
-            showRequest = false
-            showActive = false
-            showBecomeDonor = false
-            showNotifications = false
-            showConversation = false
-            showDonor = true
-        } else {
-            showDonor = false
-            donorSelectedTab = "HOME"
-            tab = ShellTab.HOME
-        }
+        // Both roles share the same primary navigation. The role changes the
+        // Home and Available Requests content rather than opening a second workspace.
+        tab = ShellTab.HOME
+        showStart = false
+        showRequest = false
+        showActive = false
+        showBecomeDonor = false
+        showNotifications = false
+        showConversation = false
     }
     val markWelcomeSeen = {
         if (accountUserId.isNotBlank()) welcomePrefs.edit().putBoolean("seen_$accountUserId", true).apply()
         showStart = false
     }
     val selectShellTab: (ShellTab) -> Unit = { destination ->
-        if (role == UserRole.DONOR && destination == ShellTab.REQUESTS) {
-            markWelcomeSeen()
-            donorSelectedTab = "REQUESTS"
-            showDonor = true
-        } else {
-            showDonor = false
-            tab = destination
-        }
+        markWelcomeSeen()
+        tab = destination
     }
     // Route changes must close any competing overlay. This keeps a stale request,
     // notification, or conversation flag from masking the donor workspace.
     val openDonorWorkspace = {
         markWelcomeSeen()
-        donorSelectedTab = "HOME"
-        showRequest = false
-        showActive = false
-        showBecomeDonor = false
-        showNotifications = false
-        showConversation = false
-        conversationOpenedFromDonor = false
-        conversationRequestId = ""
-        conversationDonorId = ""
-        showDonor = true
+        tab = ShellTab.HOME
     }
     LaunchedEffect(notificationRequestId) {
         notificationRequestId?.takeIf { it.isNotBlank() }?.let { destination ->
@@ -416,20 +391,6 @@ fun LifeLinkShell(
         )
         return
     }
-    if (showDonor) {
-        BackHandler { donorSelectedTab = "HOME" }
-        screenStateHolder.SaveableStateProvider("donor-workspace") {
-            DonorScreen(
-                state = donorState,
-                onAction = onDonorAction,
-                onBack = { donorSelectedTab = "HOME" },
-                onOpenConversation = openDonorConversation,
-                selectedTabKey = donorSelectedTab,
-                onSelectedTabKeyChange = { donorSelectedTab = it },
-            )
-        }
-        return
-    }
     BackHandler(enabled = tab != ShellTab.HOME) { tab = ShellTab.HOME }
     val unreadUpdates = updates.count { !it.isRead }
 
@@ -536,13 +497,18 @@ fun LifeLinkShell(
                         Surface(destinationModifier, color = MaterialTheme.colorScheme.background) {
                             when (tab) {
                                 ShellTab.HOME ->
-                                    HomeContent(state, donorState, role, onCreate = { showRequest = true }, onActive = {
-                                        showActive =
-                                            true
-                                    }, onDonor = openDonorWorkspace, updates = updates, onRequests = {
-                                        tab =
-                                            ShellTab.REQUESTS
-                                    }, onOpenUpdate = { update ->
+                                    HomeContent(
+                                        state = state,
+                                        donorState = donorState,
+                                        role = role,
+                                        onCreate = { showRequest = true },
+                                        onActive = { showActive = true },
+                                        onDonor = openDonorWorkspace,
+                                        updates = updates,
+                                        onRequests = { tab = ShellTab.REQUESTS },
+                                        onDonorAction = onDonorAction,
+                                        onOpenDonorConversation = openDonorConversation,
+                                        onOpenUpdate = { update ->
                                         onUpdateRead(update.id)
                                         update.requestId?.let { requestId ->
                                             onAction(EmergencyRequestAction.OpenRequest(requestId))
@@ -552,10 +518,20 @@ fun LifeLinkShell(
                                         onAction(EmergencyRequestAction.RefreshHistory)
                                     })
                                 ShellTab.REQUESTS ->
-                                    RequestsContent(state, onAction = onAction, onCreate = { showRequest = true }, onOpen = {
-                                        showRequest =
-                                            true
-                                    }, onActive = { showActive = true })
+                                    if (role == UserRole.DONOR) {
+                                        DonorScreen(
+                                            state = donorState,
+                                            onAction = onDonorAction,
+                                            onBack = { tab = ShellTab.HOME },
+                                            onOpenConversation = openDonorConversation,
+                                            selectedTabKey = "REQUESTS",
+                                            embeddedInShell = true,
+                                        )
+                                    } else {
+                                        RequestsContent(state, onAction = onAction, onCreate = { showRequest = true }, onOpen = {
+                                            showRequest = true
+                                        }, onActive = { showActive = true })
+                                    }
                                 ShellTab.MAP ->
                                     DonorMapScreen(
                                         state = privacyState,
@@ -1219,7 +1195,20 @@ private fun HomeContent(
     onRequests: () -> Unit,
     onOpenUpdate: (UpdateItem) -> Unit,
     onRefreshHistory: () -> Unit,
+    onDonorAction: (DonorAction) -> Unit = {},
+    onOpenDonorConversation: (String, String) -> Unit = { _, _ -> },
 ) {
+    if (role == UserRole.DONOR) {
+        DonorScreen(
+            state = donorState,
+            onAction = onDonorAction,
+            onBack = {},
+            onOpenConversation = onOpenDonorConversation,
+            selectedTabKey = "HOME",
+            embeddedInShell = true,
+        )
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             if (maxWidth >= 840.dp) {
@@ -1228,20 +1217,10 @@ private fun HomeContent(
                     horizontalArrangement = Arrangement.spacedBy(28.dp),
                     verticalAlignment = Alignment.Top,
                 ) {
-                    Column(
-                        Modifier.weight(1.15f),
-                        verticalArrangement = Arrangement.spacedBy(20.dp),
-                    ) {
-                        if (role == UserRole.DONOR) {
-                            DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
-                        } else {
-                            RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
-                        }
+                    Column(Modifier.weight(1.15f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                        RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
                     }
-                    Column(
-                        Modifier.weight(0.85f),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
+                    Column(Modifier.weight(0.85f), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         HomeRecentActivitySection(updates, onOpenUpdate)
                     }
                 }
@@ -1250,11 +1229,7 @@ private fun HomeContent(
                     Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(20.dp),
                 ) {
-                    if (role == UserRole.DONOR) {
-                        DonorDashboardSummary(donorState.profile, donorState.requests.size, onDonor)
-                    } else {
-                        RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
-                    }
+                    RequesterHomeSection(state, onCreate, onActive, onRequests, onRefreshHistory)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     HomeRecentActivitySection(updates, onOpenUpdate)
                 }
