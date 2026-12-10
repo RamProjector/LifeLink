@@ -48,6 +48,16 @@ class DonorInboxItem(BaseModel):
     responded_at: datetime | None = None
 
 
+class DonorRequestLocationOut(BaseModel):
+    """Request coordinates disclosed only to an eligible matched donor."""
+
+    request_id: str
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    precision_meters: int = Field(gt=0, le=100000)
+    source: str = Field(min_length=1, max_length=32)
+
+
 class DonorResponseIn(BaseModel):
     response: str = Field(pattern="^(accepted|declined|arrived)$")
 
