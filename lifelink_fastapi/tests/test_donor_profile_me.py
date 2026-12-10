@@ -527,6 +527,16 @@ def test_matched_donor_can_view_shared_request_location_and_access_is_audited(pg
             "source": "unknown",
         }
 
+        # Consent is re-checked for every read, not trusted only from creation.
+        await run_sql(
+            f"UPDATE emergency_requests SET sharing_consent_confirmed = FALSE WHERE id = '{request_id}'"
+        )
+        consent_revoked = await client.get(location_path)
+        assert consent_revoked.status_code == 403
+        await run_sql(
+            f"UPDATE emergency_requests SET sharing_consent_confirmed = TRUE WHERE id = '{request_id}'"
+        )
+
         # A different account cannot impersonate the matched donor.
         current["id"] = stranger
         denied = await client.get(location_path)
