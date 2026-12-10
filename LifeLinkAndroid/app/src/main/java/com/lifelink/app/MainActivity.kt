@@ -183,64 +183,104 @@ class MainActivity : ComponentActivity() {
                     hasDonorProfile = false
                     if (accountUserId.isNotBlank()) {
                         val api = account.api
-                        runCatching { api.getProfile() }
-                            .onSuccess { response ->
-                                if (response.isSuccessful) {
-                                    response.body()?.let { profile ->
-                                        displayName = profile.displayName.orEmpty().ifBlank { signedInSession.displayName }
-                                        canRequest = profile.canRequest
-                                        canDonate = profile.canDonate
-                                        // canDonate is a capability flag, not proof that a donor
-                                        // profile exists. Resolve profile existence from /v1/donor-profile
-                                        // when switching back to requester mode.
-                                        role = if (profile.role.equals("donor", ignoreCase = true)) UserRole.DONOR else UserRole.REQUESTER
-                                        roleStore.save(accountUserId, role!!)
-                                        if (profile.displayName.isNullOrBlank() && signedInSession.displayName.isNotBlank()) {
-                                            roleSyncScope.launch {
-                                                profileWriteMutex.withLock {
-                                                    runCatching {
-                                                        api.upsertProfile(
-                                                            ProfileRequest(
-                                                                profile.role,
-                                                                signedInSession.displayName,
-                                                                canRequest = profile.canRequest,
-                                                                canDonate = profile.canDonate,
-                                                            ),
-                                                        )
-                                                    }
-                                                }
-                                            }
+                        val profileResult = runCatching { api.getProfile() }
+                        if (profileResult.isFailure) {
+                            val error = profileResult.exceptionOrNull()
+                            if (error is CancellationException) throw error
+                            roleLoadError = "Your profile could not be loaded. Check your connection and retry."
+                        } else {
+                            val response = profileResult.getOrThrow()
+                            if (response.isSuccessful) {
+                                val profile = response.body()
+                                if (profile == null) {
+                                    roleLoadError = "Your profile response was empty. Please retry."
+                                } else {
+                                    val resolvedRole =
+                                        if (profile.role.equals("donor", ignoreCase = true)) {
+                                            UserRole.DONOR
+                                        } else {
+                                            UserRole.REQUESTER
                                         }
-                                    }
-                                } else if (response.code() == 404) {
-                                    // A newly authenticated account starts in requester mode,
-                                    // with donor mode available later from Profile. Do not show
-                                    // the old mandatory role-choice screen.
-                                    role = UserRole.REQUESTER
-                                    canRequest = true
-                                    canDonate = false
-                                    roleStore.save(accountUserId, UserRole.REQUESTER)
-                                    displayName = signedInSession.displayName
-                                    roleSyncScope.launch {
-                                        profileWriteMutex.withLock {
-                                            runCatching {
+                                    val storedName = profile.displayName.orEmpty().trim()
+                                    val metadataName = signedInSession.displayName.trim()
+                                        .takeIf { it.length in 2..160 }
+                                    val resolvedName = storedName.takeIf { it.length in 2..160 }
+                                        ?: metadataName.orEmpty()
+                                    canRequest = profile.canRequest
+                                    canDonate = profile.canDonate
+                                    // A missing legacy display name is backfilled from Auth metadata
+                                    // before the account is allowed into the app shell.
+                                    if (storedName.isBlank() && metadataName != null) {
+                                        val backfill = runCatching {
+                                            profileWriteMutex.withLock {
                                                 api.upsertProfile(
                                                     ProfileRequest(
-                                                        "requester",
-                                                        signedInSession.displayName.takeIf { it.isNotBlank() },
-                                                        canRequest = true,
-                                                        canDonate = false,
+                                                        profile.role,
+                                                        metadataName,
+                                                        canRequest = profile.canRequest,
+                                                        canDonate = profile.canDonate,
                                                     ),
                                                 )
                                             }
                                         }
+                                        if (backfill.isFailure) {
+                                            val error = backfill.exceptionOrNull()
+                                            if (error is CancellationException) throw error
+                                            roleLoadError = "Your profile name could not be saved. Please retry."
+                                            return@LaunchedEffect
+                                        }
+                                        val saved = backfill.getOrThrow()
+                                        if (!saved.isSuccessful) {
+                                            roleLoadError = "Your profile name could not be saved (${saved.code()}). Please retry."
+                                            return@LaunchedEffect
+                                        }
+                                        displayName = saved.body()?.displayName.orEmpty().ifBlank { resolvedName }
+                                    } else {
+                                        displayName = resolvedName
                                     }
+                                    role = resolvedRole
+                                    roleStore.save(accountUserId, resolvedRole)
                                 }
-                                if (role == null) roleLoadError = "Your profile could not be loaded (${response.code()}). Please retry."
-                            }.onFailure { error ->
-                                if (error is CancellationException) throw error
-                                roleLoadError = "Your profile could not be loaded. Check your connection and retry."
+                            } else if (response.code() == 404) {
+                                // New accounts start as requesters. Persist the profile before
+                                // entering the shell; if no name is available, require completion first.
+                                canRequest = true
+                                canDonate = false
+                                val metadataName = signedInSession.displayName.trim()
+                                    .takeIf { it.length in 2..160 }
+                                displayName = metadataName.orEmpty()
+                                if (metadataName != null) {
+                                    val created = runCatching {
+                                        profileWriteMutex.withLock {
+                                            api.upsertProfile(
+                                                ProfileRequest(
+                                                    "requester",
+                                                    metadataName,
+                                                    canRequest = true,
+                                                    canDonate = false,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    if (created.isFailure) {
+                                        val error = created.exceptionOrNull()
+                                        if (error is CancellationException) throw error
+                                        roleLoadError = "Your account profile could not be created. Please retry."
+                                        return@LaunchedEffect
+                                    }
+                                    val saved = created.getOrThrow()
+                                    if (!saved.isSuccessful) {
+                                        roleLoadError = "Your account profile could not be created (${saved.code()}). Please retry."
+                                        return@LaunchedEffect
+                                    }
+                                    displayName = saved.body()?.displayName.orEmpty().ifBlank { metadataName }
+                                    roleStore.save(accountUserId, UserRole.REQUESTER)
+                                }
+                                role = UserRole.REQUESTER
+                            } else {
+                                roleLoadError = "Your profile could not be loaded (${response.code()}). Please retry."
                             }
+                        }
                         if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
                             runCatching { fetchFirebaseToken() }
                                 .onSuccess { token -> app.enqueuePushTokenRegistration(accountUserId, token) }
@@ -287,6 +327,7 @@ class MainActivity : ComponentActivity() {
                                 response.onSuccess { saved ->
                                     if (saved.isSuccessful) {
                                         displayName = saved.body()?.displayName.orEmpty().ifBlank { updatedName.trim() }
+                                        roleStore.save(accountUserId, role ?: UserRole.REQUESTER)
                                     } else {
                                         profileMessage = "Your profile could not be saved (${saved.code()}). Please retry."
                                     }
