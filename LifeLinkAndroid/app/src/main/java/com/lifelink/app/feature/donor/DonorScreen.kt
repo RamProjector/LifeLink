@@ -586,7 +586,6 @@ private fun DonorRequestsContent(
             }
         }
     }
-}
     state.requestLocation?.let { location ->
         AlertDialog(
             onDismissRequest = { onAction(DonorAction.ClearRequestLocation) },
@@ -989,12 +988,6 @@ private fun RequestCard(
     onAction: (DonorAction) -> Unit,
     saving: Boolean,
     requestLocationLoadingId: String?,
-    donorId: String,
-    onOpenConversation: (String, String) -> Unit,
-) {
-    request: DonorRequest,
-    onAction: (DonorAction) -> Unit,
-    saving: Boolean,
     donorId: String,
     onOpenConversation: (String, String) -> Unit,
 ) {
