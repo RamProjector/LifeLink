@@ -252,6 +252,89 @@ class SupabasePasswordRecoveryTest {
     }
 
     @Test
+    fun phoneChangeRequestsSmsAndMarksTheNumberAsLinkedButNotVerified() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(AuthSession("access-token", "refresh-token", "alice", "alice@example.test"))
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"id":"alice","email":"alice@example.test","phone":"+639171234567"}""",
+            ),
+        )
+
+        val result = repository.requestPhoneVerification("+639171234567")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertEquals("/auth/v1/user", request.requestUrl?.encodedPath)
+        assertEquals("Bearer access-token", request.getHeader("Authorization"))
+        assertEquals("+639171234567", JsonParser.parseString(request.body.readUtf8()).asJsonObject.get("phone").asString)
+        assertEquals("+639171234567", store.session.value?.phone)
+        assertTrue(store.session.value?.phoneLinked == true)
+        assertTrue(store.session.value?.phoneVerified == false)
+        store.clear()
+    }
+
+    @Test
+    fun phoneOtpVerificationStoresOnlyTheSupabaseConfirmedPhone() = runBlocking {
+        val store = AuthSessionStore(
+            ApplicationProvider.getApplicationContext<Context>(),
+            TestSessionCipher(),
+        )
+        store.save(
+            AuthSession(
+                "access-token",
+                "refresh-token",
+                "alice",
+                "alice@example.test",
+                displayName = "Alice Example",
+                phone = "+639171234567",
+                phoneLinked = true,
+            ),
+        )
+        repository = SupabaseAuthRepository(
+            sessionStore = store,
+            baseUrl = server.url("/").toString(),
+            publishableKey = "test-publishable-key",
+        )
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                    {"access_token":"verified-token","refresh_token":"verified-refresh","user":{
+                      "id":"alice","email":"alice@example.test","phone":"+639171234567",
+                      "phone_confirmed_at":"2026-12-10T04:00:00Z",
+                      "user_metadata":{"display_name":"Alice Example"}
+                    }}
+                """.trimIndent(),
+            ),
+        )
+
+        val result = repository.verifyPhone("+639171234567", "123456")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/verify", request.requestUrl?.encodedPath)
+        val body = JsonParser.parseString(request.body.readUtf8()).asJsonObject
+        assertEquals("phone_change", body.get("type").asString)
+        assertEquals("+639171234567", body.get("phone").asString)
+        assertEquals("123456", body.get("token").asString)
+        assertEquals("verified-token", store.session.value?.accessToken)
+        assertEquals("Alice Example", store.session.value?.displayName)
+        assertEquals("+639171234567", store.session.value?.phone)
+        assertTrue(store.session.value?.phoneVerified == true)
+        store.clear()
+    }
+
+    @Test
     fun emailFormatErrorStillExplainsThatTheEmailIsInvalid() = runBlocking {
         server.enqueue(
             MockResponse()
