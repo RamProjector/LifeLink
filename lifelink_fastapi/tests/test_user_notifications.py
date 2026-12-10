@@ -10,6 +10,17 @@ class FakeSession:
         self.rollbacks = 0
         self.fail = fail
 
+    def begin_nested(self):
+        return self
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        if exc_type is not None:
+            self.rollbacks += 1
+        return False
+
     async def execute(self, statement, params):
         self.calls.append((str(statement), dict(params)))
         if self.fail:
