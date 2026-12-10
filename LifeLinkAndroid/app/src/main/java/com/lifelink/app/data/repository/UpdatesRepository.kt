@@ -93,7 +93,8 @@ class UpdatesRepository(
     suspend fun markRead(id: String) {
         api?.let { client ->
             val response = client.markNotificationRead(id)
-            if (!response.isSuccessful) {
+            // A 404 can be a legacy local-only FCM item created before the durable inbox existed.
+            if (!response.isSuccessful && response.code() != 404) {
                 throw IOException("Notification read state could not be synchronized (${response.code()}).")
             }
         }
