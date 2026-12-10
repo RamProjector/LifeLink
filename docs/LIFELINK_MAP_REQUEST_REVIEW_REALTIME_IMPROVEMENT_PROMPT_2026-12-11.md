@@ -145,3 +145,48 @@ Add tests before marking each item complete:
 - Android adaptive layouts: https://developer.android.com/develop/ui/compose/layouts/adaptive
 
 **Research decision:** Supabase documents Broadcast as the recommended scalable/security-oriented option and Postgres Changes as simpler but less scalable. The Kotlin v4 docs are currently alpha; use the project's compatible stable Kotlin SDK unless a deliberate SDK upgrade is separately tested.
+
+
+---
+
+## 8. Follow-up source verification — current main
+
+**Verified against:** `main` at `8ec5ca9c9b109495378970c90e707749b63eef6b`  
+**Verification date:** 2026-12-11  
+**Purpose:** Record implementation blockers found by tracing the actual Android and FastAPI contracts before changing behavior.
+
+### Confirmed contract gaps
+
+1. **The current full-screen map is a donor-discovery map, not a role-aware request map.**
+   - `feature/privacy/DonorMapScreen.kt` consumes `PrivacyUiState.map` and `eligibleDonors`.
+   - Its map source is `GET /v1/donor-map`, whose `DonorMapOut` contract is explicitly approximate donor areas.
+   - `core/navigation/LifeLinkShell.kt` routes both role map destinations through the same `DonorMapScreen`. Changing only the title or selected tab would not create a donor request map.
+   - There is no request-pin endpoint or request-pin response model in the inspected Android API contract.
+
+2. **The donor inbox does not currently contain the data needed to draw request pins.**
+   - FastAPI `DonorInboxItem` currently returns request ID, blood type, units, urgency, facility name, area, distance, status, and response time.
+   - `donor_request_inbox_postgres` builds this list from `SqlAlchemyDonorStore.inbox(donor_row.id)`, so the existing query already has an eligibility/match boundary that must be retained.
+   - The response does not include request coordinates, a map-safe location representation, or a version/updated timestamp.
+   - Android `DonorRequestResponse`, `DonorRequest`, and Room `DonorRequestEntity` likewise have no coordinate or map-location fields.
+
+3. **Exact-location APIs already in the repository have a different meaning and must not be reused incorrectly.**
+   - Existing `/v1/emergency-requests/{requestId}/donors/{donorId}/location` returns a donor's exact location to a matched requester only while an active, unexpired donor location share exists.
+   - That is not the requester's location being shown to an eligible donor. A separate request-location authorization contract is needed before a donor map can expose request coordinates.
+   - Facility coordinates exist in the backend facility model, but the inbox currently exposes only facility name and area. A missing facility must remain a non-mappable approximate area; never fabricate a coordinate.
+
+4. **Supabase is configured as a client connection target, but Android Realtime is not implemented in the inspected dependency graph.**
+   - `LifeLinkAndroid/app/build.gradle.kts` includes Retrofit, Room, MapLibre, Firebase Messaging, and standard Android dependencies; it does not include a Supabase Kotlin client or Realtime dependency.
+   - The app build config contains a Supabase URL and publishable key, but configuration values alone do not create an authenticated channel, durable event contract, or RLS authorization.
+   - No Realtime subscription, request event table, or `supabase_realtime` publication was found in the searched application/migration sources.
+   - Existing donor acceptance remains a FastAPI write via `POST /v1/donors/{donorId}/requests/{requestId}/response`; its transaction and notification behavior must remain authoritative until a reviewed replacement is proven.
+
+### Safe implementation order after this verification
+
+1. Define a donor-authorized **request location** response separately from donor exact-location sharing. It must enforce authenticated donor identity, eligible match, active request state, and the product's intended location precision. Decide whether it returns a verified facility point or a deliberately approximate request area; do not default to exact coordinates.
+2. Add backend contract and authorization tests for eligible donor, unrelated donor, requester, expired/cancelled request, and request without a verified facility/location.
+3. Extend Android domain/Room/API models only after the response contract is settled; include a Room migration and migration tests.
+4. Add the donor request map as a distinct destination using the same eligible inbox source, not the public approximate donor map. Ensure drawer and inbox share one repository state.
+5. Add the selected-request detail/open action and map camera state only after the request map data is real.
+6. Select and pin a compatible Supabase Kotlin SDK version, then implement private authenticated Realtime plus authoritative API reconciliation and reconnect fallback. Do not claim Realtime until subscription authorization and convergence tests pass.
+
+**No functional behavior is claimed complete by this verification.** The current map remains shared donor discovery; donor request pins and Supabase Realtime are not implemented. This section records verified source facts to prevent an unsafe UI-only implementation.
