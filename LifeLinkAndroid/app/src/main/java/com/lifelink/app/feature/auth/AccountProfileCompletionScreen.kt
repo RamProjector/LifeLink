@@ -13,6 +13,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +32,7 @@ fun AccountProfileCompletionScreen(
     saving: Boolean,
     message: String?,
     onSave: (String) -> Unit,
+    onSignOut: () -> Unit,
 ) {
     var displayName by rememberSaveable { mutableStateOf("") }
     val valid = displayName.trim().length in 2..160
@@ -98,6 +100,13 @@ fun AccountProfileCompletionScreen(
                         )
                     }
                     Text("Save and continue")
+                }
+                TextButton(
+                    onClick = onSignOut,
+                    enabled = !saving,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Sign out")
                 }
             }
         }
