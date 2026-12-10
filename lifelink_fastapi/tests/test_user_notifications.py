@@ -114,3 +114,56 @@ def test_user_notification_database_failure_is_nonfatal_and_rolled_back():
 
     assert session.commits == 0
     assert session.rollbacks == 1
+
+
+class QueryResult:
+    rowcount = 1
+
+    def mappings(self):
+        return self
+
+    def all(self):
+        return []
+
+    def first(self):
+        return ("notification-id",)
+
+
+class EndpointSession:
+    def __init__(self):
+        self.calls = []
+
+    async def execute(self, statement, params):
+        self.calls.append((str(statement), dict(params)))
+        return QueryResult()
+
+    async def commit(self):
+        return None
+
+
+def test_notification_endpoints_always_scope_queries_to_authenticated_principal():
+    from app.main_postgres import (
+        list_user_notifications,
+        mark_all_user_notifications_read,
+        mark_user_notification_read,
+    )
+    from app.security import Principal
+
+    session = EndpointSession()
+    principal = Principal(subject="account-a")
+
+    items = asyncio.run(list_user_notifications(500, session, principal))
+    assert items == []
+    assert session.calls[-1][1] == {"recipient_user_id": "account-a", "limit": 100}
+    assert "WHERE recipient_user_id = :recipient_user_id" in session.calls[-1][0]
+
+    asyncio.run(mark_user_notification_read("contact_request:event", session, principal))
+    assert session.calls[-1][1] == {
+        "id": "contact_request:event",
+        "recipient_user_id": "account-a",
+    }
+    assert "AND recipient_user_id = :recipient_user_id" in session.calls[-1][0]
+
+    asyncio.run(mark_all_user_notifications_read(session, principal))
+    assert session.calls[-1][1] == {"recipient_user_id": "account-a"}
+    assert "WHERE recipient_user_id = :recipient_user_id" in session.calls[-1][0]
