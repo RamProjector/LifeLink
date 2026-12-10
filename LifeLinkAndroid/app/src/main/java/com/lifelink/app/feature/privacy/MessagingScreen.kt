@@ -358,7 +358,7 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                 )
             }
             Text(
-                conversation.lastMessageAt?.let(::formatConversationTimestamp) ?: "New",
+                conversation.lastMessageAt?.let(::formatConversationTimestamp) ?: "No messages",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
