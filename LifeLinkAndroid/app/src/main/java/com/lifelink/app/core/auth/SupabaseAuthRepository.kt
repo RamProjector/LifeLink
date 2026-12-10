@@ -126,7 +126,14 @@ class SupabaseAuthRepository(
                     val latest = sessionStore.session.value
                         ?.takeIf { it.userId == current.userId }
                         ?: error("Your signed-in account changed. Please try again.")
-                    sessionStore.replace(latest, latest.copy(phone = normalizedPhone, phoneLinked = true))
+                    sessionStore.replace(
+                        latest,
+                        latest.copy(
+                            phone = normalizedPhone,
+                            phoneLinked = true,
+                            phoneVerificationRequired = true,
+                        ),
+                    )
                 }
             }
         }
@@ -174,6 +181,7 @@ class SupabaseAuthRepository(
                         ?: current.displayName,
                     phone = user.phone?.takeIf { it.isNotBlank() } ?: normalizedPhone,
                     phoneLinked = true,
+                    phoneVerificationRequired = true,
                     phoneVerified = true,
                 ).also {
                     sessionStore.save(it)
@@ -214,6 +222,8 @@ class SupabaseAuthRepository(
                     phone = user.phone?.takeIf { it.isNotBlank() }
                         ?: user.userMetadata?.get("phone_number").orEmpty(),
                     phoneLinked = !user.phone.isNullOrBlank(),
+                    phoneVerificationRequired = !user.phone.isNullOrBlank() ||
+                        !user.userMetadata?.get("phone_number").isNullOrBlank(),
                     phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                 ).also {
                     sessionStore.save(it)
@@ -488,14 +498,16 @@ class SupabaseAuthRepository(
                         displayName = user.userMetadata?.get("display_name").orEmpty(),
                         phone = user.phone.orEmpty(),
                         phoneLinked = !user.phone.isNullOrBlank(),
+                        phoneVerificationRequired = !user.phone.isNullOrBlank() ||
+                            !user.userMetadata?.get("phone_number").isNullOrBlank(),
                         phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                     )
                     sessionStore.save(newSession)
                     _sessionExpired.value = false
-                    if (newSession.phoneVerified) {
-                        AuthResult.SignedIn(sessionStore.session.value!!)
-                    } else {
+                    if (newSession.phoneVerificationRequired && !newSession.phoneVerified) {
                         AuthResult.PhoneVerificationRequired(sessionStore.session.value!!)
+                    } else {
+                        AuthResult.SignedIn(sessionStore.session.value!!)
                     }
                 }
             }
