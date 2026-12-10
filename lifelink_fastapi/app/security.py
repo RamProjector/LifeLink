@@ -25,6 +25,8 @@ class Principal:
     role: str | None = None
     # None means "the issuer did not state it"; False means explicitly unverified.
     email_verified: bool | None = None
+    # Server-managed Supabase app_metadata controls whether phone OTP is mandatory.
+    phone_verification_required: bool = False
     session_id: str | None = None
     session_expires_at: datetime | None = None
     # Supabase treats a missing AAL claim as aal1. Unknown values remain explicit
