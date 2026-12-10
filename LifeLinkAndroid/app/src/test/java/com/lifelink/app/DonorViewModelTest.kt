@@ -7,6 +7,7 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRepository
 import com.lifelink.app.domain.DonorRequest
+import com.lifelink.app.domain.DonorRequestLocation
 import com.lifelink.app.domain.DonorResponse
 import com.lifelink.app.feature.donor.DonorAction
 import com.lifelink.app.feature.donor.DonorViewModel
@@ -95,6 +96,27 @@ class DonorViewModelTest {
         assertEquals(15, profile.serviceRadiusKm)
         assertEquals(14.6466, profile.latitude!!, 0.000001)
         assertTrue(viewModel.state.value.profileDirty)
+    }
+
+    @Test
+    fun show_request_location_updates_state_only_after_repository_success() = runTest {
+        val expected = DonorRequestLocation(
+            requestId = "req-1",
+            latitude = 11.2433,
+            longitude = 125.0,
+            precisionMeters = 100,
+            source = "gps",
+        )
+        val repository = FakeDonorRepository(
+            persisted = MutableStateFlow(DonorProfile()),
+            requestLocation = expected,
+        )
+        val viewModel = DonorViewModel(repository, enablePolling = false)
+
+        viewModel.onAction(DonorAction.ShowRequestLocation("req-1"))
+
+        assertEquals(expected, viewModel.state.value.requestLocation)
+        assertEquals(null, viewModel.state.value.requestLocationLoadingId)
     }
 
     @Test
@@ -234,6 +256,7 @@ private class FakeDonorRepository(
     private val persisted: MutableStateFlow<DonorProfile>,
     private val availabilityFailure: Throwable? = null,
     private val responseFailure: Throwable? = null,
+    private val requestLocation: DonorRequestLocation? = null,
 ) : DonorRepository {
     override fun observeProfile(): Flow<DonorProfile> = persisted
     override fun observeRequests(): Flow<List<DonorRequest>> = flowOf(emptyList())
@@ -247,6 +270,9 @@ private class FakeDonorRepository(
         responseFailure?.let { throw it }
         return Result.success(Unit)
     }
+    override suspend fun getRequestLocation(requestId: String): Result<DonorRequestLocation> =
+        requestLocation?.let { Result.success(it) }
+            ?: Result.failure(IllegalStateException("No request location configured"))
 }
 
 private class CountingRefreshDonorRepository(private val persisted: MutableStateFlow<DonorProfile>) : DonorRepository {
