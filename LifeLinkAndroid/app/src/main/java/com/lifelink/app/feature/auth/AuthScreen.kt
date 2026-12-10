@@ -156,8 +156,11 @@ fun AuthScreen(
         } else if (resetReady) {
             passwordValid && passwordsMatch && !busy
         } else {
-            emailValid &&
-                (recoveryMode || (passwordValid && passwordsMatch && (!createAccount || acceptedLegal))) &&
+            !phoneVerificationMode &&
+                emailValid &&
+                (recoveryMode ||
+                    (passwordValid && passwordsMatch &&
+                        (!createAccount || (acceptedLegal && fullNameValid && phoneValid)))) &&
                 !busy
         }
 
