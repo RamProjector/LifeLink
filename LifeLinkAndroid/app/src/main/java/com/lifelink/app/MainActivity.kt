@@ -208,13 +208,13 @@ class MainActivity : ComponentActivity() {
                                     val storedName = profile.displayName.orEmpty().trim()
                                     val metadataName = signedInSession.displayName.trim()
                                         .takeIf { it.length in MIN_PROFILE_NAME_LENGTH..MAX_PROFILE_NAME_LENGTH }
-                                    val resolvedName = storedName.takeIf { it.length in 2..160 }
+                                    val resolvedName = storedName.takeIf { it.length in MIN_PROFILE_NAME_LENGTH..MAX_PROFILE_NAME_LENGTH }
                                         ?: metadataName.orEmpty()
                                     canRequest = profile.canRequest
                                     canDonate = profile.canDonate
                                     // A missing legacy display name is backfilled from Auth metadata
                                     // before the account is allowed into the app shell.
-                                    if (storedName.length !in 2..160 && metadataName != null) {
+                                    if (storedName.length !in MIN_PROFILE_NAME_LENGTH..MAX_PROFILE_NAME_LENGTH && metadataName != null) {
                                         val backfill = runCatching {
                                             profileWriteMutex.withLock {
                                                 api.upsertProfile(
@@ -251,7 +251,7 @@ class MainActivity : ComponentActivity() {
                                 canRequest = true
                                 canDonate = false
                                 val metadataName = signedInSession.displayName.trim()
-                                    .takeIf { it.length in 2..160 }
+                                    .takeIf { it.length in MIN_PROFILE_NAME_LENGTH..MAX_PROFILE_NAME_LENGTH }
                                 displayName = metadataName.orEmpty()
                                 if (metadataName != null) {
                                     val created = runCatching {
