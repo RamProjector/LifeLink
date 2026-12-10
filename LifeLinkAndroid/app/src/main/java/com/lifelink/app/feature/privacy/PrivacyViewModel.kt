@@ -30,6 +30,7 @@ data class PrivacyUiState(
     val locationLoading: Boolean = false,
     val locationError: String? = null,
     val conversationId: String? = null,
+    val participantName: String? = null,
     val conversations: List<Conversation> = emptyList(),
     val conversationsLoading: Boolean = false,
     val conversationsError: String? = null,
@@ -346,6 +347,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     chatLoading = true,
                     message = null,
                     conversationId = null,
+                    participantName = null,
                     messages = emptyList(),
                     savedMessages = emptyList(),
                     contactShares = emptyList(),
@@ -362,7 +364,10 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                 .openConversation(requestId, donorId)
                 .onSuccess { conversation ->
                     if (generation != conversationGeneration) return@onSuccess
-                    _state.value = _state.value.copy(conversationId = conversation.conversationId)
+                    _state.value = _state.value.copy(
+                        conversationId = conversation.conversationId,
+                        participantName = conversation.participantName,
+                    )
                     refreshConversation(conversation.conversationId, generation)
                 }.onFailure { error ->
                     if (generation != conversationGeneration) return@onFailure
