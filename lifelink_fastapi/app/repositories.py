@@ -8,7 +8,7 @@ rather than hiding it behind synchronous wrappers.
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import uuid4
@@ -43,7 +43,6 @@ from .main import (
     RequestRecord,
     RequestStatus,
     RequestStore,
-    donor_location_max_age_minutes,
     require_verified_donors,
 )
 from .privacy_repositories import SqlAlchemyPrivacyStore
