@@ -180,7 +180,7 @@ class DonorRepositoryImpl(
                 val remote = checkNotNull(api) { "Request location is unavailable while offline." }
                 val response = remote.donorRequestLocation(donorId(), requestId)
                 check(response.isSuccessful) {
-                    "Request location could not be loaded (\${response.code()})."
+                    "Request location could not be loaded (" + response.code() + ")."
                 }
                 val body = checkNotNull(response.body()) { "The server returned an empty request location." }
                 require(body.latitude in -90.0..90.0 && body.longitude in -180.0..180.0) {
