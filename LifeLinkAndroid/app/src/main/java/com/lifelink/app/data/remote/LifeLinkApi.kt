@@ -657,6 +657,7 @@ data class ConversationResponse(
     @SerializedName("participant_name") val participantName: String = "LifeLink participant",
     @SerializedName("last_message_at") val lastMessageAt: String? = null,
     @SerializedName("created_at") val createdAt: String,
+    @SerializedName("last_message_preview") val lastMessagePreview: String? = null,
 )
 
 data class MessageRequest(val body: String, @SerializedName("idempotency_key") val idempotencyKey: String? = null)
