@@ -194,6 +194,7 @@ fun ConversationScreen(
     requestId: String,
     donorId: String,
     currentUserId: String,
+    participantName: String = "",
     participantRole: String = if (currentUserId == donorId) "requester" else "donor",
     onAction: (PrivacyAction) -> Unit,
     onBack: () -> Unit,
@@ -264,7 +265,7 @@ fun ConversationScreen(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Chat with $participantRole",
+                        if (participantName.isNotBlank()) "Chat with $participantName" else "Chat with $participantRole",
                         Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
