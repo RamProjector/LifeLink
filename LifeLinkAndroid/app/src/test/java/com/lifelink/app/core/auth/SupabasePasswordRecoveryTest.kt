@@ -264,6 +264,7 @@ class SupabasePasswordRecoveryTest {
                 displayName = "Alice Example",
                 phone = "+639171234567",
                 phoneLinked = true,
+                phoneVerificationRequired = true,
                 phoneVerified = true,
             ),
         )
@@ -273,6 +274,7 @@ class SupabasePasswordRecoveryTest {
         assertEquals("Alice Example", restored?.displayName)
         assertEquals("+639171234567", restored?.phone)
         assertTrue(restored?.phoneLinked == true)
+        assertTrue(restored?.phoneVerificationRequired == true)
         assertTrue(restored?.phoneVerified == true)
         store.clear()
     }
@@ -305,6 +307,7 @@ class SupabasePasswordRecoveryTest {
         assertEquals("+639171234567", JsonParser.parseString(request.body.readUtf8()).asJsonObject.get("phone").asString)
         assertEquals("+639171234567", store.session.value?.phone)
         assertTrue(store.session.value?.phoneLinked == true)
+        assertTrue(store.session.value?.phoneVerificationRequired == true)
         assertTrue(store.session.value?.phoneVerified == false)
         store.clear()
     }
@@ -324,6 +327,7 @@ class SupabasePasswordRecoveryTest {
                 displayName = "Alice Example",
                 phone = "+639171234567",
                 phoneLinked = true,
+                phoneVerificationRequired = true,
             ),
         )
         repository = SupabaseAuthRepository(
