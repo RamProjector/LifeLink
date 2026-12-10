@@ -222,8 +222,10 @@ class SupabaseAuthRepository(
                     phone = user.phone?.takeIf { it.isNotBlank() }
                         ?: user.userMetadata?.get("phone_number").orEmpty(),
                     phoneLinked = !user.phone.isNullOrBlank(),
-                    phoneVerificationRequired = !user.phone.isNullOrBlank() ||
-                        !user.userMetadata?.get("phone_number").isNullOrBlank(),
+                    phoneVerificationRequired =
+                        user.appMetadata?.get("lifelink_phone_verification_required")?.toString()?.equals("true", ignoreCase = true) == true ||
+                            !user.phone.isNullOrBlank() ||
+                            !user.userMetadata?.get("phone_number").isNullOrBlank(),
                     phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                 ).also {
                     sessionStore.save(it)
@@ -498,7 +500,9 @@ class SupabaseAuthRepository(
                         displayName = user.userMetadata?.get("display_name").orEmpty(),
                         phone = user.phone?.takeIf { it.isNotBlank() } ?: user.userMetadata?.get("phone_number").orEmpty(),
                         phoneLinked = !user.phone.isNullOrBlank(),
-                        phoneVerificationRequired = !user.phone.isNullOrBlank() ||
+                        phoneVerificationRequired =
+                        user.appMetadata?.get("lifelink_phone_verification_required")?.toString()?.equals("true", ignoreCase = true) == true ||
+                            !user.phone.isNullOrBlank() ||
                             !user.userMetadata?.get("phone_number").isNullOrBlank(),
                         phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                     )
@@ -707,4 +711,5 @@ data class SupabaseUser(
     @SerializedName("phone") val phone: String? = null,
     @SerializedName("phone_confirmed_at") val phoneConfirmedAt: String? = null,
     @SerializedName("user_metadata") val userMetadata: Map<String, String>? = null,
+    @SerializedName("app_metadata") val appMetadata: Map<String, Any>? = null,
 )
