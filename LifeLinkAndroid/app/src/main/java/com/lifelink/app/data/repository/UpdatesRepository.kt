@@ -23,11 +23,7 @@ internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.SYSTEM -> "LifeLink update"
 }
 
-class UpdatesRepository(
-    private val dao: UpdateDao,
-    private val ownerId: String,
-    private val api: LifeLinkApi? = null,
-) {
+class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String, private val api: LifeLinkApi? = null) {
     init {
         require(ownerId.isNotBlank())
     }
