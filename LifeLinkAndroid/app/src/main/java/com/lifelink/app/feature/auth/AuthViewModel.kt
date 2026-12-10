@@ -177,13 +177,11 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
         }
     }
 
-    private fun runRecovery(email: String, action: suspend () -> Result<Unit>) {
+    private fun runRecovery(successMessage: String, action: suspend () -> Result<Unit>) {
         viewModelScope.launch {
             _state.value = AuthState.Loading
             action().onSuccess {
-                _state.value = AuthState.Message(
-                    "Supabase accepted the resend request. Email delivery is not confirmed; check your inbox and spam folder before retrying.",
-                )
+                _state.value = AuthState.Message(successMessage)
             }.onFailure {
                 _state.value = AuthState.Message(
                     it.message ?: "The confirmation email request could not be accepted. Please try again later.",
