@@ -29,7 +29,6 @@ pgserver = pytest.importorskip("pgserver")
 
 import httpx
 from sqlalchemy import select, text
-from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app import db, db_models
