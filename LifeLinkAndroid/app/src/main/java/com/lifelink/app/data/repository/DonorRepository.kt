@@ -27,6 +27,10 @@ import java.util.Locale
 
 private const val MIN_DONOR_LOCATION_PRECISION_METERS = 1
 private const val MAX_DONOR_LOCATION_PRECISION_METERS = 10_000
+private const val MIN_LATITUDE = -90.0
+private const val MAX_LATITUDE = 90.0
+private const val MIN_LONGITUDE = -180.0
+private const val MAX_LONGITUDE = 180.0
 
 class DonorRepositoryImpl(
     private val dao: DonorDao,
@@ -183,7 +187,7 @@ class DonorRepositoryImpl(
                     "Request location could not be loaded (" + response.code() + ")."
                 }
                 val body = checkNotNull(response.body()) { "The server returned an empty request location." }
-                require(body.latitude in -90.0..90.0 && body.longitude in -180.0..180.0) {
+                require(body.latitude in MIN_LATITUDE..MAX_LATITUDE && body.longitude in MIN_LONGITUDE..MAX_LONGITUDE) {
                     "The server returned an invalid request location."
                 }
                 require(body.precisionMeters > 0) { "The server returned an invalid location precision." }
