@@ -166,7 +166,7 @@ class PrivacyViewModelTest {
 
         assertEquals(confirmedVisibility, viewModel.state.value.visibility)
         assertFalse(viewModel.state.value.visibilitySaving)
-        assertEquals("Map visibility could not be updated.", viewModel.state.value.visibilitySaveError)
+        assertEquals("Exact-location sharing preference could not be updated.", viewModel.state.value.visibilitySaveError)
         assertNull(viewModel.state.value.message)
     }
 
