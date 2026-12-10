@@ -1696,7 +1696,6 @@ private fun SettingsContent(
     onThemeModeChange: (ThemeMode) -> Unit,
     onRequestPasswordReset: ((String) -> Unit) -> Unit,
     onSwitchRole: () -> Unit,
-    onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
     onSignOut: () -> Unit,
     donorProfileExists: Boolean = false,
@@ -1719,7 +1718,6 @@ private fun SettingsContent(
         onThemeModeChange = onThemeModeChange,
         onRequestPasswordReset = onRequestPasswordReset,
         onSwitchRole = onSwitchRole,
-        onOpenDonor = onOpenDonor,
         onBecomeDonor = onBecomeDonor,
         onSignOut = onSignOut,
     )
@@ -2221,7 +2219,7 @@ private fun LegalDocumentPicker(onSelect: (LegalDocument) -> Unit) {
 
 /**
  * Edits the account display name and exposes donor navigation and sign-out actions.
- * Donors invoke [onOpenDonor] to open their workspace; other roles invoke [onBecomeDonor] to start setup.
+ * Requesters can opt in to donor capability after account creation.
  */
 @Suppress("LongParameterList", "LongMethod")
 @Composable
@@ -2237,7 +2235,6 @@ private fun ProfileContent(
     onRequestEmailChange: (String, (String) -> Unit) -> Unit,
     onChangePassword: (String, String, (String, Boolean) -> Unit) -> Unit,
     onSwitchRole: () -> Unit,
-    onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
     onSignOut: () -> Unit,
 ) {
