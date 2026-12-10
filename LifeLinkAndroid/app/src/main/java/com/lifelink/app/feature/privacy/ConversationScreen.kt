@@ -192,6 +192,7 @@ fun ConversationScreen(
     requestId: String,
     donorId: String,
     currentUserId: String,
+    participantRole: String = if (currentUserId == donorId) "requester" else "donor",
     onAction: (PrivacyAction) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -242,7 +243,6 @@ fun ConversationScreen(
     var showBlockConfirm by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
-    val participantRole = if (currentUserId == donorId) "requester" else "donor"
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.messages, listState)
 
