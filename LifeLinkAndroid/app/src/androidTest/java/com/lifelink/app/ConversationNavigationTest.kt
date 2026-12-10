@@ -150,53 +150,20 @@ open class ConversationNavigationTest {
         composeRule.runOnIdle { assertEquals(List(2) { "request-42" to "donor-42" }, opened) }
     }
 
-    /** Checks requester chat eligibility across contact states, including a case-insensitive accepted status. */
+    /** Donor contact actions stay in request management, not in the creation wizard. */
     @Test
-    fun requester_message_action_is_available_for_all_accepted_contact_states_only() {
-        val state = mutableStateOf(contactResults("pending"))
-        val opened = mutableListOf<Pair<String, String>>()
+    fun request_wizard_does_not_render_donor_contact_results() {
+        val state = EmergencyRequestUiState(
+            step = RequestStep.REVIEW,
+            contacts = listOf(RequesterContact("donor-42", "Alex Donor", "accepted")),
+        )
         composeRule.setContent {
             LifeLinkTheme {
-                EmergencyRequestScreen(state.value, onAction = {}, onOpenConversation = { requestId, donorId ->
-                    opened += requestId to donorId
-                })
+                EmergencyRequestScreen(state, onAction = {})
             }
         }
-        val accepted = listOf("accepted", "arrived", "contact_shared", "meeting_arranged", "fulfilled", "ACCEPTED")
-        for (status in listOf("pending", "declined", "cancelled") + accepted) {
-            composeRule.runOnIdle { state.value = contactResults(status) }
-            composeRule.onNodeWithText("Alex Donor", substring = false).performScrollTo().assertIsDisplayed()
-            if (status in accepted) {
-                composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
-            } else {
-                composeRule.onNodeWithText("Message Alex Donor").assertDoesNotExist()
-            }
-        }
-        composeRule.runOnIdle { assertEquals(List(accepted.size) { "request-42" to "donor-42" }, opened) }
-    }
-
-    /** Checks that chat requires a request ID and prefers the saved results ID over the matching fallback. */
-    @Test
-    fun requester_needs_a_request_id_and_can_use_the_matching_submission_id() {
-        val state = mutableStateOf(contactResults("accepted").copy(resultsRequestId = null))
-        val opened = mutableListOf<Pair<String, String>>()
-        composeRule.setContent {
-            LifeLinkTheme {
-                EmergencyRequestScreen(state.value, onAction = {}, onOpenConversation = { requestId, donorId ->
-                    opened += requestId to donorId
-                })
-            }
-        }
-        composeRule.onNodeWithText("Alex Donor", substring = false).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Message Alex Donor").assertDoesNotExist()
-
-        composeRule.runOnIdle { state.value = state.value.copy(submission = SubmissionState.Matching("fallback-request")) }
-        composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
-        composeRule.runOnIdle { assertEquals(listOf("fallback-request" to "donor-42"), opened) }
-
-        composeRule.runOnIdle { state.value = state.value.copy(resultsRequestId = "saved-request") }
-        composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
-        composeRule.runOnIdle { assertEquals("saved-request" to "donor-42", opened.last()) }
+        composeRule.onNodeWithText("Alex Donor", substring = false).assertDoesNotExist()
+        composeRule.onNodeWithText("Message Alex Donor", substring = false).assertDoesNotExist()
     }
 
     /** Verifies unsaved radius and GPS-only controls survive full-screen editor transitions. */
@@ -234,14 +201,6 @@ open class ConversationNavigationTest {
             assertEquals(List(count) { PrivacyAction.OpenConversation("request-42", "donor-42") }, actions)
         }
     }
-
-    /** Builds requester results with one synthetic donor contact in the supplied status. */
-    private fun contactResults(status: String) =
-        EmergencyRequestUiState(
-            step = RequestStep.REVIEW,
-            resultsRequestId = "request-42",
-            contacts = listOf(RequesterContact("donor-42", "Alex Donor", status)),
-        )
 
     /** Verifies that the donor map is a labelled top-level destination and navigation remains available. */
     @Test
