@@ -23,6 +23,7 @@ private const val HTTP_NOT_FOUND = 404
  * Converts ordinary repository failures into [Result] without swallowing coroutine cancellation.
  * Cancellation must propagate so navigation and lifecycle changes can stop obsolete network work.
  */
+@Suppress("TooGenericExceptionCaught")
 internal suspend inline fun <T> runCatchingCancellable(crossinline block: suspend () -> T): Result<T> =
     try {
         Result.success(block())
