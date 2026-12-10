@@ -365,7 +365,7 @@ open class ConversationNavigationTest {
             LifeLinkTheme {
                 CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
                     LifeLinkShell(
-                        state = contactResults("accepted"),
+                        state = EmergencyRequestUiState(),
                         onAction = {},
                         donorState = DonorUiState(profile = profile, requests = listOf(request.copy(response = DonorResponse.ACCEPTED))),
                         onDonorAction = {},
