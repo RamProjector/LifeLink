@@ -9,7 +9,7 @@ New Android registrations require:
 - Password and confirmation
 - Acceptance of the current Privacy Policy and Terms
 
-The app sends the display name and pending phone number as Supabase Auth user metadata. These metadata values are not treated as proof of verification or as authorization claims. New registrations are not allowed into the LifeLink shell until email confirmation and phone OTP verification have both completed. Existing accounts created before phone collection are grandfathered so a missing legacy phone does not lock all current users out; accounts that already have a phone but have not verified it must complete OTP.
+The app sends the display name and pending phone number as Supabase Auth user metadata. These metadata values are not treated as proof of verification or as authorization claims. A database trigger adds the server-managed `lifelink_phone_verification_required` marker to Auth `app_metadata` for new accounts; clients cannot set or remove that marker. New registrations are not allowed into the LifeLink shell until email confirmation and phone OTP verification have both completed. Existing accounts created before phone collection are grandfathered so a missing legacy phone does not lock all current users out; accounts that already have a phone but have not verified it must complete OTP.
 
 After phone verification, the authenticated profile endpoint stores the required display name in `lifelink_profiles`. Existing accounts with an empty display name are routed through a required profile-completion screen before entering the app.
 
