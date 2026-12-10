@@ -18,7 +18,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .db_models import AuditEvent, LifeLinkProfile
@@ -27,7 +27,6 @@ from .db_models import DonorProfile as DonorProfileRow
 from .donor_api import DonorAvailability, DonorProfileIn
 from .donor_profile_api import DonorPresenceIn, DonorProfileMeOut, DonorProfileUpsertIn
 from .donor_repositories import SqlAlchemyDonorStore
-from .main import donor_location_max_age_minutes
 
 logger = logging.getLogger("lifelink.donor_profile_repositories")
 
