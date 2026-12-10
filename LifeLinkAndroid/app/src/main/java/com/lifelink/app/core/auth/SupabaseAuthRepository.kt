@@ -23,9 +23,6 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Query
 
-private const val MIN_PHONE_OTP_LENGTH = 4
-private const val MAX_PHONE_OTP_LENGTH = 10
-
 class PushRegistrationRevocationException(cause: Throwable) :
     IllegalStateException("You are signed out, but this device notification registration could not be revoked.", cause)
 
