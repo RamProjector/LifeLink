@@ -49,6 +49,10 @@ fun UpdatesScreen(
     onOpen: (UpdateItem) -> Unit,
     onMarkAllRead: () -> Unit,
     onBack: () -> Unit = {},
+    isRefreshing: Boolean = false,
+    actionInProgress: Boolean = false,
+    errorMessage: String? = null,
+    onRetry: () -> Unit = {},
 ) {
     val unread = updates.count { !it.isRead }
     LazyColumn(
@@ -69,7 +73,32 @@ fun UpdatesScreen(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
-                if (unread > 0) TextButton(onClick = onMarkAllRead) { Text("Mark all read") }
+                if (unread > 0) TextButton(
+                    onClick = onMarkAllRead,
+                    enabled = !actionInProgress,
+                ) { Text(if (actionInProgress) "Saving…" else "Mark all read") }
+            }
+        }
+        if (errorMessage != null) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    TextButton(onClick = onRetry, enabled = !isRefreshing) {
+                        Text(if (isRefreshing) "Refreshing…" else "Retry")
+                    }
+                }
+            }
+        } else if (isRefreshing && updates.isEmpty()) {
+            item {
+                Text(
+                    "Loading activity…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
             }
         }
         if (updates.isEmpty()) {
