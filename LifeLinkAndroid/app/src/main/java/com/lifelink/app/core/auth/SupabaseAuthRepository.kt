@@ -496,7 +496,7 @@ class SupabaseAuthRepository(
                         userId = user.id,
                         email = user.email.orEmpty(),
                         displayName = user.userMetadata?.get("display_name").orEmpty(),
-                        phone = user.phone.orEmpty(),
+                        phone = user.phone?.takeIf { it.isNotBlank() } ?: user.userMetadata?.get("phone_number").orEmpty(),
                         phoneLinked = !user.phone.isNullOrBlank(),
                         phoneVerificationRequired = !user.phone.isNullOrBlank() ||
                             !user.userMetadata?.get("phone_number").isNullOrBlank(),
