@@ -1,15 +1,12 @@
 package com.lifelink.app.feature.emergencyrequest
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -53,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -80,7 +75,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -126,7 +120,6 @@ fun EmergencyRequestScreen(
     state: EmergencyRequestUiState,
     onAction: (EmergencyRequestAction) -> Unit,
     onExit: () -> Unit = {},
-    onOpenConversation: (String, String) -> Unit = { _, _ -> },
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val handleBack = {
@@ -254,267 +247,6 @@ fun EmergencyRequestScreen(
     if (state.criticalConfirmationVisible) CriticalSheet(state.draft, onAction)
 }
 
-
-/**
- * Shows contact progress, consent controls, and report or block actions.
- *
- * For accepted contacts, messaging requires a non-null [requestId] and is disabled
- * while [actionInFlight]. [onOpenConversation] receives that ID and the donor ID.
- */
-@Composable
-private fun AcceptedContactCard(
-    contact: com.lifelink.app.domain.RequesterContact,
-    actionInFlight: Boolean,
-    requestId: String?,
-    onOpenConversation: (String, String) -> Unit,
-    onAction: (EmergencyRequestAction) -> Unit,
-) {
-    val status = contact.status.lowercase()
-    val accepted = status in setOf("accepted", "arrived", "contact_shared", "meeting_arranged", "fulfilled")
-    val statusLabel = status.replace('_', ' ').replaceFirstChar { it.uppercase() }
-    val context = LocalContext.current
-    var reportDialogVisible by remember { mutableStateOf(false) }
-    var blockDialogVisible by remember { mutableStateOf(false) }
-    var cancelDialogVisible by remember { mutableStateOf(false) }
-    var fulfillDialogVisible by remember { mutableStateOf(false) }
-    var contactConsentVisible by remember { mutableStateOf(false) }
-    var reportReason by remember { mutableStateOf("") }
-    Card(
-        Modifier.fillMaxWidth(),
-        colors =
-        CardDefaults.cardColors(
-            containerColor = if (accepted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-        ),
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(contact.displayName, fontWeight = FontWeight.Bold)
-                Text(
-                    statusLabel,
-                    color = if (accepted) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (accepted) {
-                contact.acceptedAt?.let {
-                    Text(
-                        "Accepted ${formatContactTimestamp(it)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                contact.contactSharedAt?.let {
-                    Text(
-                        "Contact shared ${formatContactTimestamp(it)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                contact.updatedAt?.let {
-                    Text(
-                        "Last updated ${formatContactTimestamp(it)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text("Contact details are shared only after donor consent.", style = MaterialTheme.typography.bodySmall)
-                if (status in setOf("accepted", "arrived") && contact.contactEmail == null) {
-                    OutlinedButton(
-                        onClick = { contactConsentVisible = true },
-                        enabled = !actionInFlight,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        if (actionInFlight) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Request contact details")
-                        }
-                    }
-                } else {
-                    contact.contactEmail?.let { email ->
-                        OutlinedButton(
-                            onClick = { contactConsentVisible = true },
-                            enabled = !actionInFlight,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            if (actionInFlight) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Contact donor · $email")
-                            }
-                        }
-                    }
-                }
-                when (status) {
-                    "accepted", "arrived" ->
-                        if (contact.contactEmail ==
-                            null
-                        ) {
-                            Text(
-                                "Continue above to request the authorized contact details.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    "contact_shared" ->
-                        OutlinedButton(enabled = !actionInFlight, onClick = {
-                            onAction(EmergencyRequestAction.UpdateContactStatus(contact.donorId, "meeting_arranged"))
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Mark meeting arranged") }
-                    "meeting_arranged" ->
-                        OutlinedButton(enabled = !actionInFlight, onClick = {
-                            fulfillDialogVisible = true
-                        }, modifier = Modifier.fillMaxWidth()) { Text("Mark fulfilled") }
-                    "fulfilled" -> Text("Fulfilled", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-                }
-                if (status in
-                    setOf("accepted", "arrived", "contact_shared", "meeting_arranged")
-                ) {
-                    TextButton(enabled = !actionInFlight, onClick = {
-                        cancelDialogVisible =
-                            true
-                    }) { Text("Cancel contact") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { reportDialogVisible = true }) { Text("Report") }
-                    TextButton(onClick = { blockDialogVisible = true }) { Text("Block") }
-                }
-            } else {
-                Text(
-                    when (status) {
-                        "declined" -> "The donor declined this request. No contact details were shared."
-                        "cancelled" -> "This contact request was cancelled. No further contact actions are available."
-                        "expired" -> "This contact request expired. No further contact actions are available."
-                        else -> "Waiting for the donor to respond. No contact details are visible yet."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (requestId != null && status in setOf("pending", "accepted", "arrived", "contact_shared", "meeting_arranged")) {
-                OutlinedButton(
-                    onClick = { onOpenConversation(requestId, contact.donorId) },
-                    enabled = !actionInFlight,
-                    modifier = Modifier.fillMaxWidth().testTag("request-chat-${contact.donorId}"),
-                ) {
-                    if (actionInFlight) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(if (status == "pending") "Request chat" else "Open chat")
-                    }
-                }
-            }
-        }
-    }
-
-    if (contactConsentVisible) {
-        AlertDialog(
-            onDismissRequest = { contactConsentVisible = false },
-            title = { Text("Contact donor?") },
-            text = {
-                Text(
-                    "The donor accepted this request. LifeLink will share the authorized contact address and open your email app. Only continue if you consent to this contact interaction.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    contact.contactEmail?.let { email ->
-                        runCatching { context.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$email"))) }
-                    }
-                    onAction(EmergencyRequestAction.UpdateContactStatus(contact.donorId, "contact_shared"))
-                    contactConsentVisible = false
-                }) { Text("Continue") }
-            },
-            dismissButton = { TextButton(onClick = { contactConsentVisible = false }) { Text("Not now") } },
-        )
-    }
-
-    if (reportDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { reportDialogVisible = false },
-            title = { Text("Report donor") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Tell us what happened. Do not include medical records or unrelated personal information.")
-                    OutlinedTextField(
-                        value = reportReason,
-                        onValueChange = { if (it.length <= 500) reportReason = it },
-                        label = { Text("Reason") },
-                        supportingText = { Text("${reportReason.length}/500") },
-                        minLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onAction(EmergencyRequestAction.ReportContact(contact.donorId, reportReason.trim()))
-                    reportDialogVisible = false
-                    reportReason = ""
-                }) { Text("Send report") }
-            },
-            dismissButton = { TextButton(onClick = { reportDialogVisible = false }) { Text("Cancel") } },
-        )
-    }
-    if (blockDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { blockDialogVisible = false },
-            title = { Text("Block donor?") },
-            text = {
-                Text(
-                    "Blocking stops further contact actions for this donor in this request. You can also report the interaction if it was unsafe.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onAction(EmergencyRequestAction.BlockContact(contact.donorId))
-                    blockDialogVisible = false
-                }) { Text("Block donor") }
-            },
-            dismissButton = { TextButton(onClick = { blockDialogVisible = false }) { Text("Cancel") } },
-        )
-    }
-    if (cancelDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { cancelDialogVisible = false },
-            title = { Text("Cancel contact request?") },
-            text = {
-                Text(
-                    "This ends the contact workflow for this donor. No further contact details or lifecycle actions will be shared.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onAction(EmergencyRequestAction.UpdateContactStatus(contact.donorId, "cancelled"))
-                    cancelDialogVisible = false
-                }) { Text("Cancel contact") }
-            },
-            dismissButton = { TextButton(onClick = { cancelDialogVisible = false }) { Text("Keep contact") } },
-        )
-    }
-    if (fulfillDialogVisible) {
-        AlertDialog(
-            onDismissRequest = { fulfillDialogVisible = false },
-            title = { Text("Mark request fulfilled?") },
-            text = {
-                Text(
-                    "Use this after the donor interaction is complete and the blood need has been handled through the appropriate medical facility.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    onAction(EmergencyRequestAction.UpdateContactStatus(contact.donorId, "fulfilled"))
-                    fulfillDialogVisible = false
-                }) { Text("Mark fulfilled") }
-            },
-            dismissButton = { TextButton(onClick = { fulfillDialogVisible = false }) { Text("Not yet") } },
-        )
-    }
-}
-
-/** Displays up to the first 16 characters with 'T' replaced by a space, without parsing or converting time zones. */
-private fun formatContactTimestamp(value: String): String =
-    runCatching {
-        value.take(16).replace('T', ' ')
-    }.getOrDefault(value)
 
 /** Displays the current wizard step label and highlights progress through the supplied number of steps. */
 @Composable private fun Progress(step: Int, total: Int) {
@@ -970,7 +702,9 @@ private fun LocationStep(
 }
 
 /** Summarizes the request draft with edit actions and an optional matching preference. */
-@Composable private fun ReviewStep(draft: EmergencyRequestDraft, onAction: (EmergencyRequestAction) -> Unit) {
+@Suppress("LongMethod")
+@Composable
+private fun ReviewStep(draft: EmergencyRequestDraft, onAction: (EmergencyRequestAction) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Heading("Review request", "Check the essentials before notifying potential donors.")
         Surface(
@@ -1301,21 +1035,6 @@ private fun NearbyFacilityRow(facility: NearbyFacility, selected: Boolean, onCli
     }
 }
 
-/** Displays a labeled radio option and delegates selection to [onClick]. */
-@Composable private fun SelectableRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(
-        Modifier.fillMaxWidth().selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        shape = MaterialTheme.shapes.medium,
-        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.outline),
-    ) {
-        Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected = selected, onClick = null)
-            Text(label, fontWeight = FontWeight.Medium)
-        }
-    }
-}
-
 /** Displays a review value with an edit action for the supplied request-step index. */
 @Composable private fun Summary(title: String, value: String, step: Int, onAction: (EmergencyRequestAction) -> Unit) {
     Column {
@@ -1342,19 +1061,6 @@ private fun NearbyFacilityRow(facility: NearbyFacility, selected: Boolean, onCli
                 Text(message, color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
             }
             TextButton(onClick = onRetry) { Text("Retry") }
-        }
-    }
-}
-
-/** Displays a successful request update in a status card. */
-@Composable private fun SuccessBanner(message: String) {
-    Card(
-        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("LifeLink update", fontWeight = FontWeight.SemiBold)
-            Text(message, color = MaterialTheme.colorScheme.onSecondaryContainer)
         }
     }
 }
