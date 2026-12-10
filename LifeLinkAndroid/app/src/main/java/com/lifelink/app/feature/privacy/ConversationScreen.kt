@@ -29,8 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -234,7 +232,7 @@ fun ConversationScreen(
     var showReport by remember { mutableStateOf(false) }
     var reportReason by remember { mutableStateOf("") }
     var showBlockConfirm by remember { mutableStateOf(false) }
-    var showConversationMenu by remember { mutableStateOf(false) }
+    var showConversationOptions by remember { mutableStateOf(false) }
     var showSavedMessages by remember { mutableStateOf(false) }
     var showSharedContacts by remember { mutableStateOf(false) }
     var showShareContact by remember { mutableStateOf(false) }
@@ -270,35 +268,8 @@ fun ConversationScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(onClick = { showConversationMenu = true }, enabled = chatReady) {
+                IconButton(onClick = { showConversationOptions = true }, enabled = chatReady) {
                     Icon(Icons.Default.MoreVert, contentDescription = "Conversation options")
-                }
-                DropdownMenu(
-                    expanded = showConversationMenu,
-                    onDismissRequest = { showConversationMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Saved messages") },
-                        enabled = state.savedMessages.isNotEmpty(),
-                        onClick = { showConversationMenu = false; showSavedMessages = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Shared contacts") },
-                        enabled = state.contactShares.isNotEmpty(),
-                        onClick = { showConversationMenu = false; showSharedContacts = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Share contact") },
-                        onClick = { showConversationMenu = false; showShareContact = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Report") },
-                        onClick = { showConversationMenu = false; showReport = true },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Block") },
-                        onClick = { showConversationMenu = false; showBlockConfirm = true },
-                    )
                 }
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -385,6 +356,19 @@ fun ConversationScreen(
         }
     }
 
+    if (showConversationOptions) {
+        ConversationOptionsDialog(
+            savedMessagesAvailable = state.savedMessages.isNotEmpty(),
+            sharedContactsAvailable = state.contactShares.isNotEmpty(),
+            onDismiss = { showConversationOptions = false },
+            onSavedMessages = { showConversationOptions = false; showSavedMessages = true },
+            onSharedContacts = { showConversationOptions = false; showSharedContacts = true },
+            onShareContact = { showConversationOptions = false; showShareContact = true },
+            onReport = { showConversationOptions = false; showReport = true },
+            onBlock = { showConversationOptions = false; showBlockConfirm = true },
+        )
+    }
+
     if (showSavedMessages) {
         AlertDialog(
             onDismissRequest = { showSavedMessages = false },
@@ -449,6 +433,43 @@ fun ConversationScreen(
                 showReport = false
             },
         ),
+    )
+}
+
+@Composable
+private fun ConversationOptionsDialog(
+    savedMessagesAvailable: Boolean,
+    sharedContactsAvailable: Boolean,
+    onDismiss: () -> Unit,
+    onSavedMessages: () -> Unit,
+    onSharedContacts: () -> Unit,
+    onShareContact: () -> Unit,
+    onReport: () -> Unit,
+    onBlock: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Conversation options") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onSavedMessages, enabled = savedMessagesAvailable, modifier = Modifier.fillMaxWidth()) {
+                    Text("Saved messages", modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = onSharedContacts, enabled = sharedContactsAvailable, modifier = Modifier.fillMaxWidth()) {
+                    Text("Shared contacts", modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = onShareContact, modifier = Modifier.fillMaxWidth()) {
+                    Text("Share contact", modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = onReport, modifier = Modifier.fillMaxWidth()) {
+                    Text("Report", modifier = Modifier.fillMaxWidth())
+                }
+                TextButton(onClick = onBlock, modifier = Modifier.fillMaxWidth()) {
+                    Text("Block", modifier = Modifier.fillMaxWidth())
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
 }
 
