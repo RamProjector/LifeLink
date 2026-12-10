@@ -402,6 +402,7 @@ class MainActivity : ComponentActivity() {
                         factory = UpdatesViewModelFactory(account.updatesRepository),
                     )
                 val updates by updatesViewModel.updates.collectAsStateWithLifecycle()
+                val updatesState by updatesViewModel.state.collectAsStateWithLifecycle()
                 LaunchedEffect(state.activeRequest?.requestId, state.activeRequest?.status) {
                     state.activeRequest?.let { active ->
                         account.updatesRepository.record(
@@ -612,8 +613,10 @@ class MainActivity : ComponentActivity() {
                         authViewModel.signOut()
                     },
                     updates = updates,
+                    updatesState = updatesState,
                     onUpdateRead = updatesViewModel::markRead,
                     onMarkAllUpdatesRead = updatesViewModel::markAllRead,
+                    onRefreshUpdates = updatesViewModel::refresh,
                     notificationOpenUpdates = notificationOpenUpdates,
                     notificationRequestId = notificationRequestId,
                 )
