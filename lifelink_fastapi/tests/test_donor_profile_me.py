@@ -687,6 +687,7 @@ def test_deprecated_presence_sweeper_never_changes_availability(pg_url):
         donor = new_user("presence-stays-available")
         await create_account(client, current, donor)
         await opt_in_donor(client, current, donor, availability="available")
+        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
         current["id"] = donor
         enabled = await client.patch(
             "/v1/donor-profile/availability",
@@ -769,14 +770,14 @@ def test_donor_presence_updates_location_and_server_freshness(pg_url):
         fresh = await submit_request(client, current, new_user("requester"))
         assert [match["donor_id"] for match in fresh["matches"]] == [donor]
 
-        # Then make the server-owned presence timestamp stale and ensure matching
-        # rejects the same donor even though their explicit preference is available.
+        # GPS freshness is descriptive only; the donor remains matchable while
+        # their explicit availability and independent eligibility are unchanged.
         await run_sql(
             f"UPDATE donors SET last_presence_at = now() - interval '2 days' "
             f"WHERE id = '{donor}'"
         )
         stale = await submit_request(client, current, new_user("requester"))
-        assert stale["matches"] == [], "server-side stale presence must be excluded"
+        assert [match["donor_id"] for match in stale["matches"]] == [donor]
 
     run_scenario(pg_url, scenario)
 
