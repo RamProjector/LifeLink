@@ -59,7 +59,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
-import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import kotlinx.coroutines.delay
