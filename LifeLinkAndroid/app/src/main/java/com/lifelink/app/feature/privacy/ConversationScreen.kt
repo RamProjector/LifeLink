@@ -175,7 +175,7 @@ private fun ConversationAutoScrollEffect(messages: List<ChatMessage>, listState:
  * stay hidden until either participant explicitly shares them. [participantRole]
  * is resolved by the caller from the authenticated participant's request role.
  */
-@Suppress("LongMethod", "LongParameterList")
+@Suppress("LongMethod", "LongParameterList", "CyclomaticComplexMethod")
 @Composable
 fun ConversationScreen(
     state: PrivacyUiState,
@@ -316,76 +316,6 @@ fun ConversationScreen(
                 ),
             )
 
-            ConversationComposerSection(
-                params = ConversationComposerParams(
-                    state = state,
-                requestId = requestId,
-                donorId = donorId,
-                draft = draft,
-                chatReady = chatReady,
-                onDraftChange = {
-                    if (it.length <= MAX_MESSAGE_LENGTH) {
-                        if (state.messageSendFailed && it != state.pendingMessageBody) {
-                            onAction(PrivacyAction.ClearMessage)
-                        }
-                        draft = it
-                        draftRevision += 1
-                    }
-                },
-                onSend = {
-                    if (chatReady) {
-                        submittedDraftRevision = draftRevision
-                        onAction(PrivacyAction.SendMessage(draft))
-                    }
-                },
-                    onAction = onAction,
-                ),
-            )
-        }
-    }
-
-    ConversationDialogs(
-        state = state,
-        chatReady = chatReady,
-        contactField = contactField,
-        contactValue = contactValue,
-        showConversationOptions = showConversationOptions,
-        showSavedMessages = showSavedMessages,
-        showSharedContacts = showSharedContacts,
-        showShareContact = showShareContact,
-        onDismissOptions = { showConversationOptions = false },
-        onSavedMessages = { showConversationOptions = false; showSavedMessages = true },
-        onSharedContacts = { showConversationOptions = false; showSharedContacts = true },
-        onShareContact = { showConversationOptions = false; showShareContact = true },
-        onReport = { showConversationOptions = false; showReport = true },
-        onBlock = { showConversationOptions = false; showBlockConfirm = true },
-        onDismissSavedMessages = { showSavedMessages = false },
-        onDismissSharedContacts = { showSharedContacts = false },
-        onDismissShareContact = { showShareContact = false },
-        onContactFieldChange = { contactField = it },
-        onContactValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
-        onAction = onAction,
-    )
-    ConversationSafetyDialogs(
-        conversationId = state.conversationId.orEmpty(),
-        dialogState = ConversationDialogState(
-            showReport = showReport,
-            reportReason = reportReason,
-            showBlockConfirm = showBlockConfirm,
-        ),
-        actions = ConversationDialogActions(
-            onReportReasonChange = { reportReason = it },
-            onDismissReport = { showReport = false },
-            onDismissBlock = { showBlockConfirm = false },
-            onAction = onAction,
-            onReportSubmitted = {
-                reportReason = ""
-                showReport = false
-            },
-        ),
-    )
-}
-
             if (state.conversationId == null && !state.chatLoading) {
                 Button(
                     onClick = { onAction(PrivacyAction.OpenConversation(requestId, donorId)) },
@@ -423,6 +353,89 @@ fun ConversationScreen(
                     },
                 )
             }
+        }
+    }
+
+    if (showConversationOptions) {
+        ConversationOptionsDialog(
+            savedMessagesAvailable = state.savedMessages.isNotEmpty(),
+            sharedContactsAvailable = state.contactShares.isNotEmpty(),
+            onDismiss = { showConversationOptions = false },
+            onSavedMessages = { showConversationOptions = false; showSavedMessages = true },
+            onSharedContacts = { showConversationOptions = false; showSharedContacts = true },
+            onShareContact = { showConversationOptions = false; showShareContact = true },
+            onReport = { showConversationOptions = false; showReport = true },
+            onBlock = { showConversationOptions = false; showBlockConfirm = true },
+        )
+    }
+
+    if (showSavedMessages) {
+        AlertDialog(
+            onDismissRequest = { showSavedMessages = false },
+            title = { Text("Saved messages") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.savedMessages.forEach { Text(it.body, style = MaterialTheme.typography.bodyMedium) }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSavedMessages = false }) { Text("Close") } },
+        )
+    }
+    if (showSharedContacts) {
+        AlertDialog(
+            onDismissRequest = { showSharedContacts = false },
+            title = { Text("Shared contacts") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.contactShares.forEach { share ->
+                        Text("${share.field.replaceFirstChar { it.uppercase() }}: ${share.value}")
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSharedContacts = false }) { Text("Close") } },
+        )
+    }
+    if (showShareContact) {
+        AlertDialog(
+            onDismissRequest = { showShareContact = false },
+            title = { Text("Share contact") },
+            text = {
+                ShareContactCard(
+                    contactField = contactField,
+                    contactValue = contactValue,
+                    enabled = chatReady && !state.sharingContact,
+                    onFieldChange = { contactField = it },
+                    onValueChange = { if (it.length <= MAX_CONTACT_VALUE_LENGTH) contactValue = it },
+                    onShare = {
+                        onAction(PrivacyAction.ShareContact(contactField, contactValue))
+                        showShareContact = false
+                    },
+                )
+            },
+            confirmButton = { TextButton(onClick = { showShareContact = false }) { Text("Close") } },
+        )
+    }
+
+    ConversationSafetyDialogs(
+        conversationId = state.conversationId.orEmpty(),
+        dialogState = ConversationDialogState(
+            showReport = showReport,
+            reportReason = reportReason,
+            showBlockConfirm = showBlockConfirm,
+        ),
+        actions = ConversationDialogActions(
+            onReportReasonChange = { reportReason = it },
+            onDismissReport = { showReport = false },
+            onDismissBlock = { showBlockConfirm = false },
+            onAction = onAction,
+            onReportSubmitted = {
+                reportReason = ""
+                showReport = false
+            },
+        ),
+    )
+}
+
 @Composable
 private fun ConversationOptionsDialog(
     savedMessagesAvailable: Boolean,
@@ -458,129 +471,6 @@ private fun ConversationOptionsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
-}
-
-private data class ConversationComposerParams(
-    val state: PrivacyUiState,
-    val requestId: String,
-    val donorId: String,
-    val draft: String,
-    val chatReady: Boolean,
-    val onDraftChange: (String) -> Unit,
-    val onSend: () -> Unit,
-    val onAction: (PrivacyAction) -> Unit,
-)
-
-@Composable
-private fun ConversationComposerSection(params: ConversationComposerParams) {
-    if (params.state.conversationId == null && !params.state.chatLoading) {
-        Button(
-            onClick = { params.onAction(PrivacyAction.OpenConversation(params.requestId, params.donorId)) },
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Try again")
-        }
-    } else {
-        if (params.state.messageSendFailed) {
-            Text(
-                "Message not sent. Tap Retry to safely try again.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        MessageComposer(
-            draft = params.draft,
-            sending = params.state.sending,
-            sendFailed = params.state.messageSendFailed,
-            enabled = params.chatReady,
-            onDraftChange = params.onDraftChange,
-            onSend = params.onSend,
-        )
-    }
-}
-
-@Suppress("LongParameterList")
-@Composable
-private fun ConversationDialogs(
-    state: PrivacyUiState,
-    chatReady: Boolean,
-    contactField: String,
-    contactValue: String,
-    showConversationOptions: Boolean,
-    showSavedMessages: Boolean,
-    showSharedContacts: Boolean,
-    showShareContact: Boolean,
-    onDismissOptions: () -> Unit,
-    onSavedMessages: () -> Unit,
-    onSharedContacts: () -> Unit,
-    onShareContact: () -> Unit,
-    onReport: () -> Unit,
-    onBlock: () -> Unit,
-    onDismissSavedMessages: () -> Unit,
-    onDismissSharedContacts: () -> Unit,
-    onDismissShareContact: () -> Unit,
-    onContactFieldChange: (String) -> Unit,
-    onContactValueChange: (String) -> Unit,
-    onAction: (PrivacyAction) -> Unit,
-) {
-    if (showConversationOptions) {
-        ConversationOptionsDialog(
-            savedMessagesAvailable = state.savedMessages.isNotEmpty(),
-            sharedContactsAvailable = state.contactShares.isNotEmpty(),
-            onDismiss = onDismissOptions,
-            onSavedMessages = onSavedMessages,
-            onSharedContacts = onSharedContacts,
-            onShareContact = onShareContact,
-            onReport = onReport,
-            onBlock = onBlock,
-        )
-    }
-    if (showSavedMessages) {
-        AlertDialog(
-            onDismissRequest = onDismissSavedMessages,
-            title = { Text("Saved messages") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.savedMessages.forEach { Text(it.body, style = MaterialTheme.typography.bodyMedium) }
-                }
-            },
-            confirmButton = { TextButton(onClick = onDismissSavedMessages) { Text("Close") } },
-        )
-    }
-    if (showSharedContacts) {
-        AlertDialog(
-            onDismissRequest = onDismissSharedContacts,
-            title = { Text("Shared contacts") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.contactShares.forEach { share ->
-                        Text("${share.field.replaceFirstChar { it.uppercase() }}: ${share.value}")
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = onDismissSharedContacts) { Text("Close") } },
-        )
-    }
-    if (showShareContact) {
-        AlertDialog(
-            onDismissRequest = onDismissShareContact,
-            title = { Text("Share contact") },
-            text = {
-                ShareContactCard(
-                    contactField = contactField,
-                    contactValue = contactValue,
-                    enabled = chatReady && !state.sharingContact,
-                    onFieldChange = onContactFieldChange,
-                    onValueChange = onContactValueChange,
-                    onShare = {
-                        onAction(PrivacyAction.ShareContact(contactField, contactValue))
-                        onDismissShareContact()
-                    },
-                )
-            },
-            confirmButton = { TextButton(onClick = onDismissShareContact) { Text("Close") } },
-        )
-    }
 }
 
 @Composable
@@ -838,4 +728,3 @@ private fun ConversationSafetyDialogs(
         )
     }
 }
-
