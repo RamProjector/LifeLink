@@ -236,7 +236,7 @@ open class ConversationNavigationTest {
     /** Builds requester results with one synthetic donor contact in the supplied status. */
     private fun contactResults(status: String) =
         EmergencyRequestUiState(
-            step = RequestStep.RESULTS,
+            step = RequestStep.REVIEW,
             resultsRequestId = "request-42",
             contacts = listOf(RequesterContact("donor-42", "Alex Donor", status)),
         )
