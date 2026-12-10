@@ -659,10 +659,7 @@ data class ConversationResponse(
     @SerializedName("created_at") val createdAt: String,
 )
 
-data class MessageRequest(
-    val body: String,
-    @SerializedName("idempotency_key") val idempotencyKey: String? = null,
-)
+data class MessageRequest(val body: String, @SerializedName("idempotency_key") val idempotencyKey: String? = null)
 
 data class MessageResponse(
     @SerializedName("message_id") val messageId: String,
