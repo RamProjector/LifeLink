@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -427,19 +428,40 @@ private fun LazyListScope.conversationStatusItems(state: PrivacyUiState) {
             }
         }
         state.conversationId == null -> item {
-            LifeLinkEmptyState(
-                icon = Icons.AutoMirrored.Filled.Chat,
+            ConversationInlineEmptyState(
                 title = "Conversation unavailable",
                 body = "This conversation could not be opened. Go back and try again.",
             )
         }
         state.messages.isEmpty() -> item {
-            LifeLinkEmptyState(
-                icon = Icons.AutoMirrored.Filled.Chat,
+            ConversationInlineEmptyState(
                 title = "No messages yet",
                 body = "Say hello to start the conversation.",
             )
         }
+    }
+}
+
+@Composable
+private fun ConversationInlineEmptyState(title: String, body: String) {
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Icon(
+            Icons.AutoMirrored.Filled.Chat,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(
+            body,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
