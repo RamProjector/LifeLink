@@ -2771,6 +2771,7 @@ async def open_conversation(
         request_id=conversation.request_id,
         donor_id=conversation.donor_id,
         requester_id=conversation.requester_id,
+        participant_name=await store.participant_display_name(conversation, principal.subject),
         last_message_at=conversation.last_message_at,
         created_at=conversation.created_at,
     )
@@ -2790,6 +2791,7 @@ async def list_conversations(
             request_id=conversation.request_id,
             donor_id=conversation.donor_id,
             requester_id=conversation.requester_id,
+            participant_name=await store.participant_display_name(conversation, principal.subject),
             last_message_at=conversation.last_message_at,
             created_at=conversation.created_at,
         )
