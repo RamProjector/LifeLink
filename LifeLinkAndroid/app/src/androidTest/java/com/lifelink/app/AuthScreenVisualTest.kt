@@ -48,6 +48,36 @@ class AuthScreenVisualTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Verify your phone number").assertIsDisplayed()
         composeRule.onNodeWithText("Mobile number").assertIsDisplayed()
+        composeRule.onNodeWithText("Create account").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
+        composeRule.onNodeWithText("Verify phone").assertIsDisplayed()
+    }
+
+    @Test
+    fun phoneVerificationScreenShowsPhoneAndCodeSteps() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme {
+                    AuthScreen(
+                        state = AuthState.PhoneVerificationRequired(
+                            phone = "+639171234567",
+                            displayName = "Test User",
+                            codeSent = true,
+                        ),
+                        onSignIn = { _, _ -> },
+                        onSignUp = { _, _, _, _ -> },
+                        onPasswordReset = { },
+                        onResendConfirmation = { },
+                        onStartPhoneVerification = { },
+                        onVerifyPhone = { _, _ -> },
+                        onUpdatePassword = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Verify your phone number").assertIsDisplayed()
+        composeRule.onNodeWithText("Mobile number").assertIsDisplayed()
         composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
         composeRule.onNodeWithText("Verify phone").assertIsDisplayed()
     }
