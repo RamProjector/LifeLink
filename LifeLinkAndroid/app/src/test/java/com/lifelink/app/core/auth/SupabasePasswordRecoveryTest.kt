@@ -365,6 +365,49 @@ class SupabasePasswordRecoveryTest {
     }
 
     @Test
+    fun signInRestoresPendingPhoneFromSignupMetadataAndRequiresOtp() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"access","refresh_token":"refresh","user":{"id":"alice","email":"alice@example.test","user_metadata":{"display_name":"Alice Example","phone_number":"+639171234567"}}}""",
+            ),
+        )
+
+        val result = repository.signIn("alice@example.test", "password")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val authResult = result.getOrThrow()
+        assertTrue(authResult is AuthResult.PhoneVerificationRequired)
+        val session = (authResult as AuthResult.PhoneVerificationRequired).session
+        assertEquals("Alice Example", session.displayName)
+        assertEquals("+639171234567", session.phone)
+        assertTrue(session.phoneVerificationRequired)
+        assertTrue(!session.phoneVerified)
+        val request = server.takeRequest()
+        assertEquals("POST", request.method)
+        assertEquals("/auth/v1/token", request.requestUrl?.encodedPath)
+        assertEquals("password", request.requestUrl?.queryParameter("grant_type"))
+    }
+
+    @Test
+    fun legacyAccountWithoutPhoneMetadataDoesNotRequirePhoneOtp() = runBlocking {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"access_token":"access","refresh_token":"refresh","user":{"id":"legacy","email":"legacy@example.test","user_metadata":{"display_name":"Legacy User"}}}""",
+            ),
+        )
+
+        val result = repository.signIn("legacy@example.test", "password")
+
+        assertTrue(result.exceptionOrNull()?.message.orEmpty(), result.isSuccess)
+        val authResult = result.getOrThrow()
+        assertTrue(authResult is AuthResult.SignedIn)
+        val session = (authResult as AuthResult.SignedIn).session
+        assertEquals("Legacy User", session.displayName)
+        assertTrue(session.phone.isBlank())
+        assertTrue(!session.phoneVerificationRequired)
+    }
+
+    @Test
     fun emailFormatErrorStillExplainsThatTheEmailIsInvalid() = runBlocking {
         server.enqueue(
             MockResponse()
