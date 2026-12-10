@@ -807,26 +807,29 @@ async def _persist_user_notifications(
     if not owner_ids:
         return
     try:
-        for owner_id in owner_ids:
-            await session.execute(
-                text(
-                    "INSERT INTO lifelink_user_notifications "
-                    "(id, recipient_user_id, event_type, event_key, request_id, conversation_id) "
-                    "VALUES (:id, :recipient_user_id, :event_type, :event_key, :request_id, :conversation_id) "
-                    "ON CONFLICT (recipient_user_id, event_type, event_key) DO NOTHING"
-                ),
-                {
-                    "id": f"{event_type}:{event_key}",
-                    "recipient_user_id": owner_id,
-                    "event_type": event_type,
-                    "event_key": event_key,
-                    "request_id": request_id,
-                    "conversation_id": conversation_id,
-                },
-            )
+        # Isolate this optional side effect in a savepoint. If the inbox table is
+        # temporarily unavailable, do not roll back the request/message already
+        # created in the surrounding transaction.
+        async with session.begin_nested():
+            for owner_id in owner_ids:
+                await session.execute(
+                    text(
+                        "INSERT INTO lifelink_user_notifications "
+                        "(id, recipient_user_id, event_type, event_key, request_id, conversation_id) "
+                        "VALUES (:id, :recipient_user_id, :event_type, :event_key, :request_id, :conversation_id) "
+                        "ON CONFLICT (recipient_user_id, event_type, event_key) DO NOTHING"
+                    ),
+                    {
+                        "id": f"{event_type}:{event_key}",
+                        "recipient_user_id": owner_id,
+                        "event_type": event_type,
+                        "event_key": event_key,
+                        "request_id": request_id,
+                        "conversation_id": conversation_id,
+                    },
+                )
         await session.commit()
     except Exception:
-        await session.rollback()
         logger.exception("Unable to persist durable user notification inbox rows")
 
 
