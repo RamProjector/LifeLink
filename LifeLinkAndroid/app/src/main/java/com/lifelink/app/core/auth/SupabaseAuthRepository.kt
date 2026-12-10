@@ -57,7 +57,7 @@ class SupabaseAuthRepository(
      * Configuration, HTTP, response-decoding, and session-storage errors are returned as failures.
      * Coroutine cancellation can still propagate to the caller.
      */
-    suspend fun signUp(email: String, password: String): Result<AuthResult> =
+    suspend fun signUp(displayName: String, phone: String, email: String, password: String): Result<AuthResult> =
         authenticate {
             api?.signUp(
                 publishableKey,
@@ -69,6 +69,8 @@ class SupabaseAuthRepository(
                         "privacy_policy_version" to LIFELINK_PRIVACY_VERSION,
                         "terms_version" to LIFELINK_TERMS_VERSION,
                         "accepted_at_epoch_ms" to System.currentTimeMillis().toString(),
+                        "display_name" to displayName.trim(),
+                        "phone_number" to phone.trim(),
                     ),
                 ),
                 SIGNUP_REDIRECT_URI,
@@ -80,6 +82,104 @@ class SupabaseAuthRepository(
         authenticate {
             api?.signIn(publishableKey, AuthRequest(email, password))
                 ?: error("Supabase URL is not configured")
+        }
+
+    suspend fun requestPhoneVerification(phone: String): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            cancellableResult {
+                val normalizedPhone = phone.trim()
+                require(E164_PHONE_PATTERN.matches(normalizedPhone)) {
+                    "Enter a phone number in international format, such as +639171234567."
+                }
+                if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
+                val current = sessionStore.session.value ?: error("Sign in again before verifying your phone.")
+                val authApi = api ?: error("Supabase URL is not configured")
+                var token = current.accessToken
+                val alreadyLinked = current.phoneLinked && current.phone == normalizedPhone
+                suspend fun send(): Response<*> =
+                    if (alreadyLinked) {
+                        authApi.resend(
+                            publishableKey,
+                            ResendRequest(type = "phone_change", phone = normalizedPhone),
+                        )
+                    } else {
+                        authApi.updatePhone(
+                            publishableKey,
+                            "Bearer $token",
+                            PhoneUpdateRequest(normalizedPhone),
+                        )
+                    }
+                var response = send()
+                if (response.code() == 401) {
+                    token = refreshAccessToken()
+                        ?.takeIf { sessionStore.session.value?.userId == current.userId }
+                        ?: error("Your session expired. Please sign in again and retry.")
+                    response = send()
+                }
+                require(sessionStore.session.value?.userId == current.userId) {
+                    "Your signed-in account changed. Please try again."
+                }
+                if (!response.isSuccessful) {
+                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                }
+                if (!alreadyLinked) {
+                    val latest = sessionStore.session.value
+                        ?.takeIf { it.userId == current.userId }
+                        ?: error("Your signed-in account changed. Please try again.")
+                    sessionStore.replace(latest, latest.copy(phone = normalizedPhone, phoneLinked = true))
+                }
+            }
+        }
+
+    suspend fun verifyPhone(phone: String, token: String): Result<AuthSession> =
+        withContext(Dispatchers.IO) {
+            cancellableResult {
+                val normalizedPhone = phone.trim()
+                val code = token.trim()
+                require(E164_PHONE_PATTERN.matches(normalizedPhone)) {
+                    "Enter a phone number in international format, such as +639171234567."
+                }
+                require(code.length in 4..10 && code.all(Char::isDigit)) {
+                    "Enter the verification code from your SMS."
+                }
+                if (publishableKey.isBlank()) error("Add the Supabase URL and publishable key to the Android build")
+                val current = sessionStore.session.value ?: error("Sign in again before verifying your phone.")
+                val authApi = api ?: error("Supabase URL is not configured")
+                val response = authApi.verifyPhone(
+                    publishableKey,
+                    PhoneVerifyRequest(type = "phone_change", phone = normalizedPhone, token = code),
+                )
+                if (!response.isSuccessful) {
+                    error(readableAuthError(response.errorBody()?.string().orEmpty(), response.code()))
+                }
+                require(sessionStore.session.value?.sessionIdentity == current.sessionIdentity) {
+                    "Your signed-in session changed. Please sign in again."
+                }
+                val body = response.body() ?: error("Supabase returned an empty phone-verification response")
+                val user = body.user ?: error("Supabase did not return the verified account")
+                require(user.id == current.userId) {
+                    "This verification code belongs to a different account. Please sign in again."
+                }
+                require(!user.phoneConfirmedAt.isNullOrBlank()) {
+                    "Supabase has not confirmed this phone number yet. Check the code and try again."
+                }
+                val verifiedToken = body.accessToken?.takeIf { it.isNotBlank() }
+                    ?: error("Supabase did not return a verified session. Please sign in again.")
+                AuthSession(
+                    accessToken = verifiedToken,
+                    refreshToken = body.refreshToken?.takeIf { it.isNotBlank() } ?: current.refreshToken,
+                    userId = user.id,
+                    email = user.email ?: current.email,
+                    displayName = user.userMetadata?.get("display_name")?.takeIf { it.isNotBlank() }
+                        ?: current.displayName,
+                    phone = user.phone?.takeIf { it.isNotBlank() } ?: normalizedPhone,
+                    phoneLinked = true,
+                    phoneVerified = true,
+                ).also {
+                    sessionStore.save(it)
+                    _sessionExpired.value = false
+                }
+            }
         }
 
     suspend fun requestPasswordReset(email: String): Result<Unit> =
@@ -110,6 +210,11 @@ class SupabaseAuthRepository(
                     refreshToken = callback.refreshToken.orEmpty(),
                     userId = user.id,
                     email = user.email.orEmpty(),
+                    displayName = user.userMetadata?.get("display_name").orEmpty(),
+                    phone = user.phone?.takeIf { it.isNotBlank() }
+                        ?: user.userMetadata?.get("phone_number").orEmpty(),
+                    phoneLinked = !user.phone.isNullOrBlank(),
+                    phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
                 ).also {
                     sessionStore.save(it)
                     _sessionExpired.value = false
@@ -292,6 +397,11 @@ class SupabaseAuthRepository(
                             accessToken = accessToken,
                             refreshToken = body.refreshToken?.takeIf { it.isNotBlank() } ?: current.refreshToken,
                             email = body.user?.email ?: current.email,
+                            displayName = body.user?.userMetadata?.get("display_name")
+                                ?.takeIf { it.isNotBlank() } ?: current.displayName,
+                            phone = body.user?.phone?.takeIf { it.isNotBlank() } ?: current.phone,
+                            phoneLinked = body.user?.phone?.isNotBlank() ?: current.phoneLinked,
+                            phoneVerified = body.user?.phoneConfirmedAt?.let { it.isNotBlank() } ?: current.phoneVerified,
                         )
                     accessToken.takeIf { sessionStore.replace(current, refreshed) }
                 } catch (cancelled: CancellationException) {
@@ -370,12 +480,23 @@ class SupabaseAuthRepository(
                 if (user == null || accessToken == null) {
                     AuthResult.EmailConfirmationRequired
                 } else {
-                    AuthSession(accessToken, body.refreshToken.orEmpty(), user.id, user.email.orEmpty())
-                        .also {
-                            sessionStore.save(it)
-                            _sessionExpired.value = false
-                        }
-                    AuthResult.SignedIn(sessionStore.session.value!!)
+                    val newSession = AuthSession(
+                        accessToken = accessToken,
+                        refreshToken = body.refreshToken.orEmpty(),
+                        userId = user.id,
+                        email = user.email.orEmpty(),
+                        displayName = user.userMetadata?.get("display_name").orEmpty(),
+                        phone = user.phone.orEmpty(),
+                        phoneLinked = !user.phone.isNullOrBlank(),
+                        phoneVerified = !user.phoneConfirmedAt.isNullOrBlank(),
+                    )
+                    sessionStore.save(newSession)
+                    _sessionExpired.value = false
+                    if (newSession.phoneVerified) {
+                        AuthResult.SignedIn(sessionStore.session.value!!)
+                    } else {
+                        AuthResult.PhoneVerificationRequired(sessionStore.session.value!!)
+                    }
                 }
             }
         }
@@ -405,6 +526,9 @@ class SupabaseAuthRepository(
                 ?: Regex("\\\"message\\\"\\s*:\\s*\\\"([^\\\"]+)").find(raw)?.groupValues?.get(1)
         return when {
             statusCode == 429 -> "Too many attempts. Please wait a few minutes and try again."
+            message?.contains("sms", ignoreCase = true) == true &&
+                (message.contains("provider", ignoreCase = true) || message.contains("not configured", ignoreCase = true)) ->
+                "Phone verification is not available yet because the SMS provider is not configured for LifeLink. Please try again later."
             message?.contains("already registered", ignoreCase = true) == true -> "This email already has an account. Select Sign in."
             message?.contains("api key", ignoreCase = true) == true || message?.contains("apikey", ignoreCase = true) == true ->
                 "LifeLink could not authenticate with Supabase. Check the Supabase URL and publishable key in local.properties."
@@ -430,6 +554,7 @@ class SupabaseAuthRepository(
             "Confirmation link accepted. Please proceed to confirm link sent to the other email"
         const val MIN_PASSWORD_LENGTH = 6
         val EMAIL_PATTERN = Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")
+        val E164_PHONE_PATTERN = Regex("^\\+[1-9]\\d{7,14}$")
     }
 }
 
@@ -437,6 +562,8 @@ sealed interface AuthResult {
     data class SignedIn(val session: AuthSession) : AuthResult
 
     data object EmailConfirmationRequired : AuthResult
+
+    data class PhoneVerificationRequired(val session: AuthSession) : AuthResult
 }
 
 private interface SupabaseAuthApi {
@@ -473,6 +600,19 @@ private interface SupabaseAuthApi {
         @Header("apikey") publishableKey: String,
         @Body request: ResendRequest,
     ): Response<Unit>
+
+    @PUT("auth/v1/user")
+    suspend fun updatePhone(
+        @Header("apikey") publishableKey: String,
+        @Header("Authorization") authorization: String,
+        @Body request: PhoneUpdateRequest,
+    ): Response<SupabaseUser>
+
+    @POST("auth/v1/verify")
+    suspend fun verifyPhone(
+        @Header("apikey") publishableKey: String,
+        @Body request: PhoneVerifyRequest,
+    ): Response<SupabaseAuthResponse>
 
     @POST("auth/v1/logout")
     suspend fun signOut(
@@ -520,7 +660,11 @@ data class RefreshRequest(@SerializedName("refresh_token") val refreshToken: Str
 
 data class PasswordRecoveryRequest(@SerializedName("email") val email: String)
 
-data class ResendRequest(@SerializedName("type") val type: String, @SerializedName("email") val email: String)
+data class ResendRequest(
+    @SerializedName("type") val type: String,
+    @SerializedName("email") val email: String? = null,
+    @SerializedName("phone") val phone: String? = null,
+)
 
 enum class AuthCallbackKind { RECOVERY, CONFIRMATION, EMAIL_CHANGE, EMAIL_CHANGE_PENDING }
 
@@ -530,10 +674,24 @@ data class PasswordUpdateRequest(@SerializedName("password") val password: Strin
 
 data class EmailUpdateRequest(@SerializedName("email") val email: String)
 
+data class PhoneUpdateRequest(@SerializedName("phone") val phone: String)
+
+data class PhoneVerifyRequest(
+    @SerializedName("type") val type: String,
+    @SerializedName("phone") val phone: String,
+    @SerializedName("token") val token: String,
+)
+
 data class SupabaseAuthResponse(
     @SerializedName("access_token") val accessToken: String?,
     @SerializedName("refresh_token") val refreshToken: String?,
     @SerializedName("user") val user: SupabaseUser?,
 )
 
-data class SupabaseUser(@SerializedName("id") val id: String, @SerializedName("email") val email: String?)
+data class SupabaseUser(
+    @SerializedName("id") val id: String,
+    @SerializedName("email") val email: String?,
+    @SerializedName("phone") val phone: String? = null,
+    @SerializedName("phone_confirmed_at") val phoneConfirmedAt: String? = null,
+    @SerializedName("user_metadata") val userMetadata: Map<String, String>? = null,
+)
