@@ -566,9 +566,6 @@ fun LifeLinkShell(
                                 ShellTab.SETTINGS ->
                                     SettingsContent(
                                         role,
-                                        donorProfileExists = becomeDonorState.optedIn,
-                                        donorProfileResolved = !becomeDonorState.loading &&
-                                            becomeDonorState.messageLevel != LifeLinkFeedbackLevel.Error,
                                         accountEmail,
                                         accountDisplayName,
                                         profileSaving,
@@ -587,6 +584,9 @@ fun LifeLinkShell(
                                         },
                                         expandedLayout = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded,
                                         onSignOut = onSignOut,
+                                        donorProfileExists = becomeDonorState.optedIn,
+                                        donorProfileResolved = !becomeDonorState.loading &&
+                                            becomeDonorState.messageLevel != LifeLinkFeedbackLevel.Error,
                                     )
                             }
                         }
@@ -1706,6 +1706,8 @@ private fun SettingsContent(
     onOpenDonor: () -> Unit,
     onBecomeDonor: () -> Unit,
     onSignOut: () -> Unit,
+    donorProfileExists: Boolean = false,
+    donorProfileResolved: Boolean = false,
     expandedLayout: Boolean = false,
 ) {
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
