@@ -89,16 +89,15 @@ class SqlAlchemyPrivacyStore:
 
     # ------------------------------------------------------------------ map
     async def donor_map_entries(self) -> list[DonorMapEntry]:
-        """Approximate donor areas for the map.
+        """Return approximate areas for all available, profile-visible donors.
 
-        Only donors who explicitly opted in (``map_visible``) and are currently
-        available and profile-visible appear. Coordinates use the shared fixed
-        0.01-degree lower-bound grid. This is not metric-uniform coarsening or
-        donor aggregation; each eligible donor still contributes one entry.
+        The legacy map-visible flag and GPS freshness do not gate donor
+        discovery. A stale coordinate is labelled stale; absent or invalid
+        coordinates produce no pin. Coordinates use the shared fixed
+        0.01-degree lower-bound grid and are not metric-uniform coarsening.
         """
         now = datetime.now(UTC)
         max_age = donor_location_max_age_minutes()
-        freshness = DonorRow.last_presence_at
         rows = await self.session.scalars(
             select(DonorRow)
             .outerjoin(LifeLinkProfile, LifeLinkProfile.user_id == func.coalesce(DonorRow.user_id, DonorRow.id))
