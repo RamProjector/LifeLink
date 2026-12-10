@@ -4,7 +4,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,37 +20,6 @@ import org.junit.runner.RunWith
 class AuthScreenVisualTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    /** Captures the sign-in screen and verifies navigation through signup, legal dialogs, and password recovery. */
-    @Test
-    fun phoneVerificationScreenShowsPhoneAndCodeSteps() {
-        composeRule.activity.runOnUiThread {
-            composeRule.activity.setContent {
-                LifeLinkTheme {
-                    AuthScreen(
-                        state = AuthState.PhoneVerificationRequired(
-                            phone = "+639171234567",
-                            displayName = "Test User",
-                            codeSent = true,
-                        ),
-                        onSignIn = { _, _ -> },
-                        onSignUp = { _, _, _, _ -> },
-                        onPasswordReset = { },
-                        onResendConfirmation = { },
-                        onStartPhoneVerification = { },
-                        onVerifyPhone = { _, _ -> },
-                        onUpdatePassword = { _, _ -> },
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Verify your phone number").assertIsDisplayed()
-        composeRule.onNodeWithText("Mobile number").assertIsDisplayed()
-        composeRule.onNodeWithText("Create account").performScrollTo().assertIsNotEnabled()
-        composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
-        composeRule.onNodeWithText("Verify phone").assertIsDisplayed()
-    }
 
     @Test
     fun phoneVerificationScreenShowsPhoneAndCodeSteps() {
