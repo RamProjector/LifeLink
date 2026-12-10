@@ -94,6 +94,7 @@ class ConversationOut(BaseModel):
     request_id: str
     donor_id: str
     requester_id: str
+    participant_name: str = "LifeLink participant"
     last_message_at: datetime | None = None
     created_at: datetime
 
