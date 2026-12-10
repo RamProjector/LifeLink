@@ -1130,6 +1130,7 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         donor_conversations = await client.get("/v1/conversations")
         assert donor_conversations.status_code == 200, donor_conversations.text
         assert donor_conversations.json()[0]["participant_name"] == "Test Requester"
+        assert donor_conversations.json()[0]["last_message_preview"] == "Hello, are you available to donate?"
         donor_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert donor_view.status_code == 200, donor_view.text
         assert [m["body"] for m in donor_view.json()] == ["Hello, are you available to donate?"]
@@ -1152,6 +1153,9 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
             "Hello, are you available to donate?",
             "Yes, I can help.",
         ]
+        requester_conversations = await client.get("/v1/conversations")
+        assert requester_conversations.status_code == 200, requester_conversations.text
+        assert requester_conversations.json()[0]["last_message_preview"] == "Yes, I can help."
         message_audits = await run_sql(
             "SELECT id FROM audit_events WHERE action = 'message_sent' ORDER BY created_at"
         )
