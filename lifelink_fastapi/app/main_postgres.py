@@ -2920,6 +2920,8 @@ async def list_conversations(
     if principal.subject == "development-user":
         return []
     store = SqlAlchemyPrivacyStore(session)
+    conversations = await store.list_conversations_for_user(principal.subject)
+    previews = await store.latest_message_previews([conversation.id for conversation in conversations])
     return [
         ConversationOut(
             conversation_id=conversation.id,
@@ -2929,8 +2931,9 @@ async def list_conversations(
             participant_name=await store.participant_display_name(conversation, principal.subject),
             last_message_at=conversation.last_message_at,
             created_at=conversation.created_at,
+            last_message_preview=previews.get(conversation.id),
         )
-        for conversation in await store.list_conversations_for_user(principal.subject)
+        for conversation in conversations
     ]
 
 
