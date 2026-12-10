@@ -635,6 +635,7 @@ data class ConversationResponse(
     @SerializedName("request_id") val requestId: String,
     @SerializedName("donor_id") val donorId: String,
     @SerializedName("requester_id") val requesterId: String,
+    @SerializedName("participant_name") val participantName: String = "LifeLink participant",
     @SerializedName("last_message_at") val lastMessageAt: String? = null,
     @SerializedName("created_at") val createdAt: String,
 )
