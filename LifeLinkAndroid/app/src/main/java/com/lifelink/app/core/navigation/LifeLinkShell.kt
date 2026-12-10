@@ -103,6 +103,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.R
+import com.lifelink.app.core.auth.RoleSwitcher
 import com.lifelink.app.core.auth.UserRole
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
@@ -565,6 +566,9 @@ fun LifeLinkShell(
                                 ShellTab.SETTINGS ->
                                     SettingsContent(
                                         role,
+                                        donorProfileExists = becomeDonorState.optedIn,
+                                        donorProfileResolved = !becomeDonorState.loading &&
+                                            becomeDonorState.messageLevel != LifeLinkFeedbackLevel.Error,
                                         accountEmail,
                                         accountDisplayName,
                                         profileSaving,
@@ -1655,6 +1659,8 @@ private fun StartActions(
 
 private data class SettingsSectionBindings(
     val role: UserRole,
+    val donorProfileExists: Boolean,
+    val donorProfileResolved: Boolean,
     val accountEmail: String,
     val accountDisplayName: String,
     val profileSaving: Boolean,
@@ -1684,6 +1690,8 @@ private val settingsSections = listOf(
 @Composable
 private fun SettingsContent(
     role: UserRole,
+    donorProfileExists: Boolean,
+    donorProfileResolved: Boolean,
     accountEmail: String,
     accountDisplayName: String,
     profileSaving: Boolean,
@@ -1703,6 +1711,8 @@ private fun SettingsContent(
     var section by rememberSaveable { mutableStateOf<SettingsSection?>(null) }
     val bindings = SettingsSectionBindings(
         role = role,
+        donorProfileExists = donorProfileExists,
+        donorProfileResolved = donorProfileResolved,
         accountEmail = accountEmail,
         accountDisplayName = accountDisplayName,
         profileSaving = profileSaving,
@@ -1865,6 +1875,8 @@ private fun SettingsSectionContent(section: SettingsSection, bindings: SettingsS
     when (section) {
         SettingsSection.ACCOUNT -> ProfileContent(
             bindings.role,
+            bindings.donorProfileExists,
+            bindings.donorProfileResolved,
             bindings.accountEmail,
             bindings.accountDisplayName,
             bindings.profileSaving,
@@ -2221,6 +2233,8 @@ private fun LegalDocumentPicker(onSelect: (LegalDocument) -> Unit) {
 @Composable
 private fun ProfileContent(
     role: UserRole,
+    donorProfileExists: Boolean,
+    donorProfileResolved: Boolean,
     accountEmail: String,
     accountDisplayName: String,
     profileSaving: Boolean,
@@ -2323,38 +2337,41 @@ private fun ProfileContent(
                 )
             }
         }
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-                Text(
+        if (RoleSwitcher.shouldShowDonorCapabilityPrompt(role, donorProfileExists, donorProfileResolved)) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+                    Text(
+                        if (role == UserRole.DONOR) {
+                            "Manage your availability and donor profile."
+                        } else {
+                            "You can request blood and offer to donate to other people. " +
+                                "Your own requests will never appear as donor opportunities."
+                        },
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     if (role == UserRole.DONOR) {
-                        "Manage your availability and donor profile."
+                        OutlinedButton(
+                            onClick = onOpenDonor,
+                            modifier = Modifier.fillMaxWidth().testTag("open-donor-workspace"),
+                        ) {
+                            Text("Open donor workspace")
+                        }
                     } else {
-                        "You can request blood and offer to donate to other people. " +
-                            "Your own requests will never appear as donor opportunities."
-                    },
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (role == UserRole.DONOR) {
-                    OutlinedButton(
-                        onClick = onOpenDonor,
-                        modifier = Modifier.fillMaxWidth().testTag("open-donor-workspace"),
-                    ) {
-                        Text("Open donor workspace")
+                        // Separate donor-profile flow: opt in to donating after account creation.
+                        Button(
+                            onClick = onBecomeDonor,
+                            modifier = Modifier.fillMaxWidth().testTag("open-become-donor"),
+                        ) { Text("Become a donor") }
                     }
-                } else {
-                    // Separate donor-profile flow: opt in to donating after account creation.
-                    Button(
-                        onClick = onBecomeDonor,
-                        modifier = Modifier.fillMaxWidth().testTag("open-become-donor"),
-                    ) { Text("Become a donor") }
                 }
             }
+    
         }
         OutlinedButton(
             onClick = onSwitchRole,
