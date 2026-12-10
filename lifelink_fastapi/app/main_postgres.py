@@ -66,6 +66,7 @@ from .donor_api import (
     DonorAvailability,
     DonorAvailabilityIn,
     DonorInboxItem,
+    DonorRequestLocationOut,
     DonorProfileIn,
     DonorProfileOut,
     DonorResponseIn,
@@ -2536,6 +2537,62 @@ async def update_donor_availability_postgres(
         pause_reason=row.pause_reason, profile_visible=row.profile_visible,
     )
     return profile_to_out(donor, payload.availability)
+
+
+@app.get(
+    "/v1/donors/{donor_id}/requests/{request_id}/location",
+    response_model=DonorRequestLocationOut,
+)
+async def donor_request_location_postgres(
+    donor_id: str,
+    request_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Disclose request location only to its currently eligible matched donor.
+
+    The requester's explicit sharing confirmation is checked again at read time.
+    Access is audited without storing the coordinates in the audit metadata.
+    """
+    if principal.subject != "development-user" and principal.subject != donor_id:
+        raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    await _require_profile_capability(
+        session, principal.subject, "can_donate", detail="Donor participation is disabled for this account"
+    )
+    donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
+    if donor_row is None or not donor_setup_complete(donor_row):
+        raise HTTPException(status_code=403, detail="Donor is not eligible for this request")
+    inbox = await SqlAlchemyDonorStore(session).inbox(donor_row.id)
+    eligible = next((item for item in inbox if item[0].id == request_id), None)
+    if eligible is None:
+        raise HTTPException(status_code=403, detail="Donor is not eligible for this request")
+    request, _match, _contact = eligible
+    if not request.sharing_consent_confirmed:
+        raise HTTPException(status_code=403, detail="The requester has not shared this location")
+    location = DonorRequestLocationOut(
+        request_id=request.id,
+        latitude=float(request.requester_latitude),
+        longitude=float(request.requester_longitude),
+        precision_meters=request.location_precision_meters,
+        source=request.requester_location_source,
+    )
+    session.add(AuditEvent(
+        id=f"audit_{uuid4().hex}",
+        actor_id=principal.subject,
+        action="donor_request_location_viewed",
+        request_id=request.id,
+        donor_id=donor_row.id,
+        event_metadata={"precision_meters": request.location_precision_meters},
+    ))
+    try:
+        await session.commit()
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(
+            status_code=503,
+            detail="Request location is temporarily unavailable because access could not be audited. Please retry.",
+        ) from None
+    return location
 
 
 @app.get("/v1/donors/{donor_id}/requests", response_model=list[DonorInboxItem])
