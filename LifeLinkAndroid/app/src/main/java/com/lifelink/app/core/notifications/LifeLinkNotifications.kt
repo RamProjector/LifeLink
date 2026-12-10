@@ -90,6 +90,7 @@ object LifeLinkNotifications {
             ?: message.messageId?.takeIf { it.isNotBlank() }
             ?: fallbackNotificationEventId(data, message.sentTime)
         val updateType = when (data["type"]?.lowercase()) {
+            "contact_request" -> UpdateType.CONTACT_STATUS
             "donor_response" -> UpdateType.DONOR_RESPONSE
             "contact_status" -> UpdateType.CONTACT_STATUS
             "message" -> UpdateType.MESSAGE
