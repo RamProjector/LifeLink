@@ -53,7 +53,7 @@ class AuthViewModel(private val repository: SupabaseAuthRepository) : ViewModel(
                     _state.value =
                         when {
                             session == null -> AuthState.SignedOut
-                            !session.phoneVerified ->
+                            session.phoneVerificationRequired && !session.phoneVerified ->
                                 AuthState.PhoneVerificationRequired(session.phone, session.displayName)
                             else -> AuthState.SignedIn(session, emailChangePending)
                         }
