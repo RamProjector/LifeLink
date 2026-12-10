@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -572,10 +574,48 @@ private fun DonorRequestsContent(
                 }
             } else {
                 items(state.requests, key = { it.requestId }) { request ->
-                    RequestCard(request, onAction, state.saving, state.profile.donorId, onOpenConversation)
+                    RequestCard(
+                        request = request,
+                        onAction = onAction,
+                        saving = state.saving,
+                        requestLocationLoadingId = state.requestLocationLoadingId,
+                        donorId = state.profile.donorId,
+                        onOpenConversation = onOpenConversation,
+                    )
                 }
             }
         }
+    }
+}
+    state.requestLocation?.let { location ->
+        AlertDialog(
+            onDismissRequest = { onAction(DonorAction.ClearRequestLocation) },
+            title = { Text("Request location") },
+            text = {
+                Text(
+                    "The requester shared this location with eligible donors. " +
+                        "Reported accuracy: approximately ${location.precisionMeters} m.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val mapUri = Uri.parse(
+                            "geo:${location.latitude},${location.longitude}?q=${location.latitude},${location.longitude}",
+                        )
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, mapUri))
+                        }.onFailure {
+                            Toast.makeText(context, "No map app is available to open this location.", Toast.LENGTH_SHORT).show()
+                        }
+                        onAction(DonorAction.ClearRequestLocation)
+                    },
+                ) { Text("Open map") }
+            },
+            dismissButton = {
+                TextButton(onClick = { onAction(DonorAction.ClearRequestLocation) }) { Text("Close") }
+            },
+        )
     }
 }
 
@@ -944,7 +984,14 @@ private fun ProfileCard(
  * Accepted or arrived requests can open a conversation using the request ID and
  * [donorId]; [onOpenConversation] delegates navigation to the caller.
  */
-@Composable private fun RequestCard(
+private fun RequestCard(
+    request: DonorRequest,
+    onAction: (DonorAction) -> Unit,
+    saving: Boolean,
+    requestLocationLoadingId: String?,
+    donorId: String,
+    onOpenConversation: (String, String) -> Unit,
+) {
     request: DonorRequest,
     onAction: (DonorAction) -> Unit,
     saving: Boolean,
@@ -984,6 +1031,18 @@ private fun ProfileCard(
             }
             Text(request.facilityName, fontWeight = FontWeight.SemiBold)
             Text("${request.area} \u00b7 ${request.distanceKm} km away", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (request.response != DonorResponse.DECLINED) {
+                OutlinedButton(
+                    enabled = requestLocationLoadingId == null,
+                    onClick = { onAction(DonorAction.ShowRequestLocation(request.requestId)) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (requestLocationLoadingId == request.requestId) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    }
+                    Text(if (requestLocationLoadingId == request.requestId) "Loading location…" else "Show location")
+                }
+            }
             if (request.response == null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(enabled = !saving, onClick = {
