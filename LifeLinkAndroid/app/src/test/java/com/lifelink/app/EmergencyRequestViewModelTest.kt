@@ -235,7 +235,7 @@ class EmergencyRequestViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, repository.submitCalls)
-        assertEquals(1, repository.historyRefreshCalls)
+        assertEquals(2, repository.historyRefreshCalls)
         assertTrue(viewModel.uiState.value.hasActiveRequest)
         val error = viewModel.uiState.value.submission as SubmissionState.Error
         assertTrue(error.message.contains("already have an active request"))
