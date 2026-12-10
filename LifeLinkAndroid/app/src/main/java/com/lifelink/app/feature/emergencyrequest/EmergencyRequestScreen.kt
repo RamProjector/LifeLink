@@ -97,18 +97,15 @@ import com.google.android.gms.common.api.ResolvableApiException
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.MapLibreLocationPicker
-import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.domain.BloodType
-import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.EmergencyRequestDraft
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequestStep
 import com.lifelink.app.domain.Urgency
-import com.lifelink.app.feature.privacy.MatchedDonorProfileScreen
 import kotlinx.coroutines.launch
 
 /** Renders the emergency request flow using the supplied state and action handler. */
