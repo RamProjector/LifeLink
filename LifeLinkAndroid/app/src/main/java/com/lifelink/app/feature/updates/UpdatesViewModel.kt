@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+private const val NOTIFICATION_SYNC_INTERVAL_MILLIS = 60_000L
+
 class UpdatesViewModel(private val repository: UpdatesRepository) : ViewModel() {
     val updates: StateFlow<List<UpdateItem>> = repository.observe()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -27,7 +29,7 @@ class UpdatesViewModel(private val repository: UpdatesRepository) : ViewModel() 
                 } catch (_: Exception) {
                     // Keep the local inbox available while offline; retry on the next interval.
                 }
-                delay(60_000)
+                delay(NOTIFICATION_SYNC_INTERVAL_MILLIS)
             }
         }
     }
