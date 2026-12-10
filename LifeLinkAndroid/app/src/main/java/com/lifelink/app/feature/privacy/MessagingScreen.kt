@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,12 +18,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -157,42 +161,71 @@ private fun ConversationListPane(
     onSelectConversation: (Conversation) -> Unit,
     modifier: Modifier,
 ) {
-    LazyColumn(
-        modifier = modifier,
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item {
-            Text(
-                "Chat with matched donors and requesters. Contact details remain private until shared.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        when {
-            state.conversationsLoading -> item { LifeLinkLoadingIndicator(label = "Loading conversations…") }
-            state.conversationsError != null -> item {
-                ConversationLoadError(state.conversationsError, onRetry = {
-                    onAction(PrivacyAction.LoadConversations)
-                })
-            }
-            state.conversations.isEmpty() -> item {
-                LifeLinkEmptyState(
-                    icon = Icons.AutoMirrored.Filled.Chat,
-                    title = "No conversations yet",
-                    body = "Chats appear when you request chat with a matched participant or receive a contact request.",
-                )
-            }
-            else -> items(state.conversations, key = { it.conversationId }) { conversation ->
-                ConversationRow(
-                    conversation = conversation,
-                    selected = selectedConversationId == conversation.conversationId,
-                    onOpen = { onSelectConversation(conversation) },
-                )
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val query = searchQuery.trim()
+    val filteredConversations = state.conversations.filter { conversation ->
+        query.isBlank() ||
+            conversation.participantName.contains(query, ignoreCase = true) ||
+            conversation.requestId.contains(query, ignoreCase = true)
+    }
+    Column(modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+        Text(
+            "Messages",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+        )
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp).testTag("conversation-search"),
+            placeholder = { Text("Search chats") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+        )
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
+        ) {
+            when {
+                state.conversationsLoading -> item { LifeLinkLoadingIndicator(label = "Loading conversations…") }
+                state.conversationsError != null -> item {
+                    ConversationLoadError(state.conversationsError, onRetry = {
+                        onAction(PrivacyAction.LoadConversations)
+                    })
+                }
+                state.conversations.isEmpty() -> item {
+                    LifeLinkEmptyState(
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        title = "No conversations yet",
+                        body = "Chats appear when you request chat with a matched participant or receive a contact request.",
+                    )
+                }
+                filteredConversations.isEmpty() -> item {
+                    LifeLinkEmptyState(
+                        icon = Icons.AutoMirrored.Filled.Chat,
+                        title = "No matching chats",
+                        body = "Try another name or request reference.",
+                    )
+                }
+                else -> items(filteredConversations, key = { it.conversationId }) { conversation ->
+                    ConversationRow(
+                        conversation = conversation,
+                        selected = selectedConversationId == conversation.conversationId,
+                        onOpen = { onSelectConversation(conversation) },
+                    )
+                }
             }
         }
     }
 }
-
 @Composable
 private fun ConversationLoadError(error: String, onRetry: () -> Unit) {
     Card(
@@ -274,55 +307,66 @@ internal fun formatConversationTimestamp(timestamp: String, now: Date = Date()):
     return SimpleDateFormat(pattern, Locale.getDefault()).format(parsed)
 }
 
-/** Displays a conversation with an initials avatar, request reference, and message recency. */
+/** A compact, full-row chat entry with identity, request context, and recency. */
 @Composable
 private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpen: () -> Unit) {
-    Card(
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClickLabel = "Open chat", onClick = onOpen),
-        colors = CardDefaults.cardColors(
-            containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-    ) {
+    Column {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 72.dp)
+                .clickable(onClickLabel = "Open chat", onClick = onOpen)
+                .padding(vertical = 10.dp, horizontal = 4.dp)
+                .testTag("conversation-row-\${conversation.conversationId}"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Surface(
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(48.dp),
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Chat,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    val initials = conversation.participantName
+                        .trim()
+                        .split(Regex("\\s+"))
+                        .filter { it.isNotBlank() }
+                        .take(2)
+                        .joinToString("") { it.take(1).uppercase(Locale.getDefault()) }
+                        .ifBlank { "LL" }
+                    Text(
+                        initials,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+                        else MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(conversation.participantName, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Request #${conversation.requestId.takeLast(8)}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
+                    conversation.participantName,
+                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
                 )
                 Text(
-                    conversation.lastMessageAt?.let { "Last message · ${formatConversationTimestamp(it)}" } ?: "No messages yet",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Request #\${conversation.requestId.takeLast(8)}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
                 )
             }
-            Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            Text(
+                conversation.lastMessageAt?.let(::formatConversationTimestamp) ?: "New",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
             )
         }
+        androidx.compose.material3.HorizontalDivider(
+            modifier = Modifier.padding(start = 60.dp),
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
     }
 }
