@@ -75,6 +75,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
 
+private const val MIN_PROFILE_NAME_LENGTH = 2
+private const val MAX_PROFILE_NAME_LENGTH = 160
+
 class MainActivity : ComponentActivity() {
     private fun notificationDestination(intent: Intent?): String? {
         val conversationId = intent?.getStringExtra("conversation_id")?.takeIf { it.isNotBlank() }
@@ -204,7 +207,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     val storedName = profile.displayName.orEmpty().trim()
                                     val metadataName = signedInSession.displayName.trim()
-                                        .takeIf { it.length in 2..160 }
+                                        .takeIf { it.length in MIN_PROFILE_NAME_LENGTH..MAX_PROFILE_NAME_LENGTH }
                                     val resolvedName = storedName.takeIf { it.length in 2..160 }
                                         ?: metadataName.orEmpty()
                                     canRequest = profile.canRequest
