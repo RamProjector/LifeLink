@@ -287,7 +287,7 @@ class LifeLinkApplication : Application() {
             ),
             donorRepository = DonorRepositoryImpl(database.donorDao(), api, { ownerId }),
             donorProfileRepository = DonorProfileRepositoryImpl(api),
-            updatesRepository = UpdatesRepository(database.updateDao(), ownerId),
+            updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
             privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
         )
     }
