@@ -50,6 +50,7 @@ data class Conversation(
     val participantName: String = "LifeLink participant",
     val lastMessageAt: String? = null,
     val createdAt: String,
+    val lastMessagePreview: String? = null,
 )
 
 data class ChatMessage(
