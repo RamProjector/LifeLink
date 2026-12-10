@@ -104,7 +104,6 @@ fun MessagingScreen(
                     it.conversationId == selectedConversationId
                 },
                 currentUserId = currentUserId,
-                participantRole = if (selectedConversation.requesterId == currentUserId) "donor" else "requester",
                 onAction = onAction,
                 onClearSelection = { selectedConversationId = null },
                 modifier = Modifier
@@ -224,6 +223,7 @@ private fun ConversationDetailPane(
                 requestId = selectedConversation.requestId,
                 donorId = selectedConversation.donorId,
                 currentUserId = currentUserId,
+                participantRole = if (selectedConversation.requesterId == currentUserId) "donor" else "requester",
                 onAction = onAction,
                 onBack = onClearSelection,
             )
