@@ -26,6 +26,13 @@ object RoleSwitcher {
             UserRole.DONOR -> RoleCapabilities(canRequest = true, canDonate = true)
         }
 
+    /** Show donor opt-in only after a confirmed lookup finds no donor profile. */
+    fun shouldShowDonorCapabilityPrompt(
+        role: UserRole,
+        hasDonorProfile: Boolean,
+        donorProfileResolved: Boolean,
+    ): Boolean = role == UserRole.REQUESTER && donorProfileResolved && !hasDonorProfile
+
     /** Whether the donor workspace should be the landing surface for a role. */
     fun opensDonorWorkspace(role: UserRole): Boolean = role == UserRole.DONOR
 }
