@@ -452,7 +452,11 @@ private fun LazyListScope.conversationMessageItems(
     items(state.messages, key = { it.messageId }) { message ->
         val mine = message.senderId == currentUserId
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            MessageBubble(message, mine)
+            MessageBubble(
+                message,
+                mine,
+                deliveryStatus = if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
+            )
             TextButton(
                 onClick = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                 enabled = chatReady,
@@ -610,7 +614,7 @@ private fun ShareContactCard(
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage, mine: Boolean) {
+private fun MessageBubble(message: ChatMessage, mine: Boolean, deliveryStatus: String? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
             modifier = Modifier.fillMaxWidth(0.82f).widthIn(max = 560.dp).testTag("conversation-message-bubble"),
@@ -626,11 +630,24 @@ private fun MessageBubble(message: ChatMessage, mine: Boolean) {
         ) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(message.body)
-                Text(
-                    formatConversationTimestamp(message.createdAt),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        formatConversationTimestamp(message.createdAt),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    deliveryStatus?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }
