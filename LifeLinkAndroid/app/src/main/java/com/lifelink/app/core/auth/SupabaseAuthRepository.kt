@@ -365,7 +365,7 @@ class SupabaseAuthRepository(
 
     suspend fun resendConfirmation(email: String): Result<Unit> =
         simpleAuthAction {
-            api?.resend(publishableKey, ResendRequest("signup", email))
+            api?.resend(publishableKey, ResendRequest("signup", email), SIGNUP_REDIRECT_URI)
                 ?: error("Supabase URL is not configured")
         }
 
@@ -599,6 +599,7 @@ private interface SupabaseAuthApi {
     suspend fun resend(
         @Header("apikey") publishableKey: String,
         @Body request: ResendRequest,
+        @Query("redirect_to") redirectTo: String? = null,
     ): Response<Unit>
 
     @PUT("auth/v1/user")
