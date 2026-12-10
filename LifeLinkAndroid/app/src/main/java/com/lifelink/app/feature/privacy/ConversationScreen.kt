@@ -184,7 +184,8 @@ private fun ConversationAutoScrollEffect(messages: List<ChatMessage>, listState:
 /**
  * In-app conversation between the requester and donor of one request. Messages
  * are stored server-side and readable only by those two users. Phone and email
- * stay hidden until either participant explicitly shares them.
+ * stay hidden until either participant explicitly shares them. [participantRole]
+ * is resolved by the caller from the authenticated participant's request role.
  */
 @Composable
 fun ConversationScreen(
