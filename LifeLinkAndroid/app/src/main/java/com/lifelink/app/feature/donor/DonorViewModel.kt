@@ -9,6 +9,7 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRepository
 import com.lifelink.app.domain.DonorRequest
+import com.lifelink.app.domain.DonorRequestLocation
 import com.lifelink.app.domain.DonorResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -28,6 +29,8 @@ data class DonorUiState(
     val messageLevel: LifeLinkFeedbackLevel = LifeLinkFeedbackLevel.Info,
     val profileDirty: Boolean = false,
     val requestsRefreshing: Boolean = false,
+    val requestLocationLoadingId: String? = null,
+    val requestLocation: DonorRequestLocation? = null,
 )
 
 sealed interface DonorAction {
@@ -36,6 +39,8 @@ sealed interface DonorAction {
     data class SetLocation(val latitude: Double, val longitude: Double, val precisionMeters: Int) : DonorAction
     data class SetAvailability(val availability: DonorAvailability) : DonorAction
     data class Respond(val requestId: String, val response: DonorResponse) : DonorAction
+    data class ShowRequestLocation(val requestId: String) : DonorAction
+    data object ClearRequestLocation : DonorAction
     data object RefreshRequests : DonorAction
     data object ClearMessage : DonorAction
 }
@@ -101,11 +106,43 @@ class DonorViewModel(
             )
             is DonorAction.SetAvailability -> setAvailability(action.availability)
             is DonorAction.Respond -> respond(action.requestId, action.response)
+            is DonorAction.ShowRequestLocation -> loadRequestLocation(action.requestId)
+            DonorAction.ClearRequestLocation -> _state.value = _state.value.copy(requestLocation = null)
             DonorAction.RefreshRequests -> refreshRequests()
             DonorAction.ClearMessage -> _state.value = _state.value.copy(
                 message = null,
                 messageLevel = LifeLinkFeedbackLevel.Info,
             )
+        }
+    }
+
+    private fun loadRequestLocation(requestId: String) {
+        if (_state.value.requestLocationLoadingId != null) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(
+                requestLocationLoadingId = requestId,
+                requestLocation = null,
+                message = null,
+                messageLevel = LifeLinkFeedbackLevel.Info,
+            )
+            repository.getRequestLocation(requestId)
+                .onSuccess { location ->
+                    _state.value = _state.value.copy(
+                        requestLocationLoadingId = null,
+                        requestLocation = location,
+                    )
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.value = _state.value.copy(
+                        requestLocationLoadingId = null,
+                        message = userFacingError(
+                            error,
+                            "Request location is unavailable. Check your connection and try again.",
+                        ),
+                        messageLevel = LifeLinkFeedbackLevel.Error,
+                    )
+                }
         }
     }
 
