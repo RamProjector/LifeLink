@@ -1690,8 +1690,6 @@ private val settingsSections = listOf(
 @Composable
 private fun SettingsContent(
     role: UserRole,
-    donorProfileExists: Boolean,
-    donorProfileResolved: Boolean,
     accountEmail: String,
     accountDisplayName: String,
     profileSaving: Boolean,
@@ -2349,31 +2347,17 @@ private fun ProfileContent(
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
                     Text(
-                        if (role == UserRole.DONOR) {
-                            "Manage your availability and donor profile."
-                        } else {
-                            "You can request blood and offer to donate to other people. " +
-                                "Your own requests will never appear as donor opportunities."
-                        },
+                        "You can request blood and offer to donate to other people. " +
+                            "Your own requests will never appear as donor opportunities.",
                         color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    if (role == UserRole.DONOR) {
-                        OutlinedButton(
-                            onClick = onOpenDonor,
-                            modifier = Modifier.fillMaxWidth().testTag("open-donor-workspace"),
-                        ) {
-                            Text("Open donor workspace")
-                        }
-                    } else {
-                        // Separate donor-profile flow: opt in to donating after account creation.
-                        Button(
-                            onClick = onBecomeDonor,
-                            modifier = Modifier.fillMaxWidth().testTag("open-become-donor"),
-                        ) { Text("Become a donor") }
-                    }
+                    // Separate donor-profile flow: opt in to donating after account creation.
+                    Button(
+                        onClick = onBecomeDonor,
+                        modifier = Modifier.fillMaxWidth().testTag("open-become-donor"),
+                    ) { Text("Become a donor") }
                 }
             }
-    
         }
         OutlinedButton(
             onClick = onSwitchRole,
