@@ -79,44 +79,44 @@ fun MessagingScreen(
         color = MaterialTheme.colorScheme.background,
     ) {
         if (!useListDetailLayout) {
-        ConversationListPane(
-            state = state,
-            selectedConversationId = null,
-            onAction = onAction,
-            onSelectConversation = { conversation ->
-                onOpenConversation(conversation.requestId, conversation.donorId)
-            },
-            modifier = Modifier.fillMaxSize(),
-        )
-    } else {
-        Row(Modifier.fillMaxSize()) {
             ConversationListPane(
                 state = state,
-                selectedConversationId = selectedConversationId,
+                selectedConversationId = null,
                 onAction = onAction,
-                onSelectConversation = { selectedConversationId = it.conversationId },
-                modifier = Modifier
-                    .width(360.dp)
-                    .fillMaxHeight()
-                    .semantics { paneTitle = "Conversations" }
-                    .testTag("conversation-list-pane"),
-            )
-            androidx.compose.material3.VerticalDivider()
-            ConversationDetailPane(
-                state = state,
-                selectedConversation = state.conversations.firstOrNull {
-                    it.conversationId == selectedConversationId
+                onSelectConversation = { conversation ->
+                    onOpenConversation(conversation.requestId, conversation.donorId)
                 },
-                currentUserId = currentUserId,
-                onAction = onAction,
-                onClearSelection = { selectedConversationId = null },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .semantics { paneTitle = "Conversation details" }
-                    .testTag("conversation-detail-pane"),
+                modifier = Modifier.fillMaxSize(),
             )
-        }
+        } else {
+            Row(Modifier.fillMaxSize()) {
+                ConversationListPane(
+                    state = state,
+                    selectedConversationId = selectedConversationId,
+                    onAction = onAction,
+                    onSelectConversation = { selectedConversationId = it.conversationId },
+                    modifier = Modifier
+                        .width(360.dp)
+                        .fillMaxHeight()
+                        .semantics { paneTitle = "Conversations" }
+                        .testTag("conversation-list-pane"),
+                )
+                androidx.compose.material3.VerticalDivider()
+                ConversationDetailPane(
+                    state = state,
+                    selectedConversation = state.conversations.firstOrNull {
+                        it.conversationId == selectedConversationId
+                    },
+                    currentUserId = currentUserId,
+                    onAction = onAction,
+                    onClearSelection = { selectedConversationId = null },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics { paneTitle = "Conversation details" }
+                        .testTag("conversation-detail-pane"),
+                )
+            }
     }
     }
 }
