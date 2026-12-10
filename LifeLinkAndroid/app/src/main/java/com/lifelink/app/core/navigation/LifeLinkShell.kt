@@ -217,6 +217,7 @@ fun LifeLinkShell(
     var conversationRequestId by rememberSaveable { mutableStateOf("") }
     var conversationDonorId by rememberSaveable { mutableStateOf("") }
     var conversationOpenedFromDonor by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
     val closeConversation = {
         // Restore the exact workspace that opened this conversation. Assign both
         // states explicitly so a stale donor flag cannot leak into requester flows
@@ -243,7 +244,6 @@ fun LifeLinkShell(
             accountUserId.isNotBlank() && !welcomePrefs.getBoolean("seen_$accountUserId", false),
         )
     }
-    var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
     LaunchedEffect(role, accountUserId) {
         // Both roles share the same primary navigation. The role changes the
         // Home and Available Requests content rather than opening a second workspace.
@@ -1504,6 +1504,7 @@ private fun StartContent(
     onGetStarted: () -> Unit,
     onCreateRequest: () -> Unit,
     onOpenActiveRequest: () -> Unit,
+    onOpenDonor: () -> Unit,
 ) {
     Surface(color = androidx.compose.material3.MaterialTheme.colorScheme.background) {
         Column(
@@ -1522,7 +1523,8 @@ private fun StartContent(
                 onGetStarted = onGetStarted,
                 onCreateRequest = onCreateRequest,
                 onOpenActiveRequest = onOpenActiveRequest,
-                    )
+                onOpenDonor = onOpenDonor,
+            )
         }
     }
 }
@@ -1588,6 +1590,7 @@ private fun StartActions(
     onGetStarted: () -> Unit,
     onCreateRequest: () -> Unit,
     onOpenActiveRequest: () -> Unit,
+    onOpenDonor: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (role == UserRole.REQUESTER && hasActiveRequest) {
