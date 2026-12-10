@@ -1458,7 +1458,7 @@ def test_legacy_donor_gps_presence_refreshes_stale_location(pg_url):
     run_scenario(pg_url, scenario)
 
 
-def test_donors_without_fresh_gps_presence_are_hidden_from_the_map(pg_url):
+def test_stale_and_missing_gps_presence_remain_visible_with_stale_labels(pg_url):
     async def scenario(client, current, run_sql):
         stale_donor, never_present = new_user("donor"), new_user("donor")
         await setup_donor(client, current, stale_donor, map_visible=True)
@@ -1470,7 +1470,8 @@ def test_donors_without_fresh_gps_presence_are_hidden_from_the_map(pg_url):
         await run_sql(f"UPDATE donors SET last_presence_at = NULL WHERE id = '{never_present}'")
         current["id"] = new_user("viewer")
         body = (await client.get("/v1/donor-map")).json()
-        assert body["entries"] == [], "stale and never-refreshed donors must both be hidden"
+        assert len(body["entries"]) == 2
+        assert all(entry["is_stale"] for entry in body["entries"])
 
     run_scenario(pg_url, scenario)
 
