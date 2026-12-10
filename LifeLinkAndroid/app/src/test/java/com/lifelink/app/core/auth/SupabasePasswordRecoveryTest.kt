@@ -380,6 +380,7 @@ class SupabasePasswordRecoveryTest {
         store.clear()
     }
 
+    @Suppress("MaxLineLength")
     @Test
     fun signInRestoresPendingPhoneFromSignupMetadataAndRequiresOtp() = runBlocking {
         server.enqueue(
@@ -404,6 +405,7 @@ class SupabasePasswordRecoveryTest {
         assertEquals("password", request.requestUrl?.queryParameter("grant_type"))
     }
 
+    @Suppress("MaxLineLength")
     @Test
     fun legacyAccountWithoutPhoneMetadataDoesNotRequirePhoneOtp() = runBlocking {
         server.enqueue(
