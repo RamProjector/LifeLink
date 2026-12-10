@@ -131,6 +131,7 @@ import com.lifelink.app.feature.privacy.MessagingScreen
 import com.lifelink.app.feature.privacy.PrivacyAction
 import com.lifelink.app.feature.privacy.PrivacyUiState
 import com.lifelink.app.feature.updates.UpdatesScreen
+import com.lifelink.app.feature.updates.UpdatesUiState
 
 private enum class ShellTab(val label: String) {
     HOME("Home"),
@@ -190,8 +191,10 @@ fun LifeLinkShell(
     onRequestPasswordReset: ((String) -> Unit) -> Unit,
     onSignOut: () -> Unit,
     updates: List<UpdateItem>,
+    updatesState: UpdatesUiState = UpdatesUiState(),
     onUpdateRead: (String) -> Unit,
     onMarkAllUpdatesRead: () -> Unit,
+    onRefreshUpdates: () -> Unit = {},
     notificationOpenUpdates: Boolean = false,
     notificationRequestId: String? = null,
     onRequestEmailChange: (String, (String) -> Unit) -> Unit = { _, showMessage ->
@@ -349,6 +352,10 @@ fun LifeLinkShell(
                 },
                 onMarkAllRead = onMarkAllUpdatesRead,
                 onBack = { showNotifications = false },
+                isRefreshing = updatesState.isRefreshing,
+                actionInProgress = updatesState.actionInProgress,
+                errorMessage = updatesState.errorMessage,
+                onRetry = onRefreshUpdates,
             )
         }
         return
