@@ -1,0 +1,59 @@
+# LifeLink conversation screen redesign — 10 December 2026
+
+## Scope
+
+This change improves the existing Android conversation screen in `LifeLinkAndroid/` only. It preserves the current LifeLink request-scoped requester/donor conversation, privacy actions, message API, draft acknowledgement, polling, and server-confirmed send behavior. It does not copy TACResQ emergency-dispatch behavior or alter either project's backend.
+
+## Source comparison: TACResQ as a UI reference
+
+Reviewed the current TACResQ implementation at:
+
+- `app/src/main/java/com/tacresq/app/ui/chat/IncidentChatScreen.kt`
+- `docs/INCIDENT_CHAT.md`
+- `docs/ANDROID_SCREEN_REVIEW.md`
+
+Reusable interaction patterns, not business logic:
+
+1. Back navigation sits at the leading edge of the conversation header; context is next to it and secondary actions remain trailing.
+2. The message history scrolls independently while the composer remains anchored.
+3. Initial history opens at the latest message, but newly arriving messages only move the reader when they were already near the bottom.
+4. Empty, loading, refresh failure, and send failure states are distinct and recoverable.
+5. The composer stays compact; character/diagnostic information should not remain visible during ordinary typing.
+6. Image attachments use Android Photo Picker, a preview, bounded byte reads, private storage, and a durable retry identity. These mechanisms are supported in TACResQ's own architecture and are not portable by copying the UI alone.
+
+TACResQ is a separate emergency-dispatch product. LifeLink keeps its requester/donor relationship, request-scoped conversation, moderation and contact-sharing behavior.
+
+## LifeLink findings before the change
+
+- The back action was placed after the overflow action, contrary to the conventional leading navigation pattern.
+- Every message row rendered a full text button for Save/Remove saved message, adding persistent vertical noise to the history.
+- The list auto-scrolled to the newest item on every message-count change, even when a participant was reading older messages.
+- The composer repeated a field label while the text box was already visually clear from context.
+
+## Implemented changes
+
+- Moved Back to the leading side of the header and retained conversation options at the trailing side.
+- Reduced excess vertical spacing around the header and conversation content.
+- Added modest horizontal/vertical feed padding.
+- Changed message bubbles to consistent rounded shapes with a subtle sender-side corner distinction.
+- Moved save/unsave into an accessible bookmark icon inside the message bubble. The action remains available and retains its existing `PrivacyAction.ToggleSavedMessage` behavior.
+- Changed the composer label to a short placeholder and retained the 2,000-character bound, IME Send action, send progress, retry state, and minimum 48 dp send target.
+- Changed auto-scroll behavior: first populated history opens at the newest message; later arrivals only auto-scroll if the reader is already near the bottom. Reading older messages is not interrupted.
+- Added Compose UI regression coverage for preserving the reader's scroll position and for the accessible save action.
+
+## Attachment boundary — intentionally not represented as complete
+
+LifeLink's inspected message model and API currently persist text bodies (up to 2,000 characters). The inspected repository does not establish a chat attachment table/model, upload/download endpoint, private chat bucket, or conversation-participant storage policy. Supabase Auth/Postgres connectivity alone does not prove Storage is configured.
+
+Therefore this screen change does **not** add a decorative or nonfunctional attachment button. Before enabling chat media, implement and test the entire LifeLink path: private object storage; opaque object keys; authorization based on current conversation participation; server-side media type and size verification; attachment metadata linked to messages; authenticated or short-lived signed downloads; safe retry/idempotency; deletion and retention behavior; and Android picker, preview, upload, retry, and display. Keep SOS/incident media separate from chat media.
+
+## Research basis
+
+- Android Compose edge-to-edge and IME/system-bar handling: https://developer.android.com/develop/ui/compose/system/setup-e2e and https://developer.android.com/develop/ui/compose/system/insets-ui
+- Android Compose accessibility, semantic labels, and 48 dp minimum touch targets: https://developer.android.com/codelabs/jetpack-compose-accessibility
+- Android Photo Picker privacy model for future media support: https://developer.android.com/training/data-storage/shared/photo-picker
+- TACResQ comparative implementation and review (reference only): https://github.com/RamProjector/TACResQ-School-Project/blob/main/app/src/main/java/com/tacresq/app/ui/chat/IncidentChatScreen.kt and https://github.com/RamProjector/TACResQ-School-Project/blob/main/docs/ANDROID_SCREEN_REVIEW.md
+
+## Verification
+
+Required latest-head checks: Android lint, Detekt, Spotless, unit tests, debug build, conversation instrumentation tests, release build, CodeQL, secret scanning, and backend tests (to ensure no accidental backend change). Do not treat a source-level change or an APK compilation alone as proof of physical-device keyboard/inset behavior or TalkBack usability.
