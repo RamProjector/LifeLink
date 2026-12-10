@@ -1766,3 +1766,65 @@ def test_036_fails_closed_when_profile_table_is_missing(pg_url):
             await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_notification_inbox_migrations_are_private_and_allow_multiple_recipients(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            for filename in (
+                "038_user_notifications.sql",
+                "039_user_notifications_recipient_key.sql",
+                "040_user_notifications_service_role_grants.sql",
+            ):
+                await apply(conn, filename)
+
+            assert await conn.fetchval(
+                "SELECT relrowsecurity FROM pg_class "
+                "WHERE oid = 'public.lifelink_user_notifications'::regclass"
+            ) is True
+            assert await conn.fetchval(
+                "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+                "WHERE conrelid = 'public.lifelink_user_notifications'::regclass "
+                "AND contype = 'p'"
+            ) == "PRIMARY KEY (recipient_user_id, id)"
+
+            await conn.execute(
+                "INSERT INTO public.lifelink_user_notifications "
+                "(id, recipient_user_id, event_type, event_key) "
+                "VALUES ($1, $2, $3, $4), ($1, $5, $3, $4)",
+                "message:shared-event",
+                "recipient-a",
+                "message",
+                "shared-event",
+                "recipient-b",
+            )
+            assert await conn.fetchval(
+                "SELECT count(*) FROM public.lifelink_user_notifications "
+                "WHERE id = 'message:shared-event'"
+            ) == 2
+
+            grants = await conn.fetch(
+                "SELECT grantee, privilege_type FROM information_schema.role_table_grants "
+                "WHERE table_schema = 'public' AND table_name = 'lifelink_user_notifications'"
+            )
+            grant_set = {(row["grantee"], row["privilege_type"]) for row in grants}
+            assert not any(grantee in {"anon", "authenticated"} for grantee, _ in grant_set)
+            assert {
+                (grantee, privilege)
+                for grantee, privilege in grant_set
+                if grantee == "service_role"
+            } == {
+                ("service_role", "SELECT"),
+                ("service_role", "INSERT"),
+                ("service_role", "UPDATE"),
+            }
+            assert await conn.fetchval(
+                "SELECT count(*) FROM pg_policies "
+                "WHERE schemaname = 'public' AND tablename = 'lifelink_user_notifications'"
+            ) == 0
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
