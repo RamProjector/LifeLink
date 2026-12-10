@@ -54,6 +54,14 @@ class RoleSwitcherTest {
     }
 
     @Test
+    fun donorCapabilityPromptOnlyAppearsForRequesterWithoutAnActivatedDonorProfile() {
+        assertTrue(RoleSwitcher.shouldShowDonorCapabilityPrompt(UserRole.REQUESTER, false, true))
+        assertFalse(RoleSwitcher.shouldShowDonorCapabilityPrompt(UserRole.REQUESTER, true, true))
+        assertFalse(RoleSwitcher.shouldShowDonorCapabilityPrompt(UserRole.DONOR, false, true))
+        assertFalse(RoleSwitcher.shouldShowDonorCapabilityPrompt(UserRole.REQUESTER, false, false))
+    }
+
+    @Test
     fun onlyDonorRoleOpensTheDonorWorkspace() {
         assertTrue(RoleSwitcher.opensDonorWorkspace(UserRole.DONOR))
         assertFalse(RoleSwitcher.opensDonorWorkspace(UserRole.REQUESTER))
