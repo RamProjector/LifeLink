@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
+private const val HTTP_NOT_FOUND = 404
 
 internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.REQUEST_STATUS -> "Request status updated"
@@ -94,7 +95,7 @@ class UpdatesRepository(
         api?.let { client ->
             val response = client.markNotificationRead(id)
             // A 404 can be a legacy local-only FCM item created before the durable inbox existed.
-            if (!response.isSuccessful && response.code() != 404) {
+            if (!response.isSuccessful && response.code() != HTTP_NOT_FOUND) {
                 throw IOException("Notification read state could not be synchronized (${response.code()}).")
             }
         }
