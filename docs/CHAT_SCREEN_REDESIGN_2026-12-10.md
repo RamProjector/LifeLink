@@ -41,6 +41,17 @@ TACResQ is a separate emergency-dispatch product. LifeLink keeps its requester/d
 - Changed auto-scroll behavior: first populated history opens at the newest message; later arrivals only auto-scroll if the reader is already near the bottom. Reading older messages is not interrupted.
 - Added Compose UI regression coverage for preserving the reader's scroll position and for the accessible save action.
 
+## Messenger inbox improvements
+
+The top-level Messages inbox was also simplified into a more familiar messenger list:
+
+- Replaced the explanatory paragraph and separate elevated cards with a compact “Messages” heading, local search field, and flat full-row conversation entries.
+- Search filters the already-loaded participant name and request reference; it does not make extra network requests or change backend behavior.
+- Replaced the generic chat glyph with participant initials, retained the request reference as secondary context, and moved last-message recency to the trailing edge.
+- Added a distinct no-results state and a clear-search affordance.
+- Did not add unread badges, read receipts, typing indicators, or message previews: the inspected LifeLink conversation model exposes participant/request identity and last-message time, but not unread/read/typing state or a last-message body. Showing those states without source data would be misleading.
+- Added an instrumentation test that filters the inbox and opens the selected request-scoped conversation.
+
 ## Attachment boundary — intentionally not represented as complete
 
 LifeLink's inspected message model and API currently persist text bodies (up to 2,000 characters). The inspected repository does not establish a chat attachment table/model, upload/download endpoint, private chat bucket, or conversation-participant storage policy. Supabase Auth/Postgres connectivity alone does not prove Storage is configured.
@@ -52,8 +63,11 @@ Therefore this screen change does **not** add a decorative or nonfunctional atta
 - Android Compose edge-to-edge and IME/system-bar handling: https://developer.android.com/develop/ui/compose/system/setup-e2e and https://developer.android.com/develop/ui/compose/system/insets-ui
 - Android Compose accessibility, semantic labels, and 48 dp minimum touch targets: https://developer.android.com/codelabs/jetpack-compose-accessibility
 - Android Photo Picker privacy model for future media support: https://developer.android.com/training/data-storage/shared/photo-picker
+- Android's messaging progression guide: https://developer.android.com/social-and-messaging/guides/communication/basic-better-best (offline support, explicit sending/failed feedback, and staged messaging capability growth)
+- Compose lazy-list performance guidance: https://developer.android.com/develop/ui/compose/performance/bestpractices (stable item keys and efficient list composition)
+- Compose semantics and live-region guidance: https://developer.android.com/develop/ui/compose/accessibility/semantics
 - TACResQ comparative implementation and review (reference only): https://github.com/RamProjector/TACResQ-School-Project/blob/main/app/src/main/java/com/tacresq/app/ui/chat/IncidentChatScreen.kt and https://github.com/RamProjector/TACResQ-School-Project/blob/main/docs/ANDROID_SCREEN_REVIEW.md
 
 ## Verification
 
-Required latest-head checks: Android lint, Detekt, Spotless, unit tests, debug build, conversation instrumentation tests, release build, CodeQL, secret scanning, and backend tests (to ensure no accidental backend change). Do not treat a source-level change or an APK compilation alone as proof of physical-device keyboard/inset behavior or TalkBack usability.
+Required latest-head checks: Android lint, Detekt, Spotless, unit tests, debug build, inbox and conversation instrumentation tests, release build, CodeQL, secret scanning, and backend tests (to ensure no accidental backend change). Do not treat a source-level change or an APK compilation alone as proof of physical-device keyboard/inset behavior or TalkBack usability.
