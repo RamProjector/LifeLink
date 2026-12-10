@@ -114,6 +114,36 @@ class EmergencyRequestViewModelTest {
     }
 
     @Test
+    fun opening_request_shows_retryable_error_when_status_refresh_fails() = runTest {
+        val repository = FakeRepository().apply {
+            activeRequestFailure = java.io.IOException("offline")
+        }
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.OpenRequest("request-offline"))
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.submission is SubmissionState.Error)
+        assertTrue(!viewModel.uiState.value.statusRefreshing)
+    }
+
+    @Test
+    fun opening_missing_request_reports_unavailable_not_network_failure() = runTest {
+        val repository = FakeRepository()
+        val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        advanceUntilIdle()
+
+        viewModel.onAction(EmergencyRequestAction.OpenRequest("request-missing"))
+        advanceUntilIdle()
+
+        assertEquals(
+            SubmissionState.Error("This request is no longer available."),
+            viewModel.uiState.value.submission,
+        )
+    }
+
+    @Test
     fun requester_location_source_is_included_in_api_payload() {
         val request = EmergencyRequestRequest.from(
             EmergencyRequestDraft(
