@@ -352,9 +352,7 @@ fun LifeLinkShell(
                 },
                 onMarkAllRead = onMarkAllUpdatesRead,
                 onBack = { showNotifications = false },
-                isRefreshing = updatesState.isRefreshing,
-                actionInProgress = updatesState.actionInProgress,
-                errorMessage = updatesState.errorMessage,
+                state = updatesState,
                 onRetry = onRefreshUpdates,
             )
         }
