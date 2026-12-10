@@ -54,6 +54,7 @@ import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeStore
 import com.lifelink.app.data.remote.ProfileRequest
 import com.lifelink.app.domain.UpdateType
+import com.lifelink.app.feature.auth.AccountProfileCompletionScreen
 import com.lifelink.app.feature.auth.AuthScreen
 import com.lifelink.app.feature.auth.AuthState
 import com.lifelink.app.feature.auth.AuthViewModel
@@ -134,6 +135,8 @@ class MainActivity : ComponentActivity() {
                         onSignUp = authViewModel::signUp,
                         onPasswordReset = authViewModel::requestPasswordReset,
                         onResendConfirmation = authViewModel::resendConfirmation,
+                        onStartPhoneVerification = authViewModel::sendPhoneVerification,
+                        onVerifyPhone = authViewModel::verifyPhone,
                         onUpdatePassword = authViewModel::updatePassword,
                     )
                     return@LifeLinkTheme
@@ -184,7 +187,7 @@ class MainActivity : ComponentActivity() {
                             .onSuccess { response ->
                                 if (response.isSuccessful) {
                                     response.body()?.let { profile ->
-                                        displayName = profile.displayName.orEmpty()
+                                        displayName = profile.displayName.orEmpty().ifBlank { signedInSession.displayName }
                                         canRequest = profile.canRequest
                                         canDonate = profile.canDonate
                                         // canDonate is a capability flag, not proof that a donor
@@ -192,6 +195,22 @@ class MainActivity : ComponentActivity() {
                                         // when switching back to requester mode.
                                         role = if (profile.role.equals("donor", ignoreCase = true)) UserRole.DONOR else UserRole.REQUESTER
                                         roleStore.save(accountUserId, role!!)
+                                        if (profile.displayName.isNullOrBlank() && signedInSession.displayName.isNotBlank()) {
+                                            roleSyncScope.launch {
+                                                profileWriteMutex.withLock {
+                                                    runCatching {
+                                                        api.upsertProfile(
+                                                            ProfileRequest(
+                                                                profile.role,
+                                                                signedInSession.displayName,
+                                                                canRequest = profile.canRequest,
+                                                                canDonate = profile.canDonate,
+                                                            ),
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 } else if (response.code() == 404) {
                                     // A newly authenticated account starts in requester mode,
@@ -201,11 +220,17 @@ class MainActivity : ComponentActivity() {
                                     canRequest = true
                                     canDonate = false
                                     roleStore.save(accountUserId, UserRole.REQUESTER)
+                                    displayName = signedInSession.displayName
                                     roleSyncScope.launch {
                                         profileWriteMutex.withLock {
                                             runCatching {
                                                 api.upsertProfile(
-                                                    ProfileRequest("requester", canRequest = true, canDonate = false),
+                                                    ProfileRequest(
+                                                        "requester",
+                                                        signedInSession.displayName.takeIf { it.isNotBlank() },
+                                                        canRequest = true,
+                                                        canDonate = false,
+                                                    ),
                                                 )
                                             }
                                         }
@@ -237,6 +262,42 @@ class MainActivity : ComponentActivity() {
                             Button(onClick = authViewModel::signOut) { Text("Sign out") }
                         }
                     }
+                    return@LifeLinkTheme
+                }
+                if (displayName.isBlank()) {
+                    AccountProfileCompletionScreen(
+                        saving = profileSaving,
+                        message = profileMessage,
+                        onSave = { updatedName ->
+                            roleSyncScope.launch {
+                                profileSaving = true
+                                profileMessage = null
+                                val response = profileWriteMutex.withLock {
+                                    runCatching {
+                                        account.api.upsertProfile(
+                                            ProfileRequest(
+                                                role?.name?.lowercase() ?: "requester",
+                                                updatedName.trim(),
+                                                canRequest = canRequest,
+                                                canDonate = canDonate,
+                                            ),
+                                        )
+                                    }
+                                }
+                                response.onSuccess { saved ->
+                                    if (saved.isSuccessful) {
+                                        displayName = saved.body()?.displayName.orEmpty().ifBlank { updatedName.trim() }
+                                    } else {
+                                        profileMessage = "Your profile could not be saved (${saved.code()}). Please retry."
+                                    }
+                                }.onFailure { error ->
+                                    if (error is CancellationException) throw error
+                                    profileMessage = error.message ?: "Your profile could not be saved. Check your connection and retry."
+                                }
+                                profileSaving = false
+                            }
+                        },
+                    )
                     return@LifeLinkTheme
                 }
                 val accountModels: AccountViewModelStore = viewModel(key = "account-models-$accountUserId")
