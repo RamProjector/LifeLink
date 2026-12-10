@@ -272,7 +272,8 @@ fun AuthScreen(
                             "Verify your mobile number before continuing. LifeLink will not mark it verified " +
                                 "until the SMS code is accepted."
                         } else if (createAccount) {
-                            "Enter your name, email, and mobile number. You must verify both email and phone before using LifeLink."
+                            "Enter your name, email, and mobile number. " +
+                                "Verify both email and phone before using LifeLink."
                         } else {
                             "Use the email and password associated with your LifeLink account."
                         },
