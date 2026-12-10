@@ -124,13 +124,13 @@ def test_self_registered_donor_is_matchable_by_default(monkeypatch):
     assert match.explanation.score_breakdown["verification"] == 0
 
 
-def test_stale_donor_location_is_not_used_for_matching(monkeypatch):
+def test_stale_donor_location_does_not_remove_explicit_availability(monkeypatch):
     monkeypatch.setenv("LIFELINK_DONOR_LOCATION_MAX_AGE_MINUTES", "60")
     stale = _donor(verified=True).model_copy(
         update={"availability_updated_at": datetime.now(UTC) - timedelta(hours=2)}
     )
 
-    assert score_donor(_request(), stale, datetime.now(UTC)) is None
+    assert score_donor(_request(), stale, datetime.now(UTC)) is not None
 
 
 def test_strict_mode_excludes_unverified_donors(monkeypatch):
