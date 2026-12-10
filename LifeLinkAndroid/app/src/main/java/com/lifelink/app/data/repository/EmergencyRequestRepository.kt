@@ -164,15 +164,23 @@ private class EmergencyRequestObservationRepositoryImpl(
     override suspend fun refreshActiveRequest(requestId: String): ActiveRequestSnapshot? = withContext(Dispatchers.IO) {
         try {
             val response = api.getEmergencyRequest(requestId)
-            if (!response.isSuccessful) return@withContext null
-            val body = response.body() ?: return@withContext null
+            if (!response.isSuccessful) {
+                // A missing request is a legitimate absence; every other HTTP failure
+                // must remain distinguishable from "not found" for the UI.
+                if (response.code() == 404) return@withContext null
+                throw IOException("Request status could not be refreshed (${response.code()}).")
+            }
+            val body = response.body()
+                ?: throw IOException("Request status returned an empty response.")
             val snapshot = body.toSnapshot()
             activeRequestDao.upsert(snapshot.toEntity(requireRequesterId()))
             snapshot
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
-            null
+        } catch (error: IOException) {
+            throw error
+        } catch (error: Exception) {
+            throw IOException("Request status could not be refreshed. Check your connection and try again.", error)
         }
     }
 
