@@ -306,7 +306,7 @@ class MainActivity : ComponentActivity() {
                         ) {
                             if (roleLoadError == null) {
                                 AnimatedLifeLinkIcon()
-                                Text("Loading your profile\\u2026")
+                                Text("Loading your profile\u2026")
                             } else {
                                 Text(roleLoadError.orEmpty())
                                 Button(onClick = { roleAttempt++ }) { Text("Retry") }
