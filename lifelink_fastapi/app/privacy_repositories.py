@@ -660,9 +660,22 @@ class SqlAlchemyPrivacyStore:
         body = payload.body.strip()
         if not body:
             raise ValueError("Message body cannot be empty")
+        message_id = f"msg_{payload.idempotency_key}" if payload.idempotency_key else f"msg_{uuid4().hex}"
+        if payload.idempotency_key:
+            existing = await self.session.scalar(select(Message).where(Message.id == message_id))
+            if existing is not None:
+                if (
+                    existing.conversation_id != conversation.id
+                    or existing.sender_id != sender_id
+                    or existing.body != body
+                ):
+                    raise ValueError("This idempotency key was already used for a different message")
+                # A retried POST returns the original persisted message without
+                # creating a second audit event or changing conversation ordering.
+                return existing
         now = datetime.now(UTC)
         message = Message(
-            id=f"msg_{uuid4().hex}",
+            id=message_id,
             conversation_id=conversation.id,
             sender_id=sender_id,
             body=body,
