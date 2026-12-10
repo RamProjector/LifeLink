@@ -600,7 +600,6 @@ private fun MessageComposer(
             value = draft,
             onValueChange = onDraftChange,
             enabled = enabled,
-            modifier = Modifier.weight(1f),
             placeholder = { Text("Write a message…") },
             maxLines = 4,
             minLines = 1,
