@@ -70,7 +70,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun donorMapVisibility(): Result<DonorMapVisibility?> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.getDonorMapVisibility(donorId())
                 if (response.code() == HTTP_NOT_FOUND) return@runCatchingCancellable null
                 check(response.isSuccessful) { "Map visibility could not be loaded (${response.code()})." }
@@ -89,7 +89,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         exactLocationSharingEnabled: Boolean,
     ): Result<DonorMapVisibility> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response =
                     api.setDonorMapVisibility(
                         donorId(),
@@ -108,7 +108,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun activateLocationShare(requestId: String, donorId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.activateLocationShare(requestId, donorId)
                 check(response.isSuccessful) { "Exact location sharing could not be activated (${response.code()})." }
             }
@@ -116,7 +116,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun revokeLocationShare(requestId: String, donorId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.revokeLocationShare(requestId, donorId)
                 check(response.isSuccessful) { "Exact location sharing could not be revoked (${response.code()})." }
             }
@@ -124,7 +124,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun matchedDonorLocation(requestId: String, donorId: String): Result<MatchedDonorLocation> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.matchedDonorLocation(requestId, donorId)
                 check(response.isSuccessful) { "Donor location could not be loaded (${response.code()})." }
                 val body = checkNotNull(response.body()) { "The server returned an empty location response." }
@@ -145,7 +145,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun openConversation(requestId: String, donorId: String): Result<Conversation> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.openConversation(requestId, donorId)
                 check(response.isSuccessful) { "Conversation could not be opened (${response.code()})." }
                 val body = checkNotNull(response.body()) { "The server returned an empty conversation." }
@@ -163,7 +163,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun conversations(): Result<List<Conversation>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.listConversations()
                 check(response.isSuccessful) { "Conversations could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
@@ -182,7 +182,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun messages(conversationId: String): Result<List<ChatMessage>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.listMessages(conversationId)
                 check(response.isSuccessful) { "Messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
@@ -197,7 +197,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         idempotencyKey: String,
     ): Result<ChatMessage> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey))
                 check(response.isSuccessful) { "Message could not be sent (${response.code()})." }
                 val sent = checkNotNull(response.body()) { "The server returned an empty message." }
@@ -207,7 +207,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun savedMessages(conversationId: String): Result<List<ChatMessage>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.listSavedMessages(conversationId)
                 check(response.isSuccessful) { "Saved messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
@@ -218,7 +218,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun saveMessage(conversationId: String, messageId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.saveMessage(conversationId, messageId)
                 check(response.isSuccessful) { "Message could not be saved (${response.code()})." }
             }
@@ -226,7 +226,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun unsaveMessage(conversationId: String, messageId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.unsaveMessage(conversationId, messageId)
                 check(response.isSuccessful) { "Message could not be removed from saved messages (${response.code()})." }
             }
@@ -234,7 +234,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun contactShares(conversationId: String): Result<List<ContactShare>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.listContactShares(conversationId)
                 check(response.isSuccessful) { "Contact shares could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
@@ -245,7 +245,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun shareContact(conversationId: String, field: String, value: String): Result<ContactShare> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.shareContactDetails(conversationId, ContactShareRequest(field, value.trim()))
                 check(response.isSuccessful) { "Contact details could not be shared (${response.code()})." }
                 val share = checkNotNull(response.body()) { "The server returned an empty contact share." }
@@ -258,7 +258,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
     // return 403 for a donor.
     override suspend fun reportParticipant(conversationId: String, reason: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.reportConversation(conversationId, ConversationModerationRequest(reason.trim()))
                 check(response.isSuccessful) { "Report could not be submitted (${response.code()})." }
             }
@@ -266,7 +266,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
 
     override suspend fun blockParticipant(conversationId: String): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val response = api.blockConversation(conversationId, ConversationModerationRequest())
                 check(response.isSuccessful) { "Block could not be submitted (${response.code()})." }
             }
