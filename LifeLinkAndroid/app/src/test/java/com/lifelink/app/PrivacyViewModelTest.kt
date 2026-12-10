@@ -471,6 +471,28 @@ class PrivacyViewModelTest {
         assertEquals(listOf("chat-old" to "Hello"), repository.sends)
     }
 
+    /** Retries the same draft with the same key so an uncertain first POST cannot duplicate it. */
+    @Test
+    fun failed_send_retry_reuses_the_same_idempotency_key() = runTest {
+        viewModel.openConversation("request-old", "donor-old")
+        advanceUntilIdle()
+        repository.sendFailure = IllegalStateException("network unavailable")
+
+        viewModel.onAction(PrivacyAction.SendMessage("Hello"))
+        advanceUntilIdle()
+        val firstKey = repository.sendKeys.single()
+        assertTrue(viewModel.state.value.messageSendFailed)
+
+        repository.sendFailure = null
+        viewModel.onAction(PrivacyAction.SendMessage("Hello"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(firstKey, firstKey), repository.sendKeys)
+        assertFalse(viewModel.state.value.messageSendFailed)
+        assertNull(viewModel.state.value.pendingMessageIdempotencyKey)
+        assertEquals("Hello", viewModel.state.value.lastSentMessage?.body)
+    }
+
     /** Publishes the server-confirmed message so the composer clears only after success. */
     @Test
     fun successful_send_exposes_the_confirmed_message() = runTest {
@@ -622,6 +644,7 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val savedReads = mutableListOf<String>()
     val savedWrites = mutableListOf<Pair<String, String>>()
     val sends = mutableListOf<Pair<String, String>>()
+    val sendKeys = mutableListOf<String>()
     val shares = mutableListOf<Triple<String, String, String>>()
     var map: suspend () -> Result<DonorMap> = { error("Unexpected map request") }
     var location: suspend (String, String) -> Result<MatchedDonorLocation> = { _, _ ->
@@ -668,8 +691,9 @@ private class ConversationRepositoryFake : PrivacyRepository {
     }
 
     /** Records the destination and body, then returns a synthetic message for that conversation. */
-    override suspend fun sendMessage(conversationId: String, body: String): Result<ChatMessage> {
+    override suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): Result<ChatMessage> {
         sends += conversationId to body
+        sendKeys += idempotencyKey
         sendGate?.let { return it.await() }
         sendFailure?.let { return Result.failure(it) }
         return Result.success(chatMessage(conversationId).copy(body = body))

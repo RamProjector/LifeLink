@@ -88,7 +88,7 @@ interface PrivacyRepository {
 
     suspend fun messages(conversationId: String): Result<List<ChatMessage>>
 
-    suspend fun sendMessage(conversationId: String, body: String): Result<ChatMessage>
+    suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): Result<ChatMessage>
 
     suspend fun savedMessages(conversationId: String): Result<List<ChatMessage>>
 

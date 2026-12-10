@@ -342,12 +342,23 @@ fun ConversationScreen(
                     Text("Try again")
                 }
             } else {
+                if (state.messageSendFailed) {
+                    Text(
+                        "Message not sent. Tap Retry to safely try again.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 MessageComposer(
                     draft = draft,
                     sending = state.sending,
+                    sendFailed = state.messageSendFailed,
                     enabled = chatReady,
                     onDraftChange = {
                         if (it.length <= MAX_MESSAGE_LENGTH) {
+                            if (state.messageSendFailed && it != state.pendingMessageBody) {
+                                onAction(PrivacyAction.ClearMessage)
+                            }
                             draft = it
                             draftRevision += 1
                         }
@@ -521,6 +532,7 @@ private fun SavedMessagesCard(messages: List<ChatMessage>) {
 private fun MessageComposer(
     draft: String,
     sending: Boolean,
+    sendFailed: Boolean,
     enabled: Boolean,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -550,9 +562,10 @@ private fun MessageComposer(
             } else {
                 Icon(
                     Icons.AutoMirrored.Filled.Send,
-                    contentDescription = "Send message",
+                    contentDescription = if (sendFailed) "Retry message" else "Send message",
                     modifier = Modifier.size(18.dp),
                 )
+                if (sendFailed) Text("Retry")
             }
         }
     }

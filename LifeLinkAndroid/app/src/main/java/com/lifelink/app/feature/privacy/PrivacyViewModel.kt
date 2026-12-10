@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 data class PrivacyUiState(
     val map: DonorMap? = null,
@@ -39,6 +40,9 @@ data class PrivacyUiState(
     val contactShares: List<ContactShare> = emptyList(),
     val chatLoading: Boolean = false,
     val sending: Boolean = false,
+    val pendingMessageIdempotencyKey: String? = null,
+    val pendingMessageBody: String? = null,
+    val messageSendFailed: Boolean = false,
     val lastSentMessage: ChatMessage? = null,
     val lastSharedContact: ContactShare? = null,
     val sharingContact: Boolean = false,
@@ -107,7 +111,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             is PrivacyAction.LoadMatchedLocation -> loadMatchedLocation(action.requestId, action.donorId)
             is PrivacyAction.ActivateLocationShare -> activateShare(action.requestId, action.donorId)
             is PrivacyAction.RevokeLocationShare -> revokeShare(action.requestId, action.donorId)
-            PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null)
+            PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null, messageSendFailed = false)
             is PrivacyAction.OpenConversation,
             PrivacyAction.RefreshConversation,
             PrivacyAction.LoadConversations,
@@ -348,6 +352,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     contactShares = emptyList(),
                     conversationRefreshError = null,
                     lastSentMessage = null,
+                    pendingMessageIdempotencyKey = null,
+                    pendingMessageBody = null,
+                    messageSendFailed = false,
                     lastSharedContact = null,
                     sharingContact = false,
                     sending = false,
@@ -430,21 +437,42 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         val conversationId = current.conversationId ?: return
         if (body.isBlank() || current.sending) return
         val generation = conversationGeneration
+        // Reuse the same key when retrying the same draft after an uncertain
+        // network result. A changed draft receives a fresh key.
+        val idempotencyKey = current.pendingMessageIdempotencyKey
+            ?.takeIf { current.pendingMessageBody == body }
+            ?: UUID.randomUUID().toString().replace("-", "")
         // Reserve the send synchronously so two actions in the same UI frame
         // cannot enqueue duplicate POST requests before the coroutine starts.
-        _state.value = current.copy(sending = true, message = null, lastSentMessage = null)
+        _state.value = current.copy(
+            sending = true,
+            message = null,
+            lastSentMessage = null,
+            pendingMessageIdempotencyKey = idempotencyKey,
+            pendingMessageBody = body,
+            messageSendFailed = false,
+        )
         viewModelScope.launch {
             repository
-                .sendMessage(conversationId, body)
+                .sendMessage(conversationId, body, idempotencyKey)
                 .onSuccess { sentMessage ->
                     if (generation != conversationGeneration) return@onSuccess
-                    _state.value = _state.value.copy(sending = false, lastSentMessage = sentMessage)
+                    _state.value = _state.value.copy(
+                        sending = false,
+                        lastSentMessage = sentMessage,
+                        pendingMessageIdempotencyKey = null,
+                        pendingMessageBody = null,
+                        messageSendFailed = false,
+                    )
                     refreshConversation(conversationId, generation)
                 }.onFailure { error ->
                     if (generation != conversationGeneration) return@onFailure
                     _state.value = _state.value.copy(
                         sending = false,
                         lastSentMessage = null,
+                        pendingMessageIdempotencyKey = idempotencyKey,
+                        pendingMessageBody = body,
+                        messageSendFailed = true,
                         message = userFacingError(error, "Message could not be sent."),
                     )
                 }

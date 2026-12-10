@@ -174,10 +174,14 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
             }
         }
 
-    override suspend fun sendMessage(conversationId: String, body: String): Result<ChatMessage> =
+    override suspend fun sendMessage(
+        conversationId: String,
+        body: String,
+        idempotencyKey: String,
+    ): Result<ChatMessage> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val response = api.sendMessage(conversationId, MessageRequest(body.trim()))
+                val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey))
                 check(response.isSuccessful) { "Message could not be sent (${response.code()})." }
                 val sent = checkNotNull(response.body()) { "The server returned an empty message." }
                 ChatMessage(sent.messageId, sent.conversationId, sent.senderId, sent.body, sent.createdAt)
