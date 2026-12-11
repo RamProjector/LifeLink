@@ -214,7 +214,7 @@ fun DonorRequestMapScreen(
                         },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Open in Available Requests")
+                        Text("Review request")
                     }
                 }
             }
