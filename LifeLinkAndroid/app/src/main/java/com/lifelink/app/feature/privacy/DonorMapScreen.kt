@@ -31,13 +31,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,25 +42,23 @@ import com.lifelink.app.core.location.LocalMapLibreStyleJson
 import com.lifelink.app.core.location.MapLibreMapCallbacks
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
 import com.lifelink.app.domain.DiscoveredDonor
+import kotlinx.coroutines.delay
 
 /**
  * Requester map: one separate marker per donor whose live, request-scoped
  * location share is authorized by the server. No approximate donor areas,
  * clustering, heatmaps, or public donor-directory data are used here.
  */
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun DonorMapScreen(
     state: PrivacyUiState,
     onAction: (PrivacyAction) -> Unit,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)? = null,
     eligibleDonors: List<DiscoveredDonor> = emptyList(),
     onRequestChat: ((DiscoveredDonor) -> Unit)? = null,
     centerLatitude: Double? = null,
     centerLongitude: Double? = null,
-    showCloseButton: Boolean = true,
-    embeddedInShell: Boolean = false,
-    onOpenNotifications: () -> Unit = {},
-    onOpenProfile: () -> Unit = {},
     requestId: String? = null,
 ) {
     val donorIds = remember(eligibleDonors) { eligibleDonors.map { it.donorId } }
@@ -130,15 +125,14 @@ fun DonorMapScreen(
 
         Row(
             Modifier.align(Alignment.TopCenter)
-                .then(if (embeddedInShell) Modifier else Modifier.padding(top = 24.dp))
                 .fillMaxWidth()
                 .widthIn(max = 1_120.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (showCloseButton) {
-                IconButton(onClick = onBack) {
+            onBack?.let { back ->
+                IconButton(onClick = back) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                 }
             }
@@ -211,9 +205,13 @@ fun DonorMapScreen(
                         if (state.matchedDonorPinsError != null) "Donor locations unavailable" else "No shared donor locations",
                         fontWeight = FontWeight.SemiBold,
                     )
+                    val emptyStateMessage = state.matchedDonorPinsError
+                        ?: (
+                            "Donors appear here only while they share their location for this request. " +
+                                "You can still review eligible donors from Requests."
+                            )
                     Text(
-                        state.matchedDonorPinsError
-                            ?: "Donors appear here only while they share their location for this request. You can still review eligible donors from Requests.",
+                        emptyStateMessage,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
