@@ -29,6 +29,7 @@ import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
+import com.lifelink.app.data.remote.SupabaseConversationRealtimeDataSource
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
 import com.lifelink.app.data.repository.EmergencyRequestRepositoryImpl
@@ -61,6 +62,7 @@ class LifeLinkApplication : Application() {
     )
     lateinit var authRepository: SupabaseAuthRepository
         private set
+    private var conversationRealtimeSource: SupabaseConversationRealtimeDataSource? = null
 
     private val accountData = AccountDataCoordinator { authRepository.session.value?.userId }
     private var startedActivityCount = 0
@@ -230,6 +232,12 @@ class LifeLinkApplication : Application() {
                 }
             },
         )
+        if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
+            conversationRealtimeSource = SupabaseConversationRealtimeDataSource(
+                session = authRepository.session,
+                applicationScope = applicationScope,
+            )
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedActivityCount += 1
@@ -289,7 +297,7 @@ class LifeLinkApplication : Application() {
             donorRepository = DonorRepositoryImpl(database.donorDao(), api, { ownerId }),
             donorProfileRepository = DonorProfileRepositoryImpl(api),
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
-            privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
+            privacyRepository = PrivacyRepositoryImpl(api, { ownerId }, conversationRealtimeSource),
             chatOutboxRepository = ChatOutboxRepository(ownerId, database.chatOutboxDao(), WorkManager.getInstance(this)),
         )
     }
