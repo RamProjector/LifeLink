@@ -46,13 +46,17 @@ Unit tests cover valid fixes, geographic bounds, non-finite values, missing/inva
 
 The settings-resolution callback remains a separate preflight step, so the UI can offer the system resolution dialog when the device reports a resolvable settings problem. Permission-denied and settings-disabled behavior still requires manual device acceptance because runtime permission and settings state are established outside the pure location-result classifier.
 
-## Donor map privacy boundary
+## Donor map privacy boundary — superseded design and current behavior
 
-The matching response exposes distance and travel time but not donor coordinates. The requester flow now offers an optional map summary that draws the request location and anonymous five-kilometer and ten-kilometer distance bands. It shows donor counts per band, while the donor list remains the only place where a requester can review and select a donor. This preserves the geographic value of GPS without allowing a requester to infer an individual donor's home, workplace, or exact position.
+The earlier distance-band map described below was a historical design and is no longer the requester-map behavior.
 
-The map intentionally does not place one marker per donor. A future map expansion should retain an anonymity threshold and avoid exposing names, exact coordinates, or precision that could be combined across repeated searches to triangulate a donor.
+- Ordinary donor-match responses still expose distance and travel time, not donor coordinates.
+- The requester map now obtains one independent donor pin per eligible donor only through the request-scoped matched-donor location endpoint while an active share authorizes that exact request/donor pair.
+- The current requester map does not use the legacy public approximate-area endpoint, donor profile coordinates, clustering, heatmaps, or grouped markers. Each pin opens the shared donor-review screen.
+- The donor map is a separate role-specific map of eligible active requests. It uses verified facility coordinates only and never substitutes the requester's private GPS coordinates.
+- No always-on/background donor GPS is used. The requester map revalidates shared donor locations periodically; this polling path is not a verified Supabase Realtime delivery mechanism.
 
-For donors, location should remain an explicit profile action rather than continuous tracking. A donor's saved location should have a visible freshness timestamp and an option to clear it. Matching should treat an old location as unavailable or lower-confidence instead of implying that the donor is currently nearby.
+The legacy `GET /v1/donor-map` API still exists as a separate approximate-area contract. Its per-donor entries are not aggregated density and must not be described as an anonymity guarantee. The current requester map does not consume it.
 
 ## Validation boundary
 
