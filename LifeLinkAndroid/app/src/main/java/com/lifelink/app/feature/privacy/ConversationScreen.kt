@@ -92,7 +92,6 @@ private fun ConversationRealtimeEffect(
             try {
                 onAction(PrivacyAction.StartConversationRealtime(conversationId))
                 onAction(PrivacyAction.RefreshTyping(conversationId))
-                onAction(PrivacyAction.RefreshConversation)
                 var reconciliationTick = 0
                 while (true) {
                     delay(30_000)
