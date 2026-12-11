@@ -6,11 +6,11 @@
 
 ## Why this redesign is needed
 
-The current shell has five primary destinations — Home, Requests, Donors, Chats, and Settings. Compact windows use a labelled bottom navigation bar with a visually emphasized, center-docked Donors destination; wider windows use a labelled navigation rail. The donor map is a first-class discovery destination, not a GPS or emergency action. Keep labels and selected-state semantics consistent across both navigation layouts.
+The current shell has five primary destinations — Home, Requests, Donors, Chats, and Settings. Compact windows use a labelled bottom navigation bar with a visually emphasized, center-docked Donors destination; wider windows use a labelled navigation rail. The map is a first-class role-specific destination, not a GPS or emergency action. Requester map content must not expose donor locations; donor map content is limited to eligible request destinations. Keep labels and selected-state semantics consistent across both navigation layouts.
 
-The donor map has important protections already: its documented intent is to show opt-in, approximate donor areas, not donor identities or exact coordinates; visibility and exact-location sharing are separate controls. The screen also includes filter, privacy, refresh, loading, error, and empty states. These should be retained and tested, not removed for a cleaner screenshot. The map center can come from a saved request coordinate pair, an approximate donor area, or the default fallback region; the UI must state which context is active and must never imply that the fallback is the user's current location.
+The previous role-specific request map is no longer an approved product behavior. Requesters must never see donor pins, approximate donor-area markers, donor-density indicators, or donor-location overlays. The donor map is a request-discovery map: it may show only eligible request destinations that the signed-in donor is authorized to view. Request pins must be backed by the actual request record and an authorized location response. A donor's own location is not a map marker. Visibility and request-scoped location sharing remain separate privacy controls, but neither authorizes public donor-location display.
 
-The map is not equivalent to TACResQ's GPS map. TACResQ's centered “GPS Map” is for a confirmed incident / device location and explicitly distinguishes a one-time device fix from uploaded or continuous tracking. LifeLink's current map is a **donor-area discovery map**. Do not label it “GPS” or imply that it locates the current user unless a fresh location fix is actually obtained, permission is granted, and the UI says what is local versus shared.
+The map is not equivalent to TACResQ's GPS map. TACResQ's centered “GPS Map” is for a confirmed incident / device location and explicitly distinguishes a one-time device fix from uploaded or continuous tracking. LifeLink's maps are role-specific: the requester map must not display donor locations; the donor map displays eligible request destinations only. Do not label either map “GPS” or imply that it locates the current user unless a fresh location fix is actually obtained, permission is granted, and the UI says what is local versus shared.
 
 ## Evidence base and design constraints
 
@@ -66,7 +66,7 @@ These are design and engineering references, not a claim that LifeLink is certif
 
 ### Phase 2 — Donor map and location trust
 
-- [x] Separate **map center**, **device location**, **donor approximate areas**, and **exact-location share** in state and wording. Never infer one from another. The Android map header now identifies a saved request center, an approximate donor-area center, or a neutral fallback.
+- [x] Separate **map center**, **device location**, **donor approximate areas**, and **exact-location share** in state and wording. Never infer one from another. The Android map header now identifies a saved request center, an neutral map fallback, or a neutral fallback.
 - [x] Do not display a default city center as if it were the user's current location. The default fallback is explicitly labelled “General map view · not your current location.”
 - [x] Treat a saved request location as a complete latitude/longitude pair; never combine one coordinate with a fallback coordinate.
 - [ ] Provide a just-in-time “Locate me” action only if a real device-location flow is implemented; explain the purpose before permission, request the minimum scope, and handle approximate-only, denied, permanently denied, location-services-off, stale, timeout, and unavailable states.
@@ -200,9 +200,9 @@ This addendum records a source-level review of the current Android map implement
 
 ### Confirmed implementation details
 
-- The Android donor map receives DonorMapArea records with approximate latitude/longitude, a radius, availability, blood type, and freshness metadata. The client displays a marker per returned area and a textual list alternative.
-- The PostgreSQL privacy repository filters donor-map records by explicit map opt-in, donor availability, profile visibility, and a recent non-null presence timestamp. It omits donor IDs from the map entry model.
-- The map endpoint requires an authenticated principal and returns approximate_only=true; exact-location data is represented separately in the Android domain model.
+- The legacy Android requester map receives DonorMapArea records with approximate latitude/longitude, radius, availability, blood type, and freshness metadata. This donor-location map behavior is deprecated and must be removed from requester-facing UI; do not display these records as pins, lists, heatmaps, or other location cues.
+- The legacy PostgreSQL donor-map query filters records by opt-in and availability, but those filters do not make donor locations appropriate for requester map display. Removing donor-location map display is a product privacy requirement, not a claim that approximate coordinates are sufficiently anonymous.
+- The legacy donor-map endpoint may remain temporarily for backward compatibility, but its results must not be rendered in the requester map. Plan its deprecation only after confirming all clients and server dependencies. Exact request-location endpoints remain separately authorized and must never be repurposed to disclose donor coordinates.
 - The Android manifest declares coarse and fine location but does not declare background location. This is consistent with LifeLink's documented foreground, one-shot location model; do not add background tracking without a separate, justified product requirement.
 - The shared shell currently selects a bottom navigation bar or navigation rail using a calculated window-width class. It uses the app's Material 3 theme tokens and explicit navigation labels.
 
@@ -211,7 +211,7 @@ This addendum records a source-level review of the current Android map implement
 1. **Per-donor approximate entries are still individual map records.** The server currently loops through eligible donors and emits one coordinate pair per donor. Omitting IDs and rounding coordinates does not make those records an aggregate. Repeated or overlapping pins, refreshes, and changes in availability can reveal sparse-area presence or density. The endpoint docstring's statement that it does not return individual pins to unmatched users is stronger than what the implementation demonstrates: the response is per-donor approximate entries for any authenticated caller, not a matched-only cohort. Before public release, decide whether the product needs aggregated cells, a minimum cohort threshold, broad density bands, and/or query-rate limits. Preserve utility for low-density communities; do not invent an arbitrary threshold without privacy and product review.
 2. **The 0.01-degree coordinate lattice is not a uniform metric grid.** Latitude and longitude degrees have different ground distances, and longitude distance changes with latitude. MAP_GRID_METERS is used as a radius floor, but the rounded coordinate lattice does not itself guarantee a minimum 1 km privacy radius worldwide. Treat the displayed radius as a conservative claim only after validating the actual geometry and rounding behavior at supported latitudes. Prefer a metric/geodesic cell strategy or a privacy-reviewed coarsening method with tests at multiple latitudes.
 3. **Map-center context is now explicitly initial-state wording.** The donor-map header uses “Map opens near…” for saved-request and approximate-area centers, and labels the neutral fallback as “General map view · not your current location.” The label intentionally does not follow subsequent panning.
-4. **Map-center selection and camera handoff now have regression coverage.** Pure policy tests cover complete and partial request coordinates, invalid/non-finite/out-of-range values, donor-area fallback, and neutral fallback. `DonorMapCameraIntegrationTest` renders the native MapLibre view and reads its camera target to verify the latitude/longitude passed to the map. CI must still execute this instrumentation test on the latest head before this behavior is considered verified.
+4. **Map-center selection and camera handoff now have regression coverage.** Pure policy tests cover complete and partial request coordinates, invalid/non-finite/out-of-range values, neutral map fallback, and neutral fallback. `DonorMapCameraIntegrationTest` renders the native MapLibre view and reads its camera target to verify the latitude/longitude passed to the map. CI must still execute this instrumentation test on the latest head before this behavior is considered verified.
 5. **Freshness and map privacy are separate safeguards.** The repository query excludes stale donor presence, and the client shows freshness age. Continue to test the exact boundary, UTC handling, clock skew, stale cached responses, and visibility revocation. Do not let a stale client cache make an opted-out donor appear visible after refresh failure or account switching.
 6. **Navigation is adaptive but still hand-assembled.** The current shell uses WindowSizeClass.calculateFromSize and manually switches NavigationBar / NavigationRail. The app currently declares material3-window-size-class but not the Material 3 Adaptive navigation-suite artifact. Android's current guidance recommends NavigationSuiteScaffold for window-size and posture changes. Evaluate adding the adaptive dependency and migrating against the existing role-aware navigation and tests; do not replace it blindly or regress the five visible destinations. Include compact/medium/expanded widths, tabletop posture, split-screen resizing, and fold/unfold in acceptance.
 7. **Large-screen adaptation should go beyond a rail.** Evaluate canonical list-detail / supporting-pane layouts for donor results, active requests, and conversations on expanded windows. Keep a single-pane flow on compact devices, preserve navigation/back-stack continuity on resize and fold/unfold, and do not show sensitive details in a second pane without the same authorization checks.
@@ -237,3 +237,28 @@ This addendum records a source-level review of the current Android map implement
 - **Safe to continue:** map-center policy and native camera integration coverage are implemented; navigation semantics and adaptive-layout evaluation; map/list accessibility; stale-cache and refresh-state tests. Latest CI execution remains the acceptance gate.
 - **Needs privacy/product decision before implementation:** per-donor marker aggregation, minimum cohort suppression, density display, and the precise geographic coarsening guarantee.
 - **Not verified in this review:** physical-device behavior, TalkBack / Switch Access, live production database policies, deployed API configuration, legal sufficiency of the privacy notice, and CI for the latest PR head.
+
+
+## Privacy-first map policy (supersedes earlier donor-area discovery guidance)
+
+This policy is authoritative for all current map work. Any older section in this roadmap or another implementation prompt that asks for anonymous approximate donor pins, donor-area markers, donor density, or a donor-discovery overlay is obsolete.
+
+### Requester map
+- Never render donor coordinates, approximate donor-area pins, donor density, heatmaps, clusters, or donor location lists.
+- Never convert a donor profile's stored latitude/longitude into a requester-visible marker.
+- The requester may see their own submitted request location and request-related map context, subject to the request's current state and their authorization.
+- Donor review is a separate request-scoped information flow. It must not silently add donor coordinates to the map. Any location-sharing feature must remain explicitly authorized, consent-based, and separate from donor discovery.
+
+### Donor map
+- Render request destinations only, and only for requests currently present in that donor's eligible inbox.
+- Each pin must be keyed by the stable request ID and show information from that exact request when selected.
+- Request coordinates must come from the authorized request-location endpoint; never infer them from a facility name, area label, donor profile, or approximate donor location.
+- Do not eagerly fetch all exact request coordinates. Resolve a location only through the approved request-selection flow, and show a request in a list/preview when its coordinates are not yet available.
+- Remove pins and selected location state immediately when a request becomes ineligible, is declined/withdrawn/cancelled, or disappears from the authoritative inbox.
+- The map drawer contains request summaries only; it must not become a donor directory.
+
+### Removal and migration
+- Remove requester-facing UI use of `DonorMapArea` and `MapLibrePrivacySafeDonorMap` marker rendering.
+- Do not claim that omitting donor IDs or rounding coordinates makes per-donor map records anonymous.
+- Keep legacy endpoint/schema deletion separate from UI removal. Before deleting backend contracts or database objects, search all clients, tests, jobs, and deployed consumers; prefer a staged deprecation and do not perform destructive production changes without approval.
+- Add regression tests asserting that requester maps render zero donor-location markers and that donor maps can render only eligible request pins.
