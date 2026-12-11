@@ -89,7 +89,11 @@ fun DonorMapScreen(
     }
     BackHandler(enabled = selectedDonorId != null) { selectedDonorId = null }
 
-    val pins = state.matchedDonorPins.filter { pin -> eligibleDonors.any { it.donorId == pin.donorId } }
+    val pins = if (state.matchedDonorPinsRequestId == requestId) {
+        state.matchedDonorPins.filter { pin -> eligibleDonors.any { it.donorId == pin.donorId } }
+    } else {
+        emptyList()
+    }
     val validCenter = centerLatitude != null && centerLongitude != null &&
         centerLatitude.isFinite() && centerLongitude.isFinite() &&
         centerLatitude in -90.0..90.0 && centerLongitude in -180.0..180.0
