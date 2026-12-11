@@ -86,6 +86,7 @@ class ChatAttachmentRepositoryImpl(
         ).getOrThrow()
     }
 
+    @Suppress("ReturnCount") // Early Result failures keep each image-validation boundary explicit.
     private fun prepareImage(uri: Uri): Result<PreparedChatImage> {
         val sourceMime = runCatching {
             context.contentResolver.getType(uri)?.substringBefore(';')?.lowercase()
@@ -115,6 +116,7 @@ class ChatAttachmentRepositoryImpl(
         )
     }
 
+    @Suppress("ReturnCount") // Each failure path closes the response and cleans up its uploaded object.
     private suspend fun uploadToStorage(
         prepared: PreparedChatImage,
         storagePath: String,
