@@ -1686,7 +1686,9 @@ private fun SettingsContent(
         onBecomeDonor = onBecomeDonor,
         onSignOut = onSignOut,
     )
-    BackHandler(enabled = !expandedLayout && section != null) { section = null }
+    // A settings subsection is a nested destination on every window size.
+    // Keep both the visible back affordance and Android system back consistent.
+    BackHandler(enabled = section != null) { section = null }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         SettingsHeader(section, expandedLayout)
@@ -1773,15 +1775,29 @@ private fun SettingsSectionBody(
     if (!expandedLayout && section == null) {
         SettingsSectionList(onSectionSelected)
     } else {
-        if (!expandedLayout) {
+        if (section != null) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to settings")
+                IconButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("settings-back"),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to all settings",
+                    )
                 }
-                Text("All settings", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    "All settings",
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.clickable(onClick = onBack),
+                )
             }
         }
         SettingsSectionContent(section ?: SettingsSection.ACCOUNT, bindings)
