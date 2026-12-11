@@ -3,9 +3,11 @@ package com.lifelink.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -75,6 +77,7 @@ class DonorMapPrivacyUiTest {
             travelMinutes = 12,
             score = 0.92,
         )
+        val secondDonor = donor.copy(donorId = "donor-2", displayName = "Bea Donor")
         val pin = MatchedDonorMapPin(
             donorId = donor.donorId,
             displayName = donor.displayName,
@@ -83,6 +86,10 @@ class DonorMapPrivacyUiTest {
             latitude = 11.25,
             longitude = 125.01,
         )
+        val secondPin = pin.copy(
+            donorId = secondDonor.donorId,
+            displayName = secondDonor.displayName,
+        )
         var requestedDonorId: String? = null
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
@@ -90,12 +97,12 @@ class DonorMapPrivacyUiTest {
                     CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
                         DonorMapScreen(
                             state = PrivacyUiState(
-                                matchedDonorPins = listOf(pin),
+                                matchedDonorPins = listOf(pin, secondPin),
                                 matchedDonorPinsRequestId = "request-1",
                             ),
                             onAction = {},
                             onBack = {},
-                            eligibleDonors = listOf(donor),
+                            eligibleDonors = listOf(donor, secondDonor),
                             onRequestChat = { requestedDonorId = it.donorId },
                             centerLatitude = pin.latitude,
                             centerLongitude = pin.longitude,
@@ -106,9 +113,11 @@ class DonorMapPrivacyUiTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("Donor locations").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("Donor map rendered").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput {
+            click(Offset(center.x + 32f, center.y))
+        }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Donor review").fetchSemanticsNodes().isNotEmpty()
         }
@@ -117,6 +126,14 @@ class DonorMapPrivacyUiTest {
         composeRule.onAllNodesWithTag("matched-donor-message").assertCountEquals(1)
         composeRule.onNodeWithTag("matched-donor-message").performClick()
         composeRule.runOnIdle { assertEquals("donor-1", requestedDonorId) }
+        composeRule.onNodeWithText("Back to map").performClick()
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput {
+            click(Offset(center.x - 32f, center.y))
+        }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Donor review").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Bea Donor").assertIsDisplayed()
         composeRule.onNodeWithText("Back to map").performClick()
         composeRule.onNodeWithText("Donor locations").assertIsDisplayed()
     }
