@@ -99,6 +99,21 @@ class DonorViewModelTest {
     }
 
     @Test
+    fun manual_pin_is_not_reported_as_a_gps_capture() = runTest {
+        val repository = FakeDonorRepository(
+            persisted = MutableStateFlow(readyDonorProfile()),
+        )
+        val viewModel = DonorViewModel(repository, enablePolling = false)
+
+        viewModel.onAction(DonorAction.SetLocation(14.6466, 121.0437, 10_000, source = "manual_pin"))
+
+        assertEquals(14.6466, viewModel.state.value.profile.latitude!!, 0.000001)
+        assertEquals(121.0437, viewModel.state.value.profile.longitude!!, 0.000001)
+        assertTrue(viewModel.state.value.message!!.contains("Manual location selected"))
+        assertTrue(viewModel.state.value.profileDirty)
+    }
+
+    @Test
     fun show_request_location_updates_state_only_after_repository_success() = runTest {
         val expected = DonorRequestLocation(
             requestId = "req-1",

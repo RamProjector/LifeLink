@@ -373,7 +373,7 @@ class EmergencyRequestViewModelTest {
     }
 
     @Test
-    fun nearby_facilities_are_sorted_and_selected_facility_is_marked_as_map_data() = runTest {
+    fun nearest_facility_is_suggested_without_overwriting_requester_location() = runTest {
         val repository = FakeRepository().apply {
             nearbyFacilities = listOf(
                 NearbyFacility("far", "Far Hospital", "hospital", 14.62, 121.04, 8.2),
@@ -381,20 +381,34 @@ class EmergencyRequestViewModelTest {
             )
         }
         val viewModel = EmergencyRequestViewModel(repository, enablePolling = false)
+        viewModel.onAction(
+            EmergencyRequestAction.SetGpsLocation(
+                14.60,
+                121.04,
+                45,
+                source = RequestLocationSource.GPS,
+            ),
+        )
+        advanceUntilIdle()
         viewModel.onAction(EmergencyRequestAction.LoadNearbyFacilities(14.60, 121.04))
         advanceUntilIdle()
 
         assertEquals(listOf("near", "far"), viewModel.uiState.value.nearbyFacilities.map { it.id })
+        assertEquals("near", viewModel.uiState.value.draft.facility?.id)
+        assertEquals(14.60, viewModel.uiState.value.draft.requesterLatitude!!, 0.000001)
+        assertEquals(121.04, viewModel.uiState.value.draft.requesterLongitude!!, 0.000001)
+        assertEquals(RequestLocationSource.GPS, viewModel.uiState.value.draft.locationSource)
+        assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
+
         viewModel.onAction(
             EmergencyRequestAction.SelectNearbyFacility(
-                viewModel.uiState.value.nearbyFacilities.first(),
+                viewModel.uiState.value.nearbyFacilities.last(),
             ),
         )
-        assertEquals("near", viewModel.uiState.value.draft.facility?.id)
-        assertEquals(14.61, viewModel.uiState.value.draft.requesterLatitude!!, 0.000001)
+        assertEquals("far", viewModel.uiState.value.draft.facility?.id)
+        assertEquals(14.60, viewModel.uiState.value.draft.requesterLatitude!!, 0.000001)
         assertEquals(121.04, viewModel.uiState.value.draft.requesterLongitude!!, 0.000001)
-        assertEquals(RequestLocationSource.FACILITY, viewModel.uiState.value.draft.locationSource)
-        assertTrue(viewModel.uiState.value.draft.facility?.verified == false)
+        assertEquals(RequestLocationSource.GPS, viewModel.uiState.value.draft.locationSource)
     }
 
     @Test
