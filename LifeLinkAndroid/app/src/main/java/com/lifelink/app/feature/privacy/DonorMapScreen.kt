@@ -89,23 +89,36 @@ fun DonorMapScreen(
     val validCenter = centerLatitude != null && centerLongitude != null &&
         centerLatitude.isFinite() && centerLongitude.isFinite() &&
         centerLatitude in -90.0..90.0 && centerLongitude in -180.0..180.0
-    val latitude = if (validCenter) centerLatitude!! else pins.firstOrNull()?.latitude ?: 0.0
-    val longitude = if (validCenter) centerLongitude!! else pins.firstOrNull()?.longitude ?: 0.0
+    val latitude = if (validCenter) centerLatitude!! else pins.firstOrNull()?.latitude
+    val longitude = if (validCenter) centerLongitude!! else pins.firstOrNull()?.longitude
     val mapStyleJson = LocalMapLibreStyleJson.current
 
     Box(Modifier.fillMaxSize().testTag("requester-donor-map")) {
-        MapLibrePrivacySafeDonorMap(
-            latitude = latitude,
-            longitude = longitude,
-            areas = emptyList(),
-            matchedDonorPins = pins,
-            modifier = Modifier.fillMaxSize(),
-            fullScreen = true,
-            callbacks = MapLibreMapCallbacks(
-                onMatchedDonorSelected = { pin -> selectedDonorId = pin.donorId },
-            ),
-            styleJson = mapStyleJson,
-        )
+        if (latitude != null && longitude != null) {
+            MapLibrePrivacySafeDonorMap(
+                latitude = latitude,
+                longitude = longitude,
+                areas = emptyList(),
+                matchedDonorPins = pins,
+                modifier = Modifier.fillMaxSize(),
+                fullScreen = true,
+                callbacks = MapLibreMapCallbacks(
+                    onMatchedDonorSelected = { pin -> selectedDonorId = pin.donorId },
+                ),
+                styleJson = mapStyleJson,
+            )
+        } else {
+            Surface(
+                Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+            ) {
+                Text(
+                    "A request location is needed to position this map.",
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
 
         Row(
             Modifier.align(Alignment.TopCenter)
