@@ -691,6 +691,65 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.conversationRefreshError)
     }
 
+    @Test
+    fun repeated_refresh_triggers_coalesce_into_one_follow_up_read() = runTest {
+        viewModel.openConversation("request-old", "donor-old")
+        advanceUntilIdle()
+
+        val firstRead = CompletableDeferred<Result<List<ChatMessage>>>()
+        var gatedReads = 0
+        repository.messageRead = {
+            gatedReads += 1
+            if (gatedReads == 1) firstRead.await() else Result.success(
+                listOf(chatMessage("chat-old").copy(messageId = "follow-up", body = "Latest")),
+            )
+        }
+
+        viewModel.onAction(PrivacyAction.RefreshConversation)
+        runCurrent()
+        viewModel.onAction(PrivacyAction.RefreshConversation)
+        runCurrent()
+
+        assertEquals(2, repository.messageReads.size)
+        firstRead.complete(Result.success(listOf(chatMessage("chat-old").copy(messageId = "first", body = "First"))))
+        advanceUntilIdle()
+
+        assertEquals(3, repository.messageReads.size)
+        assertEquals("follow-up", viewModel.state.value.messages.single().messageId)
+    }
+
+    @Test
+    fun opening_another_conversation_cancels_the_previous_slow_refresh() = runTest {
+        viewModel.openConversation("request-old", "donor-old")
+        advanceUntilIdle()
+
+        val oldRead = CompletableDeferred<Result<List<ChatMessage>>>()
+        var oldReadCancelled = false
+        repository.messageRead = { conversationId ->
+            if (conversationId == "chat-old") {
+                try {
+                    oldRead.await()
+                } finally {
+                    oldReadCancelled = true
+                }
+            } else {
+                Result.success(listOf(chatMessage("chat-new")))
+            }
+        }
+        viewModel.onAction(PrivacyAction.RefreshConversation)
+        runCurrent()
+
+        repository.open = { requestId, donorId ->
+            Result.success(conversation("chat-new", requestId, donorId))
+        }
+        viewModel.openConversation("request-new", "donor-new")
+        advanceUntilIdle()
+
+        assertTrue(oldReadCancelled)
+        assertEquals("chat-new", viewModel.state.value.conversationId)
+        assertEquals(listOf("chat-new"), viewModel.state.value.messages.map { it.conversationId })
+    }
+
     /** Refreshes a visible conversation so messages sent by the other participant appear without reopening chat. */
     @Test
     fun refresh_action_reloads_current_conversation_messages_and_contact_shares() = runTest {
@@ -755,6 +814,9 @@ private class ConversationRepositoryFake : PrivacyRepository {
         Result.success(DonorMapVisibility(mapVisible = visible, exactLocationSharingEnabled = exact))
     }
     var loadedMessages = listOf(chatMessage("chat-old"))
+    var messageRead: suspend (String) -> Result<List<ChatMessage>> = {
+        if (failHistory) Result.failure(IllegalStateException("History unavailable")) else Result.success(loadedMessages)
+    }
     var loadedShares = listOf(contactShare("chat-old"))
     var loadedSavedMessages = emptyList<ChatMessage>()
     var failHistory = false
@@ -778,7 +840,7 @@ private class ConversationRepositoryFake : PrivacyRepository {
     /** Records the history lookup and returns seeded messages or the configured failure. */
     override suspend fun messages(conversationId: String): Result<List<ChatMessage>> {
         messageReads += conversationId
-        return if (failHistory) Result.failure(IllegalStateException("History unavailable")) else Result.success(loadedMessages)
+        return messageRead(conversationId)
     }
 
     override suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> {
