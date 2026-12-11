@@ -2,6 +2,7 @@ package com.lifelink.app.feature.privacy
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.ui.platform.LocalContext
@@ -341,7 +342,7 @@ fun ConversationScreen(
 ) {
     var draft by remember { mutableStateOf("") }
     val context = LocalContext.current
-    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
     }
     var isTypingLocally by remember { mutableStateOf(false) }
@@ -541,7 +542,9 @@ fun ConversationScreen(
                         ),
                         actions = MessageComposerActions(
                             onPickAttachment = {
-                                attachmentPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                                attachmentPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
                             },
                             onDraftChange = {
                                 if (it.length <= MAX_MESSAGE_LENGTH) {
