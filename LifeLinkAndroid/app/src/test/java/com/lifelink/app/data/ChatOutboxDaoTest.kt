@@ -54,6 +54,20 @@ class ChatOutboxDaoTest {
     }
 
     @Test
+    fun account_resume_detects_only_queued_or_interrupted_messages() = runBlocking {
+        val dao = database.chatOutboxDao()
+        dao.insert(message(owner = "alice", id = "queued"))
+        dao.insert(message(owner = "alice", id = "sending").copy(status = ChatOutboxStatus.SENDING))
+        dao.insert(message(owner = "alice", id = "failed").copy(status = ChatOutboxStatus.FAILED))
+        dao.insert(message(owner = "bob", id = "other-account"))
+
+        assertTrue(dao.hasPendingForOwner("alice"))
+        assertTrue(dao.hasPendingForOwner("bob"))
+        dao.clearAll("alice")
+        assertFalse(dao.hasPendingForOwner("alice"))
+    }
+
+    @Test
     fun queued_message_is_retained_until_acknowledged_and_confirmed_in_history() = runBlocking {
         val dao = database.chatOutboxDao()
         dao.insert(message(owner = "alice", id = "local-1"))

@@ -135,6 +135,12 @@ interface ChatOutboxDao {
     @Query("SELECT COUNT(*) FROM chat_outbox WHERE ownerId = :ownerId")
     suspend fun countForOwner(ownerId: String): Int
 
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM chat_outbox WHERE ownerId = :ownerId " +
+            "AND status IN ('QUEUED', 'SENDING'))",
+    )
+    suspend fun hasPendingForOwner(ownerId: String): Boolean
+
     @Query("DELETE FROM chat_outbox WHERE ownerId = :ownerId")
     suspend fun clearAll(ownerId: String)
 }
@@ -175,6 +181,15 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
 
     suspend fun confirmRemoteMessage(localId: String, serverMessageId: String) {
         dao.deleteAfterServerConfirmation(ownerId, localId, serverMessageId)
+    }
+
+    /**
+     * Re-enqueue durable work when this account becomes active again (including
+     * after process recreation or a worker stopped by an account switch).
+     * The worker recovers interrupted SENDING rows before draining the queue.
+     */
+    suspend fun resumePending() {
+        if (dao.hasPendingForOwner(ownerId)) schedule()
     }
 
     private fun schedule() {

@@ -177,6 +177,9 @@ class MainActivity : ComponentActivity() {
                 // and desync the UI from the server.
                 var roleSwitchInFlight by remember(accountUserId) { mutableStateOf(false) }
                 val account = remember(accountUserId) { app.accountContainer(accountUserId) }
+                LaunchedEffect(accountUserId) {
+                    account.chatOutboxRepository.resumePending()
+                }
                 // Serializes profile writes so a role switch cannot be overtaken by an
                 // in-flight write and leave the server on the wrong role.
                 val profileWriteMutex = remember(accountUserId) { Mutex() }
