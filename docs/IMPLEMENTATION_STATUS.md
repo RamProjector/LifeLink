@@ -4,6 +4,19 @@
 **Repository:** `RamProjector/LifeLink`  
 **Source of live-state confirmation:** repository verification plus user confirmation in the project chat.
 
+## Verified production updates — 2026-12-11
+
+This dated section supersedes older statements below where they conflict with the latest live checks.
+
+- Supabase migration ledger now records 042 (conversation read states), 043 (typing states), 045 (FCM delivery retry schedule), and 044 (conversation attachment metadata). The ledger records both 045 and 044 as applied.
+- The live attachment metadata table and `messages.attachment_id` exist. The metadata table has RLS enabled and no direct client grants; the Edge Function uses its server-side privileged context only after participant authorization.
+- The live `lifelink-chat-attachments` Storage bucket is private, limited to 10,485,760 bytes, and accepts only JPEG, PNG, and WebP. Supabase-managed `storage.objects` RLS remains enabled; no application policies or ownership changes were added to that table.
+- Supabase Edge Function `lifelink-chat-attachments` is ACTIVE, version 2, with JWT verification enabled. It creates signed upload URLs, issues 90-second signed download URLs, and restricts cleanup to unregistered objects owned by the requesting participant.
+- Render API deployment for commit `022b460` is live. Its deployment completed successfully and repeated `GET /health` checks returned HTTP 200. That commit contains the mobile FCM transient-retry worker and the backend signed-URL verification path; later attachment hardening commits changed Android and the Edge Function, not the Render API.
+- Migration 045 adds leased, bounded FCM retry scheduling with exponential backoff and jitter. FCM provider acceptance still does not prove that Android displayed the notification or played the chat channel sound; device-level delivery remains unverified.
+- The first automatic CI run exposed two backend test failures caused by an outdated test mock signature and obsolete expectations for Storage-table policies. Those test expectations were corrected in subsequent commits; a fresh successful result has not yet been confirmed. Backend lint passed. Android Spotless passed, but Detekt stopped the Android quality gate with 12 weighted issues before unit tests ran. Do not claim the comprehensive Chat 6 validation gate passed.
+- No authenticated real-device attachment transfer or notification/ringtone test has been performed. Keep those as explicit validation items after the remaining Chat 6 implementation is complete.
+
 ## Confirmed deployment state
 
 The repository currently contains Supabase SQL migrations 001 through 036. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–036 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
