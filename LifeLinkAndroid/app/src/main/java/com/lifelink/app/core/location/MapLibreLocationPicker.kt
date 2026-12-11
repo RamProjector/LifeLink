@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lifelink.app.domain.DonorMapArea
+import com.lifelink.app.domain.DonorRequestMapPin
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
@@ -71,7 +72,7 @@ internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view
  * Optional observation hooks for a privacy-safe donor map. Tile callbacks expose
  * operation categories only; tile coordinates and source identifiers stay private.
  */
-data class MapLibreMapCallbacks(val onAreaSelected: (DonorMapArea) -> Unit = {}, val onTileAction: (TileOperation) -> Unit = {})
+data class MapLibreMapCallbacks(val onAreaSelected: (DonorMapArea) -> Unit = {}, val onRequestSelected: (DonorRequestMapPin) -> Unit = {}, val onTileAction: (TileOperation) -> Unit = {})
 
 /**
  * Supplies a deterministic local MapLibre style to previews and instrumentation tests.
@@ -367,6 +368,7 @@ fun MapLibrePrivacySafeDonorMap(
     latitude: Double,
     longitude: Double,
     areas: List<DonorMapArea> = emptyList(),
+    requestPins: List<DonorRequestMapPin> = emptyList(),
     modifier: Modifier = Modifier,
     fullScreen: Boolean = false,
     callbacks: MapLibreMapCallbacks = MapLibreMapCallbacks(),
@@ -374,10 +376,13 @@ fun MapLibrePrivacySafeDonorMap(
 ) {
     val context = LocalContext.current
     val latestOnAreaSelected by rememberUpdatedState(callbacks.onAreaSelected)
+    val latestOnRequestSelected by rememberUpdatedState(callbacks.onRequestSelected)
     val latestOnTileAction = rememberUpdatedState(callbacks.onTileAction)
     val markerAreas = remember { mutableMapOf<Long, DonorMapArea>() }
+    val markerRequests = remember { mutableMapOf<Long, DonorRequestMapPin>() }
     val onMarkerClick: (Marker) -> Boolean = { marker ->
         markerAreas[marker.id]?.let(latestOnAreaSelected)
+        markerRequests[marker.id]?.let(latestOnRequestSelected)
         true
     }
     val center = remember(latitude, longitude) { LatLng(latitude, longitude) }
@@ -390,6 +395,7 @@ fun MapLibrePrivacySafeDonorMap(
     var appliedRecenterRequest by remember { mutableStateOf(-1) }
     var appliedCenter by remember { mutableStateOf<LatLng?>(null) }
     var appliedAreas by remember { mutableStateOf<List<DonorMapArea>?>(null) }
+    var appliedRequestPins by remember { mutableStateOf<List<DonorRequestMapPin>?>(null) }
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
         MapView(context).also { it.onCreate(null) }
@@ -475,8 +481,13 @@ fun MapLibrePrivacySafeDonorMap(
                             map.cameraPosition = CameraPosition.Builder().target(center).zoom(12.0).build()
                             appliedCenter = center
                             appliedRecenterRequest = recenterRequest
-                            addAreaMarkers(map, areas, markerAreas)
-                            appliedAreas = areas.toList()
+                            if (requestPins.isNotEmpty()) {
+                                addRequestMarkers(map, requestPins, markerRequests)
+                                appliedRequestPins = requestPins.toList()
+                            } else {
+                                addAreaMarkers(map, areas, markerAreas)
+                                appliedAreas = areas.toList()
+                            }
                             map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
                         }
                     }
@@ -506,9 +517,13 @@ fun MapLibrePrivacySafeDonorMap(
                         retryRequest = 0
                     }
                     if (!styleReady) return@getMapAsync
-                    if (appliedAreas != areas) {
-                        // Update annotations in place. Reloading the whole style for a
-                        // blood-type/availability filter needlessly reloads map tiles.
+                    if (requestPins.isNotEmpty() || appliedRequestPins != null) {
+                        if (appliedRequestPins != requestPins) {
+                            addRequestMarkers(map, requestPins, markerRequests)
+                            appliedRequestPins = requestPins.toList()
+                            map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
+                        }
+                    } else if (appliedAreas != areas) {
                         addAreaMarkers(map, areas, markerAreas)
                         appliedAreas = areas.toList()
                         map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
