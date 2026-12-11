@@ -110,12 +110,51 @@ class DonorViewModelTest {
         val repository = FakeDonorRepository(
             persisted = MutableStateFlow(DonorProfile()),
             requestLocation = expected,
+            initialRequests = listOf(donorRequest("req-1")),
         )
         val viewModel = DonorViewModel(repository, enablePolling = false)
 
         viewModel.onAction(DonorAction.ShowRequestLocation("req-1"))
 
         assertEquals(expected, viewModel.state.value.requestLocation)
+        assertEquals(null, viewModel.state.value.requestLocationLoadingId)
+    }
+
+    @Test
+    fun inbox_removal_clears_an_already_loaded_exact_request_location() = runTest {
+        val location = DonorRequestLocation("req-1", 11.2433, 125.0, 100, "gps")
+        val repository = FakeDonorRepository(
+            persisted = MutableStateFlow(DonorProfile()),
+            requestLocation = location,
+            initialRequests = listOf(donorRequest("req-1")),
+        )
+        val viewModel = DonorViewModel(repository, enablePolling = false)
+
+        viewModel.onAction(DonorAction.ShowRequestLocation("req-1"))
+        assertEquals(location, viewModel.state.value.requestLocation)
+
+        repository.requests.value = emptyList()
+
+        assertEquals(null, viewModel.state.value.requestLocation)
+        assertEquals(null, viewModel.state.value.requestLocationLoadingId)
+    }
+
+    @Test
+    fun declining_a_request_clears_its_exact_location_immediately() = runTest {
+        val location = DonorRequestLocation("req-1", 11.2433, 125.0, 100, "gps")
+        val repository = FakeDonorRepository(
+            persisted = MutableStateFlow(DonorProfile()),
+            requestLocation = location,
+            initialRequests = listOf(donorRequest("req-1")),
+        )
+        val viewModel = DonorViewModel(repository, enablePolling = false)
+
+        viewModel.onAction(DonorAction.ShowRequestLocation("req-1"))
+        assertEquals(location, viewModel.state.value.requestLocation)
+
+        viewModel.onAction(DonorAction.Respond("req-1", DonorResponse.DECLINED))
+
+        assertEquals(null, viewModel.state.value.requestLocation)
         assertEquals(null, viewModel.state.value.requestLocationLoadingId)
     }
 
@@ -234,6 +273,17 @@ class DonorViewModelTest {
     }
 }
 
+private fun donorRequest(requestId: String): DonorRequest =
+    DonorRequest(
+        requestId = requestId,
+        bloodType = "O+",
+        units = 1,
+        urgency = "normal",
+        facilityName = "Test facility",
+        area = "Test area",
+        distanceKm = 2.0,
+    )
+
 private class SlowRespondDonorRepository(
     private val started: CompletableDeferred<Unit>,
     private val release: CompletableDeferred<Unit>,
@@ -257,9 +307,12 @@ private class FakeDonorRepository(
     private val availabilityFailure: Throwable? = null,
     private val responseFailure: Throwable? = null,
     private val requestLocation: DonorRequestLocation? = null,
+    initialRequests: List<DonorRequest> = emptyList(),
 ) : DonorRepository {
+    val requests = MutableStateFlow(initialRequests)
+
     override fun observeProfile(): Flow<DonorProfile> = persisted
-    override fun observeRequests(): Flow<List<DonorRequest>> = flowOf(emptyList())
+    override fun observeRequests(): Flow<List<DonorRequest>> = requests
     override suspend fun saveProfile(profile: DonorProfile) = Unit
     override suspend fun setAvailability(availability: DonorAvailability) {
         availabilityFailure?.let { throw it }
