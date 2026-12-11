@@ -572,6 +572,120 @@ def test_matched_donor_can_view_shared_request_location_and_access_is_audited(pg
     run_scenario(pg_url, scenario)
 
 
+
+
+def test_donor_request_map_returns_one_verified_facility_pin_per_eligible_request(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester, stranger = (
+            new_user("request-map-donor"),
+            new_user("request-map-requester"),
+            new_user("request-map-stranger"),
+        )
+        await create_account(client, current, donor)
+        await opt_in_donor(client, current, donor, availability="available")
+        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
+        current["id"] = donor
+        enabled = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert enabled.status_code == 200, enabled.text
+
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+        facility_id = "verified-facility-map-test"
+        await run_sql(
+            "INSERT INTO facilities (id, name, area, latitude, longitude, verified) "
+            f"VALUES ('{facility_id}', 'Verified Test Hospital', 'Tacloban', 11.2500, 125.0100, TRUE)"
+        )
+        await run_sql(
+            f"UPDATE emergency_requests SET facility_id = '{facility_id}' WHERE id = '{request_id}'"
+        )
+
+        current["id"] = donor
+        pins = await client.get(f"/v1/donors/{donor}/request-map")
+        assert pins.status_code == 200, pins.text
+        assert len(pins.json()) == 1
+        pin = pins.json()[0]
+        assert pin["request_id"] == request_id
+        assert pin["blood_type"] == "O+"
+        assert pin["facility_name"] == "Verified Test Hospital"
+        assert pin["latitude"] == 11.25
+        assert pin["longitude"] == 125.01
+        assert pin["source"] == "verified_facility"
+        assert pin["latitude"] != 11.2433
+        assert pin["longitude"] != 125.0
+
+        current["id"] = stranger
+        denied = await client.get(f"/v1/donors/{donor}/request-map")
+        assert denied.status_code == 403
+
+        await run_sql(f"UPDATE facilities SET verified = FALSE WHERE id = '{facility_id}'")
+        current["id"] = donor
+        hidden = await client.get(f"/v1/donors/{donor}/request-map")
+        assert hidden.status_code == 200
+        assert hidden.json() == []
+
+    run_scenario(pg_url, scenario)
+
+
+
+
+def test_donor_request_map_returns_one_verified_facility_pin_per_eligible_request(pg_url):
+    async def scenario(client, current, run_sql):
+        donor, requester, stranger = (
+            new_user("request-map-donor"),
+            new_user("request-map-requester"),
+            new_user("request-map-stranger"),
+        )
+        await create_account(client, current, donor)
+        await opt_in_donor(client, current, donor, availability="available")
+        await run_sql(f"UPDATE donor_profiles SET verified = TRUE WHERE user_id = '{donor}'")
+        current["id"] = donor
+        enabled = await client.patch(
+            "/v1/donor-profile/availability",
+            json={"availability_status": "available"},
+        )
+        assert enabled.status_code == 200, enabled.text
+
+        created = await submit_request(client, current, requester)
+        request_id = created["request_id"]
+        facility_id = "verified-facility-map-test"
+        await run_sql(
+            "INSERT INTO facilities (id, name, area, latitude, longitude, verified) "
+            f"VALUES ('{facility_id}', 'Verified Test Hospital', 'Tacloban', 11.2500, 125.0100, TRUE)"
+        )
+        await run_sql(
+            f"UPDATE emergency_requests SET facility_id = '{facility_id}' WHERE id = '{request_id}'"
+        )
+
+        current["id"] = donor
+        pins = await client.get(f"/v1/donors/{donor}/request-map")
+        assert pins.status_code == 200, pins.text
+        assert len(pins.json()) == 1
+        pin = pins.json()[0]
+        assert pin["request_id"] == request_id
+        assert pin["blood_type"] == "O+"
+        assert pin["facility_name"] == "Verified Test Hospital"
+        assert pin["latitude"] == 11.25
+        assert pin["longitude"] == 125.01
+        assert pin["source"] == "verified_facility"
+        assert pin["latitude"] != 11.2433
+        assert pin["longitude"] != 125.0
+
+        current["id"] = stranger
+        denied = await client.get(f"/v1/donors/{donor}/request-map")
+        assert denied.status_code == 403
+
+        await run_sql(f"UPDATE facilities SET verified = FALSE WHERE id = '{facility_id}'")
+        current["id"] = donor
+        hidden = await client.get(f"/v1/donors/{donor}/request-map")
+        assert hidden.status_code == 200
+        assert hidden.json() == []
+
+    run_scenario(pg_url, scenario)
+
+
 def test_verified_but_unavailable_profile_donor_is_excluded(pg_url):
     async def scenario(client, current, run_sql):
         donor, requester = new_user("donor"), new_user("requester")
