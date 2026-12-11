@@ -521,6 +521,9 @@ class PrivacyViewModel(
                     lastSharedContact = null,
                     sharingContact = false,
                     sending = false,
+                    uploadingAttachment = false,
+                    downloadingAttachmentId = null,
+                    downloadedAttachment = null,
                 )
             outboxObservationJob?.cancel()
             acknowledgedRefreshes.clear()
@@ -748,9 +751,14 @@ class PrivacyViewModel(
 
     private fun retryQueuedMessage(localId: String) {
         val outbox = chatOutbox ?: return
+        val generation = conversationGeneration
+        val conversationId = _state.value.conversationId
         viewModelScope.launch {
             runCatchingCancellable { outbox.retry(localId) }
                 .onFailure { error ->
+                    if (generation != conversationGeneration || _state.value.conversationId != conversationId) {
+                        return@onFailure
+                    }
                     _state.value = _state.value.copy(message = userFacingError(error, "Message could not be queued for retry."))
                 }
         }
@@ -767,20 +775,23 @@ class PrivacyViewModel(
             return
         }
         if (_state.value.uploadingAttachment || _state.value.sending) return
+        val generation = conversationGeneration
         _state.value = _state.value.copy(uploadingAttachment = true, sending = true, message = null)
         viewModelScope.launch {
             val uploaded = attachments.upload(conversationId, uri)
             val attachment = uploaded.getOrNull()
             if (attachment == null) {
-                _state.value = _state.value.copy(
-                    uploadingAttachment = false,
-                    sending = false,
-                    message = userFacingError(
-                        uploaded.exceptionOrNull()
-                            ?: IllegalStateException("The image upload returned no attachment."),
-                        "The image could not be uploaded.",
-                    ),
-                )
+                if (generation == conversationGeneration && _state.value.conversationId == conversationId) {
+                    _state.value = _state.value.copy(
+                        uploadingAttachment = false,
+                        sending = false,
+                        message = userFacingError(
+                            uploaded.exceptionOrNull()
+                                ?: IllegalStateException("The image upload returned no attachment."),
+                            "The image could not be uploaded.",
+                        ),
+                    )
+                }
                 return@launch
             }
             val queued = runCatchingCancellable {
@@ -791,6 +802,9 @@ class PrivacyViewModel(
                 attachments.deleteUnsent(attachment).exceptionOrNull()
             } else {
                 null
+            }
+            if (generation != conversationGeneration || _state.value.conversationId != conversationId) {
+                return@launch
             }
             _state.value = _state.value.copy(
                 uploadingAttachment = false,
@@ -810,9 +824,14 @@ class PrivacyViewModel(
         }
         if (attachment.conversationId != _state.value.conversationId) return
         if (_state.value.downloadingAttachmentId != null) return
+        val generation = conversationGeneration
+        val conversationId = attachment.conversationId
         _state.value = _state.value.copy(downloadingAttachmentId = attachment.attachmentId, message = null)
         viewModelScope.launch {
             val result = attachments.downloadToCache(attachment)
+            if (generation != conversationGeneration || _state.value.conversationId != conversationId) {
+                return@launch
+            }
             val file = result.getOrNull()
             _state.value = _state.value.copy(
                 downloadingAttachmentId = null,
