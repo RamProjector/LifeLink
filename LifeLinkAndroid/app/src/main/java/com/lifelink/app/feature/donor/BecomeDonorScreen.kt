@@ -231,9 +231,8 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
 private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
     val profile = state.draft
     var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
-    var manualLocationSelected by rememberSaveable(profile.donorId) {
-        mutableStateOf(profile.locationSource == "manual_pin")
-    }
+    val isManualPin = profile.locationSource == "manual_pin"
+    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(isManualPin) }
     var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(gpsCapturedAtElapsedMillis) {
         val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
