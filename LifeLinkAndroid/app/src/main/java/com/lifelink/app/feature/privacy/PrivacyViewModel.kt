@@ -1,11 +1,5 @@
 package com.lifelink.app.feature.privacy
 
-private const val MAX_REQUESTER_MAP_DONORS = 100
-private const val MIN_VALID_LATITUDE = -90.0
-private const val MAX_VALID_LATITUDE = 90.0
-private const val MIN_VALID_LONGITUDE = -180.0
-private const val MAX_VALID_LONGITUDE = 180.0
-
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -33,6 +27,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+
+private const val MAX_REQUESTER_MAP_DONORS = 100
+private const val MIN_VALID_LATITUDE = -90.0
+private const val MAX_VALID_LATITUDE = 90.0
+private const val MIN_VALID_LONGITUDE = -180.0
+private const val MAX_VALID_LONGITUDE = 180.0
+
 
 data class PrivacyUiState(
     val map: DonorMap? = null,
@@ -556,10 +557,9 @@ class PrivacyViewModel(
                         pendingReadCursors[conversationId] = targetMessageId
                     }
                     _state.value = _state.value.copy(
-                        message = userFacingError(
-                            result.exceptionOrNull(),
-                            "Read status could not be synchronized.",
-                        ),
+                        message = result.exceptionOrNull()?.let { error ->
+                            userFacingError(error, "Read status could not be synchronized.")
+                        } ?: "Read status could not be synchronized.",
                     )
                     break
                 }
@@ -711,7 +711,12 @@ class PrivacyViewModel(
                 if (existing.status == ChatOutboxStatus.FAILED) retryQueuedMessage(existing.localId)
                 return
             }
-            _state.value = current.copy(sending = true, message = null, lastSentMessage = null, messageSendFailed = false)
+            _state.value = current.copy(
+                sending = true,
+                message = null,
+                lastSentMessage = null,
+                messageSendFailed = false,
+            )
             viewModelScope.launch {
                 runCatchingCancellable { outbox.enqueue(conversationId, body) }
                     .onSuccess { queued ->
