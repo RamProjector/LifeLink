@@ -2,6 +2,7 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -152,4 +153,48 @@ class DonorRequestReviewUiTest {
             assertEquals("donor-1", conversationDonorId)
         }
     }
+    @Test
+    fun donorHomeShowsUsefulSummaryAndOpensAvailableRequests() {
+        var openedRequests = false
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                DonorScreen(
+                    state = DonorUiState(profile = profile, requests = listOf(request)),
+                    onAction = {},
+                    onBack = {},
+                    selectedTabKey = "HOME",
+                    embeddedInShell = true,
+                    onOpenRequests = { openedRequests = true },
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Donor overview").assertIsDisplayed()
+        composeRule.onNodeWithText("Inbox requests").assertIsDisplayed()
+        composeRule.onNodeWithText("15 km").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-home-open-requests").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertTrue(openedRequests) }
+    }
+
+    @Test
+    fun requestCardKeepsResponseActionsInsideTheReviewScreen() {
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                DonorScreen(
+                    state = DonorUiState(profile = profile, requests = listOf(request)),
+                    onAction = {},
+                    onBack = {},
+                    selectedTabKey = "REQUESTS",
+                    embeddedInShell = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("donor-request-card-request-1").assertIsDisplayed()
+        composeRule.onNodeWithText("Review details  ›").assertIsDisplayed()
+        composeRule.onNodeWithText("Accept").assertDoesNotExist()
+        composeRule.onNodeWithText("Decline").assertDoesNotExist()
+        composeRule.onNodeWithText("Show location").assertDoesNotExist()
+    }
+
 }
