@@ -10,6 +10,7 @@ import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRepository
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorRequestLocation
+import com.lifelink.app.domain.DonorRequestMapPin
 import com.lifelink.app.domain.DonorResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,6 +34,9 @@ data class DonorUiState(
     val requestsRefreshing: Boolean = false,
     val requestLocationLoadingId: String? = null,
     val requestLocation: DonorRequestLocation? = null,
+    val requestMapPins: List<DonorRequestMapPin> = emptyList(),
+    val requestMapLoading: Boolean = false,
+    val requestMapError: String? = null,
 )
 
 sealed interface DonorAction {
@@ -44,6 +48,7 @@ sealed interface DonorAction {
     data class ShowRequestLocation(val requestId: String) : DonorAction
     data object ClearRequestLocation : DonorAction
     data object RefreshRequests : DonorAction
+    data object LoadRequestMap : DonorAction
     data object ClearMessage : DonorAction
 }
 
@@ -124,10 +129,37 @@ class DonorViewModel(
             is DonorAction.ShowRequestLocation -> loadRequestLocation(action.requestId)
             DonorAction.ClearRequestLocation -> invalidateRequestLocation()
             DonorAction.RefreshRequests -> refreshRequests()
+            DonorAction.LoadRequestMap -> loadRequestMap()
             DonorAction.ClearMessage -> _state.value = _state.value.copy(
                 message = null,
                 messageLevel = LifeLinkFeedbackLevel.Info,
             )
+        }
+    }
+
+
+    private fun loadRequestMap() {
+        if (_state.value.requestMapLoading) return
+        viewModelScope.launch {
+            _state.value = _state.value.copy(requestMapLoading = true, requestMapError = null)
+            repository.getRequestMapPins()
+                .onSuccess { pins ->
+                    val eligibleIds = _state.value.requests
+                        .filter { it.response != DonorResponse.DECLINED }
+                        .mapTo(mutableSetOf()) { it.requestId }
+                    _state.value = _state.value.copy(
+                        requestMapPins = pins.filter { it.requestId in eligibleIds },
+                        requestMapLoading = false,
+                        requestMapError = null,
+                    )
+                }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.value = _state.value.copy(
+                        requestMapLoading = false,
+                        requestMapError = userFacingError(error, "Request map could not be loaded. Try again."),
+                    )
+                }
         }
     }
 
