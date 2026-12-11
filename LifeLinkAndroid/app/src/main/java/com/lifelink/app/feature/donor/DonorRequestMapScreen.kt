@@ -84,6 +84,10 @@ fun DonorRequestMapScreen(
         }
     }
     val selectedPin = requestPins.firstOrNull { it.requestId == selectedRequestId }
+    val showNoMappedRequests = selectedPin == null &&
+        requestPins.isEmpty() &&
+        !state.requestMapLoading &&
+        state.requestMapError == null
     val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: requestPins.firstOrNull()?.latitude
     val centerLongitude = selectedPin?.longitude ?: state.profile.longitude ?: requestPins.firstOrNull()?.longitude
 
@@ -204,7 +208,7 @@ fun DonorRequestMapScreen(
                 }
             }
 
-            if (selectedPin == null && requestPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
+            if (showNoMappedRequests) {
                 Card(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
