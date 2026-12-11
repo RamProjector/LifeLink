@@ -12,6 +12,8 @@ import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorRequestLocation
 import com.lifelink.app.domain.DonorResponse
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
