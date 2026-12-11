@@ -113,6 +113,7 @@ fun DonorScreen(
     embeddedInShell: Boolean = false,
     highlightRequestId: String? = null,
     onOpenRequestMap: (String) -> Unit = {},
+    onOpenRequests: () -> Unit = {},
 ) {
     var profileExpanded by rememberSaveable { mutableStateOf(false) }
     var fullScreenProfile by rememberSaveable { mutableStateOf(false) }
@@ -434,6 +435,7 @@ fun DonorScreen(
                                             if (value.length <= 3 && value.all(Char::isDigit)) serviceRadius = value
                                         },
                                         locationCapturedThisSession = locationCapturedThisSession,
+                                        onOpenRequests = onOpenRequests,
                                     )
                                 DonorTab.REQUESTS -> DonorRequestsContent(
                                     state = state,
@@ -472,6 +474,7 @@ private fun DonorHomeContent(
     serviceRadius: String,
     onServiceRadiusChange: (String) -> Unit,
     locationCapturedThisSession: Boolean,
+    onOpenRequests: () -> Unit,
 ) {
     val context = LocalContext.current
     LifeLinkAdaptiveContent(
@@ -484,21 +487,48 @@ private fun DonorHomeContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
         ) {
             item {
-                Text(
-                    "Ready to help",
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "Manage your availability, profile, and private location settings.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        "Donor overview",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Your availability and matched requests at a glance.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             if (!state.profile.isSetupComplete) {
                 item { SetupRequiredCard(state.profile) }
             } else {
+                item {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        DonorHomeMetric(
+                            label = "Inbox requests",
+                            value = state.requests.size.toString(),
+                            modifier = Modifier.weight(1f),
+                        )
+                        DonorHomeMetric(
+                            label = "Service radius",
+                            value = "${state.profile.serviceRadiusKm} km",
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
                 item { AvailabilityCard(state.profile, onAction, state.saving) }
+                item {
+                    Button(
+                        onClick = onOpenRequests,
+                        modifier = Modifier.fillMaxWidth().testTag("donor-home-open-requests"),
+                    ) {
+                        Text("Review requests")
+                    }
+                }
             }
             (locationMessage ?: state.message)?.let { message ->
                 item {
@@ -529,6 +559,22 @@ private fun DonorHomeContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DonorHomeMetric(label: String, value: String, modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -596,16 +642,43 @@ private fun DonorRequestsContent(
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
             ) {
                 item {
-                    Text(
-                        "Requests near you",
-                        Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    Text(
-                        "Only requests matching your saved profile and availability appear here.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Available requests",
+                                Modifier.semantics { heading() },
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Text(
+                                "Matched to your saved profile and service area.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.large,
+                        ) {
+                            Text(
+                                state.requests.size.toString(),
+                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        IconButton(
+                            onClick = { onAction(DonorAction.RefreshRequests) },
+                            enabled = !state.requestsRefreshing && state.profile.isSetupComplete,
+                            modifier = Modifier.testTag("donor-requests-refresh"),
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh requests")
+                        }
+                    }
                 }
                 if (state.requestsRefreshing) {
                     item { StatusMessage("Refreshing eligible requests…", compact = true, loading = true) }
@@ -640,11 +713,6 @@ private fun DonorRequestsContent(
                     items(state.requests, key = { it.requestId }) { request ->
                         RequestCard(
                             request = request,
-                            onAction = onAction,
-                            saving = state.saving,
-                            requestLocationLoadingId = state.requestLocationLoadingId,
-                            donorId = state.profile.donorId,
-                            onOpenConversation = onOpenConversation,
                             highlighted = request.requestId == highlightRequestId,
                             onReview = { selectedRequestId = request.requestId },
                         )
@@ -1086,86 +1154,79 @@ private fun ProfileCard(
 @Composable
 private fun RequestCard(
     request: DonorRequest,
-    onAction: (DonorAction) -> Unit,
-    saving: Boolean,
-    requestLocationLoadingId: String?,
-    donorId: String,
-    onOpenConversation: (String, String) -> Unit,
     highlighted: Boolean = false,
     onReview: () -> Unit,
 ) {
+    val urgencyColors = when (request.urgency.lowercase()) {
+        "critical" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        "urgent" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
+    }
     Card(
         Modifier.fillMaxWidth()
             .clickable(role = Role.Button, onClick = onReview)
             .testTag("donor-request-card-${request.requestId}"),
         colors = CardDefaults.cardColors(
-            containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+            containerColor = if (highlighted) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            },
         ),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val urgencyColors =
-                when (request.urgency.lowercase()) {
-                    "critical" -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-                    "urgent" -> MaterialTheme.colorScheme.tertiaryContainer to MaterialTheme.colorScheme.onTertiaryContainer
-                    else -> MaterialTheme.colorScheme.secondaryContainer to MaterialTheme.colorScheme.onSecondaryContainer
-                }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "${request.bloodType} \u00b7 ${request.units} unit${if (request.units == 1) "" else "s"}",
+                    "${request.bloodType} · ${request.units} unit${if (request.units == 1) "" else "s"}",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Surface(color = urgencyColors.first, shape = MaterialTheme.shapes.small) {
                     Text(
                         request.urgency.replaceFirstChar { it.uppercase() },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         color = urgencyColors.second,
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
-            Text(request.facilityName, fontWeight = FontWeight.SemiBold)
-            Text("${request.area} \u00b7 ${request.distanceKm} km away", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (request.response != DonorResponse.DECLINED) {
-                OutlinedButton(
-                    enabled = requestLocationLoadingId == null,
-                    onClick = { onAction(DonorAction.ShowRequestLocation(request.requestId)) },
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (requestLocationLoadingId == request.requestId) {
-                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    }
-                    Text(if (requestLocationLoadingId == request.requestId) "Loading location…" else "Show location")
-                }
-            }
-            if (request.response == null) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(enabled = !saving, onClick = {
-                        onAction(DonorAction.Respond(request.requestId, DonorResponse.ACCEPTED))
-                    }, modifier = Modifier.weight(1f)) { Text("Accept") }
-                    OutlinedButton(enabled = !saving, onClick = {
-                        onAction(DonorAction.Respond(request.requestId, DonorResponse.DECLINED))
-                    }, modifier = Modifier.weight(1f)) { Text("Decline") }
-                }
-            } else {
+            Text(
+                request.facilityName,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
                 Text(
-                    "Response: ${request.response.label}",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
+                    "${request.area} · ${request.distanceKm} km away",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
                 )
-                // A donor who accepted can open the in-app conversation with the
-                // requester directly from their accepted request.
-                if (request.response == DonorResponse.ACCEPTED || request.response == DonorResponse.ARRIVED) {
-                    OutlinedButton(
-                        onClick = { onOpenConversation(request.requestId, donorId) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Message requester") }
-                }
+                request.response?.let { response ->
+                    Text(
+                        response.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                } ?: Text(
+                    "Review details  ›",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
     }

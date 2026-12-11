@@ -1240,6 +1240,7 @@ private fun HomeContent(
             onOpenConversation = onOpenDonorConversation,
             selectedTabKey = "HOME",
             embeddedInShell = true,
+            onOpenRequests = onRequests,
         )
         return
     }
