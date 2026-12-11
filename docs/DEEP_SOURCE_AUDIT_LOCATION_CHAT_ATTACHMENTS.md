@@ -645,6 +645,7 @@ The source follow-up on 11 December implements the high-priority active-chat and
 - Inbox loads cancel superseded requests and retain a generation check so an older response cannot overwrite the latest result.
 - Attachment upload, download, and queued-retry completions are guarded by the conversation generation so a late result cannot overwrite another thread's UI. Opening a new thread resets attachment progress state.
 - Chat image selection now uses Android Photo Picker with image-only selection rather than the broad document picker. The server still validates actual bytes and MIME independently.
+- The account-scoped outbox now checks for queued/interrupted rows on account entry and schedules its unique WorkManager chain again. The worker recovers SENDING rows before draining; failed rows remain user-retryable.
 
 These are source changes, not proof of live-device behavior. The comprehensive Chat 6 validation phase remains deferred until the remaining implementation work is complete. Do not mark the concurrency findings fully device-verified without the later regression suite and two-account/device checks.
 

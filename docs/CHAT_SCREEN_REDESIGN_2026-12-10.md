@@ -42,6 +42,7 @@ TACResQ is a separate emergency-dispatch product. LifeLink keeps its requester/d
 - Replaced the broad document picker with Android Photo Picker in image-only mode for chat attachments.
 - Added a single-flight conversation refresh coordinator: reconnect, polling, and outbox acknowledgements coalesce instead of repeatedly cancelling slow reads. Message, contact-share, and saved-message reads run concurrently while retaining last-known data on partial failure.
 - Opening a different conversation cancels the previous thread refresh immediately; inbox loads cancel superseded requests, and attachment operation completions cannot overwrite the newly selected thread.
+- Pending or interrupted chat outbox work is rescheduled when the same account becomes active again, so a worker stopped by sign-out or process recreation does not leave queued messages stranded.
 - Added Compose UI regression coverage for preserving the reader's scroll position and for the accessible save action.
 
 ## Messenger inbox improvements
