@@ -755,7 +755,7 @@ class PrivacyViewModel(
             } ?: latest.lastSentMessage,
             messages = remoteMessages,
             outboxMessages = remainingOutbox,
-            sending = remainingOutbox.any { it.status != ChatOutboxStatus.FAILED },
+            sending = remainingOutbox.any { it.status == ChatOutboxStatus.QUEUED || it.status == ChatOutboxStatus.SENDING },
             messageSendFailed = failedOutbox != null,
             pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
             pendingMessageBody = failedOutbox?.body,
@@ -806,11 +806,11 @@ class PrivacyViewModel(
         outboxObservationJob = viewModelScope.launch {
             outbox.observe(conversationId).collect { rows ->
                 if (generation != conversationGeneration) return@collect
-                val activeRows = rows.filter { it.status != ChatOutboxStatus.FAILED }
+                val hasInFlightRows = rows.any { it.status == ChatOutboxStatus.QUEUED || it.status == ChatOutboxStatus.SENDING }
                 val failedRow = rows.lastOrNull { it.status == ChatOutboxStatus.FAILED }
                 _state.value = _state.value.copy(
                     outboxMessages = rows,
-                    sending = activeRows.isNotEmpty(),
+                    sending = hasInFlightRows,
                     messageSendFailed = failedRow != null,
                     pendingMessageIdempotencyKey = failedRow?.idempotencyKey,
                     pendingMessageBody = failedRow?.body,
