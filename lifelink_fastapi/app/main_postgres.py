@@ -893,7 +893,7 @@ async def _send_and_record_fcm(
 
 
 
-def _fcm_notification_should_retry(notification: Mapping[str, Any]) -> bool:
+def _fcm_notification_should_retry(notification: dict[str, object]) -> bool:
     """Do not deliver a delayed push after the recipient has read the inbox item."""
     return notification.get("read_at") is None
 
