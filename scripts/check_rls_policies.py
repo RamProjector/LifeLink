@@ -68,6 +68,7 @@ BACKEND_ONLY_TABLES: dict[str, str] = {
     "lifelink_user_notifications": "Private account-scoped notification inbox; RLS is enabled and all reads/writes are mediated by the authenticated FastAPI backend, never client roles.",
     "conversation_read_states": "Private participant read cursors; accessed only through the authenticated FastAPI backend, never client roles.",
     "conversation_typing_states": "Short-lived participant typing leases; accessed only through the authenticated FastAPI backend, never client roles.",
+    "conversation_attachments": "Private attachment metadata; RLS is enabled with no client policies, and only the authenticated FastAPI backend service role may read or mutate metadata after participant checks.",
 }
 
 # SQL comments must be removed before matching: a commented-out
