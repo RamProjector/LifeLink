@@ -47,7 +47,7 @@ jobs:
       # Provides the Gradle build cache and dependency cache. This is what makes
       # the second and later runs skip recompiling unchanged modules.
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -373,7 +373,7 @@ jobs:
       # and never loads or saves snapshots, so no previous guest state is reused.
       - name: Restore Android emulator system image
         id: system-image-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: /usr/local/lib/android/sdk/system-images
           key: android-system-image-${{ env.API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_CACHE_VERSION }}
@@ -413,7 +413,7 @@ jobs:
 
       - name: Save Android emulator system image cache
         if: steps.system-image-cache.outputs.cache-hit != 'true' && steps.system-image.outcome == 'success'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: /usr/local/lib/android/sdk/system-images
           key: android-system-image-${{ env.API_LEVEL }}-${{ env.AVD_TARGET }}-${{ env.AVD_ARCH }}-${{ env.AVD_CACHE_VERSION }}

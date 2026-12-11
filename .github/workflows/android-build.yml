@@ -58,10 +58,10 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Configure Gradle dependency and build caches
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Restore Robolectric runtime cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: LifeLinkAndroid/robolectric-jars/preinstrumented
           key: ${{ runner.os }}-robolectric-4.14.1-${{ hashFiles('tools/prepare_robolectric_runtime.sh') }}
