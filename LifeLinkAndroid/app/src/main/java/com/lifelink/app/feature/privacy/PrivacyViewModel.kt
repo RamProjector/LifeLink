@@ -749,7 +749,11 @@ class PrivacyViewModel(
                 _state.value = _state.value.copy(
                     uploadingAttachment = false,
                     sending = false,
-                    message = userFacingError(uploaded.exceptionOrNull() ?: IllegalStateException("The image upload returned no attachment."), "The image could not be uploaded."),
+                    message = userFacingError(
+                        uploaded.exceptionOrNull()
+                            ?: IllegalStateException("The image upload returned no attachment."),
+                        "The image could not be uploaded.",
+                    ),
                 )
                 return@launch
             }
