@@ -3,6 +3,10 @@ name: CodeQL
 on:
   push:
     branches: [main]
+    # CodeQL source analysis is unnecessary when only documentation changes.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [main]
   schedule:

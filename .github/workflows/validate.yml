@@ -3,6 +3,11 @@ name: Validate cloud package
 on:
   push:
     branches: [main]
+    # Documentation-only commits do not change backend or Android behavior.
+    # Keep pull_request validation unconditional for required PR checks.
+    paths-ignore:
+      - 'docs/**'
+      - '**/*.md'
   pull_request:
     branches: [main]
 
