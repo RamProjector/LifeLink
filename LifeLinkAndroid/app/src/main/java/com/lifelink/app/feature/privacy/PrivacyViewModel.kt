@@ -1,5 +1,11 @@
 package com.lifelink.app.feature.privacy
 
+private const val MAX_REQUESTER_MAP_DONORS = 100
+private const val MIN_VALID_LATITUDE = -90.0
+private const val MAX_VALID_LATITUDE = 90.0
+private const val MIN_VALID_LONGITUDE = -180.0
+private const val MAX_VALID_LONGITUDE = 180.0
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -116,7 +122,7 @@ sealed interface PrivacyAction {
  * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
  * re-asks the server, which re-checks the live share.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 class PrivacyViewModel(
     private val repository: PrivacyRepository,
     private val chatOutbox: ChatOutboxRepository? = null,
@@ -533,6 +539,7 @@ class PrivacyViewModel(
         }
     }
 
+    @Suppress("LoopWithTooManyJumpStatements")
     private fun markConversationRead(throughMessageId: String) {
         val conversationId = _state.value.conversationId ?: return
         if (throughMessageId.isBlank()) return
@@ -688,6 +695,7 @@ class PrivacyViewModel(
         }
     }
 
+    @Suppress("LongMethod")
     private fun sendMessage(body: String) {
         val current = _state.value
         val conversationId = current.conversationId ?: return
