@@ -92,7 +92,6 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -284,25 +283,27 @@ fun DonorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().testTag("donor-workspace-screen"),
         topBar = {
-            if (!embeddedInShell) TopAppBar(
-                title = { Text("Home") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = {
-                    IconButton(
-                        onClick = { fullScreenProfile = !fullScreenProfile },
-                        enabled = profileExpanded || fullScreenProfile,
-                    ) {
-                        Icon(
-                            if (fullScreenProfile) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            if (fullScreenProfile) "Exit full screen profile" else "Open profile in full screen",
-                        )
-                    }
-                    IconButton(
-                        onClick = { onAction(DonorAction.RefreshRequests) },
-                        enabled = !state.requestsRefreshing && state.profile.isSetupComplete,
-                    ) { Icon(Icons.Default.Refresh, "Refresh requests") }
-                },
-            )
+            if (!embeddedInShell) {
+                TopAppBar(
+                    title = { Text("Home") },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    actions = {
+                        IconButton(
+                            onClick = { fullScreenProfile = !fullScreenProfile },
+                            enabled = profileExpanded || fullScreenProfile,
+                        ) {
+                            Icon(
+                                if (fullScreenProfile) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                if (fullScreenProfile) "Exit full screen profile" else "Open profile in full screen",
+                            )
+                        }
+                        IconButton(
+                            onClick = { onAction(DonorAction.RefreshRequests) },
+                            enabled = !state.requestsRefreshing && state.profile.isSetupComplete,
+                        ) { Icon(Icons.Default.Refresh, "Refresh requests") }
+                    },
+                )
+            }
         },
     ) { padding ->
         if (fullScreenProfile) {
