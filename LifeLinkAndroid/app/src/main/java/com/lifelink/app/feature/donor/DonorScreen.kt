@@ -582,7 +582,7 @@ private fun DonorRequestsContent(
                 (
                     state.requestMapOwnerId == state.profile.donorId &&
                         state.requestMapPins.any { it.requestId == selectedRequest.requestId }
-                ),
+                    ),
         )
     } else {
         LifeLinkAdaptiveContent(
