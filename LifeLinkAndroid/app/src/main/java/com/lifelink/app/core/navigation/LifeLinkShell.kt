@@ -561,6 +561,7 @@ fun LifeLinkShell(
                                             },
                                             centerLatitude = state.draft.requesterLatitude,
                                             centerLongitude = state.draft.requesterLongitude,
+                                            requestId = state.activeRequest?.requestId,
                                             showCloseButton = false,
                                             embeddedInShell = true,
                                             onOpenNotifications = { showNotifications = true },
