@@ -61,6 +61,17 @@ jobs:
 
       - name: Install matching PostgreSQL client tools
         run: |
+          # Hosted runners may include a Microsoft package source that returns 403
+          # for the runner's current Ubuntu release. It is unrelated to this
+          # PostgreSQL-only setup, so remove only that optional source before updating.
+          for source in /etc/apt/sources.list.d/*; do
+            if [[ -f "$source" ]] && grep -q "packages.microsoft.com" "$source"; then
+              sudo rm -f "$source"
+            fi
+          done
+          if [[ -f /etc/apt/sources.list ]] && grep -q "packages.microsoft.com" /etc/apt/sources.list; then
+            sudo sed -i '/packages\.microsoft\.com/d' /etc/apt/sources.list
+          fi
           sudo apt-get update
           sudo apt-get install -y ca-certificates curl gnupg
           sudo install -d /usr/share/postgresql-common/pgdg
