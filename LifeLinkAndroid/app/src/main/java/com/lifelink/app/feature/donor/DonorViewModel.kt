@@ -35,6 +35,7 @@ data class DonorUiState(
     val requestLocationLoadingId: String? = null,
     val requestLocation: DonorRequestLocation? = null,
     val requestMapPins: List<DonorRequestMapPin> = emptyList(),
+    val requestMapOwnerId: String? = null,
     val requestMapLoaded: Boolean = false,
     val requestMapLoading: Boolean = false,
     val requestMapError: String? = null,
@@ -144,7 +145,15 @@ class DonorViewModel(
         if (_state.value.requestMapLoading) return
         val generation = ++requestMapGeneration
         viewModelScope.launch {
-            _state.value = _state.value.copy(requestMapLoading = true, requestMapError = null)
+            val ownerId = _state.value.profile.donorId
+            val sameOwner = _state.value.requestMapOwnerId == ownerId
+            _state.value = _state.value.copy(
+                requestMapPins = if (sameOwner) _state.value.requestMapPins else emptyList(),
+                requestMapOwnerId = ownerId,
+                requestMapLoaded = if (sameOwner) _state.value.requestMapLoaded else false,
+                requestMapLoading = true,
+                requestMapError = null,
+            )
             repository.getRequestMapPins()
                 .onSuccess { pins ->
                     if (generation != requestMapGeneration) return@onSuccess
