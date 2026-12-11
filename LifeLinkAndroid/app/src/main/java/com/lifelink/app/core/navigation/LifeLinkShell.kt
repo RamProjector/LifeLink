@@ -1700,7 +1700,7 @@ private fun SettingsContent(
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
             }
-            Box(Modifier.weight(1f).fillMaxHeight()) {
+            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
                 SettingsSectionBody(
                     section = section,
                     expandedLayout = expandedLayout,
@@ -1719,13 +1719,6 @@ private fun SettingsHeader(section: SettingsSection?, expandedLayout: Boolean) {
         Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (section != null && !expandedLayout) {
-            Text(
-                section.label,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
         if (section == null) {
             Text(
                 "Manage your account, privacy, notifications, and app preferences.",
@@ -1775,10 +1768,17 @@ private fun SettingsSectionBody(
     if (!expandedLayout && section == null) {
         SettingsSectionList(onSectionSelected)
     } else {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
+                .align(Alignment.TopCenter),
+        ) {
         if (section != null) {
             Row(
                 Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1796,11 +1796,15 @@ private fun SettingsSectionBody(
                 Text(
                     "All settings",
                     style = MaterialTheme.typography.labelLarge,
-                    modifier = Modifier.clickable(onClick = onBack),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable(onClick = onBack)
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 )
             }
         }
         SettingsSectionContent(section ?: SettingsSection.ACCOUNT, bindings)
+        }
     }
 }
 
@@ -1808,19 +1812,19 @@ private fun SettingsSectionBody(
 private fun SettingsSectionList(onSectionSelected: (SettingsSection) -> Unit) {
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        settingsSections.forEach { item ->
+        settingsSections.forEachIndexed { index, item ->
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ListItem(
                 headlineContent = { Text(item.label) },
                 supportingContent = {
                     Text(
                         when (item) {
-                            SettingsSection.ACCOUNT -> "Profile details, email, password, and role"
-                            SettingsSection.NOTIFICATIONS -> "Control device notification permissions"
-                            SettingsSection.PRIVACY -> "Safety guidance, privacy, and legal documents"
-                            SettingsSection.THEME -> "Choose light, dark, or system appearance"
-                            SettingsSection.HELP -> "Answers to common LifeLink questions"
+                            SettingsSection.ACCOUNT -> "Profile, sign-in, and security"
+                            SettingsSection.NOTIFICATIONS -> "Android notification permission and in-app activity"
+                            SettingsSection.PRIVACY -> "Location sharing, safety, and legal information"
+                            SettingsSection.THEME -> "Appearance preferences for this device"
+                            SettingsSection.HELP -> "Using LifeLink safely and getting help"
                         },
                     )
                 },
@@ -1837,7 +1841,7 @@ private fun SettingsSectionList(onSectionSelected: (SettingsSection) -> Unit) {
                     .clickable { onSectionSelected(item) }
                     .testTag("settings-${item.name}"),
                 colors = androidx.compose.material3.ListItemDefaults.colors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    containerColor = MaterialTheme.colorScheme.surface,
                 ),
             )
         }
