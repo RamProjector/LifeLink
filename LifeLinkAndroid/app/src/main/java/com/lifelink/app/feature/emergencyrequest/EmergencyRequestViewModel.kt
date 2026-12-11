@@ -319,10 +319,6 @@ class EmergencyRequestViewModel(
                             area = action.facility.area ?: "Nearby area",
                             verified = false,
                         ),
-                        requesterLatitude = action.facility.latitude,
-                        requesterLongitude = action.facility.longitude,
-                        locationPrecisionMeters = 500,
-                        locationSource = RequestLocationSource.FACILITY,
                     )
                 }
         }
@@ -585,11 +581,28 @@ class EmergencyRequestViewModel(
                 _uiState.update { it.copy(nearbyFacilitiesLoading = true, nearbyFacilitiesError = null) }
                 runCatching { repository.findNearbyFacilities(latitude, longitude) }
                     .onSuccess { facilities ->
-                        _uiState.update {
-                            it.copy(
-                                nearbyFacilities = facilities.sortedBy { facility -> facility.distanceKm },
-                                nearbyFacilitiesLoading = false,
-                            )
+                        val nearestFirst = facilities.sortedBy { facility -> facility.distanceKm }
+                        _uiState.update { current ->
+                            if (
+                                current.draft.requesterLatitude != latitude ||
+                                current.draft.requesterLongitude != longitude
+                            ) {
+                                current.copy(nearbyFacilitiesLoading = false)
+                            } else {
+                                val suggestedFacility = current.draft.facility ?: nearestFirst.firstOrNull()?.let { nearest ->
+                                    Facility(
+                                        id = nearest.id,
+                                        name = nearest.name,
+                                        area = nearest.area ?: "Nearby area",
+                                        verified = false,
+                                    )
+                                }
+                                current.copy(
+                                    nearbyFacilities = nearestFirst,
+                                    nearbyFacilitiesLoading = false,
+                                    draft = current.draft.copy(facility = suggestedFacility),
+                                )
+                            }
                         }
                     }.onFailure { error ->
                         if (error is CancellationException) throw error

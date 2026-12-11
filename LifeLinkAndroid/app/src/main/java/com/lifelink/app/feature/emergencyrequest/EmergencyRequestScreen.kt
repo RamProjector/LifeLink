@@ -435,6 +435,7 @@ private fun LocationStep(
         ) == PackageManager.PERMISSION_GRANTED
     }
     val hasLocationPermission = hasPreciseLocationPermission || hasApproximateLocationPermission
+    var locationRationaleVisible by rememberSaveable { mutableStateOf(false) }
     val locationSource = locationSourceLabel(draft.locationSource)
     var fullMapVisible by remember { mutableStateOf(false) }
     val settingsResolutionLauncher =
@@ -444,7 +445,7 @@ private fun LocationStep(
             if (result.resultCode == Activity.RESULT_OK) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location services remain off. You can choose a point on the map or choose a point on the map."
+                locationMessage = "Location services remain off. Turn them on to center the map automatically."
             }
         }
     val appSettingsLauncher =
@@ -453,7 +454,7 @@ private fun LocationStep(
             if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location access is still off. Choose the request area on the map."
+                locationMessage = "Location permission is required for location-based requests. Grant access to continue."
             }
         }
     val locationPermissionLauncher =
@@ -464,7 +465,7 @@ private fun LocationStep(
             if (hasPreciseLocationPermission || hasApproximateLocationPermission) {
                 locationCaptureRequest++
             } else {
-                locationMessage = "Location permission was not granted. You can still choose the request area on the map."
+                locationMessage = "Location permission is required for location-based requests. Grant access to continue."
             }
         }
     LaunchedEffect(Unit) {
@@ -480,7 +481,7 @@ private fun LocationStep(
         if (locationCaptureRequest == 0) return@LaunchedEffect
         refreshLocationPermissionState()
         if (!hasPreciseLocationPermission && !hasApproximateLocationPermission) {
-            locationMessage = "Location permission is not available. Choose the request area on the map."
+            locationMessage = "Location permission is required for location-based requests. Grant access to continue."
             return@LaunchedEffect
         }
         val precisePermission = hasPreciseLocationPermission
@@ -543,6 +544,34 @@ private fun LocationStep(
             onAction(EmergencyRequestAction.LoadNearbyFacilities(latitude, longitude))
         }
     }
+    if (locationRationaleVisible) {
+        AlertDialog(
+            onDismissRequest = { locationRationaleVisible = false },
+            title = { Text("Location access is required") },
+            text = {
+                Text(
+                    "LifeLink needs location access for nearby facility discovery and relevant donor/request " +
+                        "matching. Location is accessed when needed; continuous background tracking is not " +
+                        "required. Your exact coordinates are not automatically visible to other users. " +
+                        "Exact location sharing has separate consent controls and can be revoked.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    locationRationaleVisible = false
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            android.Manifest.permission.ACCESS_COARSE_LOCATION,
+                            android.Manifest.permission.ACCESS_FINE_LOCATION,
+                        ),
+                    )
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { locationRationaleVisible = false }) { Text("Not now") }
+            },
+        )
+    }
     Column(verticalArrangement = Arrangement.spacedBy(15.dp)) {
         Heading("Approximate location", "Used to find nearby potential donors. Your exact location stays private.")
         Text(
@@ -585,12 +614,7 @@ private fun LocationStep(
                     if (hasLocationPermission) {
                         locationCaptureRequest++
                     } else {
-                        locationPermissionLauncher.launch(
-                            arrayOf(
-                                android.Manifest.permission.ACCESS_COARSE_LOCATION,
-                                android.Manifest.permission.ACCESS_FINE_LOCATION,
-                            ),
-                        )
+                        locationRationaleVisible = true
                     }
                 },
             ) { Text(if (draft.requesterLatitude == null) "Use my location" else "Recenter") }
@@ -607,14 +631,18 @@ private fun LocationStep(
             LocationMapPicker(
                 draft = draft,
                 onLocationSelected = { latitude, longitude ->
-                    onAction(
-                        EmergencyRequestAction.SetGpsLocation(
-                            latitude,
-                            longitude,
-                            500,
-                            source = RequestLocationSource.MANUAL_PIN,
-                        ),
-                    )
+                    if (hasLocationPermission) {
+                        onAction(
+                            EmergencyRequestAction.SetGpsLocation(
+                                latitude,
+                                longitude,
+                                500,
+                                source = RequestLocationSource.MANUAL_PIN,
+                            ),
+                        )
+                    } else {
+                        locationRationaleVisible = true
+                    }
                 },
                 recenterRequest = locationCaptureRequest,
                 modifier = Modifier.height(220.dp).padding(4.dp),
@@ -689,14 +717,18 @@ private fun LocationStep(
                             latitude,
                             longitude,
                         ->
-                        onAction(
-                            EmergencyRequestAction.SetGpsLocation(
-                                latitude,
-                                longitude,
-                                500,
-                                source = RequestLocationSource.MANUAL_PIN,
-                            ),
-                        )
+                        if (hasLocationPermission) {
+                            onAction(
+                                EmergencyRequestAction.SetGpsLocation(
+                                    latitude,
+                                    longitude,
+                                    500,
+                                    source = RequestLocationSource.MANUAL_PIN,
+                                ),
+                            )
+                        } else {
+                            locationRationaleVisible = true
+                        }
                     },
                     modifier = Modifier.height(520.dp),
                 )
