@@ -1109,7 +1109,7 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
 
         from app import main_postgres as postgres_api
 
-        async def verify_test_image(_request, _payload):
+        async def verify_test_image(_request, _payload, _conversation_id):
             return None
 
         monkeypatch.setattr(postgres_api, "_verify_uploaded_chat_image", verify_test_image)
