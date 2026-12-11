@@ -64,15 +64,16 @@ For exact package-level commands, use each subproject's README; do not assume co
 1. Sign in and complete donor operational-profile information.
 2. Set availability and update location while using the app, as appropriate.
 3. Review eligible requests and respond to contact requests.
-4. Control whether an approximate donor area is shown and whether matched requesters can receive a temporary exact-location share.
+4. Set availability and control request-scoped location sharing for matched requests.
 
 Matching and profile completion are operational coordination features, **not medical screening or proof of donation eligibility**. Blood-bank or qualified clinical staff must determine clinical eligibility and compatibility before any transfusion.
 
 ## Privacy and authorization boundaries
 
 - Donor exact coordinates must not be exposed in ordinary requester match results.
-- The donor map is designed around approximate areas/distance bands, not publicly identifying individual donor pins.
-- Exact location sharing is request-scoped, requires the donor's permission, and should be revocable/expire with the relevant request.
+- The requester map shows one independent donor pin only while that donor's location share is active for the current request. Pins are not clustered or replaced by approximate donor-area markers; tapping a pin opens the shared donor-review screen.
+- The donor map is a separate request-destination map. It shows one pin per eligible active inbox request only when a verified facility destination exists; it never uses the requester's private GPS as a map fallback.
+- Exact donor location sharing is request-scoped, server-authorized on every read, and revocable/expiring with the relevant request. The legacy approximate donor-map endpoint is not used by the requester map.
 - Phone/email disclosure should be explicit rather than automatic.
 - API authorization must verify the signed identity token and resource ownership. Hiding a button in Android or the web UI is not authorization.
 - Administrator access is restricted to server-configured trusted user UUIDs (see [Admin Console](ADMIN_CONSOLE.md)); public signup must never grant administrator privileges.
