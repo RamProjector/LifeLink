@@ -32,7 +32,7 @@ The original September scope has largely been implemented in the repository. The
 | Hospital/NGO verification | Not implemented | Define an operational verification process before building the feature |
 | Real-device accessibility/performance | Not yet accepted | Complete physical-device, accessibility, and performance checks |
 
-The privacy boundary remains unchanged: no individual donor pins, no always-on/background donor GPS, and exact donor location is disclosed only through an authorized, expiring, revocable share for a matched request. Live donor tracking remains intentionally out of scope.
+The earlier 'no individual donor pins' wording is superseded. Current behavior: the requester map shows one independent donor pin only while a request-scoped exact-location share is active; the donor map shows verified-facility destinations for eligible requests. Neither map uses always-on/background donor GPS. Live donor tracking remains out of scope.
 
 ## Recommended next implementation slice
 
