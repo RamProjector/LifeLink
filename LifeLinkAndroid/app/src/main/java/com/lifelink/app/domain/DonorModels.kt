@@ -29,6 +29,20 @@ data class DonorProfile(
             serviceRadiusKm in 1..100
 }
 
+data class DonorRequestMapPin(
+    val requestId: String,
+    val bloodType: String,
+    val units: Int,
+    val urgency: String,
+    val facilityName: String,
+    val area: String,
+    val distanceKm: Double,
+    val status: String,
+    val latitude: Double,
+    val longitude: Double,
+    val source: String,
+)
+
 data class DonorRequestLocation(
     val requestId: String,
     val latitude: Double,
@@ -55,6 +69,8 @@ interface DonorRepository {
     suspend fun setAvailability(availability: DonorAvailability)
     suspend fun refresh()
     suspend fun respond(requestId: String, response: DonorResponse): Result<Unit>
+    suspend fun getRequestMapPins(): Result<List<DonorRequestMapPin>> =
+        Result.failure(UnsupportedOperationException("Request map is not supported by this repository."))
     suspend fun getRequestLocation(requestId: String): Result<DonorRequestLocation> =
         Result.failure(UnsupportedOperationException("Request location is not supported by this repository."))
 }
