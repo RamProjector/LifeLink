@@ -1898,23 +1898,29 @@ private data class HelpFaqEntry(val question: String, val answer: String)
 private val helpFaqEntries = listOf(
     HelpFaqEntry(
         "Is LifeLink an emergency service?",
-        "No. Call your local emergency number for immediate medical help. LifeLink helps coordinate requests and donor connections; it does not replace clinicians or emergency services.",
+        "No. Call your local emergency number for immediate medical help. " +
+            "LifeLink helps coordinate requests and donor connections; " +
+            "it does not replace clinicians or emergency services.",
     ),
     HelpFaqEntry(
         "How does donor location privacy work?",
-        "The donor map shows approximate areas. Exact location is shared only in an authorized, consent-based request flow.",
+        "The donor map shows approximate areas. Exact location is shared only " +
+            "in an authorized, consent-based request flow.",
     ),
     HelpFaqEntry(
         "When can I message another person?",
-        "Messaging is tied to an eligible request connection. Share contact details only when you are comfortable and use the available consent action.",
+        "Messaging is tied to an eligible request connection. Share contact details " +
+            "only when you are comfortable and use the available consent action.",
     ),
     HelpFaqEntry(
         "Why did I not receive a notification?",
-        "Check Android notification permission and channel settings. You can still review durable activity in the Updates area of LifeLink.",
+        "Check Android notification permission and channel settings. You can still " +
+            "review durable activity in the Updates area of LifeLink.",
     ),
     HelpFaqEntry(
         "How do I recover my account?",
-        "Use the password-reset action in Privacy, Safety & Legal. For further help, use the support contact supplied by your deployment administrator.",
+        "Use the password-reset action in Privacy, Safety & Legal. For further help, " +
+            "use the support contact supplied by your deployment administrator.",
     ),
 )
 
@@ -2037,7 +2043,8 @@ private fun InAppActivitySetting() {
         headlineContent = { Text("In-app activity") },
         supportingContent = {
             Text(
-                "Activity history remains available from the notification bell, even when device notifications are disabled.",
+                "Activity history remains available from the notification bell, even when " +
+                    "device notifications are disabled.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         },

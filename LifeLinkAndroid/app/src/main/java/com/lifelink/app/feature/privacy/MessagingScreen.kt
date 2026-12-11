@@ -259,7 +259,8 @@ private fun ConversationListPane(
                     LifeLinkEmptyState(
                         icon = Icons.AutoMirrored.Filled.Chat,
                         title = "No conversations yet",
-                        body = "Chats appear when you request chat with a matched participant or receive a contact request.",
+                        body = "Chats appear when you request chat with a matched participant " +
+                            "or receive a contact request.",
                     )
                 }
                 filteredConversations.isEmpty() -> {
