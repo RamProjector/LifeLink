@@ -163,7 +163,7 @@ class ChatAttachmentRepositoryImpl(
                 cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
             }
             throw cancelled
-        } catch (failure: Exception) {
+        } catch (failure: IOException) {
             cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
             throw IOException(
                 "The image upload could not be registered with this conversation.",
@@ -301,34 +301,25 @@ class ChatAttachmentRepositoryImpl(
     }
 
     private fun normalizeImage(bytes: ByteArray, mime: String): ByteArray {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || pixels > MAX_ATTACHMENT_PIXELS) {
-            throw IOException("This image has unsupported dimensions.")
-        }
-        var sampleSize = 1
-        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > MAX_DECODED_IMAGE_PIXELS) {
-            sampleSize *= 2
-        }
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            ?: throw IOException("The selected image could not be decoded.")
+        val bitmap = decodeSupportedImage(bytes, "This image")
         return try {
             val output = ByteArrayOutputStream()
-            val format = when (mime) {
-                "image/jpeg" -> Bitmap.CompressFormat.JPEG
-                "image/png" -> Bitmap.CompressFormat.PNG
-                "image/webp" -> Bitmap.CompressFormat.WEBP
-                else -> throw IOException("Choose a JPG, PNG, or WebP image.")
-            }
-            if (!bitmap.compress(format, if (mime == "image/png") PNG_QUALITY else JPEG_QUALITY, output)) {
+            val format = compressionFormatFor(mime)
+            val quality = if (mime == "image/png") PNG_QUALITY else JPEG_QUALITY
+            if (!bitmap.compress(format, quality, output)) {
                 throw IOException("The image could not be safely optimized.")
             }
             output.toByteArray()
         } finally {
             bitmap.recycle()
         }
+    }
+
+    private fun compressionFormatFor(mime: String): Bitmap.CompressFormat = when (mime) {
+        "image/jpeg" -> Bitmap.CompressFormat.JPEG
+        "image/png" -> Bitmap.CompressFormat.PNG
+        "image/webp" -> Bitmap.CompressFormat.WEBP
+        else -> throw IOException("Choose a JPG, PNG, or WebP image.")
     }
 
     private fun verifyImage(bytes: ByteArray, mime: String) {
