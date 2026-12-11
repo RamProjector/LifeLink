@@ -12,11 +12,8 @@ name: Android Debug + Release Build
 # See docs/ANDROID_RELEASE_SIGNING.md for the one-time keystore setup.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'LifeLinkAndroid/**'
-      - '.github/workflows/android-release.yml'
+  # Release packaging is intentionally manual. Ordinary Android commits are
+  # already covered by the Android validation, debug APK, and UI-test workflows.
   workflow_dispatch:
     inputs:
       build_type:
