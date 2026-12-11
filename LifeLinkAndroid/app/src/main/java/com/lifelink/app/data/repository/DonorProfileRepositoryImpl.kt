@@ -48,7 +48,10 @@ class DonorProfileRepositoryImpl(private val api: LifeLinkApi) : DonorProfileRep
                 DonorPresenceRequest(
                     latitude = latitude,
                     longitude = longitude,
-                    precisionMeters = profile.locationPrecisionMeters.coerceIn(MIN_LOCATION_PRECISION_METERS, MAX_LOCATION_PRECISION_METERS),
+                    precisionMeters = profile.locationPrecisionMeters.coerceIn(
+                        MIN_LOCATION_PRECISION_METERS,
+                        MAX_LOCATION_PRECISION_METERS,
+                    ),
                 ),
             )
             check(presence.isSuccessful) {
