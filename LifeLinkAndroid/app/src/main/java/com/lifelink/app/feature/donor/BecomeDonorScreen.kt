@@ -467,15 +467,9 @@ private fun GpsLocationCapture(
                 null -> Unit
             }
         }
-        Text("Or choose your location manually", fontWeight = FontWeight.SemiBold)
-        Text(
-            "Tap the map to place your donor location. A manual pin is not GPS-verified.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodySmall,
-        )
-        MapLibreLocationPicker(
-            latitude = latitude ?: 12.8797,
-            longitude = longitude ?: 121.7740,
+        ManualDonorLocationPicker(
+            latitude = latitude,
+            longitude = longitude,
             onLocationSelected = { selectedLatitude, selectedLongitude ->
                 onManualLocationSelected(selectedLatitude, selectedLongitude)
                 onCaptureStateChanged(false)
@@ -489,6 +483,25 @@ private fun GpsLocationCapture(
             },
         )
     }
+}
+
+@Composable
+private fun ManualDonorLocationPicker(
+    latitude: Double?,
+    longitude: Double?,
+    onLocationSelected: (Double, Double) -> Unit,
+) {
+    Text("Or choose your location manually", fontWeight = FontWeight.SemiBold)
+    Text(
+        "Tap the map to place your donor location. A manual pin is not GPS-verified.",
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    MapLibreLocationPicker(
+        latitude = latitude ?: 12.8797,
+        longitude = longitude ?: 121.7740,
+        onLocationSelected = onLocationSelected,
+    )
 }
 
 @Composable

@@ -44,7 +44,12 @@ data class DonorUiState(
 sealed interface DonorAction {
     data class UpdateDraft(val update: (DonorProfile) -> DonorProfile) : DonorAction
     data object SaveProfile : DonorAction
-    data class SetLocation(val latitude: Double, val longitude: Double, val precisionMeters: Int) : DonorAction
+    data class SetLocation(
+        val latitude: Double,
+        val longitude: Double,
+        val precisionMeters: Int,
+        val source: String = "device",
+    ) : DonorAction
     data class SetAvailability(val availability: DonorAvailability) : DonorAction
     data class Respond(val requestId: String, val response: DonorResponse) : DonorAction
     data class ShowRequestLocation(val requestId: String) : DonorAction
@@ -123,7 +128,11 @@ class DonorViewModel(
                     longitude = action.longitude,
                     locationPrecisionMeters = action.precisionMeters,
                 ),
-                message = "Location captured; save your profile to update matching.",
+                message = if (action.source == "manual_pin") {
+                    "Manual location selected; save your profile to apply it to matching."
+                } else {
+                    "Device location captured; save your profile to update matching."
+                },
                 messageLevel = LifeLinkFeedbackLevel.Info,
                 profileDirty = true,
             )

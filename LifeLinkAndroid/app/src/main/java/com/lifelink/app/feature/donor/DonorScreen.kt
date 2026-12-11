@@ -974,7 +974,7 @@ private fun ProfileCard(
                     longitude = profile.longitude ?: 121.7740,
                     onLocationSelected = { latitude, longitude ->
                         manualLocationSelected = true
-                        onAction(DonorAction.SetLocation(latitude, longitude, 10_000))
+                        onAction(DonorAction.SetLocation(latitude, longitude, 10_000, source = "manual_pin"))
                     },
                     modifier = Modifier.testTag("donor-manual-location-map"),
                 )
