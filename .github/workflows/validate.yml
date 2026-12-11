@@ -109,11 +109,12 @@ jobs:
         run: chmod +x ./gradlew
       - name: Ensure the Spotless ratchet ref exists
         run: git rev-parse --verify --quiet origin/main || git fetch --no-tags origin main:refs/remotes/origin/main
-      - name: Run Android quality gate (lint, detekt, spotless, unit tests, debug build)
-        # Mirrors the committed pre-push hook (.githooks/pre-push) so a local
-        # pass means a CI pass. `lint` covers debug + release; detekt and
-        # spotlessCheck are the static-analysis/format gates.
-        run: ./gradlew lint detekt spotlessCheck testDebugUnitTest assembleDebug -ProbolectricDependencyDir="$GITHUB_WORKSPACE/LifeLinkAndroid/robolectric-jars/preinstrumented" --no-daemon --stacktrace
+      - name: Run Android quality gate (lint, detekt, spotless, unit tests)
+        # APK packaging is handled by the dedicated Build Android APKs workflow
+        # for Android source changes. Keep this job focused on quality checks.
+        # `lint` covers debug + release; detekt and spotlessCheck are the
+        # static-analysis/format gates.
+        run: ./gradlew lint detekt spotlessCheck testDebugUnitTest -ProbolectricDependencyDir="$GITHUB_WORKSPACE/LifeLinkAndroid/robolectric-jars/preinstrumented" --no-daemon --stacktrace
       - name: Upload Android validation reports
         if: always()
         uses: actions/upload-artifact@v7
