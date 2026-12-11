@@ -161,6 +161,7 @@ class PrivacyViewModel(
      */
     private var conversationGeneration = 0
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
+    private var conversationRefreshPending = false
     private var outboxObservationJob: kotlinx.coroutines.Job? = null
     private val acknowledgedRefreshes = mutableSetOf<String>()
     private val pendingReadCursors = mutableMapOf<String, String>()
@@ -496,6 +497,8 @@ class PrivacyViewModel(
         // Invalidate any earlier conversation's in-flight jobs: their completions
         // must not overwrite the conversation the user is now viewing.
         val generation = ++conversationGeneration
+        conversationRefreshJob?.cancel()
+        conversationRefreshPending = false
         viewModelScope.launch {
             // Clear any previously opened conversation so a failed open cannot leave the
             // previous conversation's id/messages in place (sendMessage would post to it).
@@ -615,61 +618,84 @@ class PrivacyViewModel(
     }
 
     private fun refreshConversation(conversationId: String, generation: Int) {
-        conversationRefreshJob?.cancel()
+        if (generation != conversationGeneration || _state.value.conversationId != conversationId) return
+        if (conversationRefreshJob?.isActive == true) {
+            // Coalesce repeated poll/reconnect/outbox refresh triggers into one
+            // follow-up read instead of cancelling a slow request every interval.
+            conversationRefreshPending = true
+            return
+        }
         conversationRefreshJob = viewModelScope.launch {
-            val messagesResult = repository.messages(conversationId)
-            val sharesResult = repository.contactShares(conversationId)
-            val savedMessagesResult = repository.savedMessages(conversationId)
-            if (generation != conversationGeneration) return@launch
-            val current = _state.value
-            val refreshFailed = messagesResult.isFailure || sharesResult.isFailure || savedMessagesResult.isFailure
-            val remoteMessages = messagesResult.getOrElse { current.messages }
-            val confirmedOutbox = if (messagesResult.isSuccess) {
-                current.outboxMessages.filter { row ->
-                    row.status == ChatOutboxStatus.ACKNOWLEDGED &&
-                        row.serverMessageId != null &&
-                        remoteMessages.any { it.messageId == row.serverMessageId }
-                }
-            } else {
-                emptyList()
-            }
-            confirmedOutbox.forEach { row ->
-                val serverId = row.serverMessageId ?: return@forEach
-                chatOutbox?.confirmRemoteMessage(row.localId, serverId)
-            }
-            val newlyConfirmed = confirmedOutbox.firstOrNull()
-            val confirmedIds = confirmedOutbox.mapTo(mutableSetOf()) { it.localId }
-            val latest = _state.value
-            val remainingOutbox = latest.outboxMessages.filterNot { it.localId in confirmedIds }
-            val failedOutbox = remainingOutbox.lastOrNull { it.status == ChatOutboxStatus.FAILED }
-            _state.value = latest.copy(
-                lastSentMessage = newlyConfirmed?.let { row ->
-                    remoteMessages.firstOrNull { it.messageId == row.serverMessageId }
-                } ?: latest.lastSentMessage,
-                // A transient read failure must never erase a conversation that was
-                // already displayed. A newly opened conversation starts empty, so it
-                // still fails closed while showing the retry state.
-                messages = remoteMessages,
-                outboxMessages = remainingOutbox,
-                sending = remainingOutbox.any { it.status != ChatOutboxStatus.FAILED },
-                messageSendFailed = failedOutbox != null,
-                pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
-                pendingMessageBody = failedOutbox?.body,
-                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) {
-                    null
-                } else {
-                    latest.message
-                },
-                savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
-                contactShares = sharesResult.getOrElse { latest.contactShares },
-                chatLoading = false,
-                conversationRefreshError = if (refreshFailed) {
-                    "Some conversation details could not be refreshed. Your existing messages are still shown."
-                } else {
-                    null
-                },
+            do {
+                conversationRefreshPending = false
+                refreshConversationOnce(conversationId, generation)
+            } while (
+                conversationRefreshPending &&
+                    generation == conversationGeneration &&
+                    _state.value.conversationId == conversationId
             )
         }
+    }
+
+    private suspend fun refreshConversationOnce(conversationId: String, generation: Int) = coroutineScope {
+        // These independent participant-scoped reads run concurrently; a single
+        // slow endpoint no longer serially delays the other conversation sections.
+        val messagesRequest = async { repository.messages(conversationId) }
+        val sharesRequest = async { repository.contactShares(conversationId) }
+        val savedMessagesRequest = async { repository.savedMessages(conversationId) }
+        val messagesResult = messagesRequest.await()
+        val sharesResult = sharesRequest.await()
+        val savedMessagesResult = savedMessagesRequest.await()
+        if (generation != conversationGeneration || _state.value.conversationId != conversationId) return@coroutineScope
+
+        val current = _state.value
+        val refreshFailed = messagesResult.isFailure || sharesResult.isFailure || savedMessagesResult.isFailure
+        val remoteMessages = messagesResult.getOrElse { current.messages }
+        val confirmedOutbox = if (messagesResult.isSuccess) {
+            current.outboxMessages.filter { row ->
+                row.status == ChatOutboxStatus.ACKNOWLEDGED &&
+                    row.serverMessageId != null &&
+                    remoteMessages.any { it.messageId == row.serverMessageId }
+            }
+        } else {
+            emptyList()
+        }
+        confirmedOutbox.forEach { row ->
+            val serverId = row.serverMessageId ?: return@forEach
+            chatOutbox?.confirmRemoteMessage(row.localId, serverId)
+        }
+        val newlyConfirmed = confirmedOutbox.firstOrNull()
+        val confirmedIds = confirmedOutbox.mapTo(mutableSetOf()) { it.localId }
+        val latest = _state.value
+        val remainingOutbox = latest.outboxMessages.filterNot { it.localId in confirmedIds }
+        val failedOutbox = remainingOutbox.lastOrNull { it.status == ChatOutboxStatus.FAILED }
+        _state.value = latest.copy(
+            lastSentMessage = newlyConfirmed?.let { row ->
+                remoteMessages.firstOrNull { it.messageId == row.serverMessageId }
+            } ?: latest.lastSentMessage,
+            // A transient read failure must never erase a conversation that was
+            // already displayed. A newly opened conversation starts empty, so it
+            // still fails closed while showing the retry state.
+            messages = remoteMessages,
+            outboxMessages = remainingOutbox,
+            sending = remainingOutbox.any { it.status != ChatOutboxStatus.FAILED },
+            messageSendFailed = failedOutbox != null,
+            pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
+            pendingMessageBody = failedOutbox?.body,
+            message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) {
+                null
+            } else {
+                latest.message
+            },
+            savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
+            contactShares = sharesResult.getOrElse { latest.contactShares },
+            chatLoading = false,
+            conversationRefreshError = if (refreshFailed) {
+                "Some conversation details could not be refreshed. Your existing messages are still shown."
+            } else {
+                null
+            },
+        )
     }
 
     private fun toggleSavedMessage(messageId: String) {
