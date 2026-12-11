@@ -124,6 +124,24 @@ open class ConversationNavigationTest {
         assertOpenedTimes(1)
     }
 
+    /** Settings subsection back affordance and Android system Back both return to the settings list. */
+    @Test
+    fun settings_subpage_back_button_and_system_back_return_to_settings_list() {
+        renderShell(StateRestorationTester(composeRule), UserRole.REQUESTER)
+        composeRule.onNodeWithTag("open-profile").performClick()
+
+        composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed().performClick()
+        composeRule.onNodeWithContentDescription("Back to all settings")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("settings-ACCOUNT").performClick()
+        composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+        composeRule.onNodeWithContentDescription("Back to all settings").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
+    }
+
     /** Checks donor message-button visibility and callback IDs across unanswered, declined, and accepted states. */
     @Test
     fun donor_message_action_is_available_only_for_accepted_or_arrived_requests() {
