@@ -52,12 +52,12 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.Conversation
+import kotlinx.coroutines.delay
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 /**
  * Loads conversations on entry and chooses compact navigation or expanded list-detail presentation.
