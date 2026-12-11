@@ -6,13 +6,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -80,14 +82,14 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Create emergency request").performScrollTo().performClick()
         composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
 
-        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(1)
         restoration.emulateSavedInstanceStateRestore()
-        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(2)
 
         composeRule.onNodeWithText("Back", substring = false).performClick()
-        composeRule.onNodeWithText("Chat with donor").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Chat with donor").assertCountEquals(0)
         composeRule.onNodeWithText("Message Alex Donor").performScrollTo().assertIsDisplayed()
         assertOpenedTimes(2)
     }
@@ -96,7 +98,7 @@ open class ConversationNavigationTest {
     @Test
     fun donor_can_open_chat_and_system_back_returns_to_the_donor_workspace() {
         renderShell(StateRestorationTester(composeRule), UserRole.DONOR)
-        composeRule.onNodeWithTag("open-profile").assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithTag("open-profile").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Profile, notifications, privacy, safety, and app preferences.").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("open-donor-workspace").fetchSemanticsNodes().isNotEmpty()
@@ -110,18 +112,18 @@ open class ConversationNavigationTest {
         assertTrue(VisualEvidence.capture("lifelink-donor-workspace-after-open.png"))
         composeRule.onNodeWithTag("donor-workspace-screen").assertIsDisplayed()
         composeRule.onNodeWithText("Ready to help", substring = false).assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-tab-REQUESTS").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("donor-tab-REQUESTS").assertCountEquals(0)
         composeRule.onNodeWithTag("nav-REQUESTS").performClick()
         composeRule.onNodeWithText("Available Requests", substring = false).assertIsDisplayed()
-        composeRule.onNodeWithText("Message requester").performScrollTo().performClick()
+        composeRule.onAllNodesWithText("Message requester").performScrollTo().performClick()
 
-        composeRule.onNodeWithText("Chat with requester").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Chat with requester").assertIsDisplayed()
         assertOpenedTimes(1)
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
 
-        composeRule.onNodeWithText("Chat with requester").assertDoesNotExist()
+        composeRule.onAllNodesWithText("Chat with requester").assertCountEquals(0)
         composeRule.onNodeWithTag("nav-REQUESTS").assertIsDisplayed().assertIsSelected()
-        composeRule.onNodeWithText("Message requester").performScrollTo().assertIsDisplayed()
+        composeRule.onAllNodesWithText("Message requester").performScrollTo().assertIsDisplayed()
         assertOpenedTimes(1)
     }
 
@@ -129,17 +131,17 @@ open class ConversationNavigationTest {
     @Test
     fun settings_subpage_back_button_and_system_back_return_to_settings_list() {
         renderShell(StateRestorationTester(composeRule), UserRole.REQUESTER)
-        composeRule.onNodeWithTag("open-profile").performClick()
+        composeRule.onAllNodesWithTag("open-profile").performClick()
 
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed().performClick()
-        composeRule.onNodeWithContentDescription("Back to all settings")
+        composeRule.onAllNodesWithContentDescription("Back to all settings")
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
 
         composeRule.onNodeWithTag("settings-ACCOUNT").performClick()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithContentDescription("Back to all settings").assertDoesNotExist()
+        composeRule.onAllNodesWithContentDescription("Back to all settings").assertCountEquals(0)
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
 
         val sections = listOf(
@@ -151,8 +153,8 @@ open class ConversationNavigationTest {
         sections.forEach { (tag, heading) ->
             composeRule.onNodeWithTag("settings-$tag").performClick()
             composeRule.onNodeWithText(heading, substring = false).assertIsDisplayed()
-            composeRule.onNodeWithContentDescription("Back to all settings").assertIsDisplayed()
-            composeRule.onNodeWithContentDescription("Back to all settings").performClick()
+            composeRule.onAllNodesWithContentDescription("Back to all settings").assertIsDisplayed()
+            composeRule.onAllNodesWithContentDescription("Back to all settings").performClick()
             composeRule.onNodeWithTag("settings-$tag").assertIsDisplayed()
         }
     }
@@ -175,9 +177,9 @@ open class ConversationNavigationTest {
             composeRule.runOnIdle { state.value = state.value.copy(requests = listOf(request.copy(response = response))) }
             composeRule.onNodeWithText("Test Hospital").performScrollTo().assertIsDisplayed()
             if (response == DonorResponse.ACCEPTED || response == DonorResponse.ARRIVED) {
-                composeRule.onNodeWithText("Message requester").performScrollTo().performClick()
+                composeRule.onAllNodesWithText("Message requester").performScrollTo().performClick()
             } else {
-                composeRule.onNodeWithText("Message requester").assertDoesNotExist()
+                composeRule.onAllNodesWithText("Message requester").assertCountEquals(0)
             }
         }
         composeRule.runOnIdle { assertEquals(List(2) { "request-42" to "donor-42" }, opened) }
@@ -195,8 +197,8 @@ open class ConversationNavigationTest {
                 EmergencyRequestScreen(state, onAction = {})
             }
         }
-        composeRule.onNodeWithText("Alex Donor", substring = false).assertDoesNotExist()
-        composeRule.onNodeWithText("Message Alex Donor", substring = false).assertDoesNotExist()
+        composeRule.onAllNodesWithText("Alex Donor", substring = false).assertCountEquals(0)
+        composeRule.onAllNodesWithText("Message Alex Donor", substring = false).assertCountEquals(0)
     }
 
     /** Verifies unsaved radius and GPS-only controls survive full-screen editor transitions. */
@@ -244,7 +246,7 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Find donors", substring = false).assertIsDisplayed()
         composeRule.onNodeWithTag("nav-MAP").assertIsSelected()
         composeRule.onNodeWithTag("nav-HOME").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Close donor map").assertDoesNotExist()
+        composeRule.onAllNodesWithContentDescription("Close donor map").assertCountEquals(0)
 
         composeRule.onNodeWithTag("nav-HOME").performClick()
         composeRule.onNodeWithText("LifeLink", substring = false).assertIsDisplayed()
@@ -255,19 +257,19 @@ open class ConversationNavigationTest {
     fun donor_map_shell_shortcuts_open_notifications_and_profile() {
         renderShell(StateRestorationTester(composeRule), UserRole.REQUESTER)
         composeRule.onNodeWithTag("nav-MAP").performClick()
-        composeRule.onNodeWithTag("open-notifications").assertDoesNotExist()
-        composeRule.onNodeWithTag("open-profile").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("open-notifications").assertCountEquals(0)
+        composeRule.onAllNodesWithTag("open-profile").assertCountEquals(0)
         composeRule.onNodeWithText("Find donors", substring = false).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More map options").assertIsDisplayed()
         composeRule.onNodeWithTag("map-shell-shortcuts").performClick()
-        composeRule.onNodeWithTag("map-open-notifications").assertIsDisplayed()
+        composeRule.onAllNodesWithTag("map-open-notifications").assertIsDisplayed()
         composeRule.onNodeWithText("Notifications", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("Profile", substring = false).assertIsDisplayed()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.onNodeWithTag("map-open-notifications").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("map-open-notifications").assertCountEquals(0)
 
         composeRule.onNodeWithTag("map-shell-shortcuts").performClick()
-        composeRule.onNodeWithTag("map-open-notifications").assertIsDisplayed().performClick()
+        composeRule.onAllNodesWithTag("map-open-notifications").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Activity", substring = false).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         // Notifications are a temporary destination; closing them must restore the map.
@@ -299,17 +301,17 @@ open class ConversationNavigationTest {
             .assertIsDisplayed()
             .assertTextContains("0 requests found")
         composeRule.onNodeWithTag("request-filter-active").performClick()
-        composeRule.onNodeWithTag("request-history-filter-summary")
+        composeRule.onAllNodesWithTag("request-history-filter-summary")
             .assertIsDisplayed()
             .assertTextContains("1 active filter")
         composeRule.onNodeWithTag("request-history-search").performTextReplacement("hospital")
         composeRule.onNodeWithTag("clear-request-history-search")
             .assertIsDisplayed()
             .performClick()
-        composeRule.onNodeWithTag("request-history-filter-summary")
+        composeRule.onAllNodesWithTag("request-history-filter-summary")
             .assertTextContains("1 active filter")
         composeRule.onNodeWithText("Clear filters", substring = false).performClick()
-        composeRule.onNodeWithTag("request-history-filter-summary").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("request-history-filter-summary").assertCountEquals(0)
         composeRule.onNodeWithTag("request-history-search").assertTextContains("")
     }
 
@@ -329,18 +331,18 @@ open class ConversationNavigationTest {
         assertTrue(composeRule.onAllNodesWithTag("map-shell-shortcuts").fetchSemanticsNodes().isEmpty())
 
         composeRule.onNodeWithText("Loading donor areas…").assertIsDisplayed()
-        composeRule.onNodeWithText("No donor areas available").assertDoesNotExist()
-        composeRule.onNodeWithText("0 areas").assertDoesNotExist()
+        composeRule.onAllNodesWithText("No donor areas available").assertCountEquals(0)
+        composeRule.onAllNodesWithText("0 areas").assertCountEquals(0)
         composeRule.waitForIdle()
         assertTrue(VisualEvidence.capture("lifelink-phone-light-donor-map-loading-state.png"))
 
         composeRule.runOnIdle { state.value = PrivacyUiState(mapError = "Could not load donor areas.") }
         composeRule.onNodeWithText("Could not load donor areas.").assertIsDisplayed()
-        composeRule.onNodeWithText("No donor areas available").assertDoesNotExist()
-        composeRule.onNodeWithText("0 areas").assertDoesNotExist()
+        composeRule.onAllNodesWithText("No donor areas available").assertCountEquals(0)
+        composeRule.onAllNodesWithText("0 areas").assertCountEquals(0)
 
         composeRule.runOnIdle { state.value = PrivacyUiState() }
-        composeRule.onNodeWithText("No donor areas available").assertIsDisplayed()
+        composeRule.onAllNodesWithText("No donor areas available").assertIsDisplayed()
     }
 
     /** Uses a local fixture to verify map-only navigation and donor-map filters without live data. */
