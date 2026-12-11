@@ -50,7 +50,7 @@ class BecomeDonorViewModelTest {
 
         viewModel.onAction(
             BecomeDonorAction.UpdateDraft {
-                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0, serviceRadiusKm = 15)
+                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0, locationSource = "device", serviceRadiusKm = 15)
             },
         )
         viewModel.onAction(BecomeDonorAction.Save)
@@ -58,6 +58,18 @@ class BecomeDonorViewModelTest {
         assertTrue(viewModel.state.value.optedIn)
         assertEquals(1, repository.saveCount)
         assertEquals(BloodType.O_POS, viewModel.state.value.draft.bloodType)
+    }
+
+    @Test
+    fun a_manual_pin_is_a_valid_donor_location_source() = runTest {
+        val profile = DonorProfileMe(
+            bloodType = BloodType.O_POS,
+            latitude = 11.24,
+            longitude = 125.0,
+            locationSource = "manual_pin",
+        )
+        assertTrue(profile.isSetupComplete)
+        assertFalse(profile.copy(locationSource = "unknown").isSetupComplete)
     }
 
     @Test
@@ -80,7 +92,7 @@ class BecomeDonorViewModelTest {
 
         viewModel.onAction(
             BecomeDonorAction.UpdateDraft {
-                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0)
+                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0, locationSource = "device")
             },
         )
         viewModel.onAction(BecomeDonorAction.Save)
@@ -97,7 +109,7 @@ class BecomeDonorViewModelTest {
 
         viewModel.onAction(
             BecomeDonorAction.UpdateDraft {
-                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0)
+                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0, locationSource = "device")
             },
         )
         viewModel.onAction(BecomeDonorAction.Save)
@@ -163,7 +175,7 @@ class BecomeDonorViewModelTest {
 
         viewModel.onAction(
             BecomeDonorAction.UpdateDraft {
-                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0)
+                it.copy(bloodType = BloodType.O_POS, latitude = 11.24, longitude = 125.0, locationSource = "device")
             },
         )
         viewModel.onAction(BecomeDonorAction.Save)
