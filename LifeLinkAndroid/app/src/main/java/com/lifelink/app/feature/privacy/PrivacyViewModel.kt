@@ -629,7 +629,11 @@ class PrivacyViewModel(
                 messageSendFailed = failedOutbox != null,
                 pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
                 pendingMessageBody = failedOutbox?.body,
-                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) null else latest.message,
+                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) {
+                    null
+                } else {
+                    latest.message
+                },
                 savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
                 contactShares = sharesResult.getOrElse { latest.contactShares },
                 chatLoading = false,
