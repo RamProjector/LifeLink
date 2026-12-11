@@ -202,7 +202,9 @@ fun DonorRequestMapScreen(
                         }
                     }
                 }
-            } else if (requestPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
+            }
+
+            if (selectedPin == null && requestPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
                 Card(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
