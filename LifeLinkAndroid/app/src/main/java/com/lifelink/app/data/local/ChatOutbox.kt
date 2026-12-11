@@ -19,6 +19,7 @@ import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.data.repository.ChatSendHttpException
 import com.lifelink.app.domain.ChatAttachment
+import com.lifelink.app.domain.ChatMessage
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -205,58 +206,99 @@ fun ChatOutboxEntity.toChatAttachment(): ChatAttachment? {
     return ChatAttachment(id, conversationId, ownerId, path, name, mime, size, hash)
 }
 
+private fun Throwable?.toUserFacingSendFailure(): String =
+    if (this is ChatSendHttpException) {
+        "The server rejected this message (HTTP $statusCode)."
+    } else {
+        "Connection issue. LifeLink will retry this message automatically."
+    }
+
+private enum class ChatOutboxProcessResult {
+    CONTINUE,
+    RETRY,
+    SESSION_CHANGED,
+}
+
 class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
     override suspend fun doWork(): WorkResult {
         val application = applicationContext as? LifeLinkApplication ?: return WorkResult.failure()
-        val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()
-        val database = LifeLinkDatabase.getInstance(applicationContext)
-        val dao = database.chatOutboxDao()
-        if (application.authRepository.session.value?.userId != ownerId) return WorkResult.failure()
+        val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() }
+            ?: return WorkResult.failure()
+        val dao = LifeLinkDatabase.getInstance(applicationContext).chatOutboxDao()
+        if (!isCurrentOwner(application, ownerId)) return WorkResult.failure()
 
         dao.recoverInterrupted(ownerId)
-        while (true) {
-            if (application.authRepository.session.value?.userId != ownerId) return WorkResult.failure()
-            val next = dao.nextQueued(ownerId) ?: return WorkResult.success()
-            dao.markSending(ownerId, next.localId)
-            val result = application.accountContainer(ownerId).privacyRepository.sendMessage(
-                next.conversationId,
-                next.body,
-                next.idempotencyKey,
-                next.attachmentId,
-            )
-            val sent = result.getOrNull()
-            if (sent != null) {
-                if (
-                    sent.messageId.isNotBlank() &&
-                    sent.conversationId == next.conversationId &&
-                    sent.attachment?.attachmentId == next.attachmentId
-                ) {
-                    dao.markAcknowledged(ownerId, next.localId, sent.messageId, sent.createdAt)
-                } else {
-                    dao.markFailed(
-                        ownerId,
-                        next.localId,
-                        "The server confirmation did not match this queued message.",
-                    )
-                }
-                continue
-            }
+        return drainQueue(application, dao, ownerId)
+    }
 
-            val failure = result.exceptionOrNull()
-            val message = if (failure is ChatSendHttpException) {
-                "The server rejected this message (HTTP ${failure.statusCode})."
-            } else {
-                "Connection issue. LifeLink will retry this message automatically."
+    private suspend fun drainQueue(
+        application: LifeLinkApplication,
+        dao: ChatOutboxDao,
+        ownerId: String,
+    ): WorkResult {
+        while (true) {
+            if (!isCurrentOwner(application, ownerId)) return WorkResult.failure()
+            val queued = dao.nextQueued(ownerId) ?: return WorkResult.success()
+            dao.markSending(ownerId, queued.localId)
+            when (processQueuedMessage(application, dao, ownerId, queued)) {
+                ChatOutboxProcessResult.CONTINUE -> continue
+                ChatOutboxProcessResult.RETRY -> return WorkResult.retry()
+                ChatOutboxProcessResult.SESSION_CHANGED -> return WorkResult.failure()
             }
-            if (isPermanentChatSendFailure(failure)) {
-                dao.markFailed(ownerId, next.localId, message)
-                continue
-            }
-            dao.returnToQueue(ownerId, next.localId, message)
-            return WorkResult.retry()
         }
     }
+
+    private suspend fun processQueuedMessage(
+        application: LifeLinkApplication,
+        dao: ChatOutboxDao,
+        ownerId: String,
+        queued: ChatOutboxEntity,
+    ): ChatOutboxProcessResult {
+        if (!isCurrentOwner(application, ownerId)) return ChatOutboxProcessResult.SESSION_CHANGED
+        val result = application.accountContainer(ownerId).privacyRepository.sendMessage(
+            queued.conversationId,
+            queued.body,
+            queued.idempotencyKey,
+            queued.attachmentId,
+        )
+        val sent = result.getOrNull()
+        if (sent != null) {
+            acknowledgeOrFail(dao, ownerId, queued, sent)
+            return ChatOutboxProcessResult.CONTINUE
+        }
+
+        val failure = result.exceptionOrNull()
+        val message = failure.toUserFacingSendFailure()
+        if (isPermanentChatSendFailure(failure)) {
+            dao.markFailed(ownerId, queued.localId, message)
+            return ChatOutboxProcessResult.CONTINUE
+        }
+        dao.returnToQueue(ownerId, queued.localId, message)
+        return ChatOutboxProcessResult.RETRY
+    }
+
+    private suspend fun acknowledgeOrFail(
+        dao: ChatOutboxDao,
+        ownerId: String,
+        queued: ChatOutboxEntity,
+        sent: ChatMessage,
+    ) {
+        val confirmationMatches = sent.messageId.isNotBlank() &&
+            sent.conversationId == queued.conversationId &&
+            sent.attachment?.attachmentId == queued.attachmentId
+        if (confirmationMatches) {
+            dao.markAcknowledged(ownerId, queued.localId, sent.messageId, sent.createdAt)
+        } else {
+            dao.markFailed(
+                ownerId,
+                queued.localId,
+                "The server confirmation did not match this queued message.",
+            )
+        }
+    }
+
+    private fun isCurrentOwner(application: LifeLinkApplication, ownerId: String): Boolean =
+        application.authRepository.session.value?.userId == ownerId
 
     companion object {
         const val OWNER_ID = "owner_id"
