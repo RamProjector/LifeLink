@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042-043.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042-044.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
