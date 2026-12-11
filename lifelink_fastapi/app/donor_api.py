@@ -48,6 +48,22 @@ class DonorInboxItem(BaseModel):
     responded_at: datetime | None = None
 
 
+class DonorRequestMapPinOut(BaseModel):
+    """Map-safe verified facility pin for one eligible donor inbox request."""
+
+    request_id: str
+    blood_type: BloodType
+    units: int
+    urgency: str
+    facility_name: str
+    area: str
+    distance_km: float = Field(ge=0)
+    status: str
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    source: str = Field(default="verified_facility", pattern="^verified_facility$")
+
+
 class DonorRequestLocationOut(BaseModel):
     """Request coordinates disclosed only to an eligible matched donor."""
 
