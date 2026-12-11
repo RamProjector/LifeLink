@@ -31,6 +31,27 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
     fun observe(): Flow<List<UpdateItem>> =
         dao.observeAll(ownerId).map { updates -> updates.map(UpdateEntity::toDomain) }
 
+    suspend fun recordIfAbsent(
+        id: String,
+        type: UpdateType,
+        requestId: String? = null,
+        actionKey: String? = null,
+        createdAtEpochMillis: Long = System.currentTimeMillis(),
+    ): Boolean =
+        dao.insertIfAbsent(
+            UpdateEntity(
+                ownerId = ownerId,
+                id = id,
+                type = type.name,
+                title = type.safeTitle(),
+                body = SAFE_UPDATE_BODY,
+                createdAtEpochMillis = createdAtEpochMillis,
+                requestId = requestId,
+                actionKey = actionKey,
+                isRead = false,
+            ),
+        ) != -1L
+
     suspend fun record(
         id: String,
         type: UpdateType,

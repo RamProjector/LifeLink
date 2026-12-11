@@ -118,13 +118,18 @@ object LifeLinkNotifications {
         val app = context.applicationContext as? LifeLinkApplication ?: return
         if (ownerId != app.authRepository.session.value?.userId) return
         app.launchAccountWrite(ownerId) {
-            UpdatesRepository(LifeLinkDatabase.getInstance(context).updateDao(), ownerId).record(
+            val inserted = UpdatesRepository(
+                LifeLinkDatabase.getInstance(context).updateDao(),
+                ownerId,
+            ).recordIfAbsent(
                 id = eventId,
                 type = updateType,
                 requestId = requestId,
                 actionKey = if (requestId != null) "request" else "updates",
             )
-            if (!canPostNotification) return@launchAccountWrite
+            // FCM may redeliver an event after a reconnect or process restart.
+            // The local insert is the atomic deduplication gate for both inbox and sound.
+            if (!inserted || !canPostNotification) return@launchAccountWrite
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
             postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
         }

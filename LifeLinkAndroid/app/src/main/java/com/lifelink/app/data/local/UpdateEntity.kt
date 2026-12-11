@@ -31,6 +31,9 @@ interface UpdateDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(update: UpdateEntity)
 
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertIfAbsent(update: UpdateEntity): Long
+
     @Query("UPDATE updates SET isRead = 1 WHERE ownerId = :ownerId AND id = :id")
     suspend fun markRead(ownerId: String, id: String)
 
