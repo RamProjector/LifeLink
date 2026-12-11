@@ -2,6 +2,8 @@
 
 package com.lifelink.app.core.location
 
+import android.graphics.Color
+import android.graphics.PointF
 import android.view.MotionEvent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,12 +51,16 @@ import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
 import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolylineOptions
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import org.maplibre.android.maps.Style
 import org.maplibre.android.tile.TileOperation
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 private const val OPEN_FREE_MAP_STYLE = "https://tiles.openfreemap.org/styles/liberty"
 
@@ -66,6 +72,12 @@ private const val MIN_MAP_LATITUDE = -90.0
 private const val MAX_MAP_LATITUDE = 90.0
 private const val MIN_MAP_LONGITUDE = -180.0
 private const val MAX_MAP_LONGITUDE = 180.0
+private const val MARKER_OVERLAP_GRID_PX = 36f
+private const val SPIDERFY_MIN_RADIUS_PX = 32f
+private const val SPIDERFY_RADIUS_PER_MARKER_PX = 6f
+private const val SPIDERFY_CONNECTOR_ALPHA = 0.72f
+private const val SPIDERFY_CONNECTOR_WIDTH_PX = 1.5f
+private val FULL_CIRCLE_RADIANS = 2.0 * PI
 
 internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view"
 
@@ -368,6 +380,52 @@ private fun addAreaMarkers(
     }
 }
 
+private fun spreadOverlappingMarkerPositions(
+    map: MapLibreMap,
+    locations: List<LatLng>,
+): List<LatLng> {
+    if (locations.size < 2) return locations
+    val screenPoints = locations.map(map.projection::toScreenLocation)
+    val groups = screenPoints.indices.groupBy { index ->
+        val point = screenPoints[index]
+        (point.x / MARKER_OVERLAP_GRID_PX).toInt() to
+            (point.y / MARKER_OVERLAP_GRID_PX).toInt()
+    }
+    val markerPositions = locations.toMutableList()
+    groups.values.filter { it.size > 1 }.forEach { group ->
+        val center = PointF(
+            group.map { screenPoints[it].x }.average().toFloat(),
+            group.map { screenPoints[it].y }.average().toFloat(),
+        )
+        val radius = maxOf(SPIDERFY_MIN_RADIUS_PX, group.size * SPIDERFY_RADIUS_PER_MARKER_PX)
+        group.forEachIndexed { index, locationIndex ->
+            val angle = FULL_CIRCLE_RADIANS * index / group.size
+            val offset = PointF(
+                center.x + cos(angle).toFloat() * radius,
+                center.y + sin(angle).toFloat() * radius,
+            )
+            val markerPosition = map.projection.fromScreenLocation(offset)
+            if (
+                markerPosition.latitude.isFinite() &&
+                markerPosition.longitude.isFinite() &&
+                markerPosition.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+                markerPosition.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
+            ) {
+                map.addPolyline(
+                    PolylineOptions()
+                        .add(locations[locationIndex])
+                        .add(markerPosition)
+                        .color(Color.DKGRAY)
+                        .alpha(SPIDERFY_CONNECTOR_ALPHA)
+                        .width(SPIDERFY_CONNECTOR_WIDTH_PX),
+                )
+                markerPositions[locationIndex] = markerPosition
+            }
+        }
+    }
+    return markerPositions
+}
+
 private fun addRequestMarkers(
     map: MapLibreMap,
     pins: List<DonorRequestMapPin>,
@@ -375,14 +433,19 @@ private fun addRequestMarkers(
 ) {
     map.clear()
     markerRequests.clear()
-    pins.filter {
+    val validPins = pins.filter {
         it.latitude.isFinite() && it.longitude.isFinite() &&
             it.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
             it.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
-    }.forEach { pin ->
+    }
+    val markerPositions = spreadOverlappingMarkerPositions(
+        map,
+        validPins.map { LatLng(it.latitude, it.longitude) },
+    )
+    validPins.forEachIndexed { index, pin ->
         val marker = map.addMarker(
             MarkerOptions()
-                .position(LatLng(pin.latitude, pin.longitude))
+                .position(markerPositions[index])
                 .title("${pin.bloodType} · ${pin.units} unit(s)")
                 .snippet("${pin.facilityName} · ${pin.area}"),
         )
@@ -397,14 +460,19 @@ private fun addMatchedDonorMarkers(
 ) {
     map.clear()
     markerMatchedDonors.clear()
-    pins.filter {
+    val validPins = pins.filter {
         it.latitude.isFinite() && it.longitude.isFinite() &&
             it.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
             it.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
-    }.forEach { pin ->
+    }
+    val markerPositions = spreadOverlappingMarkerPositions(
+        map,
+        validPins.map { LatLng(it.latitude, it.longitude) },
+    )
+    validPins.forEachIndexed { index, pin ->
         val marker = map.addMarker(
             MarkerOptions()
-                .position(LatLng(pin.latitude, pin.longitude))
+                .position(markerPositions[index])
                 .title("${pin.bloodType} donor")
                 .snippet("${pin.displayName} · ${"%.1f".format(pin.distanceKm)} km"),
         )
