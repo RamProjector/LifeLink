@@ -1,6 +1,6 @@
 name: Android Debug + Release Build
 
-# Manual, on-demand build of BOTH a debug and a release APK.
+# Version-tag or manual build of BOTH a debug and a release APK.
 #
 # The debug APK is signed with the standard debug key (or the stable debug key
 # when the LIFELINK_DEBUG_* secrets are present). The release APK is signed with
@@ -12,8 +12,11 @@ name: Android Debug + Release Build
 # See docs/ANDROID_RELEASE_SIGNING.md for the one-time keystore setup.
 
 on:
-  # Release packaging is intentionally manual. Ordinary Android commits are
-  # already covered by the Android validation, debug APK, and UI-test workflows.
+  # Publishable release packaging runs for version tags. Ordinary commits use
+  # the automatic debug packaging workflow and validation workflow instead.
+  push:
+    tags:
+      - 'v*'
   workflow_dispatch:
     inputs:
       build_type:
