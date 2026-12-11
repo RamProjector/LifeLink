@@ -96,7 +96,7 @@ fun DonorRequestMapScreen(
                 longitude = centerLongitude,
                 requestPins = state.requestMapPins,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                fullScreen = false,
+                fullScreen = true,
                 callbacks = MapLibreMapCallbacks(
                     onRequestSelected = { pin -> selectedRequestId = pin.requestId },
                 ),
