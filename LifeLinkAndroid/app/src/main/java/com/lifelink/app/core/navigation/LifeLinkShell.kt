@@ -224,7 +224,6 @@ fun LifeLinkShell(
     var conversationOpenedFromDonor by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
     var selectedDonorRequestId by rememberSaveable(accountUserId, role) { mutableStateOf<String?>(null) }
-    var selectedDonorRequestId by rememberSaveable(accountUserId, role) { mutableStateOf<String?>(null) }
     val closeConversation = {
         // Restore the exact workspace that opened this conversation. Assign both
         // states explicitly so a stale donor flag cannot leak into requester flows
@@ -555,7 +554,6 @@ fun LifeLinkShell(
                                                 tab = ShellTab.REQUESTS
                                             },
                                             embeddedInShell = true,
-                                            highlightRequestId = selectedDonorRequestId,
                                         )
                                     } else {
                                         DonorMapScreen(
