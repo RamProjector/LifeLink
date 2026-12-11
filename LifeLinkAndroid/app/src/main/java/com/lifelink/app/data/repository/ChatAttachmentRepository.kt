@@ -26,6 +26,14 @@ private const val CHAT_ATTACHMENT_BUCKET = "lifelink-chat-attachments"
 private const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 private const val MAX_ATTACHMENT_PIXELS = 20_000_000L
 
+private data class PreparedChatImage(
+    val bytes: ByteArray,
+    val mimeType: String,
+    val extension: String,
+    val fileName: String,
+    val sha256: String,
+)
+
 internal fun chatAttachmentCacheDirectory(context: Context, ownerId: String): File {
     val key = MessageDigest.getInstance("SHA-256")
         .digest(ownerId.toByteArray(Charsets.UTF_8))
@@ -49,80 +57,128 @@ class ChatAttachmentRepositoryImpl(
 ) : ChatAttachmentRepository {
     override suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
         withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                require(conversationId.isNotBlank()) { "Open a conversation before attaching an image." }
-                val token = requireToken()
-                val sourceMime = context.contentResolver.getType(uri)?.substringBefore(';')?.lowercase()
-                    ?: throw IOException("The selected file type could not be identified.")
-                val mime = if (sourceMime == "image/jpg") "image/jpeg" else sourceMime
-                val extension = extensionFor(mime)
-                val source = context.contentResolver.openInputStream(uri)?.use(::readBounded)
-                    ?: throw IOException("The selected image could not be opened.")
-                if (source.isEmpty()) throw IOException("The selected image is empty.")
-                val normalized = normalizeImage(source, mime)
-                if (normalized.size > MAX_ATTACHMENT_BYTES) {
-                    throw IOException("The optimized image must be 10 MB or smaller.")
-                }
-                val attachmentId = UUID.randomUUID().toString()
-                val storagePath = "$conversationId/$ownerId/$attachmentId.$extension"
-                val digest = sha256(normalized)
-                val fileName = safeDisplayName(uri, extension)
-                val upload = try {
-                    storageApi.upload(
-                        CHAT_ATTACHMENT_BUCKET,
-                        storagePath,
-                        "Bearer $token",
-                        publishableKey,
-                        "false",
-                        normalized.toRequestBody(mime.toMediaType()),
-                    )
-                } catch (cancelled: CancellationException) {
-                    // Storage may have accepted the object before the client was cancelled.
-                    withContext(NonCancellable) {
-                        cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-                    }
-                    throw cancelled
-                }
-                if (!upload.isSuccessful) {
-                    upload.errorBody()?.close()
-                    throw IOException("The image could not be uploaded to private storage (HTTP ${upload.code()}).")
-                }
-                upload.body()?.close()
-                val registration = try {
-                    api.registerAttachment(
-                        conversationId,
-                        AttachmentRegistrationRequest(
-                            attachmentId = attachmentId,
-                            storagePath = storagePath,
-                            fileName = fileName,
-                            mimeType = mime,
-                            sizeBytes = normalized.size.toLong(),
-                            sha256 = digest,
-                        ),
-                    )
-                } catch (cancelled: CancellationException) {
-                    // Registration may have completed remotely before cancellation arrived.
-                    withContext(NonCancellable) {
-                        cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-                    }
-                    throw cancelled
-                } catch (failure: Exception) {
-                    cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-                    throw IOException("The image upload could not be registered with this conversation.", failure)
-                }
-                if (!registration.isSuccessful) {
-                    val statusCode = registration.code()
-                    registration.errorBody()?.close()
-                    cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-                    throw IOException("The image upload could not be registered with this conversation (HTTP $statusCode).")
-                }
-                val saved = checkNotNull(registration.body()) { "The server returned no attachment metadata." }
-                ChatAttachment(
-                    saved.attachmentId, saved.conversationId, saved.uploaderId, saved.storagePath,
-                    saved.fileName, saved.mimeType, saved.sizeBytes, saved.sha256,
-                )
-            }
+            runCatchingCancellable { uploadImage(conversationId, uri) }
         }
+
+    private suspend fun uploadImage(conversationId: String, uri: Uri): ChatAttachment {
+        require(conversationId.isNotBlank()) { "Open a conversation before attaching an image." }
+        val token = requireToken()
+        val prepared = prepareImage(uri)
+        val attachmentId = UUID.randomUUID().toString()
+        val storagePath = "$conversationId/$ownerId/$attachmentId.${prepared.extension}"
+        uploadToStorage(prepared, storagePath, conversationId, attachmentId, token)
+        return registerUploadedAttachment(
+            conversationId = conversationId,
+            attachmentId = attachmentId,
+            storagePath = storagePath,
+            prepared = prepared,
+            token = token,
+        )
+    }
+
+    private fun prepareImage(uri: Uri): PreparedChatImage {
+        val sourceMime = context.contentResolver.getType(uri)?.substringBefore(';')?.lowercase()
+            ?: throw IOException("The selected file type could not be identified.")
+        val mime = if (sourceMime == "image/jpg") "image/jpeg" else sourceMime
+        val extension = extensionFor(mime)
+        val source = context.contentResolver.openInputStream(uri)?.use(::readBounded)
+            ?: throw IOException("The selected image could not be opened.")
+        if (source.isEmpty()) throw IOException("The selected image is empty.")
+        val normalized = normalizeImage(source, mime)
+        if (normalized.size > MAX_ATTACHMENT_BYTES) {
+            throw IOException("The optimized image must be 10 MB or smaller.")
+        }
+        return PreparedChatImage(
+            bytes = normalized,
+            mimeType = mime,
+            extension = extension,
+            fileName = safeDisplayName(uri, extension),
+            sha256 = sha256(normalized),
+        )
+    }
+
+    private suspend fun uploadToStorage(
+        prepared: PreparedChatImage,
+        storagePath: String,
+        conversationId: String,
+        attachmentId: String,
+        token: String,
+    ) {
+        val response = try {
+            storageApi.upload(
+                CHAT_ATTACHMENT_BUCKET,
+                storagePath,
+                "Bearer $token",
+                publishableKey,
+                "false",
+                prepared.bytes.toRequestBody(prepared.mimeType.toMediaType()),
+            )
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            }
+            throw cancelled
+        }
+        if (!response.isSuccessful) {
+            response.errorBody()?.close()
+            throw IOException(
+                "The image could not be uploaded to private storage (HTTP ${response.code()}).",
+            )
+        }
+        response.body()?.close()
+    }
+
+    private suspend fun registerUploadedAttachment(
+        conversationId: String,
+        attachmentId: String,
+        storagePath: String,
+        prepared: PreparedChatImage,
+        token: String,
+    ): ChatAttachment {
+        val response = try {
+            api.registerAttachment(
+                conversationId,
+                AttachmentRegistrationRequest(
+                    attachmentId = attachmentId,
+                    storagePath = storagePath,
+                    fileName = prepared.fileName,
+                    mimeType = prepared.mimeType,
+                    sizeBytes = prepared.bytes.size.toLong(),
+                    sha256 = prepared.sha256,
+                ),
+            )
+        } catch (cancelled: CancellationException) {
+            withContext(NonCancellable) {
+                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            }
+            throw cancelled
+        } catch (failure: Exception) {
+            cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            throw IOException(
+                "The image upload could not be registered with this conversation.",
+                failure,
+            )
+        }
+        if (!response.isSuccessful) {
+            val statusCode = response.code()
+            response.errorBody()?.close()
+            cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            throw IOException(
+                "The image upload could not be registered with this conversation (HTTP $statusCode).",
+            )
+        }
+        val saved = checkNotNull(response.body()) { "The server returned no attachment metadata." }
+        return ChatAttachment(
+            saved.attachmentId,
+            saved.conversationId,
+            saved.uploaderId,
+            saved.storagePath,
+            saved.fileName,
+            saved.mimeType,
+            saved.sizeBytes,
+            saved.sha256,
+        )
+    }
 
     override suspend fun downloadToCache(attachment: ChatAttachment): Result<File> =
         withContext(Dispatchers.IO) {
