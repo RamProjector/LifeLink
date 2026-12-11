@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.domain.ChatMessage
@@ -82,11 +84,13 @@ private fun ConversationRealtimeEffect(
     onAction: (PrivacyAction) -> Unit,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(conversationId, lifecycleOwner) {
+    val app = LocalContext.current.applicationContext as? LifeLinkApplication
+    LaunchedEffect(conversationId, lifecycleOwner, app) {
         if (conversationId.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            onAction(PrivacyAction.StartConversationRealtime(conversationId))
+            app?.markConversationVisible(conversationId)
             try {
+                onAction(PrivacyAction.StartConversationRealtime(conversationId))
                 onAction(PrivacyAction.RefreshTyping(conversationId))
                 onAction(PrivacyAction.RefreshConversation)
                 var reconciliationTick = 0
@@ -99,6 +103,7 @@ private fun ConversationRealtimeEffect(
                     }
                 }
             } finally {
+                app?.clearConversationVisible(conversationId)
                 onAction(PrivacyAction.StopConversationRealtime(conversationId))
             }
         }
