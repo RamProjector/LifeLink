@@ -87,7 +87,10 @@ class DonorMapPrivacyUiTest {
                 LifeLinkTheme(themeMode = testTheme) {
                     CompositionLocalProvider(LocalMapLibreStyleJson provides SYNTHETIC_MAP_STYLE_JSON) {
                         DonorMapScreen(
-                            state = PrivacyUiState(matchedDonorPins = listOf(pin)),
+                            state = PrivacyUiState(
+                                matchedDonorPins = listOf(pin),
+                                matchedDonorPinsRequestId = "request-1",
+                            ),
                             onAction = {},
                             onBack = {},
                             eligibleDonors = listOf(donor),
