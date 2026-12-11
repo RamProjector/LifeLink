@@ -78,6 +78,19 @@ SELECT
   COALESCE((SELECT array_agg(p.proname::text ORDER BY p.proname)
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
+  COALESCE((SELECT array_agg(p.proname::text ORDER BY p.proname)
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'lifelink_private'), ARRAY[]::text[]) AS private_functions,
+  COALESCE((SELECT array_agg(p.policyname::text ORDER BY p.policyname)
+    FROM pg_policies p
+    WHERE p.schemaname = 'realtime' AND p.tablename = 'messages'),
+    ARRAY[]::text[]) AS realtime_policies,
+  COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'realtime' AND c.relname = 'messages' AND c.relrowsecurity),
+    ARRAY[]::text[]) AS realtime_rls_tables,
+  (to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL)
+    AS realtime_send_function_available,
   COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
   COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles,
@@ -408,6 +421,17 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "service_role_table:conversation_typing_states.UPDATE",
         "service_role_table:conversation_typing_states.DELETE",
     ),
+    "044": (
+        "realtime_send_function:available",
+        "realtime_rls:messages",
+        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "private_function:can_receive_conversation_broadcast",
+        "private_function:can_receive_conversation_access_event",
+        "trigger:trg_lifelink_conversation_message_broadcast",
+        "trigger:trg_lifelink_conversation_read_state_broadcast",
+        "trigger:trg_lifelink_conversation_typing_state_broadcast",
+        "trigger:trg_lifelink_conversation_access_revoked_broadcast",
+    ),
 }
 
 
@@ -419,6 +443,9 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     column_types = set(snapshot.get("column_types", []))
     triggers = set(snapshot["triggers"])
     functions = set(snapshot["functions"])
+    private_functions = set(snapshot.get("private_functions", []))
+    realtime_policies = set(snapshot.get("realtime_policies", []))
+    realtime_rls_tables = set(snapshot.get("realtime_rls_tables", []))
     constraints = set(snapshot["constraints"])
     rls = set(snapshot["rls_tables"])
     client_table_privileges = set(snapshot.get("client_table_privileges", []))
@@ -434,9 +461,15 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"valid_index:{name}": name in valid_ready_indexes for name in indexes},
         **{f"trigger:{name}": name in triggers for name in triggers},
         **{f"function:{name}": name in functions for name in functions},
+        **{f"private_function:{name}": name in private_functions for name in private_functions},
+        **{f"realtime_policy:{name}": name in realtime_policies for name in realtime_policies},
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
+    found["realtime_send_function:available"] = snapshot.get(
+        "realtime_send_function_available", False
+    )
+    found["realtime_rls:messages"] = "messages" in realtime_rls_tables
     found["audit_data_guard:clean"] = (
         snapshot.get("audit_duplicate_log_ids", 0) == 0
         and snapshot.get("audit_invalid_actions", 0) == 0
