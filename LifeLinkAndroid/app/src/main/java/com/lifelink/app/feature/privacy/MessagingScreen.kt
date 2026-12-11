@@ -62,6 +62,7 @@ import kotlinx.coroutines.delay
 /**
  * Loads conversations on entry and chooses compact navigation or expanded list-detail presentation.
  */
+@Suppress("LongMethod")
 @Composable
 fun MessagingScreen(
     state: PrivacyUiState,
@@ -168,6 +169,7 @@ private fun MessagingNotificationEffect(
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun ConversationListPane(
     state: PrivacyUiState,
