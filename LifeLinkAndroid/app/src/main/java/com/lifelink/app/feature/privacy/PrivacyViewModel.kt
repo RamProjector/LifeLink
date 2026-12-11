@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.lifelink.app.core.errors.userFacingError
 import com.lifelink.app.data.local.ChatOutboxEntity
 import com.lifelink.app.data.local.ChatOutboxRepository
+import com.lifelink.app.DebugFileLogger
 import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.domain.ConversationRealtimeEvent
 import com.lifelink.app.data.repository.runCatchingCancellable
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
@@ -24,6 +26,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -98,6 +101,10 @@ sealed interface PrivacyAction {
 
     data class OpenConversation(val requestId: String, val donorId: String) : PrivacyAction
 
+    data class StartConversationRealtime(val conversationId: String) : PrivacyAction
+
+    data class StopConversationRealtime(val conversationId: String) : PrivacyAction
+
     data object RefreshConversation : PrivacyAction
 
     data class MarkConversationRead(val throughMessageId: String) : PrivacyAction
@@ -141,6 +148,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
      */
     private var conversationGeneration = 0
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
+    private var conversationRealtimeJob: Job? = null
+    private var conversationRealtimeId: String? = null
     private var outboxObservationJob: kotlinx.coroutines.Job? = null
     private val acknowledgedRefreshes = mutableSetOf<String>()
     private val pendingReadCursors = mutableMapOf<String, String>()
@@ -167,6 +176,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
             is PrivacyAction.RevokeLocationShare -> revokeShare(action.requestId, action.donorId)
             PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null, messageSendFailed = false)
             is PrivacyAction.OpenConversation,
+            is PrivacyAction.StartConversationRealtime,
+            is PrivacyAction.StopConversationRealtime,
             PrivacyAction.RefreshConversation,
             is PrivacyAction.MarkConversationRead,
             is PrivacyAction.UpdateTyping,
@@ -185,6 +196,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
     private fun handleConversationAction(action: PrivacyAction) {
         when (action) {
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
+            is PrivacyAction.StartConversationRealtime -> startConversationRealtime(action.conversationId)
+            is PrivacyAction.StopConversationRealtime -> stopConversationRealtime(action.conversationId)
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
             is PrivacyAction.MarkConversationRead -> markConversationRead(action.throughMessageId)
             is PrivacyAction.UpdateTyping -> updateTyping(action.conversationId, action.isTyping)
@@ -469,6 +482,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
     fun openConversation(requestId: String, donorId: String) {
         // Invalidate any earlier conversation's in-flight jobs: their completions
         // must not overwrite the conversation the user is now viewing.
+        conversationRealtimeJob?.cancel()
+        conversationRealtimeJob = null
+        conversationRealtimeId = null
         val generation = ++conversationGeneration
         viewModelScope.launch {
             // Clear any previously opened conversation so a failed open cannot leave the
@@ -532,6 +548,55 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
                 updateTyping(conversationId, pendingTypingStates[conversationId] == true)
             }
         }
+    }
+
+    private fun startConversationRealtime(conversationId: String) {
+        if (conversationId.isBlank() || _state.value.conversationId != conversationId) return
+        if (conversationRealtimeId == conversationId && conversationRealtimeJob?.isActive == true) return
+
+        conversationRealtimeJob?.cancel()
+        conversationRealtimeId = conversationId
+        val generation = conversationGeneration
+        conversationRealtimeJob = viewModelScope.launch {
+            repository.observeConversationEvents(conversationId)
+                .catch { error ->
+                    if (error is CancellationException) throw error
+                    DebugFileLogger.warning(
+                        "conversation-realtime",
+                        "Realtime subscription ended (${error.javaClass.simpleName}); periodic refresh remains active.",
+                    )
+                }
+                .collect { event ->
+                    if (
+                        generation != conversationGeneration ||
+                        _state.value.conversationId != conversationId
+                    ) {
+                        return@collect
+                    }
+                    when (event) {
+                        ConversationRealtimeEvent.MessageCreated,
+                        ConversationRealtimeEvent.ReadStateChanged,
+                        ConversationRealtimeEvent.Reconnected -> {
+                            refreshConversation(conversationId, generation)
+                            if (event == ConversationRealtimeEvent.Reconnected) refreshTyping(conversationId)
+                        }
+                        is ConversationRealtimeEvent.TypingChanged -> {
+                            _state.value = _state.value.copy(otherTyping = event.isTyping)
+                        }
+                        ConversationRealtimeEvent.AccessRevoked -> {
+                            _state.value = _state.value.copy(otherTyping = false)
+                            stopConversationRealtime(conversationId)
+                        }
+                    }
+                }
+        }
+    }
+
+    private fun stopConversationRealtime(conversationId: String) {
+        if (conversationRealtimeId != conversationId) return
+        conversationRealtimeJob?.cancel()
+        conversationRealtimeJob = null
+        conversationRealtimeId = null
     }
 
     private fun refreshTyping(conversationId: String) {

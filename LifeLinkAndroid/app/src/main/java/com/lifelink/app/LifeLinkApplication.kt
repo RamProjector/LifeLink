@@ -22,6 +22,7 @@ import com.lifelink.app.core.auth.SupabaseAuthRepository
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
+import com.lifelink.app.core.notifications.ActiveConversationTracker
 import com.lifelink.app.core.notifications.LifeLinkNotifications
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
 import com.lifelink.app.data.local.ChatOutboxRepository
@@ -29,6 +30,7 @@ import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
+import com.lifelink.app.data.remote.SupabaseConversationRealtimeDataSource
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
 import com.lifelink.app.data.repository.EmergencyRequestRepositoryImpl
@@ -61,6 +63,8 @@ class LifeLinkApplication : Application() {
     )
     lateinit var authRepository: SupabaseAuthRepository
         private set
+    private var conversationRealtimeSource: SupabaseConversationRealtimeDataSource? = null
+    private val activeConversationTracker = ActiveConversationTracker()
 
     private val accountData = AccountDataCoordinator { authRepository.session.value?.userId }
     private var startedActivityCount = 0
@@ -68,6 +72,19 @@ class LifeLinkApplication : Application() {
 
     internal fun launchAccountWrite(ownerId: String, block: suspend () -> Unit) =
         applicationScope.launch { accountData.runForOwner(ownerId, block) }
+
+    fun markConversationVisible(conversationId: String) {
+        val ownerId = authRepository.session.value?.userId ?: return
+        activeConversationTracker.set(ownerId, conversationId)
+    }
+
+    fun clearConversationVisible(conversationId: String) {
+        val ownerId = authRepository.session.value?.userId ?: return
+        activeConversationTracker.clear(ownerId, conversationId)
+    }
+
+    fun isConversationVisible(ownerId: String, conversationId: String?): Boolean =
+        activeConversationTracker.isVisible(ownerId, conversationId)
 
     internal fun enqueuePushTokenRegistration(ownerId: String, token: String) {
         if (ownerId.isBlank() || token.isBlank()) return
@@ -213,6 +230,7 @@ class LifeLinkApplication : Application() {
         authRepository = SupabaseAuthRepository(
             AuthSessionStore(this) { ownerId ->
                 // Session removal triggers cleanup even when no Activity is composed.
+                activeConversationTracker.clearAll()
                 applicationScope.launch { clearLocalAccountData(ownerId) }
             },
             revokePushRegistration = { activeSession ->
@@ -230,6 +248,12 @@ class LifeLinkApplication : Application() {
                 }
             },
         )
+        if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
+            conversationRealtimeSource = SupabaseConversationRealtimeDataSource(
+                session = authRepository.session,
+                applicationScope = applicationScope,
+            )
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedActivityCount += 1
@@ -289,7 +313,7 @@ class LifeLinkApplication : Application() {
             donorRepository = DonorRepositoryImpl(database.donorDao(), api, { ownerId }),
             donorProfileRepository = DonorProfileRepositoryImpl(api),
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
-            privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
+            privacyRepository = PrivacyRepositoryImpl(api, { ownerId }, conversationRealtimeSource),
             chatOutboxRepository = ChatOutboxRepository(ownerId, database.chatOutboxDao(), WorkManager.getInstance(this)),
         )
     }

@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -63,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.domain.ChatMessage
@@ -72,20 +74,36 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Polls while the conversation is resumed and stops automatically in the background.
+ * Keeps one private Supabase channel active only while this conversation is visible.
+ * Low-frequency API refreshes reconcile missed events and remain the fallback if
+ * the realtime socket is unavailable or the app reconnects after a network gap.
  */
 @Composable
-private fun ConversationRefreshEffect(
+private fun ConversationRealtimeEffect(
     conversationId: String?,
     onAction: (PrivacyAction) -> Unit,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(conversationId, lifecycleOwner) {
+    val app = LocalContext.current.applicationContext as? LifeLinkApplication
+    LaunchedEffect(conversationId, lifecycleOwner, app) {
         if (conversationId.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                delay(8_000)
-                onAction(PrivacyAction.RefreshConversation)
+            app?.markConversationVisible(conversationId)
+            try {
+                onAction(PrivacyAction.StartConversationRealtime(conversationId))
+                onAction(PrivacyAction.RefreshTyping(conversationId))
+                var reconciliationTick = 0
+                while (true) {
+                    delay(30_000)
+                    onAction(PrivacyAction.RefreshTyping(conversationId))
+                    reconciliationTick += 1
+                    if (reconciliationTick % 2 == 0) {
+                        onAction(PrivacyAction.RefreshConversation)
+                    }
+                }
+            } finally {
+                app?.clearConversationVisible(conversationId)
+                onAction(PrivacyAction.StopConversationRealtime(conversationId))
             }
         }
     }
@@ -191,15 +209,6 @@ private fun ConversationTypingEffects(
             }
         }
     }
-    LaunchedEffect(conversationId, lifecycleOwner) {
-        if (conversationId.isNullOrBlank()) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                onAction(PrivacyAction.RefreshTyping(conversationId))
-                delay(3_000)
-            }
-        }
-    }
     DisposableEffect(conversationId) {
         onDispose {
             conversationId?.takeIf { it.isNotBlank() }?.let {
@@ -226,10 +235,7 @@ private fun ConversationReadCursorEffect(
                 lastIndex >= 0 && layout.visibleItemsInfo.any { it.index == lastIndex }
             }.distinctUntilChanged().collectLatest { atBottom ->
                 if (atBottom) {
-                    while (true) {
-                        onAction(PrivacyAction.MarkConversationRead(latestMessageId))
-                        delay(8_000)
-                    }
+                    onAction(PrivacyAction.MarkConversationRead(latestMessageId))
                 }
             }
         }
@@ -301,7 +307,7 @@ fun ConversationScreen(
         },
         onAction = onAction,
     )
-    ConversationRefreshEffect(state.conversationId, onAction)
+    ConversationRealtimeEffect(state.conversationId, onAction)
     // Clear only the unchanged draft version acknowledged by the server.
     ConversationDraftAcknowledgementEffect(
         state = ConversationDraftAcknowledgementState(

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModelStore
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
+import com.lifelink.app.domain.ConversationRealtimeEvent
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.DiscoveredDonor
@@ -14,6 +15,8 @@ import com.lifelink.app.feature.privacy.PrivacyViewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -108,6 +111,42 @@ class PrivacyViewModelTest {
         viewModel.onAction(PrivacyAction.UpdateTyping("chat-old", false))
         advanceUntilIdle()
         assertEquals(listOf("chat-old" to true, "chat-old" to false), repository.typingWrites)
+    }
+
+    @Test
+    fun realtime_events_refresh_chat_and_stop_when_the_conversation_screen_closes() = runTest {
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        viewModel.onAction(PrivacyAction.StartConversationRealtime("chat-old"))
+
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = true))
+        assertTrue(viewModel.state.value.otherTyping)
+
+        repository.loadedMessages = listOf(
+            chatMessage("chat-old").copy(messageId = "message-new", body = "Arriving over realtime"),
+        )
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.MessageCreated)
+        advanceUntilIdle()
+
+        assertEquals("message-new", viewModel.state.value.messages.single().messageId)
+        assertEquals(2, repository.messageReads.count { it == "chat-old" })
+
+        viewModel.onAction(PrivacyAction.StopConversationRealtime("chat-old"))
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = false))
+        assertTrue(viewModel.state.value.otherTyping)
+    }
+
+    @Test
+    fun access_revocation_stops_the_active_conversation_subscription() = runTest {
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        viewModel.onAction(PrivacyAction.StartConversationRealtime("chat-old"))
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = true))
+        assertTrue(viewModel.state.value.otherTyping)
+
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.AccessRevoked)
+        advanceUntilIdle()
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = false))
+
+        assertFalse(viewModel.state.value.otherTyping)
     }
 
     /** Prevents an older failed conversation-list request from surfacing an error after a newer success. */
@@ -731,6 +770,7 @@ class PrivacyViewModelTest {
 }
 
 private class ConversationRepositoryFake : PrivacyRepository {
+    val realtimeEvents = MutableSharedFlow<ConversationRealtimeEvent>(extraBufferCapacity = 8)
     val opens = mutableListOf<Pair<String, String>>()
     val messageReads = mutableListOf<String>()
     val shareReads = mutableListOf<String>()
@@ -774,6 +814,9 @@ private class ConversationRepositoryFake : PrivacyRepository {
     }
 
     override suspend fun conversations(): Result<List<Conversation>> = conversationList()
+
+    override fun observeConversationEvents(conversationId: String): Flow<ConversationRealtimeEvent> =
+        realtimeEvents
 
     /** Records the history lookup and returns seeded messages or the configured failure. */
     override suspend fun messages(conversationId: String): Result<List<ChatMessage>> {

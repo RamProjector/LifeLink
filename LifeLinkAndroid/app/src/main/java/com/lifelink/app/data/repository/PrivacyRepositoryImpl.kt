@@ -10,6 +10,8 @@ import com.lifelink.app.data.remote.MessageRequest
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
+import com.lifelink.app.domain.ConversationRealtimeEvent
+import com.lifelink.app.domain.ConversationRealtimeSource
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapArea
 import com.lifelink.app.domain.DonorMapVisibility
@@ -17,6 +19,8 @@ import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.withContext
 
 private const val HTTP_NOT_FOUND = 404
@@ -42,7 +46,11 @@ internal suspend inline fun <T> runCatchingCancellable(crossinline block: suspen
  * coordinates: every read re-asks the server, which re-checks the live share.
  */
 @Suppress("TooManyFunctions")
-class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdProvider: () -> String? = { null }) : PrivacyRepository {
+class PrivacyRepositoryImpl(
+    private val api: LifeLinkApi,
+    private val donorIdProvider: () -> String? = { null },
+    private val conversationRealtimeSource: ConversationRealtimeSource? = null,
+) : PrivacyRepository {
     private fun donorId(): String =
         donorIdProvider()?.takeIf { it.isNotBlank() } ?: error("Sign in before using donor mode.")
 
@@ -198,6 +206,11 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 }
             }
         }
+
+    override fun observeConversationEvents(conversationId: String): Flow<ConversationRealtimeEvent> {
+        val ownerId = donorIdProvider()?.takeIf { it.isNotBlank() } ?: return emptyFlow()
+        return conversationRealtimeSource?.observeConversation(conversationId, ownerId) ?: emptyFlow()
+    }
 
     override suspend fun markConversationRead(
         conversationId: String,

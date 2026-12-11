@@ -130,6 +130,14 @@ object LifeLinkNotifications {
             // FCM may redeliver an event after a reconnect or process restart.
             // The local insert is the atomic deduplication gate for both inbox and sound.
             if (!inserted || !canPostNotification) return@launchAccountWrite
+            if (
+                updateType == UpdateType.MESSAGE &&
+                app.isConversationVisible(ownerId, data["conversation_id"])
+            ) {
+                // The open conversation receives the message through Supabase Realtime.
+                // Keep the inbox record, but avoid a duplicate banner and notification sound.
+                return@launchAccountWrite
+            }
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
             postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
         }

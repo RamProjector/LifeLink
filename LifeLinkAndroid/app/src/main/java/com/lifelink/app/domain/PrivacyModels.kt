@@ -1,5 +1,8 @@
 package com.lifelink.app.domain
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+
 /**
  * Domain models for the confirmed LifeLink privacy behavior.
  *
@@ -82,6 +85,18 @@ data class ContactShare(
     val createdAt: String,
 )
 
+sealed interface ConversationRealtimeEvent {
+    data object MessageCreated : ConversationRealtimeEvent
+    data object ReadStateChanged : ConversationRealtimeEvent
+    data class TypingChanged(val isTyping: Boolean) : ConversationRealtimeEvent
+    data object Reconnected : ConversationRealtimeEvent
+    data object AccessRevoked : ConversationRealtimeEvent
+}
+
+fun interface ConversationRealtimeSource {
+    fun observeConversation(conversationId: String, ownerId: String): Flow<ConversationRealtimeEvent>
+}
+
 @Suppress("TooManyFunctions")
 interface PrivacyRepository {
     suspend fun donorMap(): Result<DonorMap>
@@ -101,6 +116,8 @@ interface PrivacyRepository {
     suspend fun conversations(): Result<List<Conversation>>
 
     suspend fun messages(conversationId: String): Result<List<ChatMessage>>
+
+    fun observeConversationEvents(conversationId: String): Flow<ConversationRealtimeEvent> = emptyFlow()
 
     suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> = Result.success(0)
 

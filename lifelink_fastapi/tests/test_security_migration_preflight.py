@@ -37,6 +37,16 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         ],
         "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
+        "private_functions": [
+            item.split(":", 1)[1] for item in present if item.startswith("private_function:")
+        ],
+        "realtime_policies": [
+            item.split(":", 1)[1] for item in present if item.startswith("realtime_policy:")
+        ],
+        "realtime_rls_tables": [
+            item.split(":", 1)[1] for item in present if item.startswith("realtime_rls:")
+        ],
+        "realtime_send_function_available": "realtime_send_function:available" in present,
         "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
         "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
         "client_table_privileges": [
@@ -222,6 +232,25 @@ def test_042_requires_private_conversation_read_cursor_table_and_grants():
         "rls:conversation_read_states",
         "service_role_table:conversation_read_states.UPDATE",
     ]
+
+def test_044_requires_private_realtime_authorization_and_broadcast_triggers():
+    report = classify(snapshot(missing={
+        "realtime_send_function:available",
+        "realtime_rls:messages",
+        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "private_function:can_receive_conversation_broadcast",
+        "trigger:trg_lifelink_conversation_access_revoked_broadcast",
+    }))
+
+    assert report["migrations"]["044"]["status"] == "PARTIAL"
+    assert report["migrations"]["044"]["missing"] == [
+        "realtime_send_function:available",
+        "realtime_rls:messages",
+        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "private_function:can_receive_conversation_broadcast",
+        "trigger:trg_lifelink_conversation_access_revoked_broadcast",
+    ]
+
 
 
 def test_033_requires_backend_delivery_table_and_sequence_grants():

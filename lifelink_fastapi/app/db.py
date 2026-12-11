@@ -166,6 +166,14 @@ async def verify_production_schema() -> None:
         ("audit_events", "trg_lifelink_normalize_audit_event"),
         ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
         ("lifelink_role_security_findings", "trg_lifelink_role_finding_admin_push"),
+        ("messages", "trg_lifelink_conversation_message_broadcast"),
+        ("conversation_read_states", "trg_lifelink_conversation_read_state_broadcast"),
+        ("conversation_typing_states", "trg_lifelink_conversation_typing_state_broadcast"),
+        ("conversation_blocks", "trg_lifelink_conversation_access_revoked_broadcast"),
+    }
+    required_private_functions = {
+        "can_receive_conversation_broadcast",
+        "can_receive_conversation_access_event",
     }
     required_tables = {
         "lifelink_profiles",
@@ -411,6 +419,53 @@ async def verify_production_schema() -> None:
         missing.extend(
             f"trigger:{row[0]}.{row[1]}" for row in missing_triggers.fetchall()
         )
+        missing_private_functions = await connection.execute(
+            text(
+                "SELECT required.function_name FROM unnest(CAST(:function_names AS text[])) "
+                "AS required(function_name) "
+                "WHERE to_regprocedure('lifelink_private.' || required.function_name || '(text)') IS NULL "
+                "ORDER BY required.function_name"
+            ),
+            {"function_names": sorted(required_private_functions)},
+        )
+        missing.extend(
+            f"private_function:{row[0]}" for row in missing_private_functions.fetchall()
+        )
+
+        realtime_send_available = await connection.scalar(text(
+            "SELECT to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL"
+        ))
+        if not realtime_send_available:
+            missing.append("realtime_function:realtime.send")
+        realtime_rls_enabled = await connection.scalar(text(
+            "SELECT COALESCE((SELECT relrowsecurity FROM pg_class "
+            "WHERE oid = to_regclass('realtime.messages')), false)"
+        ))
+        if not realtime_rls_enabled:
+            missing.append("realtime_rls:messages")
+        realtime_policy_exists = await connection.scalar(text(
+            "SELECT EXISTS (SELECT 1 FROM pg_policies "
+            "WHERE schemaname = 'realtime' AND tablename = 'messages' "
+            "AND policyname = 'lifelink_conversation_participant_broadcast_read' "
+            "AND cmd = 'SELECT' AND roles @> ARRAY['authenticated']::name[])"
+        ))
+        if not realtime_policy_exists:
+            missing.append("realtime_policy:lifelink_conversation_participant_broadcast_read")
+        realtime_authorization_grants = await connection.scalar(text(
+            "SELECT "
+            "COALESCE(has_table_privilege('authenticated', to_regclass('realtime.messages'), 'SELECT'), false) "
+            "AND COALESCE(has_function_privilege('authenticated', to_regprocedure('realtime.topic()'), 'EXECUTE'), false) "
+            "AND COALESCE(has_schema_privilege('authenticated', to_regnamespace('realtime'), 'USAGE'), false) "
+            "AND COALESCE(has_schema_privilege('authenticated', to_regnamespace('lifelink_private'), 'USAGE'), false) "
+            "AND COALESCE(has_function_privilege('authenticated', to_regprocedure('lifelink_private.can_receive_conversation_broadcast(text)'), 'EXECUTE'), false) "
+            "AND COALESCE(has_function_privilege('authenticated', to_regprocedure('lifelink_private.can_receive_conversation_access_event(text)'), 'EXECUTE'), false) "
+            "AND NOT COALESCE(has_schema_privilege('anon', to_regnamespace('lifelink_private'), 'USAGE'), false) "
+            "AND NOT COALESCE(has_function_privilege('anon', to_regprocedure('lifelink_private.can_receive_conversation_broadcast(text)'), 'EXECUTE'), false) "
+            "AND NOT COALESCE(has_function_privilege('anon', to_regprocedure('lifelink_private.can_receive_conversation_access_event(text)'), 'EXECUTE'), false)"
+        ))
+        if not realtime_authorization_grants:
+            missing.append("realtime_authorization_grants:participant_only")
+
         for table_name, columns in required_columns.items():
             result = await connection.execute(
                 text(
