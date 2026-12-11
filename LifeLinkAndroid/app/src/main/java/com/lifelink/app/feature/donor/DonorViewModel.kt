@@ -58,6 +58,8 @@ class DonorViewModel(
         launchDurableWrite ?: { block -> viewModelScope.launch { block() } }
 
     private val _state = MutableStateFlow(DonorUiState())
+    private var requestLocationJob: Job? = null
+    private var requestLocationGeneration = 0
     val state: StateFlow<DonorUiState> = _state.asStateFlow()
 
     init {
@@ -71,6 +73,13 @@ class DonorViewModel(
                             // replace those local edits with stale persisted data.
                             profile = if (current.profileDirty) current.profile else profile,
                             requests = if (profile.isSetupComplete) requests else emptyList(),
+                        ).let { updated ->
+                            val locationRequestId = updated.requestLocation?.requestId
+                            if (locationRequestId != null && !isRequestLocationEligible(locationRequestId, updated.requests)) {
+                                updated.copy(requestLocation = null, requestLocationLoadingId = null)
+                            } else {
+                                updated
+                            }
                         )
                     }
                 }
@@ -78,6 +87,7 @@ class DonorViewModel(
         if (enablePolling) {
             viewModelScope.launch {
                 while (true) {
+                    invalidateRequestLocation()
                     runCatching { repository.refresh() }
                     delay(30_000)
                 }
@@ -107,7 +117,7 @@ class DonorViewModel(
             is DonorAction.SetAvailability -> setAvailability(action.availability)
             is DonorAction.Respond -> respond(action.requestId, action.response)
             is DonorAction.ShowRequestLocation -> loadRequestLocation(action.requestId)
-            DonorAction.ClearRequestLocation -> _state.value = _state.value.copy(requestLocation = null)
+            DonorAction.ClearRequestLocation -> invalidateRequestLocation()
             DonorAction.RefreshRequests -> refreshRequests()
             DonorAction.ClearMessage -> _state.value = _state.value.copy(
                 message = null,
@@ -117,8 +127,9 @@ class DonorViewModel(
     }
 
     private fun loadRequestLocation(requestId: String) {
-        if (_state.value.requestLocationLoadingId != null) return
-        viewModelScope.launch {
+        if (_state.value.requestLocationLoadingId != null || !isRequestLocationEligible(requestId, _state.value.requests)) return
+        val generation = requestLocationGeneration
+        requestLocationJob = viewModelScope.launch {
             _state.value = _state.value.copy(
                 requestLocationLoadingId = requestId,
                 requestLocation = null,
@@ -129,7 +140,11 @@ class DonorViewModel(
                 .onSuccess { location ->
                     _state.value = _state.value.copy(
                         requestLocationLoadingId = null,
-                        requestLocation = location,
+                        requestLocation = location.takeIf {
+                            generation == requestLocationGeneration &&
+                                isRequestLocationEligible(requestId, _state.value.requests) &&
+                                it.requestId == requestId
+                        },
                     )
                 }
                 .onFailure { error ->
@@ -144,6 +159,16 @@ class DonorViewModel(
                     )
                 }
         }
+    }
+
+    private fun isRequestLocationEligible(requestId: String, requests: List<DonorRequest>): Boolean =
+        requestId.isNotBlank() && requests.any { it.requestId == requestId && it.response != DonorResponse.DECLINED }
+
+    private fun invalidateRequestLocation() {
+        requestLocationGeneration++
+        requestLocationJob?.cancel()
+        requestLocationJob = null
+        _state.value = _state.value.copy(requestLocationLoadingId = null, requestLocation = null)
     }
 
     private fun saveProfile(profile: DonorProfile) {
@@ -212,6 +237,7 @@ class DonorViewModel(
             message = "Sending your response\u2026",
             messageLevel = LifeLinkFeedbackLevel.Info,
         )
+        if (response == DonorResponse.DECLINED) invalidateRequestLocation()
         launchDurableWrite {
             val result = try {
                 repository.respond(requestId, response)
@@ -248,6 +274,7 @@ class DonorViewModel(
 
     private fun refreshRequests() {
         viewModelScope.launch {
+            invalidateRequestLocation()
             _state.value = _state.value.copy(
                 requestsRefreshing = true,
                 message = null,
