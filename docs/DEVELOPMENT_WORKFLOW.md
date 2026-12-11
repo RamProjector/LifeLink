@@ -39,3 +39,10 @@ This document records the repository's workflow boundaries so routine implementa
 - Android APK packaging no longer repeats unit tests and lint already owned by Validate cloud package.
 - Validate cloud package no longer builds a duplicate debug APK; Android packaging owns that artifact.
 - Documentation-only changes skip the expensive main-branch application validation and CodeQL push workflows. Pull-request checks remain enabled, and the full-history secret scan still runs.
+
+
+## Android build triggers
+
+- Android validation and debug APK packaging run automatically for relevant pushes to `main` and pull requests that change Android source or the packaging workflow.
+- The signed debug/release packaging workflow runs automatically for version tags matching `v*` and remains manually dispatchable for ad-hoc debug or release builds.
+- Release signing secrets are isolated to the release job; without the production keystore, the workflow warns and does not upload an unsigned release APK as a distributable artifact.
