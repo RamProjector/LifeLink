@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +41,7 @@ import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
  * Donor-only GPS map. Every marker represents one eligible inbox request at a
  * verified facility. It never displays requester GPS or donor discovery areas.
  */
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun DonorRequestMapScreen(
     state: DonorUiState,
