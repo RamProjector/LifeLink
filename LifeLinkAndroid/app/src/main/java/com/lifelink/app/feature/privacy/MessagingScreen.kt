@@ -413,14 +413,20 @@ private fun ConversationAvatar(conversation: Conversation, selected: Boolean) {
     Surface(
         modifier = Modifier.size(48.dp),
         shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-        else MaterialTheme.colorScheme.primaryContainer,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 initials,
-                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onPrimaryContainer,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         }
