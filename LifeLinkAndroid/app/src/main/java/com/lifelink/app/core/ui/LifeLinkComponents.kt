@@ -87,6 +87,7 @@ fun LifeLinkEmptyState(
         }
         Text(
             title,
+            modifier = Modifier.semantics { heading() },
             fontWeight = FontWeight.SemiBold,
             style = MaterialTheme.typography.titleMedium,
             textAlign = TextAlign.Center,
