@@ -49,7 +49,6 @@ data class MatchedDonorMapPin(
     val distanceKm: Double,
     val latitude: Double,
     val longitude: Double,
-    val precisionMeters: Int,
 )
 
 data class Conversation(
