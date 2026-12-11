@@ -55,7 +55,7 @@ fun MatchedDonorProfileScreen(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Donor profile") },
+                title = { Text("Donor review") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -199,11 +199,11 @@ private fun MatchedDonorPrivacyCard() {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text("Approximate location only", Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
+                Text("Request-scoped location", Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
             }
             Text(
-                "Exact donor coordinates, personal contact details, and map-pin identity are hidden. " +
-                    "Use Message donor to open the authorized request-scoped conversation.",
+                "This pin is shown only while the donor’s location share for this request remains authorized. " +
+                    "Contact details stay private unless explicitly shared.",
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
