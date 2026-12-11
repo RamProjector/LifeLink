@@ -367,7 +367,7 @@ private fun openLocationSettings(context: Context) {
 
 /** Notification preference for matching requests. */
 @Composable
-private fun NotificationToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
+internal fun NotificationToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
