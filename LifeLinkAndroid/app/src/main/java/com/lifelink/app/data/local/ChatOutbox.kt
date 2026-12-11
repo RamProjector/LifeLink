@@ -299,7 +299,7 @@ class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWo
         application: LifeLinkApplication,
         ownerId: String,
         queued: ChatOutboxEntity,
-    ): Result<ChatMessage> = application.accountContainer(ownerId).privacyRepository.sendMessage(
+    ): kotlin.Result<ChatMessage> = application.accountContainer(ownerId).privacyRepository.sendMessage(
         queued.conversationId,
         queued.body,
         queued.idempotencyKey,

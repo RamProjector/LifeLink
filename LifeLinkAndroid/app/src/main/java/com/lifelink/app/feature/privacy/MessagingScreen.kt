@@ -154,7 +154,6 @@ fun MessagingScreen(
 
 private data class ConversationNotificationTarget(val conversationId: String, val eventId: String?)
 
-@Composable
 private data class MessagingNotificationEffectState(
     val target: ConversationNotificationTarget?,
     val handledNotificationKey: String?,
