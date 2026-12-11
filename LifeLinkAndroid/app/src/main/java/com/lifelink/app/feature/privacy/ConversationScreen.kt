@@ -8,6 +8,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
 import com.lifelink.app.data.local.toChatAttachment
 import com.lifelink.app.domain.ChatAttachment
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import androidx.compose.runtime.rememberUpdatedState
+
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -89,12 +94,51 @@ private fun ConversationRefreshEffect(
     onAction: (PrivacyAction) -> Unit,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+    val currentOnAction by rememberUpdatedState(onAction)
     LaunchedEffect(conversationId, lifecycleOwner) {
         if (conversationId.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // Refresh immediately on resume, then keep a bounded polling fallback.
+            currentOnAction(PrivacyAction.RefreshConversation)
             while (true) {
                 delay(8_000)
-                onAction(PrivacyAction.RefreshConversation)
+                currentOnAction(PrivacyAction.RefreshConversation)
+            }
+        }
+    }
+    DisposableEffect(conversationId, context) {
+        if (conversationId.isNullOrBlank()) {
+            onDispose { }
+        } else {
+            val connectivity = context.getSystemService(ConnectivityManager::class.java)
+            var registered = false
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                private fun refreshIfValidated(capabilities: NetworkCapabilities) {
+                    if (
+                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                        lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                    ) {
+                        currentOnAction(PrivacyAction.RefreshConversation)
+                    }
+                }
+
+                override fun onAvailable(network: Network) {
+                    connectivity.getNetworkCapabilities(network)?.let(::refreshIfValidated)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                    refreshIfValidated(capabilities)
+                }
+            }
+            try {
+                connectivity.registerDefaultNetworkCallback(callback)
+                registered = true
+            } catch (_: SecurityException) {
+                // Polling remains active if the platform denies connectivity callbacks.
+            }
+            onDispose {
+                if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
             }
         }
     }
