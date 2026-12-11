@@ -291,6 +291,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     }
 
     private fun loadMatchedDonorPins(requestId: String, donors: List<DiscoveredDonor>) {
+        if (requestId.isNotBlank() && _state.value.matchedDonorPinsLoading &&
+            _state.value.matchedDonorPinsRequestId == requestId
+        ) return
         val generation = ++matchedDonorPinsGeneration
         if (requestId.isBlank() || donors.isEmpty()) {
             _state.value = _state.value.copy(
