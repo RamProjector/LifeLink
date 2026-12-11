@@ -52,7 +52,7 @@ jobs:
             --state open \
             --search "\"$title\" in:title" \
             --json number,title \
-            --jq --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)"
+            --jq '.[0].number // empty')"
 
           if [[ -n "$existing_issue" ]]; then
             if gh issue view "$existing_issue" --repo "$REPOSITORY" --json body,comments --jq '[.body, (.comments[].body)] | join("\\n")' | grep -Fq "$RUN_ID"; then
