@@ -42,6 +42,7 @@ internal suspend inline fun <T> runCatchingCancellable(crossinline block: suspen
  * Remote-only repository for the privacy features. Nothing here caches exact
  * coordinates: every read re-asks the server, which re-checks the live share.
  */
+@Suppress("TooManyFunctions")
 class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdProvider: () -> String? = { null }) : PrivacyRepository {
     private fun donorId(): String =
         donorIdProvider()?.takeIf { it.isNotBlank() } ?: error("Sign in before using donor mode.")
