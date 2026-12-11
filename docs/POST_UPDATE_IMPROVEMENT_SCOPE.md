@@ -68,7 +68,7 @@ Avoid storing unnecessary medical information. If phone or another contact metho
 
 Add a loading indicator while the map style or tiles initialize, an actionable error state with retry, and a recenter button directly on the map. Show current-location accuracy where available and distinguish **Using current location** from **Pin selected manually** or another approximate source.
 
-Confirm when a pin moves and preserve the current privacy rules: requester coordinates are used for matching, while donor coordinates and individual donor pins are never returned to requesters. Map failures must leave GPS and manual-coordinate fallbacks usable.
+Confirm when a pin moves and preserve the current privacy rules: ordinary donor-match responses contain no donor coordinates; the requester map obtains an individual donor pin only through the separate request-scoped authorization endpoint. Map failures must leave GPS and manual-coordinate fallbacks usable.
 
 ## Priority 4: Donor profile completeness
 
@@ -107,7 +107,7 @@ A requester must be able to submit a request, see it in active history, contact 
 
 An accepted-donor screen must show the accepted timestamp and a consent-based Contact donor action. Contact details must be disclosed only after acceptance and authorization, and no disclosure may be created after cancellation or expiry.
 
-The map must expose loading, retry, and recenter behavior, identify whether the location came from current GPS or manual pin selection, and retain usable manual fallbacks after a map failure. Requester-facing responses must contain no donor coordinates or individual donor pins.
+The map must expose loading, retry, and recenter behavior, identify whether the location came from current GPS or manual pin selection, and retain usable manual fallbacks after a map failure. Ordinary donor-match responses must contain no donor coordinates; individual map pins are allowed only through the separate request-scoped authorization endpoint while the share is active.
 
 ## References
 
