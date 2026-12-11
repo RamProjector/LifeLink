@@ -291,3 +291,11 @@ def test_fcm_unavailable_and_rate_limit_are_retryable():
     assert _classify_response(httpx.Response(429)) == (
         "transient_failure", "provider_unavailable"
     )
+
+
+
+def test_fcm_retry_skips_notifications_already_read():
+    from app.main_postgres import _fcm_notification_should_retry
+
+    assert _fcm_notification_should_retry({"read_at": None}) is True
+    assert _fcm_notification_should_retry({"read_at": "2026-12-11T12:00:00Z"}) is False

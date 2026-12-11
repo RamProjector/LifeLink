@@ -893,6 +893,11 @@ async def _send_and_record_fcm(
 
 
 
+def _fcm_notification_should_retry(notification: Mapping[str, Any]) -> bool:
+    """Do not deliver a delayed push after the recipient has read the inbox item."""
+    return notification.get("read_at") is None
+
+
 def _fcm_retry_notification_copy(event_type: str) -> tuple[str, str] | None:
     """Return generic copy; notification bodies and chat text never enter the retry ledger."""
     return {
@@ -943,7 +948,7 @@ async def _retry_mobile_fcm_deliveries_forever() -> None:
     )
     event_sql = text(
         "SELECT notification.event_type, notification.event_key, notification.request_id, "
-        "notification.conversation_id, profile.fcm_token "
+        "notification.conversation_id, notification.read_at, profile.fcm_token "
         "FROM lifelink_user_notifications AS notification "
         "LEFT JOIN lifelink_profiles AS profile "
         "ON profile.user_id = notification.recipient_user_id "
@@ -982,6 +987,13 @@ async def _retry_mobile_fcm_deliveries_forever() -> None:
                         async with AsyncSessionLocal() as failure_session:
                             await _mark_fcm_retry_permanent(
                                 failure_session, delivery_id, "inbox_event_missing"
+                            )
+                        continue
+
+                    if not _fcm_notification_should_retry(notification):
+                        async with AsyncSessionLocal() as read_failure_session:
+                            await _mark_fcm_retry_permanent(
+                                read_failure_session, delivery_id, "notification_already_read"
                             )
                         continue
 

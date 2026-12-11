@@ -1983,6 +1983,8 @@ def test_044_private_conversation_attachments_migration_is_replayable_and_scoped
                     UNIQUE(bucket_id, name)
                 )
             """)
+            # Model Supabase's existing Storage RLS state; migration 044 must preserve it.
+            await conn.execute("ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY")
             await conn.execute("""
                 CREATE FUNCTION auth.uid() RETURNS uuid
                 LANGUAGE sql STABLE AS $$
@@ -2020,7 +2022,7 @@ def test_044_private_conversation_attachments_migration_is_replayable_and_scoped
             assert await conn.fetchval("""
                 SELECT relrowsecurity FROM pg_class
                 WHERE oid = 'storage.objects'::regclass
-            """) is False
+            """) is True
             assert await conn.fetchval("""
                 SELECT count(*) FROM storage.buckets WHERE id = 'lifelink-chat-attachments'
             """) == 0
