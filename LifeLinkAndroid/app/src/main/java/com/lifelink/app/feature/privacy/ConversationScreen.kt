@@ -89,10 +89,14 @@ private fun ConversationRealtimeEffect(
             try {
                 onAction(PrivacyAction.RefreshTyping(conversationId))
                 onAction(PrivacyAction.RefreshConversation)
+                var reconciliationTick = 0
                 while (true) {
                     delay(30_000)
                     onAction(PrivacyAction.RefreshTyping(conversationId))
-                    onAction(PrivacyAction.RefreshConversation)
+                    reconciliationTick += 1
+                    if (reconciliationTick % 2 == 0) {
+                        onAction(PrivacyAction.RefreshConversation)
+                    }
                 }
             } finally {
                 onAction(PrivacyAction.StopConversationRealtime(conversationId))
