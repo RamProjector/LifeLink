@@ -362,6 +362,28 @@ private fun addAreaMarkers(
     }
 }
 
+private fun addRequestMarkers(
+    map: MapLibreMap,
+    pins: List<DonorRequestMapPin>,
+    markerRequests: MutableMap<Long, DonorRequestMapPin>,
+) {
+    map.clear()
+    markerRequests.clear()
+    pins.filter {
+        it.latitude.isFinite() && it.longitude.isFinite() &&
+            it.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+            it.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
+    }.forEach { pin ->
+        val marker = map.addMarker(
+            MarkerOptions()
+                .position(LatLng(pin.latitude, pin.longitude))
+                .title("${pin.bloodType} · ${pin.units} unit(s)")
+                .snippet("${pin.facilityName} · ${pin.area}"),
+        )
+        markerRequests[marker.id] = pin
+    }
+}
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun MapLibrePrivacySafeDonorMap(
