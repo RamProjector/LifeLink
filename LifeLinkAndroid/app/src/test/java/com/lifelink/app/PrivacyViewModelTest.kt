@@ -135,6 +135,20 @@ class PrivacyViewModelTest {
         assertTrue(viewModel.state.value.otherTyping)
     }
 
+    @Test
+    fun access_revocation_stops_the_active_conversation_subscription() = runTest {
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        viewModel.onAction(PrivacyAction.StartConversationRealtime("chat-old"))
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = true))
+        assertTrue(viewModel.state.value.otherTyping)
+
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.AccessRevoked)
+        advanceUntilIdle()
+        repository.realtimeEvents.emit(ConversationRealtimeEvent.TypingChanged(isTyping = false))
+
+        assertFalse(viewModel.state.value.otherTyping)
+    }
+
     /** Prevents an older failed conversation-list request from surfacing an error after a newer success. */
     @Test
     fun stale_conversation_list_failure_cannot_replace_newer_success() = runTest {
