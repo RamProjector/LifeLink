@@ -664,6 +664,7 @@ private fun ConversationInlineEmptyState(title: String, body: String) {
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 private fun LazyListScope.conversationMessageItems(
     state: PrivacyUiState,
     currentUserId: String,
