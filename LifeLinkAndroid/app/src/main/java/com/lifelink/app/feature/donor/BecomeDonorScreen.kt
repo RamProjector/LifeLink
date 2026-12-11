@@ -423,6 +423,8 @@ private fun GpsLocationCapture(
             provider = provider,
             onCaptureStateChanged = onCaptureStateChanged,
             onLocationCaptured = onLocationCaptured,
+            precise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                PackageManager.PERMISSION_GRANTED,
             readState = readState,
             setState = setState,
         )
@@ -537,12 +539,21 @@ private fun rememberGpsPermissionRequest(
     onDenied: () -> Unit,
 ): () -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (grants[Manifest.permission.ACCESS_FINE_LOCATION] == true) onGranted() else onDenied()
+        if (
+            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        ) {
+            onGranted()
+        } else {
+            onDenied()
+        }
     }
     return {
         val fineGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        if (fineGranted) {
+        val coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (fineGranted || coarseGranted) {
             onGranted()
         } else {
             launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
@@ -622,6 +633,7 @@ private fun launchGpsCapture(
     provider: LocationProvider,
     onCaptureStateChanged: (Boolean) -> Unit,
     onLocationCaptured: (Double, Double, Int) -> Unit,
+    precise: Boolean,
     readState: () -> GpsLocationCardState,
     setState: (GpsLocationCardState) -> Unit,
 ) {
@@ -636,7 +648,7 @@ private fun launchGpsCapture(
         )
         onCaptureStateChanged(false)
         try {
-            val result = provider.currentLocationResult()
+            val result = provider.currentLocationResult(precise = precise)
             when (result) {
                 is LocationCaptureResult.Success -> {
                     val location = result.location
@@ -644,7 +656,7 @@ private fun launchGpsCapture(
                     onCaptureStateChanged(true)
                     setState(
                         readState().copy(
-                            message = "Current GPS captured (about ±${location.precisionMeters} m accuracy).",
+                            message = "Current device location captured (about ±${location.precisionMeters} m accuracy).",
                             messageLevel = LifeLinkFeedbackLevel.Success,
                         ),
                     )
