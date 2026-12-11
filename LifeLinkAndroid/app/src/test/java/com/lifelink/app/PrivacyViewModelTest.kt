@@ -865,7 +865,12 @@ private class ConversationRepositoryFake : PrivacyRepository {
     }
 
     /** Records the destination and body, then returns a synthetic message for that conversation. */
-    override suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String, attachmentId: String?): Result<ChatMessage> {
+    override suspend fun sendMessage(
+        conversationId: String,
+        body: String,
+        idempotencyKey: String,
+        attachmentId: String?,
+    ): Result<ChatMessage> {
         sends += conversationId to body
         sendKeys += idempotencyKey
         sendGate?.let { return it.await() }

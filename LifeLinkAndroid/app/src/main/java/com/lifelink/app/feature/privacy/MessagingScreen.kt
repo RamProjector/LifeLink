@@ -168,6 +168,17 @@ private data class MessagingNotificationEffectActions(
     val onOpenConversation: (String, String) -> Unit,
 )
 
+private fun shouldResolveNotificationTarget(
+    notificationKey: String?,
+    handledNotificationKey: String?,
+    state: PrivacyUiState,
+): Boolean {
+    if (notificationKey == null) return false
+    if (notificationKey == handledNotificationKey) return false
+    if (state.conversationsLoading) return false
+    return state.conversationsError == null
+}
+
 @Composable
 private fun MessagingNotificationEffect(
     state: MessagingNotificationEffectState,
@@ -181,12 +192,9 @@ private fun MessagingNotificationEffect(
         state.uiState.conversationsError,
         state.useListDetailLayout,
     ) {
-        if (
-            notificationKey == null ||
-            notificationKey == state.handledNotificationKey ||
-            state.uiState.conversationsLoading ||
-            state.uiState.conversationsError != null
-        ) return@LaunchedEffect
+        if (!shouldResolveNotificationTarget(notificationKey, state.handledNotificationKey, state.uiState)) {
+            return@LaunchedEffect
+        }
 
         val conversation = state.uiState.conversations.firstOrNull {
             it.conversationId == state.target?.conversationId

@@ -1892,79 +1892,87 @@ private fun SettingsSectionIcon(section: SettingsSection) {
 }
 
 /** Answers common safety, matching, notification, and account-recovery questions. */
+private data class HelpFaqEntry(val question: String, val answer: String)
+
+private val helpFaqEntries = listOf(
+    HelpFaqEntry(
+        "Is LifeLink an emergency service?",
+        "No. Call your local emergency number for immediate medical help. LifeLink helps coordinate requests and donor connections; it does not replace clinicians or emergency services.",
+    ),
+    HelpFaqEntry(
+        "How does donor location privacy work?",
+        "The donor map shows approximate areas. Exact location is shared only in an authorized, consent-based request flow.",
+    ),
+    HelpFaqEntry(
+        "When can I message another person?",
+        "Messaging is tied to an eligible request connection. Share contact details only when you are comfortable and use the available consent action.",
+    ),
+    HelpFaqEntry(
+        "Why did I not receive a notification?",
+        "Check Android notification permission and channel settings. You can still review durable activity in the Updates area of LifeLink.",
+    ),
+    HelpFaqEntry(
+        "How do I recover my account?",
+        "Use the password-reset action in Privacy, Safety & Legal. For further help, use the support contact supplied by your deployment administrator.",
+    ),
+)
+
+/** Answers common safety, matching, notification, and account-recovery questions. */
 @Composable
 private fun HelpFaqContent() {
-    val faqs =
-        listOf(
-            "Is LifeLink an emergency service?" to
-                "No. Call your local emergency number for immediate medical help. " +
-                    "LifeLink helps coordinate requests and donor connections; " +
-                    "it does not replace clinicians or emergency services.",
-            "How does donor location privacy work?" to
-                "The donor map shows approximate areas. Exact location is shared only in an authorized, consent-based request flow.",
-            "When can I message another person?" to
-                "Messaging is tied to an eligible request connection. Share contact details " +
-                    "only when you are comfortable and use the available consent action.",
-            "Why did I not receive a notification?" to
-                "Check Android notification permission and channel settings. You can still " +
-                    "review durable activity in the Updates area of LifeLink.",
-            "How do I recover my account?" to
-                "Use the password-reset action in Privacy, Safety & Legal. For further help, " +
-                    "use the support contact supplied by your deployment administrator.",
-        )
     var expandedFaq by rememberSaveable { mutableStateOf(-1) }
-
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            "Help & FAQ",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() },
-        )
-        Text(
-            "Quick answers about using LifeLink safely.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        faqs.forEachIndexed { index, (question, answer) ->
+        SettingsSubpageHeader("Help & FAQ", "Quick answers about using LifeLink safely.")
+        helpFaqEntries.forEachIndexed { index, faq ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(
-                        role = Role.Button,
-                        onClick = { expandedFaq = if (expandedFaq == index) -1 else index },
-                    )
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 4.dp, vertical = 12.dp)
-                    .semantics {
-                        stateDescription = if (expandedFaq == index) "Expanded" else "Collapsed"
-                    },
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(question, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    Text(
-                        if (expandedFaq == index) "−" else "+",
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                }
-                if (expandedFaq == index) {
-                    Text(
-                        answer,
-                        Modifier.padding(top = 8.dp, end = 28.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
+            HelpFaqRow(
+                index = index,
+                faq = faq,
+                expanded = expandedFaq == index,
+                onClick = { expandedFaq = if (expandedFaq == index) -1 else index },
+            )
         }
     }
 }
 
+@Composable
+private fun HelpFaqRow(
+    index: Int,
+    faq: HelpFaqEntry,
+    expanded: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 4.dp, vertical = 12.dp)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(faq.question, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            Text(
+                if (expanded) "−" else "+",
+                color = MaterialTheme.colorScheme.primary,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        if (expanded) {
+            Text(
+                faq.answer,
+                Modifier.padding(top = 8.dp, end = 28.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+    }
+}
+
+/** Opens Android's app-notification controls rather than storing a duplicate permission preference. */
 /** Opens Android's app-notification controls rather than storing a duplicate permission preference. */
 @Composable
 private fun NotificationSettingsContent() {
@@ -1987,65 +1995,71 @@ private fun NotificationSettingsContent() {
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(
-            "Notifications",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.semantics { heading() },
-        )
-        ListItem(
-            headlineContent = { Text("Device notifications") },
-            overlineContent = {
-                Text(
-                    if (notificationsEnabled) "Allowed" else "Blocked",
-                    color = if (notificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                )
-            },
-            supportingContent = {
-                Text(
-                    if (notificationsEnabled) {
-                        "Notifications are allowed. Individual channels can still be muted in Android settings."
-                    } else {
-                        "Notifications are blocked for LifeLink. Enable them in Android settings to receive alerts."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            trailingContent = {
-                TextButton(
-                    onClick = {
-                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                        } else {
-                            Intent(
-                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                Uri.fromParts("package", context.packageName, null),
-                            )
-                        }
-                        context.startActivity(intent)
-                    },
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) { Text("Open") }
-            },
-            colors = androidx.compose.material3.ListItemDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
-        )
+        SettingsSubpageHeader("Notifications", "Manage device alerts and in-app activity.")
+        DeviceNotificationSetting(notificationsEnabled) { openAppNotificationSettings(context) }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        ListItem(
-            headlineContent = { Text("In-app activity") },
-            supportingContent = {
-                Text(
-                    "Activity history remains available from the notification bell, even when device notifications are disabled.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-            colors = androidx.compose.material3.ListItemDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
+        InAppActivitySetting()
+    }
+}
+
+@Composable
+private fun DeviceNotificationSetting(enabled: Boolean, onOpenSettings: () -> Unit) {
+    ListItem(
+        headlineContent = { Text("Device notifications") },
+        overlineContent = {
+            Text(
+                if (enabled) "Allowed" else "Blocked",
+                color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+        },
+        supportingContent = {
+            Text(
+                if (enabled) {
+                    "Notifications are allowed. Individual channels can still be muted in Android settings."
+                } else {
+                    "Notifications are blocked for LifeLink. Enable them in Android settings to receive alerts."
+                },
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        trailingContent = {
+            TextButton(onClick = onOpenSettings, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Open")
+            }
+        },
+        colors = androidx.compose.material3.ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    )
+}
+
+@Composable
+private fun InAppActivitySetting() {
+    ListItem(
+        headlineContent = { Text("In-app activity") },
+        supportingContent = {
+            Text(
+                "Activity history remains available from the notification bell, even when device notifications are disabled.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        colors = androidx.compose.material3.ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+    )
+}
+
+private fun openAppNotificationSettings(context: Context) {
+    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+    } else {
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
         )
     }
+    context.startActivity(intent)
 }
 
 /** Summarizes existing privacy boundaries without implying controls the app does not yet expose here. */
@@ -2192,6 +2206,7 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
 }
 
 /** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
+/** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
 @Composable
 private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     Column(
@@ -2202,57 +2217,73 @@ private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) ->
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        SettingsSubpageHeader("Appearance", "Choose how LifeLink looks on this device.")
+        ThemeMode.values().forEach { mode ->
+            ThemeModeSetting(
+                mode = mode,
+                selected = themeMode == mode,
+                onSelect = { onThemeModeChange(mode) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSubpageHeader(title: String, description: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            "Appearance",
+            title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            "Choose how LifeLink looks on this device.",
+            description,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
         )
-        ThemeMode.values().forEach { mode ->
-            val selected = themeMode == mode
-            val title = when (mode) {
-                ThemeMode.SYSTEM -> "Use device setting"
-                ThemeMode.LIGHT -> "Light"
-                ThemeMode.DARK -> "Dark"
-                ThemeMode.DYNAMIC -> "Wallpaper colors"
-            }
-            val description = when (mode) {
-                ThemeMode.SYSTEM -> "Follow your Android appearance preference."
-                ThemeMode.LIGHT -> "Always use a light appearance."
-                ThemeMode.DARK -> "Always use a dark appearance."
-                ThemeMode.DYNAMIC -> "Use colors from your wallpaper on Android 12 and later."
-            }
-            ListItem(
-                headlineContent = {
-                    Text(title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                },
-                supportingContent = {
-                    Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                },
-                leadingContent = {
-                    RadioButton(selected = selected, onClick = null)
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .selectable(selected = selected, role = Role.RadioButton, onClick = {
-                        onThemeModeChange(mode)
-                    }),
-                colors = androidx.compose.material3.ListItemDefaults.colors(
-                    containerColor = if (selected) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surface
-                    },
-                ),
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        }
     }
+}
+
+@Composable
+private fun ThemeModeSetting(
+    mode: ThemeMode,
+    selected: Boolean,
+    onSelect: () -> Unit,
+) {
+    val title = when (mode) {
+        ThemeMode.SYSTEM -> "Use device setting"
+        ThemeMode.LIGHT -> "Light"
+        ThemeMode.DARK -> "Dark"
+        ThemeMode.DYNAMIC -> "Wallpaper colors"
+    }
+    val description = when (mode) {
+        ThemeMode.SYSTEM -> "Follow your Android appearance preference."
+        ThemeMode.LIGHT -> "Always use a light appearance."
+        ThemeMode.DARK -> "Always use a dark appearance."
+        ThemeMode.DYNAMIC -> "Use colors from your wallpaper on Android 12 and later."
+    }
+    ListItem(
+        headlineContent = {
+            Text(title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        },
+        supportingContent = {
+            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        leadingContent = { RadioButton(selected = selected, onClick = null) },
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect),
+        colors = androidx.compose.material3.ListItemDefaults.colors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surface
+            },
+        ),
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Buttons that open the full privacy policy and terms documents. */
