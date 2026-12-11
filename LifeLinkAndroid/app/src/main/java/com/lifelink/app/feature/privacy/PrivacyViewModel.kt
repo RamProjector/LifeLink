@@ -171,6 +171,7 @@ class PrivacyViewModel(
     private val pendingTypingStates = mutableMapOf<String, Boolean>()
     private val typingPollJobs = mutableMapOf<String, Job>()
     private var conversationsGeneration = 0
+    private var conversationsLoadJob: Job? = null
     private var mapLoadGeneration = 0
     private var visibilityLoadGeneration = 0
     private var matchedLocationGeneration = 0
@@ -262,7 +263,8 @@ class PrivacyViewModel(
     private fun loadConversations() {
         // Ignore stale results when a retry or screen re-entry starts a newer load.
         val generation = ++conversationsGeneration
-        viewModelScope.launch {
+        conversationsLoadJob?.cancel()
+        conversationsLoadJob = viewModelScope.launch {
             val current = _state.value
             _state.value = current.copy(
                 conversationsLoading = current.conversations.isEmpty(),
