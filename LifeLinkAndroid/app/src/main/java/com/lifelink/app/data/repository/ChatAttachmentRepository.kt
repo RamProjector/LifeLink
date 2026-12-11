@@ -7,7 +7,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import com.lifelink.app.data.remote.AttachmentRegistrationRequest
 import com.lifelink.app.data.remote.LifeLinkApi
-import com.lifelink.app.data.remote.StorageDeleteRequest
+import com.lifelink.app.data.remote.ChatStorageFunctionRequest
 import com.lifelink.app.data.remote.SupabaseStorageApi
 import com.lifelink.app.domain.ChatAttachment
 import java.io.ByteArrayOutputStream
@@ -22,7 +22,6 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
-private const val CHAT_ATTACHMENT_BUCKET = "lifelink-chat-attachments"
 private const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 private const val MAX_ATTACHMENT_PIXELS = 20_000_000L
 private const val MAX_DECODED_IMAGE_PIXELS = 8_000_000L
@@ -115,11 +114,25 @@ class ChatAttachmentRepositoryImpl(
         attachmentId: String,
         token: String,
     ) {
+        val signed = storageApi.attachmentFunction(
+            "Bearer $token",
+            publishableKey,
+            ChatStorageFunctionRequest(
+                action = "create-upload",
+                conversationId = conversationId,
+                storagePath = storagePath,
+                mimeType = prepared.mimeType,
+            ),
+        )
+        if (!signed.isSuccessful) {
+            signed.errorBody()?.close()
+            throw IOException("A secure upload URL could not be created (HTTP ${signed.code()}).")
+        }
+        val signedUrl = signed.body()?.signedUrl
+            ?: throw IOException("The secure upload URL was missing.")
         val response = try {
-            storageApi.upload(
-                CHAT_ATTACHMENT_BUCKET,
-                storagePath,
-                "Bearer $token",
+            storageApi.uploadSigned(
+                signedUrl,
                 publishableKey,
                 "false",
                 prepared.bytes.toRequestBody(prepared.mimeType.toMediaType()),
@@ -198,12 +211,22 @@ class ChatAttachmentRepositoryImpl(
                     "This attachment does not belong to the current conversation."
                 }
                 val token = requireToken()
-                val response = storageApi.download(
-                    CHAT_ATTACHMENT_BUCKET,
-                    attachment.storagePath,
+                val signed = storageApi.attachmentFunction(
                     "Bearer $token",
                     publishableKey,
+                    ChatStorageFunctionRequest(
+                        action = "signed-download",
+                        conversationId = attachment.conversationId,
+                        storagePath = attachment.storagePath,
+                    ),
                 )
+                if (!signed.isSuccessful) {
+                    signed.errorBody()?.close()
+                    throw IOException("A secure download URL could not be created.")
+                }
+                val signedUrl = signed.body()?.signedUrl
+                    ?: throw IOException("The secure download URL was missing.")
+                val response = storageApi.downloadSigned(signedUrl)
                 if (!response.isSuccessful) {
                     response.errorBody()?.close()
                     throw IOException("The private image could not be downloaded (HTTP ${response.code()}).")
@@ -240,11 +263,14 @@ class ChatAttachmentRepositoryImpl(
                     throw IOException("The unsent image could not be removed from the conversation.")
                 }
                 metadata.errorBody()?.close()
-                val stored = storageApi.delete(
-                    CHAT_ATTACHMENT_BUCKET,
+                val stored = storageApi.attachmentFunction(
                     "Bearer $token",
                     publishableKey,
-                    StorageDeleteRequest(listOf(attachment.storagePath)),
+                    ChatStorageFunctionRequest(
+                        action = "delete-unregistered",
+                        conversationId = attachment.conversationId,
+                        storagePath = attachment.storagePath,
+                    ),
                 )
                 if (!stored.isSuccessful && stored.code() != HTTP_NOT_FOUND) {
                     stored.errorBody()?.close()
@@ -269,16 +295,19 @@ class ChatAttachmentRepositoryImpl(
             // The upload remains private if metadata removal cannot be confirmed.
         }
         try {
-            storageApi.delete(
-                CHAT_ATTACHMENT_BUCKET,
+            storageApi.attachmentFunction(
                 "Bearer $token",
                 publishableKey,
-                StorageDeleteRequest(listOf(storagePath)),
+                ChatStorageFunctionRequest(
+                    action = "delete-unregistered",
+                    conversationId = conversationId,
+                    storagePath = storagePath,
+                ),
             ).errorBody()?.close()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            // RLS prevents deleting an object that is still referenced by metadata.
+            // The Edge Function refuses deletion while attachment metadata exists.
         }
     }
 

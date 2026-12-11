@@ -3461,31 +3461,46 @@ async def unsave_conversation_message(
     return Response(status_code=204)
 
 
-async def _verify_uploaded_chat_image(request: Request, payload: AttachmentIn) -> None:
-    """Fetch the private object with the caller's JWT and verify its actual bytes."""
+async def _verify_uploaded_chat_image(
+    request: Request, payload: AttachmentIn, conversation_id: str
+) -> None:
+    """Verify an uploaded object through a short-lived, participant-scoped URL."""
     supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
     authorization = request.headers.get("authorization")
     publishable_key = request.headers.get("apikey")
     if not supabase_url or not authorization or not publishable_key:
         raise HTTPException(status_code=503, detail="Private image verification is not configured.")
-    object_url = (
-        f"{supabase_url}/storage/v1/object/authenticated/"
-        f"lifelink-chat-attachments/{quote(payload.storage_path, safe='/')}"
-    )
+    function_url = f"{supabase_url}/functions/v1/lifelink-chat-attachments"
     try:
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            response = await client.get(
-                object_url,
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            signed_response = await client.post(
+                function_url,
                 headers={
                     "Authorization": authorization,
                     "apikey": publishable_key,
-                    "Accept": "application/octet-stream",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "action": "signed-download",
+                    "conversation_id": conversation_id,
+                    "storage_path": payload.storage_path,
                 },
             )
+            if signed_response.status_code in (401, 403):
+                raise HTTPException(status_code=403, detail="The uploaded image is not accessible to this participant.")
+            if signed_response.status_code != 200:
+                raise HTTPException(status_code=503, detail="Private image verification is temporarily unavailable.")
+            signed_url = signed_response.json().get("signed_url")
+            if not isinstance(signed_url, str) or not signed_url.startswith(f"{supabase_url}/storage/v1/"):
+                raise HTTPException(status_code=503, detail="Private image verification returned an invalid URL.")
+            response = await client.get(
+                signed_url,
+                headers={"Accept": "application/octet-stream"},
+            )
+    except HTTPException:
+        raise
     except httpx.HTTPError:
         raise HTTPException(status_code=503, detail="The uploaded image could not be verified.") from None
-    if response.status_code in (401, 403):
-        raise HTTPException(status_code=403, detail="The uploaded image is not accessible to this participant.")
     if response.status_code == 404:
         raise HTTPException(status_code=400, detail="The uploaded image was not found in private storage.")
     if response.status_code != 200:
@@ -3499,7 +3514,6 @@ async def _verify_uploaded_chat_image(request: Request, payload: AttachmentIn) -
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
 
 def _conversation_attachment_out(attachment: ConversationAttachment | None) -> AttachmentOut | None:
     if attachment is None:
@@ -3553,7 +3567,7 @@ async def register_conversation_attachment(
     )
     if payload.storage_path != expected_storage_path:
         raise HTTPException(status_code=400, detail="The private image object path is invalid.")
-    await _verify_uploaded_chat_image(request, payload)
+    await _verify_uploaded_chat_image(request, payload, conversation_id)
     conversation = await store.lock_conversation(conversation.id)
     if await store.is_blocked(conversation, principal.subject):
         raise HTTPException(status_code=403, detail="You cannot upload to this conversation")

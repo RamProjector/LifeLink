@@ -1,5 +1,6 @@
--- Private image attachments for participant-only LifeLink conversations.
--- Binary objects live in Supabase Storage; PostgreSQL stores metadata only.
+-- Conversation attachment metadata only. Storage objects remain private and are
+-- accessed through the JWT-verified Edge Function that issues short-lived URLs.
+-- This deliberately avoids changing ownership or policies on Storage-managed tables.
 BEGIN;
 
 CREATE TABLE IF NOT EXISTS public.conversation_attachments (
@@ -31,7 +32,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_messages_attachment_id
 
 ALTER TABLE public.conversation_attachments ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.conversation_attachments FROM PUBLIC;
-
 DO $role_guard$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon') THEN
@@ -72,159 +72,7 @@ $function$;
 REVOKE ALL ON FUNCTION public.lifelink_can_access_conversation(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.lifelink_can_access_conversation(text) TO authenticated;
 
-CREATE OR REPLACE FUNCTION public.lifelink_can_delete_unregistered_attachment(target_storage_path text)
-RETURNS boolean
-LANGUAGE sql
-STABLE
-SECURITY DEFINER
-SET search_path = public
-AS $function$
-    SELECT NOT EXISTS (
-        SELECT 1
-        FROM public.conversation_attachments a
-        WHERE a.storage_path = target_storage_path
-    );
-$function$;
-
-REVOKE ALL ON FUNCTION public.lifelink_can_delete_unregistered_attachment(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.lifelink_can_delete_unregistered_attachment(text) TO authenticated;
-
-ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
-
-INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-VALUES (
-    'lifelink-chat-attachments',
-    'lifelink-chat-attachments',
-    false,
-    10485760,
-    ARRAY['image/jpeg', 'image/png', 'image/webp']
-)
-ON CONFLICT (id) DO UPDATE
-SET public = false,
-    file_size_limit = 10485760,
-    allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp'];
-
-DROP POLICY IF EXISTS lifelink_chat_attachments_select ON storage.objects;
-DROP POLICY IF EXISTS lifelink_chat_attachments_insert ON storage.objects;
-DROP POLICY IF EXISTS lifelink_chat_attachments_delete ON storage.objects;
-
-DO $policies$
-BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'storage' AND tablename = 'objects'
-          AND policyname = 'lifelink_chat_attachments_select'
-    ) THEN
-        CREATE POLICY lifelink_chat_attachments_select
-            ON storage.objects FOR SELECT TO authenticated
-            USING (
-                bucket_id = 'lifelink-chat-attachments'
-                AND array_length(storage.foldername(name), 1) = 2
-                AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-                AND (
-                    (storage.foldername(name))[2] = auth.uid()::text
-                    OR EXISTS (
-                        SELECT 1
-                        FROM public.conversation_attachments a
-                        JOIN public.messages m ON m.attachment_id = a.id
-                        WHERE a.storage_path = name
-                          AND a.conversation_id = (storage.foldername(name))[1]
-                          AND m.conversation_id = a.conversation_id
-                    )
-                )
-            );
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'storage' AND tablename = 'objects'
-          AND policyname = 'lifelink_chat_attachments_insert'
-    ) THEN
-        CREATE POLICY lifelink_chat_attachments_insert
-            ON storage.objects FOR INSERT TO authenticated
-            WITH CHECK (
-                bucket_id = 'lifelink-chat-attachments'
-                AND array_length(storage.foldername(name), 1) = 2
-                AND (storage.foldername(name))[2] = auth.uid()::text
-                AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-            );
-    END IF;
-
-    IF NOT EXISTS (
-        SELECT 1 FROM pg_policies
-        WHERE schemaname = 'storage' AND tablename = 'objects'
-          AND policyname = 'lifelink_chat_attachments_delete'
-    ) THEN
-        CREATE POLICY lifelink_chat_attachments_delete
-            ON storage.objects FOR DELETE TO authenticated
-            USING (
-                bucket_id = 'lifelink-chat-attachments'
-                AND array_length(storage.foldername(name), 1) = 2
-                AND (storage.foldername(name))[2] = auth.uid()::text
-                AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-                AND public.lifelink_can_delete_unregistered_attachment(name)
-            );
-    END IF;
-END;
-$policies$;
-
--- Restrictive guards also constrain any pre-existing broad Storage policies.
--- This prevents an unrelated permissive policy from exposing this private bucket.
-DROP POLICY IF EXISTS lifelink_chat_attachments_select_guard ON storage.objects;
-CREATE POLICY lifelink_chat_attachments_select_guard
-    ON storage.objects AS RESTRICTIVE FOR SELECT
-    USING (
-        bucket_id <> 'lifelink-chat-attachments'
-        OR (
-            array_length(storage.foldername(name), 1) = 2
-            AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-                AND (
-                    (storage.foldername(name))[2] = auth.uid()::text
-                    OR EXISTS (
-                        SELECT 1
-                        FROM public.conversation_attachments a
-                        JOIN public.messages m
-                          ON m.attachment_id = a.id
-                         AND m.conversation_id = a.conversation_id
-                        WHERE a.storage_path = name
-                          AND a.conversation_id = (storage.foldername(name))[1]
-                    )
-                )
-        )
-    );
-
-DROP POLICY IF EXISTS lifelink_chat_attachments_insert_guard ON storage.objects;
-CREATE POLICY lifelink_chat_attachments_insert_guard
-    ON storage.objects AS RESTRICTIVE FOR INSERT
-    WITH CHECK (
-        bucket_id <> 'lifelink-chat-attachments'
-        OR (
-            array_length(storage.foldername(name), 1) = 2
-            AND (storage.foldername(name))[2] = auth.uid()::text
-            AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-        )
-    );
-
-DROP POLICY IF EXISTS lifelink_chat_attachments_update_guard ON storage.objects;
-CREATE POLICY lifelink_chat_attachments_update_guard
-    ON storage.objects AS RESTRICTIVE FOR UPDATE
-    USING (bucket_id <> 'lifelink-chat-attachments')
-    WITH CHECK (bucket_id <> 'lifelink-chat-attachments');
-
-DROP POLICY IF EXISTS lifelink_chat_attachments_delete_guard ON storage.objects;
-CREATE POLICY lifelink_chat_attachments_delete_guard
-    ON storage.objects AS RESTRICTIVE FOR DELETE
-    USING (
-        bucket_id <> 'lifelink-chat-attachments'
-        OR (
-            array_length(storage.foldername(name), 1) = 2
-            AND (storage.foldername(name))[2] = auth.uid()::text
-            AND public.lifelink_can_access_conversation((storage.foldername(name))[1])
-            AND public.lifelink_can_delete_unregistered_attachment(name)
-        )
-    );
-
 COMMENT ON TABLE public.conversation_attachments IS
-    'Private conversation image metadata; image binaries are stored in the private Supabase Storage bucket.';
+    'Private conversation image metadata; binaries are accessed through short-lived signed Storage URLs.';
 
 COMMIT;

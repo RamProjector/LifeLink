@@ -16,8 +16,27 @@ import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
+import retrofit2.http.Url
 
 interface SupabaseStorageApi {
+    @POST("functions/v1/lifelink-chat-attachments")
+    suspend fun attachmentFunction(
+        @Header("Authorization") authorization: String,
+        @Header("apikey") publishableKey: String,
+        @Body request: ChatStorageFunctionRequest,
+    ): Response<ChatStorageFunctionResponse>
+
+    @PUT
+    suspend fun uploadSigned(
+        @Url signedUrl: String,
+        @Header("apikey") publishableKey: String,
+        @Header("x-upsert") upsert: String = "false",
+        @Body image: RequestBody,
+    ): Response<ResponseBody>
+
+    @GET
+    suspend fun downloadSigned(@Url signedUrl: String): Response<ResponseBody>
+
     @POST("storage/v1/object/{bucket}/{objectPath}")
     @Headers("Cache-Control: no-store")
     suspend fun upload(
@@ -47,6 +66,20 @@ interface SupabaseStorageApi {
 }
 
 data class StorageDeleteRequest(val prefixes: List<String>)
+
+data class ChatStorageFunctionRequest(
+    val action: String,
+    @com.google.gson.annotations.SerializedName("conversation_id") val conversationId: String,
+    @com.google.gson.annotations.SerializedName("storage_path") val storagePath: String,
+    @com.google.gson.annotations.SerializedName("mime_type") val mimeType: String? = null,
+)
+
+data class ChatStorageFunctionResponse(
+    @com.google.gson.annotations.SerializedName("signed_url") val signedUrl: String? = null,
+    val token: String? = null,
+    val deleted: Boolean = false,
+    val error: String? = null,
+)
 
 private const val STORAGE_CONNECT_TIMEOUT_SECONDS = 30L
 private const val STORAGE_READ_TIMEOUT_SECONDS = 90L
