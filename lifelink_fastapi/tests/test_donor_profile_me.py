@@ -576,9 +576,10 @@ def test_matched_donor_can_view_shared_request_location_and_access_is_audited(pg
 
 def test_donor_request_map_returns_one_verified_facility_pin_per_eligible_request(pg_url):
     async def scenario(client, current, run_sql):
-        donor, requester, stranger = (
+        donor, requester, requester_two, stranger = (
             new_user("request-map-donor"),
             new_user("request-map-requester"),
+            new_user("request-map-requester-two"),
             new_user("request-map-stranger"),
         )
         await create_account(client, current, donor)
@@ -592,29 +593,31 @@ def test_donor_request_map_returns_one_verified_facility_pin_per_eligible_reques
         assert enabled.status_code == 200, enabled.text
 
         created = await submit_request(client, current, requester)
+        second_created = await submit_request(client, current, requester_two)
         request_id = created["request_id"]
+        second_request_id = second_created["request_id"]
         facility_id = "verified-facility-map-test"
         await run_sql(
             "INSERT INTO facilities (id, name, area, latitude, longitude, verified) "
             f"VALUES ('{facility_id}', 'Verified Test Hospital', 'Tacloban', 11.2500, 125.0100, TRUE)"
         )
         await run_sql(
-            f"UPDATE emergency_requests SET facility_id = '{facility_id}' WHERE id = '{request_id}'"
+            "UPDATE emergency_requests "
+            f"SET facility_id = '{facility_id}' WHERE id IN ('{request_id}', '{second_request_id}')"
         )
 
         current["id"] = donor
         pins = await client.get(f"/v1/donors/{donor}/request-map")
         assert pins.status_code == 200, pins.text
-        assert len(pins.json()) == 1
-        pin = pins.json()[0]
-        assert pin["request_id"] == request_id
-        assert pin["blood_type"] == "O+"
-        assert pin["facility_name"] == "Verified Test Hospital"
-        assert pin["latitude"] == 11.25
-        assert pin["longitude"] == 125.01
-        assert pin["source"] == "verified_facility"
-        assert pin["latitude"] != 11.2433
-        assert pin["longitude"] != 125.0
+        assert len(pins.json()) == 2
+        assert {pin["request_id"] for pin in pins.json()} == {request_id, second_request_id}
+        assert all(pin["blood_type"] == "O+" for pin in pins.json())
+        assert all(pin["facility_name"] == "Verified Test Hospital" for pin in pins.json())
+        assert all(pin["latitude"] == 11.25 for pin in pins.json())
+        assert all(pin["longitude"] == 125.01 for pin in pins.json())
+        assert all(pin["source"] == "verified_facility" for pin in pins.json())
+        assert all(pin["latitude"] != 11.2433 for pin in pins.json())
+        assert all(pin["longitude"] != 125.0 for pin in pins.json())
 
         current["id"] = stranger
         denied = await client.get(f"/v1/donors/{donor}/request-map")
