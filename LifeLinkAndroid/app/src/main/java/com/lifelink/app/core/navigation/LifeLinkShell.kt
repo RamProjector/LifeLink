@@ -1966,17 +1966,16 @@ private fun NotificationSettingsContent() {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Device permission", fontWeight = FontWeight.SemiBold)
+        ListItem(
+            headlineContent = { Text("Device permission") },
+            supportingContent = {
                 Text(
-                    "Allow LifeLink notifications in Android settings. Delivery also depends on the device's notification-channel settings.",
+                    "Control notifications and notification channels in Android settings.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Button(
+            },
+            trailingContent = {
+                TextButton(
                     onClick = {
                         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
@@ -1989,24 +1988,26 @@ private fun NotificationSettingsContent() {
                         }
                         context.startActivity(intent)
                     },
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) {
-                    Text("Open notification settings")
-                }
-            }
-        }
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("In-app activity", fontWeight = FontWeight.SemiBold)
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) { Text("Open") }
+            },
+            colors = androidx.compose.material3.ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+            ),
+        )
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        ListItem(
+            headlineContent = { Text("In-app activity") },
+            supportingContent = {
                 Text(
-                    "Your activity history remains available in LifeLink from the notification bell, even when device notifications are disabled.",
+                    "Activity history remains available from the notification bell, even when device notifications are disabled.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-        }
+            },
+            colors = androidx.compose.material3.ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surface,
+            ),
+        )
     }
 }
 
@@ -2182,35 +2183,31 @@ private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) ->
                 ThemeMode.DARK -> "Always use a dark appearance."
                 ThemeMode.DYNAMIC -> "Use colors from your wallpaper on Android 12 and later."
             }
-            Card(
-                Modifier
+            ListItem(
+                headlineContent = {
+                    Text(title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                },
+                supportingContent = {
+                    Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                },
+                leadingContent = {
+                    RadioButton(selected = selected, onClick = null)
+                },
+                modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 68.dp)
+                    .heightIn(min = 64.dp)
                     .selectable(selected = selected, role = Role.RadioButton, onClick = {
                         onThemeModeChange(mode)
                     }),
-                colors = CardDefaults.cardColors(
+                colors = androidx.compose.material3.ListItemDefaults.colors(
                     containerColor = if (selected) {
                         MaterialTheme.colorScheme.secondaryContainer
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
+                        MaterialTheme.colorScheme.surface
                     },
                 ),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = selected, onClick = null)
-                    Column(
-                        Modifier.weight(1f).padding(start = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
-                        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
     }
 }
