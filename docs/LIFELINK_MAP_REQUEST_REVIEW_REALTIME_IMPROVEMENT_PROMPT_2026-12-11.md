@@ -190,3 +190,20 @@ Add tests before marking each item complete:
 6. Select and pin a compatible Supabase Kotlin SDK version, then implement private authenticated Realtime plus authoritative API reconciliation and reconnect fallback. Do not claim Realtime until subscription authorization and convergence tests pass.
 
 **No functional behavior is claimed complete by this verification.** The current map remains shared donor discovery; donor request pins and Supabase Realtime are not implemented. This section records verified source facts to prevent an unsafe UI-only implementation.
+
+
+## Follow-up implementation update — role-specific maps
+
+**Supersedes:** the earlier "Confirmed contract gaps" statements that there was no donor request-map endpoint or that Android still routed both roles through the same map.
+
+### Current source behavior
+
+1. **Requester map:** one independent donor pin per currently authorized request-scoped donor location share. Android reads the existing matched-donor location endpoint for eligible donors and accepts only matching request/donor IDs, `shared=true`, and valid coordinates. The public approximate donor-area endpoint is no longer used by this UI. There is no clustering, grouping, heatmap, or donor list drawer.
+2. **Donor map:** a distinct role-specific screen uses `GET /v1/donors/{donor_id}/request-map`. The endpoint derives data from the donor's active eligible inbox and returns verified facility coordinates only. It does not expose requester GPS. Multiple requests at the same facility remain separate records/pins.
+3. **Selection:** donor map request selection opens the matching Available Requests card and highlights it. The selected request ID is retained across the map/inbox tab round trip. Requester donor pins open the shared donor-review component while keeping the map mounted behind it.
+4. **Invalidation:** requester pin reads are periodically revalidated; request map responses are generation-guarded so an older response cannot restore a declined request pin. Account/request state is used to hide stale pin datasets.
+5. **Tests:** backend integration coverage verifies two requests at one verified facility remain two pins and unauthorized donor access is denied. Android unit/UI test sources cover authorized requester pins, stale pin clearing, marker review navigation, and donor request selection.
+
+### Verification boundary
+
+This update records source implementation, not live deployment. Check all CI workflows against the exact current `main` SHA. Android debug/release compilation and UI APK compilation are distinct from actually running instrumentation tests on a device. The map slice still uses periodic refresh rather than verified Supabase Realtime delivery for revocation.
