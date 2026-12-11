@@ -48,13 +48,17 @@ interface SupabaseStorageApi {
 
 data class StorageDeleteRequest(val prefixes: List<String>)
 
+private const val STORAGE_CONNECT_TIMEOUT_SECONDS = 30L
+private const val STORAGE_READ_TIMEOUT_SECONDS = 90L
+private const val STORAGE_WRITE_TIMEOUT_SECONDS = 90L
+
 object SupabaseStorageApiFactory {
     fun create(baseUrl: String): SupabaseStorageApi {
         val normalized = if (baseUrl.endsWith('/')) baseUrl else "$baseUrl/"
         val client = OkHttpClient.Builder()
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(90, TimeUnit.SECONDS)
-            .writeTimeout(90, TimeUnit.SECONDS)
+            .connectTimeout(STORAGE_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(STORAGE_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(STORAGE_WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .retryOnConnectionFailure(true)
             .build()
         return Retrofit.Builder()
