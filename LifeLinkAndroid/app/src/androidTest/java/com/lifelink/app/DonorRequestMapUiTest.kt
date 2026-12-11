@@ -65,6 +65,8 @@ class DonorRequestMapUiTest {
                                     longitude = 125.0,
                                 ),
                                 requestMapPins = listOf(first, second),
+                                requestMapOwnerId = "donor-1",
+                                requestMapLoaded = true,
                             ),
                             onAction = { actions += it },
                             onOpenRequests = { openedRequest = it },
