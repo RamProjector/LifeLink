@@ -37,7 +37,7 @@ import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
 
 /** Focused review of one eligible request, with actions kept separate from its details. */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonorRequestReviewScreen(
