@@ -25,7 +25,7 @@ jobs:
       github.event.workflow_run.head_branch == github.event.repository.default_branch
     runs-on: ubuntu-latest
     steps:
-      - name: Create or reuse critical issue
+      - name: Create or update the workflow-level critical issue
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
@@ -40,24 +40,44 @@ jobs:
           set -euo pipefail
 
           short_sha="${COMMIT_SHA:0:7}"
-          title="[Critical CI] ${RUN_NAME} failed on ${BRANCH} (${short_sha})"
-
-          existing_issue="$(gh issue list \
-            --repo "$REPOSITORY" \
-            --state open \
-            --search "${title} in:title" \
-            --json number \
-            --jq '.[0].number // empty')"
-
-          if [[ -n "$existing_issue" ]]; then
-            echo "Critical issue #${existing_issue} already exists for this failed run."
-            exit 0
-          fi
+          title="[Critical CI] ${RUN_NAME} failing on ${BRANCH}"
 
           failed_jobs="$(gh run view "$RUN_ID" \
             --repo "$REPOSITORY" \
             --json jobs \
-            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | if length == 0 then "No failed job list was returned; inspect the run details." else join("\\n- ") end')"
+            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | if length == 0 then "No failed job list was returned; inspect the run details." else join(", ") end')"
+
+          existing_issue="$(gh issue list \
+            --repo "$REPOSITORY" \
+            --state open \
+            --search "\"$title\" in:title" \
+            --json number,title \
+            --jq --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)"
+
+          if [[ -n "$existing_issue" ]]; then
+            if gh issue view "$existing_issue" --repo "$REPOSITORY" --json comments --jq '.comments[].body' | grep -Fq "$RUN_ID"; then
+              echo "Run $RUN_ID is already recorded in issue #$existing_issue."
+              exit 0
+            fi
+
+            gh issue comment "$existing_issue" --repo "$REPOSITORY" --body "$(cat <<EOF
+          ## Additional failure: ${RUN_NAME}
+
+          | Field | Value |
+          |---|---|
+          | Workflow run | [Run #${RUN_NUMBER}](${RUN_URL}) |
+          | Artifacts | [Build and test reports](https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}/artifacts) |
+          | Commit | [${short_sha}](https://github.com/${REPOSITORY}/commit/${COMMIT_SHA}) |
+          | Run ID | \`${RUN_ID}\` |
+
+          **Failed jobs:** ${failed_jobs}
+
+          This is another occurrence of the same workflow failure category. Keep this issue open until the underlying cause is understood and a subsequent relevant run passes.
+          EOF
+          )"
+            echo "Recorded run $RUN_ID in existing issue #$existing_issue."
+            exit 0
+          fi
 
           gh label create critical --repo "$REPOSITORY" --color B60205 --description "Production-impacting or release-blocking failure" --force >/dev/null 2>&1 || true
           gh label create automated --repo "$REPOSITORY" --color 1D76DB --description "Created by repository automation" --force >/dev/null 2>&1 || true
@@ -65,26 +85,26 @@ jobs:
           body=$(cat <<EOF
           ## Critical automated failure
 
-          The **${RUN_NAME}** workflow failed on the default branch and was logged automatically.
+          The **${RUN_NAME}** workflow failed on the default branch. This issue groups repeated failures of this workflow so one underlying CI problem does not create a new issue for every commit.
 
           | Field | Value |
           |---|---|
           | Workflow run | [Run #${RUN_NUMBER}](${RUN_URL}) |
-          | Artifacts | [Build, screenshots, and test reports](https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}/artifacts) |
+          | Artifacts | [Build and test reports](https://github.com/${REPOSITORY}/actions/runs/${RUN_ID}/artifacts) |
           | Commit | [${short_sha}](https://github.com/${REPOSITORY}/commit/${COMMIT_SHA}) |
           | Branch | \`${BRANCH}\` |
           | Run ID | \`${RUN_ID}\` |
 
           ### Failed jobs
 
-          - ${failed_jobs}
+          ${failed_jobs}
 
           ### Triage checklist
 
-          - [ ] Open the workflow run and inspect the first actionable error.
+          - [ ] Inspect the first actionable error in the workflow run.
           - [ ] Determine whether the failure is a product regression, deployment issue, or hosted-runner problem.
-          - [ ] Add a root-cause comment and link the fixing commit or follow-up issue.
-          - [ ] Close this issue only after the relevant validation workflow passes.
+          - [ ] Record the root cause and link the fixing commit.
+          - [ ] Close only after a subsequent relevant run passes and the root cause is recorded.
 
           This issue was created by **Critical bug bot**. It does not include credentials, donor identifiers, coordinates, or medical information.
           EOF
