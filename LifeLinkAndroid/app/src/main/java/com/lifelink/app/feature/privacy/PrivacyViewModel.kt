@@ -288,6 +288,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         if (requestId.isBlank() || donors.isEmpty()) {
             _state.value = _state.value.copy(
                 matchedDonorPins = emptyList(),
+                matchedDonorPinsRequestId = requestId.takeIf { it.isNotBlank() },
                 matchedDonorPinsLoading = false,
                 matchedDonorPinsError = null,
             )
