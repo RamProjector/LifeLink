@@ -73,7 +73,12 @@ internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view
  * Optional observation hooks for a privacy-safe donor map. Tile callbacks expose
  * operation categories only; tile coordinates and source identifiers stay private.
  */
-data class MapLibreMapCallbacks(val onAreaSelected: (DonorMapArea) -> Unit = {}, val onRequestSelected: (DonorRequestMapPin) -> Unit = {}, val onMatchedDonorSelected: (MatchedDonorMapPin) -> Unit = {}, val onTileAction: (TileOperation) -> Unit = {})
+data class MapLibreMapCallbacks(
+    val onAreaSelected: (DonorMapArea) -> Unit = {},
+    val onRequestSelected: (DonorRequestMapPin) -> Unit = {},
+    val onMatchedDonorSelected: (MatchedDonorMapPin) -> Unit = {},
+    val onTileAction: (TileOperation) -> Unit = {},
+)
 
 /**
  * Supplies a deterministic local MapLibre style to previews and instrumentation tests.
@@ -407,7 +412,7 @@ private fun addMatchedDonorMarkers(
     }
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun MapLibrePrivacySafeDonorMap(
     latitude: Double,
