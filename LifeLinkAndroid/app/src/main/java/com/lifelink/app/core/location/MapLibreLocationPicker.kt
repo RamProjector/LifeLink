@@ -405,12 +405,11 @@ private fun spreadOverlappingMarkerPositions(
                 center.y + sin(angle).toFloat() * radius,
             )
             val markerPosition = map.projection.fromScreenLocation(offset)
-            if (
-                markerPosition.latitude.isFinite() &&
-                markerPosition.longitude.isFinite() &&
-                markerPosition.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+            val validLatitude = markerPosition.latitude.isFinite() &&
+                markerPosition.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE
+            val validLongitude = markerPosition.longitude.isFinite() &&
                 markerPosition.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
-            ) {
+            if (validLatitude && validLongitude) {
                 map.addPolyline(
                     PolylineOptions()
                         .add(locations[locationIndex])
