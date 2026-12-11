@@ -142,7 +142,7 @@ class ChatAttachmentRepositoryImpl(
                 cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
             }
             throw cancelled
-        } catch (failure: IOException) {
+        } catch (failure: Exception) {
             withContext(NonCancellable) {
                 cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
             }
