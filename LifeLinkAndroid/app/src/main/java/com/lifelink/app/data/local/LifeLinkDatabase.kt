@@ -54,7 +54,7 @@ interface EmergencyRequestDraftDao {
         UpdateEntity::class,
         ChatOutboxEntity::class,
     ],
-    version = 13,
+    version = 14,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -91,6 +91,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration10To11,
                     migration11To12,
                     migration12To13,
+                    migration13To14,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -233,6 +234,17 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_chat_outbox_ownerId_idempotencyKey " +
                         "ON chat_outbox(ownerId, idempotencyKey)",
                 )
+            }
+        }
+
+        internal val migration13To14 = object : Migration(13, 14) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentId TEXT")
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentStoragePath TEXT")
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentFileName TEXT")
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentMimeType TEXT")
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSizeBytes INTEGER")
+                database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSha256 TEXT")
             }
         }
 

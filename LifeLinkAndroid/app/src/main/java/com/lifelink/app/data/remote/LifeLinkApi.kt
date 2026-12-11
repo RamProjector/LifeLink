@@ -271,6 +271,18 @@ interface LifeLinkApi {
         @Body request: MessageRequest,
     ): Response<MessageResponse>
 
+    @POST("v1/conversations/{conversationId}/attachments")
+    suspend fun registerAttachment(
+        @Path("conversationId") conversationId: String,
+        @Body request: AttachmentRegistrationRequest,
+    ): Response<AttachmentResponse>
+
+    @DELETE("v1/conversations/{conversationId}/attachments/{attachmentId}")
+    suspend fun deleteAttachment(
+        @Path("conversationId") conversationId: String,
+        @Path("attachmentId") attachmentId: String,
+    ): Response<Unit>
+
     @GET("v1/conversations/{conversationId}/saved-messages")
     suspend fun listSavedMessages(
         @Path("conversationId") conversationId: String,
@@ -713,7 +725,30 @@ data class ConversationResponse(
     @SerializedName("unread_count") val unreadCount: Int = 0,
 )
 
-data class MessageRequest(val body: String, @SerializedName("idempotency_key") val idempotencyKey: String? = null)
+data class MessageRequest(
+    val body: String,
+    @SerializedName("idempotency_key") val idempotencyKey: String? = null,
+    @SerializedName("attachment_id") val attachmentId: String? = null,
+)
+data class AttachmentRegistrationRequest(
+    @SerializedName("attachment_id") val attachmentId: String,
+    @SerializedName("storage_path") val storagePath: String,
+    @SerializedName("file_name") val fileName: String,
+    @SerializedName("mime_type") val mimeType: String,
+    @SerializedName("size_bytes") val sizeBytes: Long,
+    val sha256: String,
+)
+data class AttachmentResponse(
+    @SerializedName("attachment_id") val attachmentId: String,
+    @SerializedName("conversation_id") val conversationId: String,
+    @SerializedName("uploader_id") val uploaderId: String,
+    @SerializedName("storage_path") val storagePath: String,
+    @SerializedName("file_name") val fileName: String,
+    @SerializedName("mime_type") val mimeType: String,
+    @SerializedName("size_bytes") val sizeBytes: Long,
+    val sha256: String,
+    @SerializedName("created_at") val createdAt: String,
+)
 data class ConversationReadRequest(@SerializedName("through_message_id") val throughMessageId: String)
 data class ConversationReadResponse(
     @SerializedName("conversation_id") val conversationId: String,
@@ -732,6 +767,7 @@ data class MessageResponse(
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("saved_by_me") val savedByMe: Boolean = false,
     @SerializedName("read_by_recipient") val readByRecipient: Boolean = false,
+    val attachment: AttachmentResponse? = null,
 )
 
 data class SavedMessageResponse(
@@ -741,6 +777,7 @@ data class SavedMessageResponse(
     val body: String,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("saved_at") val savedAt: String,
+    val attachment: AttachmentResponse? = null,
 )
 
 data class ContactShareRequest(val field: String, val value: String)

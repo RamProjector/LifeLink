@@ -39,6 +39,11 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
         "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
         "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
+        "storage_objects_rls": "storage_objects_rls:enabled" in present,
+        "private_chat_buckets": ["lifelink-chat-attachments"] if "private_chat_bucket:present" in present else [],
+        "chat_storage_policies": [
+            item.split(":", 1)[1] for item in present if item.startswith("chat_storage_policy:")
+        ],
         "client_table_privileges": [
             item for item in present if item.startswith("client_grant:")
         ],
@@ -418,3 +423,31 @@ def test_026_blocks_duplicate_audit_ids_and_invalid_legacy_contract_values():
     invalid_report = classify(invalid_data)
     assert invalid_report["migrations"]["026"]["status"] == "BLOCKED_AUDIT_DATA_CONFLICTS"
     assert "audit_data_guard:clean" in invalid_report["migrations"]["026"]["missing"]
+
+
+def test_044_requires_private_conversation_attachment_storage_and_metadata_contract():
+    report = classify(snapshot(missing={
+        "table:conversation_attachments",
+        "column:messages.attachment_id",
+        "rls:conversation_attachments",
+        "storage_objects_rls:enabled",
+        "function:lifelink_can_access_conversation",
+        "private_chat_bucket:present",
+        "chat_storage_policy:lifelink_chat_attachments_insert",
+        "service_role_table:conversation_attachments.INSERT",
+    }))
+
+    assert report["migrations"]["044"]["status"] == "PARTIAL"
+    missing = report["migrations"]["044"]["missing"]
+    assert "table:conversation_attachments" in missing
+    assert "column:messages.attachment_id" in missing
+    assert "private_chat_bucket:present" in missing
+    assert "storage_objects_rls:enabled" in missing
+    assert "chat_storage_policy:lifelink_chat_attachments_insert" in missing
+    assert "service_role_table:conversation_attachments.INSERT" in missing
+
+
+def test_044_is_present_only_when_every_storage_and_metadata_guard_exists():
+    report = classify(snapshot())
+    assert report["migrations"]["044"]["status"] == "PRESENT"
+    assert report["migrations"]["044"]["missing"] == []

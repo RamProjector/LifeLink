@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.data.repository.ChatSendHttpException
+import com.lifelink.app.domain.ChatAttachment
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -60,6 +61,12 @@ data class ChatOutboxEntity(
     val lastError: String? = null,
     val serverMessageId: String? = null,
     val serverCreatedAt: String? = null,
+    val attachmentId: String? = null,
+    val attachmentStoragePath: String? = null,
+    val attachmentFileName: String? = null,
+    val attachmentMimeType: String? = null,
+    val attachmentSizeBytes: Long? = null,
+    val attachmentSha256: String? = null,
 )
 
 @Dao
@@ -139,7 +146,7 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
     fun observe(conversationId: String): Flow<List<ChatOutboxEntity>> =
         dao.observeConversation(ownerId, conversationId)
 
-    suspend fun enqueue(conversationId: String, body: String): ChatOutboxEntity {
+    suspend fun enqueue(conversationId: String, body: String, attachment: ChatAttachment? = null): ChatOutboxEntity {
         require(conversationId.isNotBlank() && body.isNotBlank() && body.trim().length <= MAX_CHAT_MESSAGE_LENGTH)
         val entity = ChatOutboxEntity(
             ownerId = ownerId,
@@ -147,6 +154,12 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
             conversationId = conversationId,
             body = body.trim(),
             idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
+            attachmentId = attachment?.attachmentId,
+            attachmentStoragePath = attachment?.storagePath,
+            attachmentFileName = attachment?.fileName,
+            attachmentMimeType = attachment?.mimeType,
+            attachmentSizeBytes = attachment?.sizeBytes,
+            attachmentSha256 = attachment?.sha256,
         )
         check(dao.insert(entity) != -1L) { "This message could not be queued. Please try again." }
         schedule()
@@ -182,6 +195,16 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
     }
 }
 
+fun ChatOutboxEntity.toChatAttachment(): ChatAttachment? {
+    val id = attachmentId ?: return null
+    val path = attachmentStoragePath ?: return null
+    val name = attachmentFileName ?: return null
+    val mime = attachmentMimeType ?: return null
+    val size = attachmentSizeBytes ?: return null
+    val hash = attachmentSha256 ?: return null
+    return ChatAttachment(id, conversationId, ownerId, path, name, mime, size, hash)
+}
+
 class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
     override suspend fun doWork(): WorkResult {
@@ -200,10 +223,23 @@ class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 next.conversationId,
                 next.body,
                 next.idempotencyKey,
+                next.attachmentId,
             )
             val sent = result.getOrNull()
-            if (sent != null && sent.messageId.isNotBlank() && sent.conversationId == next.conversationId) {
-                dao.markAcknowledged(ownerId, next.localId, sent.messageId, sent.createdAt)
+            if (sent != null) {
+                if (
+                    sent.messageId.isNotBlank() &&
+                    sent.conversationId == next.conversationId &&
+                    sent.attachment?.attachmentId == next.attachmentId
+                ) {
+                    dao.markAcknowledged(ownerId, next.localId, sent.messageId, sent.createdAt)
+                } else {
+                    dao.markFailed(
+                        ownerId,
+                        next.localId,
+                        "The server confirmation did not match this queued message.",
+                    )
+                }
                 continue
             }
 

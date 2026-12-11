@@ -62,9 +62,9 @@ Typing leases are scoped to `(conversation_id, user_id)` and expire after 12 sec
 
 ## Attachment boundary — intentionally not represented as complete
 
-LifeLink's inspected message model and API currently persist text bodies (up to 2,000 characters). The inspected repository does not establish a chat attachment table/model, upload/download endpoint, private chat bucket, or conversation-participant storage policy. Supabase Auth/Postgres connectivity alone does not prove Storage is configured.
+LifeLink's inspected message model and API currently persist text bodies (up to 2,000 characters). The chat attachment path is now implemented in source as a private, image-only Supabase Storage workflow. The bucket is limited to JPEG, PNG, and WebP images at 10 MB, with conversation-participant Storage RLS, uploader-scoped object keys, server-side byte/hash/decoder/dimension checks, message-linked metadata, authenticated downloads that become readable to the recipient only after the message references the image, and uploader-only removal before a message is sent. Android normalizes images before upload, persists the attachment reference with the durable chat outbox, retries with the same message idempotency key, verifies downloads, and opens cached files through a non-exported FileProvider. Attachments are not public URLs and are not stored in message rows.
 
-Therefore this screen change does **not** add a decorative or nonfunctional attachment button. Before enabling chat media, implement and test the entire LifeLink path: private object storage; opaque object keys; authorization based on current conversation participation; server-side media type and size verification; attachment metadata linked to messages; authenticated or short-lived signed downloads; safe retry/idempotency; deletion and retention behavior; and Android picker, preview, upload, retry, and display. Keep SOS/incident media separate from chat media.
+Migration 044 is committed as source but has **not** been applied to the live Supabase database. The new backend/Android tests have been added but the comprehensive Chat 6 validation phase remains deferred until the remaining Chat 6 work is complete. Keep SOS/incident media separate from chat media.
 
 ## Research basis
 

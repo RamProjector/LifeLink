@@ -1,5 +1,7 @@
 package com.lifelink.app.feature.privacy
 
+import android.net.Uri
+import java.io.File
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -7,7 +9,10 @@ import com.lifelink.app.core.errors.userFacingError
 import com.lifelink.app.data.local.ChatOutboxEntity
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.data.local.toChatAttachment
+import com.lifelink.app.data.repository.ChatAttachmentRepository
 import com.lifelink.app.data.repository.runCatchingCancellable
+import com.lifelink.app.domain.ChatAttachment
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
@@ -66,6 +71,9 @@ data class PrivacyUiState(
     val messages: List<ChatMessage> = emptyList(),
     val outboxMessages: List<ChatOutboxEntity> = emptyList(),
     val otherTyping: Boolean = false,
+    val uploadingAttachment: Boolean = false,
+    val downloadingAttachmentId: String? = null,
+    val downloadedAttachment: DownloadedChatAttachment? = null,
     val savedMessages: List<ChatMessage> = emptyList(),
     val contactShares: List<ContactShare> = emptyList(),
     val chatLoading: Boolean = false,
@@ -110,6 +118,12 @@ sealed interface PrivacyAction {
 
     data class SendMessage(val body: String) : PrivacyAction
 
+    data class SendAttachment(val uri: Uri) : PrivacyAction
+
+    data class DownloadAttachment(val attachment: ChatAttachment) : PrivacyAction
+
+    data object ClearDownloadedAttachment : PrivacyAction
+
     data class RetryQueuedMessage(val localId: String) : PrivacyAction
 
     data class ToggleSavedMessage(val messageId: String) : PrivacyAction
@@ -129,7 +143,13 @@ sealed interface PrivacyAction {
  * re-asks the server, which re-checks the live share.
  */
 @Suppress("TooManyFunctions", "LargeClass")
-class PrivacyViewModel(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) : ViewModel() {
+data class DownloadedChatAttachment(val file: File, val fileName: String, val mimeType: String)
+
+class PrivacyViewModel(
+    private val repository: PrivacyRepository,
+    private val chatOutbox: ChatOutboxRepository? = null,
+    private val attachmentRepository: ChatAttachmentRepository? = null,
+) : ViewModel() {
     private val _state = MutableStateFlow(PrivacyUiState())
     val state: StateFlow<PrivacyUiState> = _state.asStateFlow()
 
@@ -173,6 +193,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
             is PrivacyAction.RefreshTyping,
             PrivacyAction.LoadConversations,
             is PrivacyAction.SendMessage,
+            is PrivacyAction.SendAttachment,
+            is PrivacyAction.DownloadAttachment,
+            PrivacyAction.ClearDownloadedAttachment,
             is PrivacyAction.RetryQueuedMessage,
             is PrivacyAction.ToggleSavedMessage,
             is PrivacyAction.ShareContact,
@@ -191,6 +214,9 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
             is PrivacyAction.RefreshTyping -> refreshTyping(action.conversationId)
             PrivacyAction.LoadConversations -> loadConversations()
             is PrivacyAction.SendMessage -> sendMessage(action.body)
+            is PrivacyAction.SendAttachment -> sendAttachment(action.uri)
+            is PrivacyAction.DownloadAttachment -> downloadAttachment(action.attachment)
+            PrivacyAction.ClearDownloadedAttachment -> _state.value = _state.value.copy(downloadedAttachment = null)
             is PrivacyAction.RetryQueuedMessage -> retryQueuedMessage(action.localId)
             is PrivacyAction.ToggleSavedMessage -> toggleSavedMessage(action.messageId)
             is PrivacyAction.ShareContact -> shareContact(action.field, action.value)
@@ -704,6 +730,72 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
         }
     }
 
+    private fun sendAttachment(uri: Uri) {
+        val conversationId = _state.value.conversationId ?: return
+        val outbox = chatOutbox ?: run {
+            _state.value = _state.value.copy(message = "Offline message storage is unavailable.")
+            return
+        }
+        val attachments = attachmentRepository ?: run {
+            _state.value = _state.value.copy(message = "Secure attachments are unavailable.")
+            return
+        }
+        if (_state.value.uploadingAttachment || _state.value.sending) return
+        _state.value = _state.value.copy(uploadingAttachment = true, sending = true, message = null)
+        viewModelScope.launch {
+            val uploaded = attachments.upload(conversationId, uri)
+            val attachment = uploaded.getOrNull()
+            if (attachment == null) {
+                _state.value = _state.value.copy(
+                    uploadingAttachment = false,
+                    sending = false,
+                    message = userFacingError(uploaded.exceptionOrNull(), "The image could not be uploaded."),
+                )
+                return@launch
+            }
+            val queued = runCatchingCancellable {
+                outbox.enqueue(conversationId, "Image attachment", attachment)
+            }
+            val queueFailure = queued.exceptionOrNull()
+            val cleanupFailure = if (queueFailure != null) {
+                attachments.deleteUnsent(attachment).exceptionOrNull()
+            } else {
+                null
+            }
+            _state.value = _state.value.copy(
+                uploadingAttachment = false,
+                sending = queueFailure == null,
+                message = queueFailure?.let {
+                    userFacingError(it, "The image could not be queued for sending.") +
+                        if (cleanupFailure != null) " The uploaded image could not be cleaned up." else ""
+                },
+            )
+        }
+    }
+
+    private fun downloadAttachment(attachment: ChatAttachment) {
+        val attachments = attachmentRepository ?: run {
+            _state.value = _state.value.copy(message = "Secure attachments are unavailable.")
+            return
+        }
+        if (attachment.conversationId != _state.value.conversationId) return
+        if (_state.value.downloadingAttachmentId != null) return
+        _state.value = _state.value.copy(downloadingAttachmentId = attachment.attachmentId, message = null)
+        viewModelScope.launch {
+            val result = attachments.downloadToCache(attachment)
+            val file = result.getOrNull()
+            _state.value = _state.value.copy(
+                downloadingAttachmentId = null,
+                downloadedAttachment = file?.let {
+                    DownloadedChatAttachment(it, attachment.fileName, attachment.mimeType)
+                },
+                message = result.exceptionOrNull()?.let {
+                    userFacingError(it, "The image could not be opened.")
+                },
+            )
+        }
+    }
+
     @Suppress("LongMethod")
     private fun sendMessage(body: String) {
         val current = _state.value
@@ -841,11 +933,14 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
     }
 }
 
-class PrivacyViewModelFactory(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) :
-    ViewModelProvider.Factory {
+class PrivacyViewModelFactory(
+    private val repository: PrivacyRepository,
+    private val chatOutbox: ChatOutboxRepository? = null,
+    private val attachmentRepository: ChatAttachmentRepository? = null,
+) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        PrivacyViewModel(repository, chatOutbox) as T
+        PrivacyViewModel(repository, chatOutbox, attachmentRepository) as T
 }
 
 private fun MatchedDonorLocation.toMatchedDonorMapPin(

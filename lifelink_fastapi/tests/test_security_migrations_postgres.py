@@ -1935,3 +1935,121 @@ def test_042_043_conversation_state_tables_are_private_and_replayable(pg_url):
 
     asyncio.run(scenario())
 
+
+
+def test_044_private_conversation_attachments_migration_is_replayable_and_scoped(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            await conn.execute("""
+                CREATE TABLE public.conversations (
+                    id varchar(128) PRIMARY KEY,
+                    requester_id varchar(128) NOT NULL,
+                    donor_id varchar(128) NOT NULL
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE public.donors (
+                    id varchar(128) PRIMARY KEY,
+                    user_id varchar(128)
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE public.messages (
+                    id varchar(128) PRIMARY KEY,
+                    conversation_id varchar(128) NOT NULL,
+                    sender_id varchar(128) NOT NULL,
+                    body text NOT NULL,
+                    created_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            await conn.execute("CREATE SCHEMA storage")
+            await conn.execute("""
+                CREATE TABLE storage.buckets (
+                    id text PRIMARY KEY,
+                    name text NOT NULL,
+                    public boolean NOT NULL DEFAULT false,
+                    file_size_limit bigint,
+                    allowed_mime_types text[]
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE storage.objects (
+                    id uuid PRIMARY KEY,
+                    bucket_id text NOT NULL,
+                    name text NOT NULL,
+                    metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+                    UNIQUE(bucket_id, name)
+                )
+            """)
+            await conn.execute("""
+                CREATE FUNCTION auth.uid() RETURNS uuid
+                LANGUAGE sql STABLE AS $$
+                    SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+                $$
+            """)
+            await conn.execute("""
+                CREATE FUNCTION storage.foldername(text) RETURNS text[]
+                LANGUAGE sql IMMUTABLE AS $$
+                    SELECT (string_to_array($1, '/'))[1:array_length(string_to_array($1, '/'), 1) - 1]
+                $$
+            """)
+
+            migration = "044_conversation_attachments.sql"
+            await apply(conn, migration)
+            await apply(conn, migration)
+
+            assert await conn.fetchval("""
+                SELECT relrowsecurity FROM pg_class
+                WHERE oid = 'public.conversation_attachments'::regclass
+            """) is True
+            assert await conn.fetchval("""
+                SELECT count(*) FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'messages'
+                  AND column_name = 'attachment_id'
+            """) == 1
+            assert await conn.fetchval("""
+                SELECT count(*) FROM pg_policies
+                WHERE schemaname = 'storage' AND tablename = 'objects'
+                  AND policyname LIKE 'lifelink_chat_attachments_%'
+            """) == 7
+            restrictive_policies = await conn.fetch("""
+                SELECT policyname, permissive, cmd
+                FROM pg_policies
+                WHERE schemaname = 'storage' AND tablename = 'objects'
+                  AND policyname LIKE 'lifelink_chat_attachments_%_guard'
+                ORDER BY policyname
+            """)
+            assert len(restrictive_policies) == 4
+            assert all(row["permissive"] == "RESTRICTIVE" for row in restrictive_policies)
+            assert {row["cmd"] for row in restrictive_policies} == {"SELECT", "INSERT", "UPDATE", "DELETE"}
+            select_guard = await conn.fetchval("""
+                SELECT qual FROM pg_policies
+                WHERE schemaname = 'storage' AND tablename = 'objects'
+                  AND policyname = 'lifelink_chat_attachments_select_guard'
+            """)
+            assert "conversation_attachments" in select_guard
+            assert "messages" in select_guard
+            assert "auth.uid" in select_guard
+            assert await conn.fetchval("""
+                SELECT relrowsecurity FROM pg_class
+                WHERE oid = 'storage.objects'::regclass
+            """) is True
+            assert await conn.fetchval("""
+                SELECT public FROM storage.buckets WHERE id = 'lifelink-chat-attachments'
+            """) is False
+            assert await conn.fetchval("""
+                SELECT file_size_limit FROM storage.buckets
+                WHERE id = 'lifelink-chat-attachments'
+            """) == 10485760
+            assert await conn.fetchval("""
+                SELECT has_table_privilege('service_role', 'public.conversation_attachments', 'INSERT')
+            """) is True
+            assert await conn.fetchval("""
+                SELECT has_table_privilege('authenticated', 'public.conversation_attachments', 'SELECT')
+            """) is False
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())

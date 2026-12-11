@@ -443,10 +443,41 @@ class Message(Base):
     conversation_id: Mapped[str] = mapped_column(ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False)
     sender_id: Mapped[str] = mapped_column(String(128), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    attachment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("conversation_attachments.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
     __table_args__ = (
         Index("ix_messages_conversation_created", "conversation_id", "created_at"),
+        UniqueConstraint("attachment_id", name="uq_messages_attachment_id"),
+    )
+
+
+class ConversationAttachment(Base):
+    """Private metadata for one uploaded conversation image."""
+
+    __tablename__ = "conversation_attachments"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    uploader_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    storage_path: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    file_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0 AND size_bytes <= 10485760", name="ck_conversation_attachment_size"),
+        CheckConstraint("mime_type IN ('image/jpeg', 'image/png', 'image/webp')", name="ck_conversation_attachment_mime"),
+        CheckConstraint("length(sha256) = 64 AND sha256 !~ '[^0-9a-f]'", name="ck_conversation_attachment_sha256"),
+        Index("ix_conversation_attachments_conversation_created", "conversation_id", "created_at"),
     )
 
 

@@ -29,6 +29,9 @@ import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
+import com.lifelink.app.data.remote.SupabaseStorageApiFactory
+import com.lifelink.app.data.repository.ChatAttachmentRepositoryImpl
+import com.lifelink.app.data.repository.chatAttachmentCacheDirectory
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
 import com.lifelink.app.data.repository.EmergencyRequestRepositoryImpl
@@ -203,6 +206,7 @@ class LifeLinkApplication : Application() {
         // Remove only this account's tagged lock-screen entries during account replacement.
         LifeLinkNotifications.cancelForAccount(this, ownerId)
         LifeLinkDatabase.getInstance(this).clearLocalAccountData(ownerId)
+        chatAttachmentCacheDirectory(this, ownerId).deleteRecursively()
     }
 
     override fun onCreate() {
@@ -256,6 +260,7 @@ class LifeLinkApplication : Application() {
     fun accountContainer(ownerId: String): LifeLinkAccountContainer {
         require(ownerId.isNotBlank())
         val database = LifeLinkDatabase.getInstance(this)
+        val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
         // A retained ViewModel or worker must never borrow another account's token.
         val api = RetrofitProvider.create(
             tokenProvider = {
@@ -291,6 +296,16 @@ class LifeLinkApplication : Application() {
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
             privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
             chatOutboxRepository = ChatOutboxRepository(ownerId, database.chatOutboxDao(), WorkManager.getInstance(this)),
+            chatAttachmentRepository = ChatAttachmentRepositoryImpl(
+                context = this,
+                api = api,
+                storageApi = storageApi,
+                ownerId = ownerId,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                accessTokenProvider = {
+                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+                },
+            ),
         )
     }
 }

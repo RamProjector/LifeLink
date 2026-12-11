@@ -1069,7 +1069,7 @@ def test_donor_can_revoke_exact_location_share(pg_url):
     run_scenario(pg_url, scenario)
 
 
-def test_conversation_is_scoped_to_the_two_participants(pg_url):
+def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
     async def scenario(client, current, run_sql):
         donor, requester, outsider = new_user("donor"), new_user("requester"), new_user("outsider")
         await setup_donor(client, current, donor)
@@ -1107,15 +1107,75 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
             (item["donor_id"], item["status"]) for item in contacts_after_retry.json()
         ] == [(donor, "pending")]
 
+        from app import main_postgres as postgres_api
+
+        async def verify_test_image(_request, _payload):
+            return None
+
+        monkeypatch.setattr(postgres_api, "_verify_uploaded_chat_image", verify_test_image)
+        await run_sql("CREATE SCHEMA IF NOT EXISTS storage")
+        await run_sql(
+            "CREATE TABLE IF NOT EXISTS storage.objects ("
+            "bucket_id text NOT NULL, name text NOT NULL, metadata jsonb NOT NULL DEFAULT '{}'::jsonb, "
+            "UNIQUE(bucket_id, name))"
+        )
+        attachment_id = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        storage_path = f"{conversation_id}/{requester}/{attachment_id}.jpg"
+        await run_sql(
+            "INSERT INTO storage.objects (bucket_id, name, metadata) VALUES "
+            "('lifelink-chat-attachments', "
+            f"'{storage_path}', '{{\\"size\\": 1024, \\"mimetype\\": \\"image/jpeg\\"}}'::jsonb) "
+            "ON CONFLICT (bucket_id, name) DO UPDATE SET metadata = EXCLUDED.metadata"
+        )
+        registered = await client.post(
+            f"/v1/conversations/{conversation_id}/attachments",
+            json={
+                "attachment_id": attachment_id,
+                "storage_path": storage_path,
+                "file_name": "donor-photo.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 1024,
+                "sha256": "c" * 64,
+            },
+        )
+        assert registered.status_code == 201, registered.text
+        assert registered.json()["storage_path"] == storage_path
+        registered_retry = await client.post(
+            f"/v1/conversations/{conversation_id}/attachments",
+            json={
+                "attachment_id": attachment_id,
+                "storage_path": storage_path,
+                "file_name": "donor-photo.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 1024,
+                "sha256": "c" * 64,
+            },
+        )
+        assert registered_retry.status_code == 201, registered_retry.text
+        assert registered_retry.json()["attachment_id"] == attachment_id
+
         idempotency_key = "a" * 32
         sent = await client.post(
             f"/v1/conversations/{conversation_id}/messages",
-            json={"body": "Hello, are you available to donate?", "idempotency_key": idempotency_key},
+            json={
+                "body": "Hello, are you available to donate?",
+                "idempotency_key": idempotency_key,
+                "attachment_id": attachment_id,
+            },
         )
         assert sent.status_code == 201, sent.text
+        assert sent.json()["attachment"]["attachment_id"] == attachment_id
+        cannot_delete_sent = await client.delete(
+            f"/v1/conversations/{conversation_id}/attachments/{attachment_id}"
+        )
+        assert cannot_delete_sent.status_code == 409, cannot_delete_sent.text
         retried = await client.post(
             f"/v1/conversations/{conversation_id}/messages",
-            json={"body": "Hello, are you available to donate?", "idempotency_key": idempotency_key},
+            json={
+                "body": "Hello, are you available to donate?",
+                "idempotency_key": idempotency_key,
+                "attachment_id": attachment_id,
+            },
         )
         assert retried.status_code == 201, retried.text
         assert retried.json()["message_id"] == sent.json()["message_id"]
@@ -1172,6 +1232,17 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         donor_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert donor_view.status_code == 200, donor_view.text
         assert [m["body"] for m in donor_view.json()] == ["Hello, are you available to donate?"]
+        assert donor_view.json()[0]["attachment"]["attachment_id"] == attachment_id
+        assert donor_view.json()[0]["attachment"]["file_name"] == "donor-photo.jpg"
+        donor_cannot_delete = await client.delete(
+            f"/v1/conversations/{conversation_id}/attachments/{attachment_id}"
+        )
+        assert donor_cannot_delete.status_code == 403, donor_cannot_delete.text
+        donor_attachment_reuse = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            json={"body": "Reusing the image", "attachment_id": attachment_id},
+        )
+        assert donor_attachment_reuse.status_code == 403, donor_attachment_reuse.text
         donor_read = await client.put(
             f"/v1/conversations/{conversation_id}/read",
             json={"through_message_id": sent.json()["message_id"]},
@@ -1204,6 +1275,18 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         assert (
             await client.get(f"/v1/conversations/{conversation_id}/typing")
         ).status_code == 403
+        outsider_attachment = await client.post(
+            f"/v1/conversations/{conversation_id}/attachments",
+            json={
+                "attachment_id": "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "storage_path": f"{conversation_id}/{outsider}/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb.jpg",
+                "file_name": "outside.jpg",
+                "mime_type": "image/jpeg",
+                "size_bytes": 512,
+                "sha256": "d" * 64,
+            },
+        )
+        assert outsider_attachment.status_code == 403, outsider_attachment.text
 
         # The requester sees both messages and the donor's read receipt for
         # the original message, then advances their own cursor through the reply.

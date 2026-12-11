@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042-043.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042-044.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -50,6 +50,20 @@ SELECT
   COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relrowsecurity), ARRAY[]::text[]) AS rls_tables,
+  COALESCE((SELECT c.relrowsecurity
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'storage' AND c.relname = 'objects' AND c.relkind = 'r'), false) AS storage_objects_rls,
+  COALESCE((SELECT array_agg(policyname::text ORDER BY policyname) FROM pg_policies
+    WHERE schemaname = 'storage' AND tablename = 'objects'
+      AND policyname IN (
+        'lifelink_chat_attachments_select',
+        'lifelink_chat_attachments_insert',
+        'lifelink_chat_attachments_delete',
+        'lifelink_chat_attachments_select_guard',
+        'lifelink_chat_attachments_insert_guard',
+        'lifelink_chat_attachments_update_guard',
+        'lifelink_chat_attachments_delete_guard'
+      )), ARRAY[]::text[]) AS chat_storage_policies,
   COALESCE((SELECT array_agg(c.relname::text ORDER BY c.relname)
     FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND c.relkind = 'S'), ARRAY[]::text[]) AS sequences,
@@ -95,7 +109,7 @@ SELECT
         'lifelink_user_sessions', 'lifelink_security_alerts',
         'lifelink_roles', 'lifelink_permissions',
         'lifelink_user_roles', 'lifelink_role_permissions',
-        'conversation_read_states', 'conversation_typing_states'
+        'conversation_read_states', 'conversation_typing_states', 'conversation_attachments'
       )
       AND acl.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
     ), ARRAY[]::text[]) AS client_table_privileges,
@@ -129,7 +143,7 @@ SELECT
         'lifelink_admin_notification_deliveries',
         'lifelink_admin_push_worker_heartbeats',
         'lifelink_push_delivery_outcomes',
-        'conversation_read_states', 'conversation_typing_states'
+        'conversation_read_states', 'conversation_typing_states', 'conversation_attachments'
       )
     ), ARRAY[]::text[]) AS service_role_push_table_privileges,
   COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
@@ -408,6 +422,41 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "service_role_table:conversation_typing_states.UPDATE",
         "service_role_table:conversation_typing_states.DELETE",
     ),
+    "044": (
+        "table:conversation_attachments",
+        "column:conversation_attachments.id",
+        "column:conversation_attachments.conversation_id",
+        "column:conversation_attachments.uploader_id",
+        "column:conversation_attachments.storage_path",
+        "column:conversation_attachments.file_name",
+        "column:conversation_attachments.mime_type",
+        "column:conversation_attachments.size_bytes",
+        "column:conversation_attachments.sha256",
+        "column:conversation_attachments.created_at",
+        "column:messages.attachment_id",
+        "index:ix_conversation_attachments_conversation_created",
+        "index:uq_messages_attachment_id",
+        "constraint:ck_conversation_attachment_size",
+        "constraint:ck_conversation_attachment_mime",
+        "constraint:ck_conversation_attachment_sha256",
+        "rls:conversation_attachments",
+        "storage_objects_rls:enabled",
+        "function:lifelink_can_access_conversation",
+        "function:lifelink_can_delete_unregistered_attachment",
+        "client_grants:zero",
+        "service_role_table:conversation_attachments.SELECT",
+        "service_role_table:conversation_attachments.INSERT",
+        "service_role_table:conversation_attachments.UPDATE",
+        "service_role_table:conversation_attachments.DELETE",
+        "private_chat_bucket:present",
+        "chat_storage_policy:lifelink_chat_attachments_select",
+        "chat_storage_policy:lifelink_chat_attachments_insert",
+        "chat_storage_policy:lifelink_chat_attachments_delete",
+        "chat_storage_policy:lifelink_chat_attachments_select_guard",
+        "chat_storage_policy:lifelink_chat_attachments_insert_guard",
+        "chat_storage_policy:lifelink_chat_attachments_update_guard",
+        "chat_storage_policy:lifelink_chat_attachments_delete_guard",
+    ),
 }
 
 
@@ -421,6 +470,9 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     functions = set(snapshot["functions"])
     constraints = set(snapshot["constraints"])
     rls = set(snapshot["rls_tables"])
+    found_storage_objects_rls = snapshot.get("storage_objects_rls", False)
+    private_chat_buckets = set(snapshot.get("private_chat_buckets", []))
+    chat_storage_policies = set(snapshot.get("chat_storage_policies", []))
     client_table_privileges = set(snapshot.get("client_table_privileges", []))
     client_sequence_privileges = set(snapshot.get("client_sequence_privileges", []))
     service_role_push_table_privileges = set(snapshot.get("service_role_push_table_privileges", []))
@@ -437,6 +489,17 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
+    found["storage_objects_rls:enabled"] = found_storage_objects_rls is True
+    found["private_chat_bucket:present"] = "lifelink-chat-attachments" in private_chat_buckets
+    found.update({f"chat_storage_policy:{name}": name in chat_storage_policies for name in (
+        "lifelink_chat_attachments_select",
+        "lifelink_chat_attachments_insert",
+        "lifelink_chat_attachments_delete",
+        "lifelink_chat_attachments_select_guard",
+        "lifelink_chat_attachments_insert_guard",
+        "lifelink_chat_attachments_update_guard",
+        "lifelink_chat_attachments_delete_guard",
+    )})
     found["audit_data_guard:clean"] = (
         snapshot.get("audit_duplicate_log_ids", 0) == 0
         and snapshot.get("audit_invalid_actions", 0) == 0
@@ -551,6 +614,19 @@ async def inspect(database_url: str) -> dict[str, Any]:
             await connection.exec_driver_sql("SET TRANSACTION READ ONLY")
             catalog_result = await connection.execute(CATALOG_SQL)
             catalog = dict(catalog_result.mappings().one())
+            has_storage_buckets = await connection.scalar(
+                text("SELECT to_regclass('storage.buckets') IS NOT NULL")
+            )
+            if has_storage_buckets:
+                bucket_result = await connection.execute(text(
+                    "SELECT id::text FROM storage.buckets "
+                    "WHERE id = 'lifelink-chat-attachments' AND public = false "
+                    "AND file_size_limit = 10485760 "
+                    "AND allowed_mime_types = ARRAY['image/jpeg', 'image/png', 'image/webp']"
+                ))
+                catalog["private_chat_buckets"] = [row[0] for row in bucket_result.all()]
+            else:
+                catalog["private_chat_buckets"] = []
             required_tables = {"lifelink_user_roles", "lifelink_roles", "lifelink_permissions",
                                "lifelink_role_permissions"}
             missing = sorted(required_tables - set(catalog["tables"]))

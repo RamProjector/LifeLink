@@ -41,6 +41,7 @@ import com.lifelink.app.domain.EmergencyRequestSubmissionRepository
 import com.lifelink.app.domain.Facility
 import com.lifelink.app.domain.NearbyFacility
 import com.lifelink.app.domain.PrivacyRepository
+import com.lifelink.app.data.repository.ChatAttachmentRepository
 import com.lifelink.app.domain.RequestHistoryItem
 import com.lifelink.app.domain.RequestLocationSource
 import com.lifelink.app.domain.RequesterContact
@@ -582,6 +583,7 @@ class LifeLinkAccountContainer(
     val updatesRepository: UpdatesRepository,
     val privacyRepository: PrivacyRepository,
     val chatOutboxRepository: ChatOutboxRepository,
+    val chatAttachmentRepository: ChatAttachmentRepository,
 )
 
 private fun EmergencyRequestDraft.toEntity(ownerId: String) = EmergencyRequestDraftEntity(

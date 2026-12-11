@@ -101,9 +101,31 @@ class ConversationOut(BaseModel):
     unread_count: int = 0
 
 
+class AttachmentIn(BaseModel):
+    attachment_id: str = Field(pattern="^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
+    storage_path: str = Field(min_length=1, max_length=512)
+    file_name: str = Field(min_length=1, max_length=160)
+    mime_type: str = Field(pattern="^(image/jpeg|image/png|image/webp)$")
+    size_bytes: int = Field(gt=0, le=10 * 1024 * 1024)
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+
+
+class AttachmentOut(BaseModel):
+    attachment_id: str
+    conversation_id: str
+    uploader_id: str
+    storage_path: str
+    file_name: str
+    mime_type: str
+    size_bytes: int
+    sha256: str
+    created_at: datetime
+
+
 class MessageIn(BaseModel):
     body: str = Field(min_length=1, max_length=2000)
     idempotency_key: str | None = Field(default=None, pattern="^[0-9a-f]{32}$")
+    attachment_id: str | None = Field(default=None, pattern="^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 
 
 class MessageOut(BaseModel):
@@ -114,6 +136,7 @@ class MessageOut(BaseModel):
     created_at: datetime
     saved_by_me: bool = False
     read_by_recipient: bool = False
+    attachment: AttachmentOut | None = None
 
 
 class ConversationReadIn(BaseModel):
@@ -142,6 +165,7 @@ class SavedMessageOut(BaseModel):
     body: str
     created_at: datetime
     saved_at: datetime
+    attachment: AttachmentOut | None = None
 
 
 class ContactShareIn(BaseModel):

@@ -8,11 +8,13 @@ import os
 import logging
 import math
 import time
+import httpx
 from decimal import Decimal
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Annotated
 from uuid import uuid4
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -30,6 +32,7 @@ from .db import AsyncSessionLocal, create_all_tables, get_db_session
 from .db_models import (
     AuditEvent,
     Conversation,
+    ConversationAttachment,
     Donor as DonorRow,
     DonorContactRequest,
     EmergencyRequest as EmergencyRequestRow,
@@ -83,7 +86,10 @@ from .donor_profile_api import (
 )
 from .donor_profile_repositories import SqlAlchemyDonorProfileStore
 from .main import Donor
+from .chat_attachments import verify_chat_image_bytes
 from .privacy_api import (
+    AttachmentIn,
+    AttachmentOut,
     ContactShareIn,
     ContactShareOut,
     ConversationModerationIn,
@@ -3078,6 +3084,7 @@ async def list_conversation_messages(
     saved_ids = await store.saved_message_ids(principal.subject, conversation_id)
     messages = await store.list_messages(conversation_id)
     read_receipt_ids = await store.read_receipt_message_ids(conversation, principal.subject, messages)
+    attachments = await store.attachments_by_ids([m.attachment_id for m in messages if m.attachment_id])
     await store.record_audit_async(
         principal.subject,
         "conversation_messages_viewed",
@@ -3094,6 +3101,7 @@ async def list_conversation_messages(
             created_at=message.created_at,
             saved_by_me=message.id in saved_ids,
             read_by_recipient=message.id in read_receipt_ids,
+            attachment=_conversation_attachment_out(attachments.get(message.attachment_id)),
         )
         for message in messages
     ]
@@ -3196,6 +3204,9 @@ async def list_saved_conversation_messages(
     except PermissionError:
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
     saved_messages = await store.list_saved_messages(principal.subject, conversation_id)
+    attachments = await store.attachments_by_ids([
+        message.attachment_id for _, message in saved_messages if message.attachment_id
+    ])
     await store.record_audit_async(
         principal.subject,
         "conversation_saved_messages_viewed",
@@ -3211,6 +3222,7 @@ async def list_saved_conversation_messages(
             body=message.body,
             created_at=message.created_at,
             saved_at=saved.saved_at,
+            attachment=_conversation_attachment_out(attachments.get(message.attachment_id)),
         )
         for saved, message in saved_messages
     ]
@@ -3244,6 +3256,7 @@ async def save_conversation_message(
     message = await session.get(Message, message_id)
     if message is None:
         raise HTTPException(status_code=404, detail="Message not found in this conversation")
+    attachment = await store.attachment_for_message(message.attachment_id)
     return SavedMessageOut(
         message_id=message.id,
         conversation_id=message.conversation_id,
@@ -3251,6 +3264,7 @@ async def save_conversation_message(
         body=message.body,
         created_at=message.created_at,
         saved_at=saved.saved_at,
+        attachment=_conversation_attachment_out(attachment),
     )
 
 
@@ -3280,6 +3294,151 @@ async def unsave_conversation_message(
     if not removed:
         raise HTTPException(status_code=404, detail="Message not found in this conversation")
     return Response(status_code=204)
+
+
+async def _verify_uploaded_chat_image(request: Request, payload: AttachmentIn) -> None:
+    """Fetch the private object with the caller's JWT and verify its actual bytes."""
+    supabase_url = os.getenv("SUPABASE_URL", "").rstrip("/")
+    authorization = request.headers.get("authorization")
+    publishable_key = request.headers.get("apikey")
+    if not supabase_url or not authorization or not publishable_key:
+        raise HTTPException(status_code=503, detail="Private image verification is not configured.")
+    object_url = (
+        f"{supabase_url}/storage/v1/object/authenticated/"
+        f"lifelink-chat-attachments/{quote(payload.storage_path, safe='/')}"
+    )
+    try:
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            response = await client.get(
+                object_url,
+                headers={
+                    "Authorization": authorization,
+                    "apikey": publishable_key,
+                    "Accept": "application/octet-stream",
+                },
+            )
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="The uploaded image could not be verified.") from None
+    if response.status_code in (401, 403):
+        raise HTTPException(status_code=403, detail="The uploaded image is not accessible to this participant.")
+    if response.status_code == 404:
+        raise HTTPException(status_code=400, detail="The uploaded image was not found in private storage.")
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Private image verification is temporarily unavailable.")
+    try:
+        verify_chat_image_bytes(
+            response.content,
+            payload.mime_type,
+            payload.size_bytes,
+            payload.sha256,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+def _conversation_attachment_out(attachment: ConversationAttachment | None) -> AttachmentOut | None:
+    if attachment is None:
+        return None
+    return AttachmentOut(
+        attachment_id=attachment.id,
+        conversation_id=attachment.conversation_id,
+        uploader_id=attachment.uploader_id,
+        storage_path=attachment.storage_path,
+        file_name=attachment.file_name,
+        mime_type=attachment.mime_type,
+        size_bytes=attachment.size_bytes,
+        sha256=attachment.sha256,
+        created_at=attachment.created_at,
+    )
+
+
+@app.post(
+    "/v1/conversations/{conversation_id}/attachments",
+    response_model=AttachmentOut,
+    status_code=201,
+)
+async def register_conversation_attachment(
+    conversation_id: str,
+    payload: AttachmentIn,
+    request: Request,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Register an authenticated participant's verified private Storage upload."""
+    store = SqlAlchemyPrivacyStore(session)
+    try:
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    request_row = await session.get(EmergencyRequestRow, conversation.request_id)
+    if request_row is None:
+        raise HTTPException(status_code=404, detail="Request not found")
+    if enum_value(request_row.status) not in ACTIVE_REQUEST_STATUSES or is_request_expired(
+        enum_value(request_row.status), request_row.response_deadline
+    ):
+        raise HTTPException(status_code=409, detail="This conversation is read-only")
+    await enforce_rate_limit(f"conversation-attachment:{principal.subject}", 20, 300)
+    if await store.is_blocked(conversation, principal.subject):
+        raise HTTPException(status_code=403, detail="You cannot upload to this conversation")
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[payload.mime_type]
+    expected_storage_path = (
+        f"{conversation.id}/{principal.subject}/{payload.attachment_id}.{extension}"
+    )
+    if payload.storage_path != expected_storage_path:
+        raise HTTPException(status_code=400, detail="The private image object path is invalid.")
+    await _verify_uploaded_chat_image(request, payload)
+    conversation = await store.lock_conversation(conversation.id)
+    if await store.is_blocked(conversation, principal.subject):
+        raise HTTPException(status_code=403, detail="You cannot upload to this conversation")
+    request_row = await session.get(EmergencyRequestRow, conversation.request_id)
+    if request_row is None or enum_value(request_row.status) not in ACTIVE_REQUEST_STATUSES or is_request_expired(
+        enum_value(request_row.status), request_row.response_deadline
+    ):
+        raise HTTPException(status_code=409, detail="This conversation is read-only")
+    try:
+        attachment = await store.register_attachment(conversation, principal.subject, payload)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="The image could not be registered. Please retry.") from None
+    return _conversation_attachment_out(attachment)
+
+
+@app.delete(
+    "/v1/conversations/{conversation_id}/attachments/{attachment_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_conversation_attachment(
+    conversation_id: str,
+    attachment_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Delete only an uploader-owned image that has not been sent in a message."""
+    store = SqlAlchemyPrivacyStore(session)
+    try:
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
+        await store.lock_conversation(conversation.id)
+        removed = await store.delete_unattached_attachment(
+            conversation_id, attachment_id, principal.subject
+        )
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="The image could not be removed.") from None
+    if not removed:
+        raise HTTPException(status_code=404, detail="Attachment not found")
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.post("/v1/conversations/{conversation_id}/messages", response_model=MessageOut, status_code=201)
@@ -3318,6 +3477,8 @@ async def send_conversation_message(
         raise HTTPException(status_code=403, detail="You cannot message this person")
     try:
         message, created = await store.add_message(conversation, principal.subject, payload)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SQLAlchemyError:
@@ -3336,12 +3497,14 @@ async def send_conversation_message(
             body="You have a new message in your LifeLink conversation.",
             data={"type": "message", "request_id": conversation.request_id, "conversation_id": conversation.id},
         )
+    attachment = await store.attachment_for_message(message.attachment_id)
     return MessageOut(
         message_id=message.id,
         conversation_id=message.conversation_id,
         sender_id=message.sender_id,
         body=message.body,
         created_at=message.created_at,
+        attachment=_conversation_attachment_out(attachment),
     )
 
 

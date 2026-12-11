@@ -5,6 +5,8 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.lifelink.app.data.local.ChatOutboxEntity
 import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.data.local.toChatAttachment
+import com.lifelink.app.domain.ChatAttachment
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.isPermanentChatSendFailure
 import com.lifelink.app.data.repository.ChatSendHttpException
@@ -81,6 +83,36 @@ class ChatOutboxDaoTest {
         val retried = dao.nextQueued("alice")
         assertEquals(original.idempotencyKey, retried?.idempotencyKey)
         assertEquals(ChatOutboxStatus.QUEUED, retried?.status)
+    }
+
+    @Test
+    fun attachment_metadata_survives_local_outbox_persistence_for_safe_retry() = runBlocking {
+        val attachment = ChatAttachment(
+            attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            conversationId = "conversation-1",
+            uploaderId = "alice",
+            storagePath = "conversation-1/alice/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg",
+            fileName = "donor-photo.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 2048,
+            sha256 = "c".repeat(64),
+        )
+        val entity = message(owner = "alice", id = "image-message").copy(
+            body = "Image attachment",
+            attachmentId = attachment.attachmentId,
+            attachmentStoragePath = attachment.storagePath,
+            attachmentFileName = attachment.fileName,
+            attachmentMimeType = attachment.mimeType,
+            attachmentSizeBytes = attachment.sizeBytes,
+            attachmentSha256 = attachment.sha256,
+        )
+        database.chatOutboxDao().insert(entity)
+
+        val persisted = database.chatOutboxDao()
+            .observeConversation("alice", "conversation-1").first().single()
+
+        assertEquals(attachment, persisted.toChatAttachment())
+        assertEquals(entity.idempotencyKey, persisted.idempotencyKey)
     }
 
     @Test

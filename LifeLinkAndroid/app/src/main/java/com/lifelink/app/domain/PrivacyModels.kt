@@ -63,6 +63,17 @@ data class Conversation(
     val unreadCount: Int = 0,
 )
 
+data class ChatAttachment(
+    val attachmentId: String,
+    val conversationId: String,
+    val uploaderId: String,
+    val storagePath: String,
+    val fileName: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val sha256: String,
+)
+
 data class ChatMessage(
     val messageId: String,
     val conversationId: String,
@@ -71,6 +82,7 @@ data class ChatMessage(
     val createdAt: String,
     val isSaved: Boolean = false,
     val isReadByRecipient: Boolean = false,
+    val attachment: ChatAttachment? = null,
 )
 
 data class ContactShare(
@@ -108,7 +120,7 @@ interface PrivacyRepository {
 
     suspend fun otherParticipantTyping(conversationId: String): Result<Boolean> = Result.success(false)
 
-    suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): Result<ChatMessage>
+    suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String, attachmentId: String? = null): Result<ChatMessage>
 
     suspend fun savedMessages(conversationId: String): Result<List<ChatMessage>>
 

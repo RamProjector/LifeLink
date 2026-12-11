@@ -122,6 +122,11 @@ async def verify_production_schema() -> None:
         "conversation_typing_states": {
             "id", "conversation_id", "user_id", "expires_at", "updated_at",
         },
+        "conversation_attachments": {
+            "id", "conversation_id", "uploader_id", "storage_path", "file_name",
+            "mime_type", "size_bytes", "sha256", "created_at",
+        },
+        "messages": {"attachment_id"},
         "lifelink_role_security_findings": {
             "id", "rule_id", "role_key", "severity", "status", "summary",
             "evidence", "occurrences", "created_at", "last_seen_at",

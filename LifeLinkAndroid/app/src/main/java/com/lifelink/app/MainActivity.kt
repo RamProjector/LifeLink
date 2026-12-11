@@ -392,7 +392,7 @@ class MainActivity : ComponentActivity() {
                     viewModel(
                         viewModelStoreOwner = accountModels,
                         key = "privacy-$accountUserId",
-                        factory = PrivacyViewModelFactory(account.privacyRepository, account.chatOutboxRepository),
+                        factory = PrivacyViewModelFactory(account.privacyRepository, account.chatOutboxRepository, account.chatAttachmentRepository),
                     )
                 val privacyState by privacyViewModel.state.collectAsStateWithLifecycle()
                 val updatesViewModel: UpdatesViewModel =

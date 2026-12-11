@@ -184,6 +184,7 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration10To11,
                 LifeLinkDatabase.migration11To12,
                 LifeLinkDatabase.migration12To13,
+                LifeLinkDatabase.migration13To14,
             )
             .allowMainThreadQueries()
             .build()

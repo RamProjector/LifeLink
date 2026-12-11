@@ -27,6 +27,7 @@ object RetrofitProvider {
         }
         val authInterceptor = Interceptor { chain ->
             val request = chain.request().newBuilder().apply {
+                BuildConfig.SUPABASE_PUBLISHABLE_KEY.takeIf { it.isNotBlank() }?.let { header("apikey", it) }
                 tokenProvider()?.takeIf { it.isNotBlank() }?.let { header("Authorization", "Bearer $it") }
             }.build()
             val response = chain.proceed(request)

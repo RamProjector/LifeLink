@@ -199,3 +199,12 @@ This section supersedes earlier statements that the requester map must not show 
 - Backend integration tests cover eligible/unauthorized access and separate pins for multiple requests at the same facility.
 - Android debug/release build, Detekt/Spotless, unit tests, and UI APK compilation must be checked against the latest exact `main` SHA before calling this complete.
 - Physical-device GPS/map behavior, live Render deployment, live Supabase policies, and full instrumentation execution are not claimed verified by source changes alone.
+
+
+## Chat attachments — source implementation update
+
+- Added a private Supabase Storage bucket migration (044) with conversation-participant read access, uploader-only uploads, safe deletion only before a message references the object, and restrictive policies that prevent unrelated broad Storage policies from exposing this bucket.
+- Added server-side metadata registration and message linkage, one-use attachment references, authenticated Storage byte verification (size, SHA-256, decoded image type, EXIF rejection, and pixel limit), and participant-scoped message responses. Storage read policies allow the uploader to verify an unshared upload but expose it to the other participant only after a message row references it.
+- Added Android image selection, normalization/re-encoding, authenticated upload/download, integrity verification, FileProvider opening, account-scoped cache cleanup, and attachment persistence in the Room chat outbox (migration 13→14) so retries reuse the same message idempotency key.
+- Added backend image verification, privacy-flow, migration, preflight, and Room migration regression tests. They have not been run in the consolidated Chat 6 validation phase.
+- Live Supabase migration application, actual device Storage upload/download, and physical-device notification/audio behavior are not claimed verified.

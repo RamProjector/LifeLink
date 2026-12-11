@@ -1,4 +1,13 @@
 package com.lifelink.app.feature.privacy
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.FileProvider
+import com.lifelink.app.data.local.toChatAttachment
+import com.lifelink.app.domain.ChatAttachment
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -287,6 +296,10 @@ fun ConversationScreen(
     onBack: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
+    }
     var isTypingLocally by remember { mutableStateOf(false) }
     var draftRevision by remember { mutableStateOf(0) }
     var submittedDraftRevision by remember { mutableStateOf<Int?>(null) }
@@ -302,6 +315,24 @@ fun ConversationScreen(
         onAction = onAction,
     )
     ConversationRefreshEffect(state.conversationId, onAction)
+    LaunchedEffect(state.downloadedAttachment) {
+        val downloaded = state.downloadedAttachment ?: return@LaunchedEffect
+        try {
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.files",
+                downloaded.file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, downloaded.mimeType)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            context.startActivity(Intent.createChooser(intent, "Open image"))
+        } catch (_: ActivityNotFoundException) {
+            // Keep the verified cache file; the user can open it after installing a viewer.
+        } finally {
+            onAction(PrivacyAction.ClearDownloadedAttachment)
+        }
+    }
     // Clear only the unchanged draft version acknowledged by the server.
     ConversationDraftAcknowledgementEffect(
         state = ConversationDraftAcknowledgementState(
@@ -461,6 +492,10 @@ fun ConversationScreen(
                         sending = state.sending,
                         sendFailed = state.messageSendFailed && state.pendingMessageBody == draft,
                         enabled = chatReady,
+                        uploadingAttachment = state.uploadingAttachment,
+                        onPickAttachment = {
+                            attachmentPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                        },
                         onDraftChange = {
                             if (it.length <= MAX_MESSAGE_LENGTH) {
                                 if (state.messageSendFailed && it != state.pendingMessageBody) {
@@ -517,7 +552,38 @@ fun ConversationScreen(
             title = { Text("Saved messages") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    state.savedMessages.forEach { Text(it.body, style = MaterialTheme.typography.bodyMedium) }
+                    state.savedMessages.forEach { saved ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (saved.body != "Image attachment") {
+                                Text(saved.body, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            saved.attachment?.let { attachment ->
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Filled.AttachFile, contentDescription = null)
+                                    Text(
+                                        attachment.fileName,
+                                        modifier = Modifier.weight(1f),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                    )
+                                    TextButton(
+                                        onClick = { onAction(PrivacyAction.DownloadAttachment(attachment)) },
+                                        enabled = state.downloadingAttachmentId == null,
+                                    ) {
+                                        if (state.downloadingAttachmentId == attachment.attachmentId) {
+                                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                        } else {
+                                            Text("Open")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = { TextButton(onClick = { showSavedMessages = false }) { Text("Close") } },
@@ -699,6 +765,8 @@ private fun LazyListScope.conversationMessageItems(
                 },
                 onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                 saveActionEnabled = chatReady,
+                onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
+                downloadingAttachmentId = state.downloadingAttachmentId,
             )
         }
     }
@@ -721,12 +789,15 @@ private fun LazyListScope.conversationMessageItems(
                 conversationId = row.conversationId,
                 senderId = currentUserId,
                 body = row.body,
-                createdAt = row.serverCreatedAt ?: "not-a-timestamp",
+                createdAt = row.serverCreatedAt ?: java.time.Instant.ofEpochMilli(row.createdAtEpochMillis).toString(),
+                attachment = row.toChatAttachment(),
             ),
             mine = true,
             deliveryStatus = delivery,
             onToggleSaved = {},
             saveActionEnabled = false,
+            onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
+            downloadingAttachmentId = state.downloadingAttachmentId,
             onRetry = if (row.status == ChatOutboxStatus.FAILED) {
                 { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
             } else {
@@ -747,11 +818,24 @@ private fun MessageComposer(
     sending: Boolean,
     sendFailed: Boolean,
     enabled: Boolean,
+    uploadingAttachment: Boolean = false,
+    onPickAttachment: () -> Unit = {},
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
 ) {
     val canSend = draft.isNotBlank() && !sending && enabled
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconButton(
+            onClick = onPickAttachment,
+            enabled = enabled && !sending && !uploadingAttachment,
+            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+        ) {
+            if (uploadingAttachment) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else {
+                Icon(Icons.Filled.AttachFile, contentDescription = "Attach an image")
+            }
+        }
         OutlinedTextField(
             value = draft,
             onValueChange = onDraftChange,
@@ -831,6 +915,8 @@ private fun MessageBubble(
     onToggleSaved: () -> Unit,
     saveActionEnabled: Boolean,
     onRetry: (() -> Unit)? = null,
+    onDownloadAttachment: ((ChatAttachment) -> Unit)? = null,
+    downloadingAttachmentId: String? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
@@ -850,7 +936,34 @@ private fun MessageBubble(
             ),
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(message.body)
+                message.attachment?.let { attachment ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Filled.AttachFile, contentDescription = null)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(attachment.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                            Text(
+                                "${(attachment.sizeBytes / 1024).coerceAtLeast(1)} KB · ${attachment.mimeType}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = { onDownloadAttachment?.invoke(attachment) },
+                            enabled = onDownloadAttachment != null && downloadingAttachmentId == null,
+                        ) {
+                            if (downloadingAttachmentId == attachment.attachmentId) {
+                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Text("Open")
+                            }
+                        }
+                    }
+                }
+                if (message.body != "Image attachment") Text(message.body)
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

@@ -7,6 +7,7 @@ import com.lifelink.app.data.remote.ConversationTypingRequest
 import com.lifelink.app.data.remote.DonorMapVisibilityRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.data.remote.MessageRequest
+import com.lifelink.app.domain.ChatAttachment
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
@@ -20,6 +21,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val HTTP_NOT_FOUND = 404
+
+private fun com.lifelink.app.data.remote.AttachmentResponse.toDomain() = ChatAttachment(
+    attachmentId, conversationId, uploaderId, storagePath, fileName, mimeType, sizeBytes, sha256,
+)
 
 internal class ChatSendHttpException(val statusCode: Int) : IllegalStateException("Message could not be sent (HTTP $statusCode).")
 
@@ -194,7 +199,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.listMessages(conversationId)
                 check(response.isSuccessful) { "Messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
-                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, it.savedByMe, it.readByRecipient)
+                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, it.savedByMe, it.readByRecipient, it.attachment?.toDomain())
                 }
             }
         }
@@ -239,13 +244,14 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         conversationId: String,
         body: String,
         idempotencyKey: String,
+        attachmentId: String?,
     ): Result<ChatMessage> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey))
+                val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey, attachmentId))
                 if (!response.isSuccessful) throw ChatSendHttpException(response.code())
                 val sent = checkNotNull(response.body()) { "The server returned an empty message." }
-                ChatMessage(sent.messageId, sent.conversationId, sent.senderId, sent.body, sent.createdAt)
+                ChatMessage(sent.messageId, sent.conversationId, sent.senderId, sent.body, sent.createdAt, attachment = sent.attachment?.toDomain())
             }
         }
 
@@ -255,7 +261,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.listSavedMessages(conversationId)
                 check(response.isSuccessful) { "Saved messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
-                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, isSaved = true)
+                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, isSaved = true, attachment = it.attachment?.toDomain())
                 }
             }
         }

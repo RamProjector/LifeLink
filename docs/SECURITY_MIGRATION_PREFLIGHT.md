@@ -223,3 +223,10 @@ Do not apply migration 034 until migration 029's table has been reconciled and
 all existing `user_id` values have been confirmed to be valid UUIDs. A
 preflight marker is not a substitute for reviewing the migration's data
 precondition or rehearsing it against a sanitized production-shaped clone.
+
+
+## Migration 044 — private conversation image attachments
+
+Migration 044 creates `conversation_attachments`, links one attachment to at most one message, and provisions the private `lifelink-chat-attachments` bucket with a 10 MB JPEG/PNG/WebP allowlist. The preflight checks all metadata columns, indexes and constraints, RLS, zero direct client grants, explicit backend `service_role` grants, the private bucket configuration, and all participant/uploader Storage policies including restrictive guards against broader pre-existing policies. The API registers only objects whose authenticated Storage download passes byte-size, SHA-256, decoder, MIME, and pixel-dimension verification. The Android client uses the signed-in user's JWT and the publishable key; no service-role key is present in the APK.
+
+Migration 044 is a source change only. Do not infer that it has been applied to the hosted Supabase project. Reconcile the live schema/migration ledger, rehearse on a restored staging copy, and obtain explicit approval before production DDL.

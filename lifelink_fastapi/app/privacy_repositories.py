@@ -11,7 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import and_, delete, exists, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ from .db_models import (
     AuditEvent,
     ContactShare,
     Conversation,
+    ConversationAttachment,
     ConversationBlock,
     ConversationReadState,
     ConversationTypingState,
@@ -45,6 +46,7 @@ from .map_privacy import (
     has_valid_coordinate_pair,
 )
 from .privacy_api import (
+    AttachmentIn,
     ContactShareIn,
     DonorMapEntry,
     DonorMapVisibilityIn,
@@ -936,6 +938,88 @@ class SqlAlchemyPrivacyStore:
                     await self.session.commit()
         return state
 
+    async def register_attachment(
+        self, conversation: Conversation, uploader_id: str, payload: AttachmentIn
+    ) -> ConversationAttachment:
+        expected_prefix = f"{conversation.id}/{uploader_id}/"
+        extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[payload.mime_type]
+        if not payload.storage_path.startswith(expected_prefix) or payload.storage_path.count("/") != 2:
+            raise PermissionError("Attachment object path does not belong to this participant")
+        if payload.storage_path.rsplit("/", 1)[-1] != f"{payload.attachment_id}.{extension}":
+            raise ValueError("Attachment object name does not match its attachment ID")
+        result = await self.session.execute(
+            text("SELECT metadata FROM storage.objects WHERE bucket_id = :bucket_id AND name = :storage_path"),
+            {"bucket_id": "lifelink-chat-attachments", "storage_path": payload.storage_path},
+        )
+        metadata = result.scalar_one_or_none()
+        if not isinstance(metadata, dict):
+            raise ValueError("The uploaded image could not be verified in private storage")
+        try:
+            stored_size = int(metadata.get("size") or metadata.get("contentLength"))
+        except (TypeError, ValueError):
+            raise ValueError("The uploaded image has no verified size") from None
+        stored_mime = metadata.get("mimetype") or metadata.get("contentType")
+        if stored_size != payload.size_bytes or stored_mime != payload.mime_type:
+            raise ValueError("Uploaded image metadata does not match the stored object")
+        existing = await self.session.get(ConversationAttachment, payload.attachment_id)
+        if existing is not None:
+            actual = (
+                existing.conversation_id, existing.uploader_id, existing.storage_path,
+                existing.file_name, existing.mime_type, existing.size_bytes, existing.sha256,
+            )
+            expected = (
+                conversation.id, uploader_id, payload.storage_path,
+                payload.file_name, payload.mime_type, payload.size_bytes, payload.sha256,
+            )
+            if actual != expected:
+                raise ValueError("This attachment ID is already registered with different metadata")
+            return existing
+        attachment = ConversationAttachment(
+            id=payload.attachment_id, conversation_id=conversation.id, uploader_id=uploader_id,
+            storage_path=payload.storage_path, file_name=payload.file_name, mime_type=payload.mime_type,
+            size_bytes=payload.size_bytes, sha256=payload.sha256,
+        )
+        self.session.add(attachment)
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise ValueError("This image could not be registered. Please retry.") from exc
+        return attachment
+
+    async def delete_unattached_attachment(self, conversation_id: str, attachment_id: str, uploader_id: str) -> bool:
+        attachment = await self.session.scalar(
+            select(ConversationAttachment).where(
+                ConversationAttachment.id == attachment_id,
+                ConversationAttachment.conversation_id == conversation_id,
+            )
+        )
+        if attachment is None:
+            return False
+        if attachment.uploader_id != uploader_id:
+            raise PermissionError("Only the uploader can remove this image")
+        used = await self.session.scalar(
+            select(Message.id).where(Message.attachment_id == attachment_id).limit(1)
+        )
+        if used is not None:
+            raise ValueError("An image already sent in a message cannot be removed")
+        await self.session.delete(attachment)
+        await self.session.commit()
+        return True
+
+    async def attachment_for_message(self, attachment_id: str | None) -> ConversationAttachment | None:
+        if not attachment_id:
+            return None
+        return await self.session.get(ConversationAttachment, attachment_id)
+
+    async def attachments_by_ids(self, attachment_ids: list[str]) -> dict[str, ConversationAttachment]:
+        if not attachment_ids:
+            return {}
+        rows = await self.session.scalars(
+            select(ConversationAttachment).where(ConversationAttachment.id.in_(attachment_ids))
+        )
+        return {row.id: row for row in rows.all()}
+
     async def add_message(self, conversation: Conversation, sender_id: str, payload: MessageIn) -> tuple[Message, bool]:
         """Persist a message and bump the conversation's activity timestamps.
 
@@ -952,17 +1036,34 @@ class SqlAlchemyPrivacyStore:
                     existing.conversation_id != conversation.id
                     or existing.sender_id != sender_id
                     or existing.body != body
+                    or existing.attachment_id != payload.attachment_id
                 ):
                     raise ValueError("This idempotency key was already used for a different message")
                 # A retried POST returns the original persisted message without
                 # creating a second audit event or changing conversation ordering.
                 return existing, False
+        if payload.attachment_id:
+            attachment = await self.session.scalar(
+                select(ConversationAttachment).where(
+                    ConversationAttachment.id == payload.attachment_id,
+                    ConversationAttachment.conversation_id == conversation.id,
+                    ConversationAttachment.uploader_id == sender_id,
+                )
+            )
+            if attachment is None:
+                raise PermissionError("This image is not available to attach to the message")
+            already_used = await self.session.scalar(
+                select(Message.id).where(Message.attachment_id == payload.attachment_id).limit(1)
+            )
+            if already_used is not None:
+                raise ValueError("This image has already been sent")
         now = datetime.now(UTC)
         message = Message(
             id=message_id,
             conversation_id=conversation.id,
             sender_id=sender_id,
             body=body,
+            attachment_id=payload.attachment_id,
         )
         self.session.add(message)
         conversation.last_message_at = now
