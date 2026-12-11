@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -40,6 +41,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -420,7 +422,8 @@ private fun GpsLocationCapture(
         checkDeviceLocationSettings(provider, settingsResolutionLauncher, captureCurrentGps, readState, setState)
     }
 
-    val requestCurrentGps = rememberGpsPermissionRequest(
+    var locationRationaleVisible by remember { mutableStateOf(false) }
+    val requestGpsPermission = rememberGpsPermissionRequest(
         context = context,
         onGranted = {
             checkLocationSettings()
@@ -437,6 +440,31 @@ private fun GpsLocationCapture(
             )
         },
     )
+
+    val requestCurrentGps: () -> Unit = { locationRationaleVisible = true }
+    if (locationRationaleVisible) {
+        AlertDialog(
+            onDismissRequest = { locationRationaleVisible = false },
+            title = { Text("Location access is required") },
+            text = {
+                Text(
+                    "LifeLink uses your location when needed to discover nearby facilities and support relevant " +
+                        "donor/request matching. Continuous background tracking is not required. Your exact " +
+                        "coordinates are not automatically visible to requesters. Exact location sharing is " +
+                        "separate, request-scoped, and can be revoked.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    locationRationaleVisible = false
+                    requestGpsPermission()
+                }) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = { locationRationaleVisible = false }) { Text("Not now") }
+            },
+        )
+    }
 
     val cardUiState = cardState.copy(
         latitude = latitude,
