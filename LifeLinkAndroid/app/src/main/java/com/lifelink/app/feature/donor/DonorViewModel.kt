@@ -35,6 +35,7 @@ data class DonorUiState(
     val requestLocationLoadingId: String? = null,
     val requestLocation: DonorRequestLocation? = null,
     val requestMapPins: List<DonorRequestMapPin> = emptyList(),
+    val requestMapLoaded: Boolean = false,
     val requestMapLoading: Boolean = false,
     val requestMapError: String? = null,
 )
@@ -149,6 +150,7 @@ class DonorViewModel(
                     // catching up after login or a refresh.
                     _state.value = _state.value.copy(
                         requestMapPins = pins,
+                        requestMapLoaded = true,
                         requestMapLoading = false,
                         requestMapError = null,
                     )
