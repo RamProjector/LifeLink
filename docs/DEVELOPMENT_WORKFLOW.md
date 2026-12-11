@@ -9,9 +9,9 @@ This document records the repository's workflow boundaries so routine implementa
 | Workflow | Responsibility | Trigger policy |
 |---|---|---|
 | Validate cloud package | FastAPI tests, backend lint/type checks, Android lint/Detekt/Spotless/unit tests, admin-web checks, and Docker build | Main pushes and pull requests; documentation-only main pushes are excluded. Pull-request validation remains unconditional. |
-| Build Android APKs | Package the debug APK and Android instrumentation-test APK | Main pushes and pull requests affecting `LifeLinkAndroid/**` or this workflow. Does not repeat unit tests or lint. |
-| Android UI test APK (fake backend) | Build the dedicated fake-backend UI-test APK | Separate workflow; keep its UI-test packaging isolated from production APK packaging. |
-| Android Debug + Release Build | On-demand debug and signed release packaging | Manual `workflow_dispatch` only. Ordinary Android commits must not launch a second release build. |
+| Build Android APKs | Package the debug APK, instrumentation-test APK, and isolated fake-backend UI-test APK in one Gradle invocation | Main pushes and pull requests affecting `LifeLinkAndroid/**` or this workflow. Does not repeat unit tests or lint. |
+
+| Android Debug + Release Build | Signed release packaging, with optional debug packaging for manual dispatch | Automatic for version tags matching `v*`; also manually dispatchable. Ordinary commits do not launch release packaging. |
 | CodeQL | Python and Kotlin/Java static security analysis | Main pushes, pull requests, and weekly schedule; documentation-only main pushes are excluded. Pull-request analysis remains enabled. |
 | Security scan | Full-history secret scanning | Pushes, pull requests, weekly schedule, and manual dispatch. Keep this enabled for documentation changes because secrets can be introduced in text files. |
 | PostgreSQL migration rehearsal | Rehearse selected migrations and backup/restore invariants against disposable PostgreSQL | Only relevant SQL, migration, preflight, fingerprint, and backup files; also manually dispatchable. |
@@ -22,8 +22,8 @@ This document records the repository's workflow boundaries so routine implementa
 1. Inspect the current `main` head, relevant existing implementation, migrations, API contracts, open PRs, and recent workflow results before changing code.
 2. Reuse existing screens, repositories, services, and database structures where they already satisfy the requirement. Do not create parallel implementations without a demonstrated need.
 3. Complete one feature slice end-to-end before moving to the next: UI, state, API, persistence, authorization, error states, and regression coverage.
-4. Keep ordinary Android packaging separate from quality validation. The validation workflow owns lint, static analysis, and unit tests; the APK workflow owns APK packaging.
-5. Keep release packaging manual. Do not build a release APK on every ordinary Android commit.
+4. Keep Android packaging separate from quality validation. The validation workflow owns lint, static analysis, and unit tests; the APK workflow builds all required debug and fake-backend APK artifacts in one Gradle invocation.
+5. Run release packaging automatically for version tags and retain manual dispatch for ad-hoc builds. Do not build a release APK on every ordinary Android commit.
 6. Keep pull-request checks unconditional where branch protection may require them. The documentation-only path exclusions apply to main-branch push events only.
 7. Keep security scanning enabled for every push and pull request, including documentation-only changes.
 8. Group related workflow-file edits into one logical commit when possible. Avoid successive tiny commits that repeatedly cancel expensive in-progress checks.
@@ -35,8 +35,9 @@ This document records the repository's workflow boundaries so routine implementa
 ## Current workflow optimization changes
 
 - Critical CI issues are grouped by workflow and default branch. Later failure runs are appended with their own run links, commit SHAs, and failed-job details. Duplicate event delivery is checked against both the issue body and comments.
-- Android Debug + Release Build is manual-only.
+- Android Debug + Release Build runs on version tags and remains manually dispatchable.
 - Android APK packaging no longer repeats unit tests and lint already owned by Validate cloud package.
+- Debug, instrumentation-test, and fake-backend UI-test APKs are packaged in one job and one Gradle invocation; the redundant standalone UI-test APK workflow and duplicate manual debug-only workflow were removed.
 - Validate cloud package no longer builds a duplicate debug APK; Android packaging owns that artifact.
 - Documentation-only changes skip the expensive main-branch application validation and CodeQL push workflows. Pull-request checks remain enabled, and the full-history secret scan still runs.
 
