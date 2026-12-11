@@ -171,6 +171,7 @@ class ChatAttachmentRepositoryImpl(
                     throw IOException("The unsent image could not be removed from private storage.")
                 }
                 stored.errorBody()?.close()
+                Unit
             }
         }
 
