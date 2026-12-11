@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -79,9 +80,13 @@ class DonorRequestMapUiTest {
             }
         }
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("Requests (2)").assertIsDisplayed().performClick()
+        composeRule.onNodeWithText("Mapped requests").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-request-drawer-list").assertIsDisplayed()
         composeRule.onAllNodesWithTag("donor-request-map-list-request-1").assertCountEquals(1)
         composeRule.onAllNodesWithTag("donor-request-map-list-request-2").assertCountEquals(1)
         composeRule.onNodeWithTag("donor-request-map-list-request-2").performClick()
+        composeRule.onAllNodesWithText("Mapped requests").assertCountEquals(0)
         composeRule.onNodeWithTag("donor-request-map-preview").assertIsDisplayed()
         composeRule.runOnIdle { assertEquals("request-2", selectedRequest) }
         composeRule.onNodeWithText("A+ · 2 units").assertIsDisplayed()
