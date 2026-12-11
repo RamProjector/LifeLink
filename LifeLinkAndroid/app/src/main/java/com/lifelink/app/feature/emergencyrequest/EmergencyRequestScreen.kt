@@ -580,7 +580,7 @@ private fun LocationStep(
                 hasApproximateLocationPermission ->
                     "Approximate device-location access is enabled. " +
                         "Switch to Precise in app settings for a tighter fix."
-                else -> "Location access is off. You can still choose a point on the map."
+                else -> "Location permission is required for location-based requests. Grant access to continue."
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
