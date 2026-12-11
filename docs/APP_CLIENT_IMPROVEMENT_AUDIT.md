@@ -43,8 +43,8 @@ Priority meanings: **P0** blocks safe, understandable core use; **P1** is the ne
 
 Required behavior:
 - Separate map initialization/loading, successful results, genuinely empty results, permission denied, location unavailable, offline/network error, and server error.
-- Explain that the donor map displays privacy-preserving approximate areas/counts, not individual live donor pins.
-- Never equate “no donor areas available” with “GPS is off.” State which condition actually occurred.
+- Explain the role-specific map behavior: requester pins are individual and visible only for active request-scoped donor shares; donor pins represent eligible requests at verified facilities.
+- Never equate “no shared donor locations” or “no mapped requests” with “GPS is off.” State which condition actually occurred.
 - Provide retry for API and tile failures, without resetting the active request or location draft.
 - Provide a recenter control on the map, but do not silently overwrite a manually selected pin.
 - Prevent duplicate markers when refreshing; use stable identifiers or aggregation appropriate to the approximate-area representation.
@@ -57,7 +57,7 @@ Required behavior:
 - With GPS disabled, offer a device-settings resolution path where supported; do not report this as a generic network failure.
 - With API or tile failure, show retry and preserve entered fields.
 - Repeated refreshes do not duplicate areas or erase valid cached data on failure.
-- No exact donor coordinates, donor names, or per-donor pins appear in requester map responses/UI.
+- Ordinary donor-match responses contain no coordinates; the separate requester map obtains an individual donor pin only through the request-scoped exact-location authorization endpoint. Do not use profile coordinates or the legacy approximate-area feed.
 
 ### P0 — Location source, permission, and consent
 
