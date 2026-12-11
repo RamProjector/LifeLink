@@ -1,0 +1,228 @@
+package com.lifelink.app.data.local
+
+import android.content.Context
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.lifelink.app.LifeLinkApplication
+import com.lifelink.app.data.repository.ChatSendHttpException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.Flow
+import androidx.work.ListenableWorker.Result as WorkResult
+
+private val PERMANENT_CHAT_SEND_HTTP_ERRORS = setOf(400, 401, 403, 404, 409, 410, 413, 415, 422)
+
+internal fun isPermanentChatSendFailure(failure: Throwable?): Boolean {
+    val statusCode = (failure as? ChatSendHttpException)?.statusCode ?: return false
+    return statusCode in PERMANENT_CHAT_SEND_HTTP_ERRORS
+}
+
+internal object ChatOutboxStatus {
+    const val QUEUED = "QUEUED"
+    const val SENDING = "SENDING"
+    const val FAILED = "FAILED"
+    const val ACKNOWLEDGED = "ACKNOWLEDGED"
+}
+
+@Entity(
+    tableName = "chat_outbox",
+    primaryKeys = ["ownerId", "localId"],
+    indices = [
+        Index(value = ["ownerId", "conversationId", "status", "createdAtEpochMillis"]),
+        Index(value = ["ownerId", "idempotencyKey"], unique = true),
+    ],
+)
+data class ChatOutboxEntity(
+    val ownerId: String,
+    val localId: String,
+    val conversationId: String,
+    val body: String,
+    val idempotencyKey: String,
+    val status: String = ChatOutboxStatus.QUEUED,
+    val createdAtEpochMillis: Long = System.currentTimeMillis(),
+    val attemptCount: Int = 0,
+    val lastError: String? = null,
+    val serverMessageId: String? = null,
+    val serverCreatedAt: String? = null,
+)
+
+@Dao
+interface ChatOutboxDao {
+    @Query(
+        "SELECT * FROM chat_outbox WHERE ownerId = :ownerId AND conversationId = :conversationId " +
+            "ORDER BY createdAtEpochMillis ASC, localId ASC",
+    )
+    fun observeConversation(ownerId: String, conversationId: String): Flow<List<ChatOutboxEntity>>
+
+    @Query(
+        "SELECT * FROM chat_outbox WHERE ownerId = :ownerId AND status = 'QUEUED' " +
+            "ORDER BY createdAtEpochMillis ASC, localId ASC LIMIT 1",
+    )
+    suspend fun nextQueued(ownerId: String): ChatOutboxEntity?
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(entity: ChatOutboxEntity): Long
+
+    @Query("UPDATE chat_outbox SET status = 'QUEUED' WHERE ownerId = :ownerId AND status = 'SENDING'")
+    suspend fun recoverInterrupted(ownerId: String)
+
+    @Query(
+        "UPDATE chat_outbox SET status = 'SENDING', attemptCount = attemptCount + 1, lastError = NULL " +
+            "WHERE ownerId = :ownerId AND localId = :localId AND status = 'QUEUED'",
+    )
+    suspend fun markSending(ownerId: String, localId: String)
+
+    @Query(
+        "UPDATE chat_outbox SET status = 'QUEUED', lastError = :error " +
+            "WHERE ownerId = :ownerId AND localId = :localId",
+    )
+    suspend fun returnToQueue(ownerId: String, localId: String, error: String?)
+
+    @Query(
+        "UPDATE chat_outbox SET status = 'FAILED', lastError = :error " +
+            "WHERE ownerId = :ownerId AND localId = :localId",
+    )
+    suspend fun markFailed(ownerId: String, localId: String, error: String)
+
+    @Query(
+        "UPDATE chat_outbox SET status = 'ACKNOWLEDGED', serverMessageId = :serverMessageId, " +
+            "serverCreatedAt = :serverCreatedAt, lastError = NULL " +
+            "WHERE ownerId = :ownerId AND localId = :localId",
+    )
+    suspend fun markAcknowledged(
+        ownerId: String,
+        localId: String,
+        serverMessageId: String,
+        serverCreatedAt: String,
+    )
+
+    @Query(
+        "DELETE FROM chat_outbox WHERE ownerId = :ownerId AND localId = :localId " +
+            "AND status = 'ACKNOWLEDGED' AND serverMessageId = :serverMessageId",
+    )
+    suspend fun deleteAfterServerConfirmation(ownerId: String, localId: String, serverMessageId: String)
+
+    @Query(
+        "UPDATE chat_outbox SET status = 'QUEUED', lastError = NULL " +
+            "WHERE ownerId = :ownerId AND localId = :localId AND status = 'FAILED'",
+    )
+    suspend fun retryFailed(ownerId: String, localId: String): Int
+
+    @Query("SELECT COUNT(*) FROM chat_outbox WHERE ownerId = :ownerId")
+    suspend fun countForOwner(ownerId: String): Int
+
+    @Query("DELETE FROM chat_outbox WHERE ownerId = :ownerId")
+    suspend fun clearAll(ownerId: String)
+}
+
+class ChatOutboxRepository(
+    private val ownerId: String,
+    private val dao: ChatOutboxDao,
+    private val workManager: WorkManager,
+) {
+    init {
+        require(ownerId.isNotBlank())
+    }
+
+    fun observe(conversationId: String): Flow<List<ChatOutboxEntity>> =
+        dao.observeConversation(ownerId, conversationId)
+
+    suspend fun enqueue(conversationId: String, body: String): ChatOutboxEntity {
+        require(conversationId.isNotBlank() && body.isNotBlank() && body.trim().length <= 2000)
+        val entity = ChatOutboxEntity(
+            ownerId = ownerId,
+            localId = UUID.randomUUID().toString(),
+            conversationId = conversationId,
+            body = body.trim(),
+            idempotencyKey = UUID.randomUUID().toString().replace("-", ""),
+        )
+        check(dao.insert(entity) != -1L) { "This message could not be queued. Please try again." }
+        schedule()
+        return entity
+    }
+
+    suspend fun retry(localId: String): Boolean {
+        val changed = dao.retryFailed(ownerId, localId) == 1
+        if (changed) schedule()
+        return changed
+    }
+
+    suspend fun confirmRemoteMessage(localId: String, serverMessageId: String) {
+        dao.deleteAfterServerConfirmation(ownerId, localId, serverMessageId)
+    }
+
+    private fun schedule() {
+        val request = OneTimeWorkRequestBuilder<ChatOutboxWorker>()
+            .setInputData(workDataOf(ChatOutboxWorker.OWNER_ID to ownerId))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag("lifelink-account-$ownerId")
+            .build()
+        workManager.enqueueUniqueWork(
+            "lifelink-chat-outbox-$ownerId",
+            ExistingWorkPolicy.APPEND_OR_REPLACE,
+            request,
+        )
+    }
+}
+
+class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): WorkResult {
+        val application = applicationContext as? LifeLinkApplication ?: return WorkResult.failure()
+        val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()
+        val database = LifeLinkDatabase.getInstance(applicationContext)
+        val dao = database.chatOutboxDao()
+        if (application.authRepository.session.value?.userId != ownerId) return WorkResult.failure()
+
+        dao.recoverInterrupted(ownerId)
+        while (true) {
+            if (application.authRepository.session.value?.userId != ownerId) return WorkResult.failure()
+            val next = dao.nextQueued(ownerId) ?: return WorkResult.success()
+            dao.markSending(ownerId, next.localId)
+            val result = application.accountContainer(ownerId).privacyRepository.sendMessage(
+                next.conversationId,
+                next.body,
+                next.idempotencyKey,
+            )
+            val sent = result.getOrNull()
+            if (sent != null && sent.messageId.isNotBlank() && sent.conversationId == next.conversationId) {
+                dao.markAcknowledged(ownerId, next.localId, sent.messageId, sent.createdAt)
+                continue
+            }
+
+            val failure = result.exceptionOrNull()
+            val message = if (failure is ChatSendHttpException) {
+                "The server rejected this message (HTTP ${failure.statusCode})."
+            } else {
+                "Connection issue. LifeLink will retry this message automatically."
+            }
+            if (isPermanentChatSendFailure(failure)) {
+                dao.markFailed(ownerId, next.localId, message)
+                continue
+            }
+            dao.returnToQueue(ownerId, next.localId, message)
+            return WorkResult.retry()
+        }
+    }
+
+    companion object {
+        const val OWNER_ID = "owner_id"
+    }
+}

@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.google.gson.Gson
 import com.lifelink.app.data.local.ActiveRequestDao
+import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.EmergencyRequestDraftDao
 import com.lifelink.app.data.local.EmergencyRequestDraftEntity
 import com.lifelink.app.data.local.PendingSubmissionDao
@@ -580,6 +581,7 @@ class LifeLinkAccountContainer(
     val donorProfileRepository: DonorProfileRepository,
     val updatesRepository: UpdatesRepository,
     val privacyRepository: PrivacyRepository,
+    val chatOutboxRepository: ChatOutboxRepository,
 )
 
 private fun EmergencyRequestDraft.toEntity(ownerId: String) = EmergencyRequestDraftEntity(

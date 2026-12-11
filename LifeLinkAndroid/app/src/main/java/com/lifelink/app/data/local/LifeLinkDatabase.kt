@@ -52,8 +52,9 @@ interface EmergencyRequestDraftDao {
         DonorProfileEntity::class,
         DonorRequestEntity::class,
         UpdateEntity::class,
+        ChatOutboxEntity::class,
     ],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -62,6 +63,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
     abstract fun activeRequestDao(): ActiveRequestDao
     abstract fun donorDao(): DonorDao
     abstract fun updateDao(): UpdateDao
+    abstract fun chatOutboxDao(): ChatOutboxDao
 
     suspend fun clearLocalAccountData(ownerId: String) = withTransaction {
         emergencyRequestDraftDao().clearAll(ownerId)
@@ -69,6 +71,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
         activeRequestDao().clearAll(ownerId)
         donorDao().clearAll(ownerId)
         updateDao().clearAll(ownerId)
+        chatOutboxDao().clearAll(ownerId)
     }
 
     companion object {
@@ -87,6 +90,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration9To10,
                     migration10To11,
                     migration11To12,
+                    migration12To13,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -195,6 +199,39 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     END,
                     body = 'Open LifeLink to view this update.'
                     """.trimIndent(),
+                )
+            }
+        }
+
+        internal val migration12To13 = object : Migration(12, 13) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Submitted messages are account-scoped and kept until the server
+                // acknowledges them and a subsequent history read confirms the ID.
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS chat_outbox (
+                        ownerId TEXT NOT NULL,
+                        localId TEXT NOT NULL,
+                        conversationId TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        idempotencyKey TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        attemptCount INTEGER NOT NULL,
+                        lastError TEXT,
+                        serverMessageId TEXT,
+                        serverCreatedAt TEXT,
+                        PRIMARY KEY(ownerId, localId)
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_chat_outbox_ownerId_conversationId_status_createdAtEpochMillis " +
+                        "ON chat_outbox(ownerId, conversationId, status, createdAtEpochMillis)",
+                )
+                database.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_chat_outbox_ownerId_idempotencyKey " +
+                        "ON chat_outbox(ownerId, idempotencyKey)",
                 )
             }
         }

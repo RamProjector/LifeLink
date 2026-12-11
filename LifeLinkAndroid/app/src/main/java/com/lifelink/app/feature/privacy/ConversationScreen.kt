@@ -62,6 +62,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
+import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import kotlinx.coroutines.delay
@@ -170,20 +171,25 @@ private fun ConversationContactShareEffect(
 private fun ConversationAutoScrollEffect(
     conversationId: String?,
     messages: List<ChatMessage>,
+    outboxMessages: List<com.lifelink.app.data.local.ChatOutboxEntity>,
     listState: LazyListState,
 ) {
     var didInitialScroll by remember(conversationId) { mutableStateOf(false) }
-    LaunchedEffect(conversationId, messages.size, messages.lastOrNull()?.messageId) {
-        if (messages.isEmpty()) return@LaunchedEffect
+    val visibleOutboxCount = outboxMessages.count { row ->
+        row.serverMessageId == null || messages.none { it.messageId == row.serverMessageId }
+    }
+    val lastMessageIndex = (messages.size + visibleOutboxCount - 1).coerceAtLeast(0)
+    LaunchedEffect(conversationId, messages.size, messages.lastOrNull()?.messageId, visibleOutboxCount, outboxMessages.lastOrNull()?.localId) {
+        if (messages.isEmpty() && visibleOutboxCount == 0) return@LaunchedEffect
         if (!didInitialScroll) {
-            listState.scrollToItem(messages.lastIndex)
+            listState.scrollToItem(lastMessageIndex)
             didInitialScroll = true
             return@LaunchedEffect
         }
         val layout = listState.layoutInfo
         val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
         val readerIsNearBottom = lastVisibleIndex >= layout.totalItemsCount - 2
-        if (readerIsNearBottom) listState.animateScrollToItem(messages.lastIndex)
+        if (readerIsNearBottom) listState.animateScrollToItem(lastMessageIndex)
     }
 }
 
@@ -257,7 +263,7 @@ fun ConversationScreen(
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
-    ConversationAutoScrollEffect(state.conversationId, state.messages, listState)
+    ConversationAutoScrollEffect(state.conversationId, state.messages, state.outboxMessages, listState)
 
     Surface(
         modifier = Modifier.fillMaxSize().testTag("conversation-screen-surface"),
@@ -356,7 +362,7 @@ fun ConversationScreen(
                     MessageComposer(
                         draft = draft,
                         sending = state.sending,
-                        sendFailed = state.messageSendFailed,
+                        sendFailed = state.messageSendFailed && state.pendingMessageBody == draft,
                         enabled = chatReady,
                         onDraftChange = {
                             if (it.length <= MAX_MESSAGE_LENGTH) {
@@ -528,7 +534,7 @@ private fun LazyListScope.conversationStatusItems(state: PrivacyUiState) {
                 body = "This conversation could not be opened. Go back and try again.",
             )
         }
-        state.messages.isEmpty() -> item {
+        state.messages.isEmpty() && state.outboxMessages.isEmpty() -> item {
             ConversationInlineEmptyState(
                 title = "No messages yet",
                 body = "Say hello to start the conversation.",
@@ -577,6 +583,38 @@ private fun LazyListScope.conversationMessageItems(
                 saveActionEnabled = chatReady,
             )
         }
+    }
+    items(
+        state.outboxMessages.filterNot { row ->
+            row.serverMessageId != null && state.messages.any { it.messageId == row.serverMessageId }
+        },
+        key = { "outbox-${it.localId}" },
+    ) { row ->
+        val delivery = when (row.status) {
+            ChatOutboxStatus.QUEUED -> "Queued"
+            ChatOutboxStatus.SENDING -> "Sending"
+            ChatOutboxStatus.FAILED -> "Not sent"
+            ChatOutboxStatus.ACKNOWLEDGED -> "Sent · syncing"
+            else -> "Queued"
+        }
+        MessageBubble(
+            message = ChatMessage(
+                messageId = "local:${row.localId}",
+                conversationId = row.conversationId,
+                senderId = currentUserId,
+                body = row.body,
+                createdAt = row.serverCreatedAt ?: "not-a-timestamp",
+            ),
+            mine = true,
+            deliveryStatus = delivery,
+            onToggleSaved = {},
+            saveActionEnabled = false,
+            onRetry = if (row.status == ChatOutboxStatus.FAILED) {
+                { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
+            } else {
+                null
+            },
+        )
     }
 }
 
@@ -674,6 +712,7 @@ private fun MessageBubble(
     deliveryStatus: String? = null,
     onToggleSaved: () -> Unit,
     saveActionEnabled: Boolean,
+    onRetry: (() -> Unit)? = null,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
@@ -715,6 +754,11 @@ private fun MessageBubble(
                             imageVector = if (message.isSaved) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             contentDescription = if (message.isSaved) "Remove saved message" else "Save message",
                         )
+                    }
+                }
+                onRetry?.let { retry ->
+                    TextButton(onClick = retry, modifier = Modifier.align(Alignment.End)) {
+                        Text("Retry")
                     }
                 }
             }

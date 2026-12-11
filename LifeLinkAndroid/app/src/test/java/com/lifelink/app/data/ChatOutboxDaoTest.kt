@@ -1,0 +1,103 @@
+package com.lifelink.app.data
+
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import android.content.Context
+import com.lifelink.app.data.local.ChatOutboxEntity
+import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.data.local.LifeLinkDatabase
+import com.lifelink.app.data.local.isPermanentChatSendFailure
+import com.lifelink.app.data.repository.ChatSendHttpException
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = android.app.Application::class)
+class ChatOutboxDaoTest {
+    private lateinit var database: LifeLinkDatabase
+
+    @Before
+    fun setUp() {
+        database = Room.inMemoryDatabaseBuilder(
+            ApplicationProvider.getApplicationContext<Context>(),
+            LifeLinkDatabase::class.java,
+        ).allowMainThreadQueries().build()
+    }
+
+    @After
+    fun tearDown() {
+        database.close()
+    }
+
+    @Test
+    fun messages_are_account_scoped_and_processed_in_creation_order() = runBlocking {
+        val dao = database.chatOutboxDao()
+        dao.insert(message(owner = "alice", id = "later", createdAt = 20))
+        dao.insert(message(owner = "alice", id = "earlier", createdAt = 10))
+        dao.insert(message(owner = "bob", id = "other-account", createdAt = 1))
+
+        assertEquals("earlier", dao.nextQueued("alice")?.localId)
+        assertEquals("other-account", dao.nextQueued("bob")?.localId)
+        assertEquals(2, dao.countForOwner("alice"))
+        assertEquals(1, dao.countForOwner("bob"))
+    }
+
+    @Test
+    fun queued_message_is_retained_until_acknowledged_and_confirmed_in_history() = runBlocking {
+        val dao = database.chatOutboxDao()
+        dao.insert(message(owner = "alice", id = "local-1"))
+        dao.markSending("alice", "local-1")
+        dao.markAcknowledged("alice", "local-1", "server-1", "2026-12-11T00:00:00Z")
+
+        val acknowledged = dao.observeConversation("alice", "conversation-1").first().single()
+        assertEquals(ChatOutboxStatus.ACKNOWLEDGED, acknowledged.status)
+        assertEquals("server-1", acknowledged.serverMessageId)
+        assertEquals(1, dao.countForOwner("alice"))
+
+        dao.deleteAfterServerConfirmation("alice", "local-1", "server-1")
+        assertEquals(0, dao.countForOwner("alice"))
+    }
+
+    @Test
+    fun interrupted_sends_recover_and_failed_messages_keep_their_idempotency_key() = runBlocking {
+        val dao = database.chatOutboxDao()
+        val original = message(owner = "alice", id = "local-1")
+        dao.insert(original)
+        dao.markSending("alice", "local-1")
+        dao.recoverInterrupted("alice")
+        assertEquals(ChatOutboxStatus.QUEUED, dao.nextQueued("alice")?.status)
+
+        dao.markFailed("alice", "local-1", "Forbidden")
+        assertEquals(1, dao.retryFailed("alice", "local-1"))
+        val retried = dao.nextQueued("alice")
+        assertEquals(original.idempotencyKey, retried?.idempotencyKey)
+        assertEquals(ChatOutboxStatus.QUEUED, retried?.status)
+    }
+
+    @Test
+    fun retry_policy_retries_transient_server_errors_but_stops_on_permanent_rejections() {
+        assertTrue(isPermanentChatSendFailure(ChatSendHttpException(403)))
+        assertTrue(isPermanentChatSendFailure(ChatSendHttpException(422)))
+        assertFalse(isPermanentChatSendFailure(ChatSendHttpException(429)))
+        assertFalse(isPermanentChatSendFailure(ChatSendHttpException(503)))
+        assertFalse(isPermanentChatSendFailure(IllegalStateException("network unavailable")))
+    }
+
+    private fun message(owner: String, id: String, createdAt: Long = 1) = ChatOutboxEntity(
+        ownerId = owner,
+        localId = id,
+        conversationId = "conversation-1",
+        body = "A message",
+        idempotencyKey = id.padEnd(32, 'a').take(32),
+        createdAtEpochMillis = createdAt,
+    )
+}

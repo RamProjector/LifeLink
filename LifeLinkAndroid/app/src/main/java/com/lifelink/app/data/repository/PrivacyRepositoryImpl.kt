@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 
 private const val HTTP_NOT_FOUND = 404
 
+internal class ChatSendHttpException(val statusCode: Int) : IllegalStateException("Message could not be sent (HTTP $statusCode).")
+
 /**
  * Converts ordinary repository failures into [Result] without swallowing coroutine cancellation.
  * Cancellation must propagate so navigation and lifecycle changes can stop obsolete network work.
@@ -202,7 +204,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
                 val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey))
-                check(response.isSuccessful) { "Message could not be sent (${response.code()})." }
+                if (!response.isSuccessful) throw ChatSendHttpException(response.code())
                 val sent = checkNotNull(response.body()) { "The server returned an empty message." }
                 ChatMessage(sent.messageId, sent.conversationId, sent.senderId, sent.body, sent.createdAt)
             }

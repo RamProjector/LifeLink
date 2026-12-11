@@ -24,6 +24,7 @@ import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
+import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
@@ -289,6 +290,7 @@ class LifeLinkApplication : Application() {
             donorProfileRepository = DonorProfileRepositoryImpl(api),
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
             privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
+            chatOutboxRepository = ChatOutboxRepository(ownerId, database.chatOutboxDao(), WorkManager.getInstance(this)),
         )
     }
 }

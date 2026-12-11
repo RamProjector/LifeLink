@@ -4,6 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lifelink.app.core.errors.userFacingError
+import com.lifelink.app.data.local.ChatOutboxEntity
+import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.data.local.ChatOutboxRepository
+import com.lifelink.app.data.repository.runCatchingCancellable
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
@@ -17,6 +21,7 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -51,6 +56,7 @@ data class PrivacyUiState(
     val conversationsError: String? = null,
     val conversationRefreshError: String? = null,
     val messages: List<ChatMessage> = emptyList(),
+    val outboxMessages: List<ChatOutboxEntity> = emptyList(),
     val savedMessages: List<ChatMessage> = emptyList(),
     val contactShares: List<ContactShare> = emptyList(),
     val chatLoading: Boolean = false,
@@ -89,6 +95,8 @@ sealed interface PrivacyAction {
 
     data class SendMessage(val body: String) : PrivacyAction
 
+    data class RetryQueuedMessage(val localId: String) : PrivacyAction
+
     data class ToggleSavedMessage(val messageId: String) : PrivacyAction
 
     data class ShareContact(val field: String, val value: String) : PrivacyAction
@@ -106,7 +114,10 @@ sealed interface PrivacyAction {
  * re-asks the server, which re-checks the live share.
  */
 @Suppress("TooManyFunctions")
-class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() {
+class PrivacyViewModel(
+    private val repository: PrivacyRepository,
+    private val chatOutbox: ChatOutboxRepository? = null,
+) : ViewModel() {
     private val _state = MutableStateFlow(PrivacyUiState())
     val state: StateFlow<PrivacyUiState> = _state.asStateFlow()
 
@@ -118,6 +129,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
      */
     private var conversationGeneration = 0
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
+    private var outboxObservationJob: kotlinx.coroutines.Job? = null
+    private val acknowledgedRefreshes = mutableSetOf<String>()
     private var conversationsGeneration = 0
     private var mapLoadGeneration = 0
     private var visibilityLoadGeneration = 0
@@ -139,6 +152,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             PrivacyAction.RefreshConversation,
             PrivacyAction.LoadConversations,
             is PrivacyAction.SendMessage,
+            is PrivacyAction.RetryQueuedMessage,
             is PrivacyAction.ToggleSavedMessage,
             is PrivacyAction.ShareContact,
             is PrivacyAction.ReportParticipant,
@@ -153,6 +167,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
             PrivacyAction.LoadConversations -> loadConversations()
             is PrivacyAction.SendMessage -> sendMessage(action.body)
+            is PrivacyAction.RetryQueuedMessage -> retryQueuedMessage(action.localId)
             is PrivacyAction.ToggleSavedMessage -> toggleSavedMessage(action.messageId)
             is PrivacyAction.ShareContact -> shareContact(action.field, action.value)
             is PrivacyAction.ReportParticipant, is PrivacyAction.BlockParticipant -> handleModerationAction(action)
@@ -434,6 +449,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     conversationId = null,
                     participantName = null,
                     messages = emptyList(),
+                    outboxMessages = emptyList(),
                     savedMessages = emptyList(),
                     contactShares = emptyList(),
                     conversationRefreshError = null,
@@ -445,6 +461,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     sharingContact = false,
                     sending = false,
                 )
+            outboxObservationJob?.cancel()
+            acknowledgedRefreshes.clear()
             repository
                 .openConversation(requestId, donorId)
                 .onSuccess { conversation ->
@@ -453,6 +471,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                         conversationId = conversation.conversationId,
                         participantName = conversation.participantName,
                     )
+                    observeOutbox(conversation.conversationId, generation)
                     refreshConversation(conversation.conversationId, generation)
                 }.onFailure { error ->
                     if (generation != conversationGeneration) return@onFailure
@@ -479,13 +498,41 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             if (generation != conversationGeneration) return@launch
             val current = _state.value
             val refreshFailed = messagesResult.isFailure || sharesResult.isFailure || savedMessagesResult.isFailure
-            _state.value = current.copy(
+            val remoteMessages = messagesResult.getOrElse { current.messages }
+            val confirmedOutbox = if (messagesResult.isSuccess) {
+                current.outboxMessages.filter { row ->
+                    row.status == ChatOutboxStatus.ACKNOWLEDGED &&
+                        row.serverMessageId != null &&
+                        remoteMessages.any { it.messageId == row.serverMessageId }
+                }
+            } else {
+                emptyList()
+            }
+            confirmedOutbox.forEach { row ->
+                val serverId = row.serverMessageId ?: return@forEach
+                chatOutbox?.confirmRemoteMessage(row.localId, serverId)
+            }
+            val newlyConfirmed = confirmedOutbox.firstOrNull()
+            val confirmedIds = confirmedOutbox.mapTo(mutableSetOf()) { it.localId }
+            val latest = _state.value
+            val remainingOutbox = latest.outboxMessages.filterNot { it.localId in confirmedIds }
+            val failedOutbox = remainingOutbox.lastOrNull { it.status == ChatOutboxStatus.FAILED }
+            _state.value = latest.copy(
+                lastSentMessage = newlyConfirmed?.let { row ->
+                    remoteMessages.firstOrNull { it.messageId == row.serverMessageId }
+                } ?: latest.lastSentMessage,
                 // A transient read failure must never erase a conversation that was
                 // already displayed. A newly opened conversation starts empty, so it
                 // still fails closed while showing the retry state.
-                messages = messagesResult.getOrElse { current.messages },
-                savedMessages = savedMessagesResult.getOrElse { current.savedMessages },
-                contactShares = sharesResult.getOrElse { current.contactShares },
+                messages = remoteMessages,
+                outboxMessages = remainingOutbox,
+                sending = remainingOutbox.any { it.status != ChatOutboxStatus.FAILED },
+                messageSendFailed = failedOutbox != null,
+                pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
+                pendingMessageBody = failedOutbox?.body,
+                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) null else latest.message,
+                savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
+                contactShares = sharesResult.getOrElse { latest.contactShares },
                 chatLoading = false,
                 conversationRefreshError = if (refreshFailed) {
                     "Some conversation details could not be refreshed. Your existing messages are still shown."
@@ -521,11 +568,77 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         }
     }
 
+    private fun observeOutbox(conversationId: String, generation: Int) {
+        val outbox = chatOutbox ?: return
+        outboxObservationJob?.cancel()
+        outboxObservationJob = viewModelScope.launch {
+            outbox.observe(conversationId).collect { rows ->
+                if (generation != conversationGeneration) return@collect
+                val activeRows = rows.filter { it.status != ChatOutboxStatus.FAILED }
+                val failedRow = rows.lastOrNull { it.status == ChatOutboxStatus.FAILED }
+                _state.value = _state.value.copy(
+                    outboxMessages = rows,
+                    sending = activeRows.isNotEmpty(),
+                    messageSendFailed = failedRow != null,
+                    pendingMessageIdempotencyKey = failedRow?.idempotencyKey,
+                    pendingMessageBody = failedRow?.body,
+                    message = failedRow?.lastError?.let { "Message not sent: $it" } ?: _state.value.message,
+                )
+                rows.filter { it.status == ChatOutboxStatus.ACKNOWLEDGED }.forEach { row ->
+                    if (acknowledgedRefreshes.add(row.localId)) refreshConversation(conversationId, generation)
+                }
+            }
+        }
+    }
+
+    private fun retryQueuedMessage(localId: String) {
+        val outbox = chatOutbox ?: return
+        viewModelScope.launch {
+            runCatchingCancellable { outbox.retry(localId) }
+                .onFailure { error ->
+                    _state.value = _state.value.copy(message = userFacingError(error, "Message could not be queued for retry."))
+                }
+        }
+    }
+
     private fun sendMessage(body: String) {
         val current = _state.value
         val conversationId = current.conversationId ?: return
         if (body.isBlank() || current.sending) return
         val generation = conversationGeneration
+        val outbox = chatOutbox
+        if (outbox != null) {
+            val existing = current.outboxMessages.firstOrNull {
+                it.conversationId == conversationId && it.body == body.trim() &&
+                    it.status in setOf(ChatOutboxStatus.QUEUED, ChatOutboxStatus.SENDING, ChatOutboxStatus.ACKNOWLEDGED, ChatOutboxStatus.FAILED)
+            }
+            if (existing != null) {
+                if (existing.status == ChatOutboxStatus.FAILED) retryQueuedMessage(existing.localId)
+                return
+            }
+            _state.value = current.copy(sending = true, message = null, lastSentMessage = null, messageSendFailed = false)
+            viewModelScope.launch {
+                runCatchingCancellable { outbox.enqueue(conversationId, body) }
+                    .onSuccess { queued ->
+                        if (generation != conversationGeneration) return@onSuccess
+                        _state.value = _state.value.copy(
+                            sending = true,
+                            pendingMessageIdempotencyKey = queued.idempotencyKey,
+                            pendingMessageBody = queued.body,
+                            messageSendFailed = false,
+                        )
+                    }
+                    .onFailure { error ->
+                        if (generation != conversationGeneration) return@onFailure
+                        _state.value = _state.value.copy(
+                            sending = false,
+                            messageSendFailed = true,
+                            message = userFacingError(error, "Message could not be queued."),
+                        )
+                    }
+            }
+            return
+        }
         // Reuse the same key when retrying the same draft after an uncertain
         // network result. A changed draft receives a fresh key.
         val idempotencyKey = current.pendingMessageIdempotencyKey
@@ -618,10 +731,13 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     }
 }
 
-class PrivacyViewModelFactory(private val repository: PrivacyRepository) : ViewModelProvider.Factory {
+class PrivacyViewModelFactory(
+    private val repository: PrivacyRepository,
+    private val chatOutbox: ChatOutboxRepository? = null,
+) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
-        PrivacyViewModel(repository) as T
+        PrivacyViewModel(repository, chatOutbox) as T
 }
 
 private fun MatchedDonorLocation.toMatchedDonorMapPin(
