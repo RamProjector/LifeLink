@@ -1,6 +1,7 @@
 package com.lifelink.app.data.remote
 
 import com.lifelink.app.BuildConfig
+import com.lifelink.app.DebugFileLogger
 import com.lifelink.app.core.auth.AuthSession
 import com.lifelink.app.domain.ConversationRealtimeEvent
 import com.lifelink.app.domain.ConversationRealtimeSource
@@ -15,13 +16,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -53,8 +52,8 @@ internal class SupabaseConversationRealtimeDataSource(
 
     init {
         applicationScope.launch {
-            var previousUserId: String? = null
-            var previousAccessToken: String? = null
+            var previousUserId: String? = session.value?.userId
+            var previousAccessToken: String? = session.value?.accessToken
             session.collect { activeSession ->
                 val activeUserId = activeSession?.userId
                 val activeAccessToken = activeSession?.accessToken
@@ -63,7 +62,16 @@ internal class SupabaseConversationRealtimeDataSource(
                     client.realtime.disconnect()
                 }
                 if (activeAccessToken != null && activeAccessToken != previousAccessToken) {
-                    client.realtime.setAuth(activeAccessToken)
+                    try {
+                        client.realtime.setAuth(activeAccessToken)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        DebugFileLogger.warning(
+                            "conversation-realtime",
+                            "Realtime token refresh failed (${error.javaClass.simpleName}); it will retry on reconnect.",
+                        )
+                    }
                 }
                 previousUserId = activeUserId
                 previousAccessToken = activeAccessToken
