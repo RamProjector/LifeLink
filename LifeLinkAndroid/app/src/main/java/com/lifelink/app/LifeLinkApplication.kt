@@ -64,7 +64,7 @@ class LifeLinkApplication : Application() {
     lateinit var authRepository: SupabaseAuthRepository
         private set
     private var conversationRealtimeSource: SupabaseConversationRealtimeDataSource? = null
-    val activeConversationTracker = ActiveConversationTracker()
+    private val activeConversationTracker = ActiveConversationTracker()
 
     private val accountData = AccountDataCoordinator { authRepository.session.value?.userId }
     private var startedActivityCount = 0
