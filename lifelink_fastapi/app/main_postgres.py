@@ -67,6 +67,8 @@ from .donor_api import (
     DonorAvailabilityIn,
     DonorInboxItem,
     DonorRequestLocationOut,
+    DonorRequestMapPinOut,
+    DonorRequestMapPinOut,
     DonorProfileIn,
     DonorProfileOut,
     DonorResponseIn,
@@ -2626,6 +2628,112 @@ async def donor_request_inbox_postgres(
             responded_at=match.responded_at,
         ))
     return items
+
+
+@app.get(
+    "/v1/donors/{donor_id}/request-map",
+    response_model=list[DonorRequestMapPinOut],
+)
+async def donor_request_map_postgres(
+    donor_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return one verified-facility pin per active, eligible inbox request.
+
+    This deliberately does not expose requester GPS coordinates. Requests
+    without a verified facility remain available in the inbox but are omitted
+    from the map until a trusted facility destination exists.
+    """
+    if principal.subject != "development-user" and principal.subject != donor_id:
+        raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    await _require_profile_capability(
+        session, principal.subject, "can_donate", detail="Donor participation is disabled for this account"
+    )
+    donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
+    if donor_row is None or not donor_setup_complete(donor_row):
+        return []
+
+    pins: list[DonorRequestMapPinOut] = []
+    for request, match, contact in await SqlAlchemyDonorStore(session).inbox(donor_row.id):
+        match_status = getattr(match.status, "value", match.status)
+        if match_status in {MatchStatusEnum.DECLINED.value, MatchStatusEnum.WITHDRAWN.value}:
+            continue
+        facility = request.facility
+        if facility is None or not facility.verified:
+            continue
+        latitude = float(facility.latitude)
+        longitude = float(facility.longitude)
+        if not math.isfinite(latitude) or not math.isfinite(longitude):
+            continue
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            continue
+        pins.append(DonorRequestMapPinOut(
+            request_id=request.id,
+            blood_type=request.blood_type.value,
+            units=request.units,
+            urgency=request.urgency.value,
+            facility_name=facility.name,
+            area=facility.area,
+            distance_km=float(match.distance_km),
+            status=contact.status if contact is not None else match_status,
+            latitude=latitude,
+            longitude=longitude,
+        ))
+    return pins
+
+
+@app.get(
+    "/v1/donors/{donor_id}/request-map",
+    response_model=list[DonorRequestMapPinOut],
+)
+async def donor_request_map_postgres(
+    donor_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Return one verified-facility pin per active, eligible inbox request.
+
+    This deliberately does not expose requester GPS coordinates. Requests
+    without a verified facility remain available in the inbox but are omitted
+    from the map until a trusted facility destination exists.
+    """
+    if principal.subject != "development-user" and principal.subject != donor_id:
+        raise HTTPException(status_code=403, detail="donor_id must match the authenticated user")
+    await _require_profile_capability(
+        session, principal.subject, "can_donate", detail="Donor participation is disabled for this account"
+    )
+    donor_row = await SqlAlchemyDonorStore(session).get_by_identity(donor_id)
+    if donor_row is None or not donor_setup_complete(donor_row):
+        return []
+
+    pins: list[DonorRequestMapPinOut] = []
+    for request, match, contact in await SqlAlchemyDonorStore(session).inbox(donor_row.id):
+        match_status = getattr(match.status, "value", match.status)
+        if match_status in {MatchStatusEnum.DECLINED.value, MatchStatusEnum.WITHDRAWN.value}:
+            continue
+        facility = request.facility
+        if facility is None or not facility.verified:
+            continue
+        latitude = float(facility.latitude)
+        longitude = float(facility.longitude)
+        if not math.isfinite(latitude) or not math.isfinite(longitude):
+            continue
+        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+            continue
+        pins.append(DonorRequestMapPinOut(
+            request_id=request.id,
+            blood_type=request.blood_type.value,
+            units=request.units,
+            urgency=request.urgency.value,
+            facility_name=facility.name,
+            area=facility.area,
+            distance_km=float(match.distance_km),
+            status=contact.status if contact is not None else match_status,
+            latitude=latitude,
+            longitude=longitude,
+        ))
+    return pins
 
 
 @app.post("/v1/donors/{donor_id}/requests/{request_id}/response", response_model=DonorResponseOut)
