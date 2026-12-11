@@ -57,6 +57,38 @@ REVOKE ALL ON FUNCTION lifelink_private.can_receive_conversation_broadcast(text)
 GRANT EXECUTE ON FUNCTION lifelink_private.can_receive_conversation_broadcast(text)
     TO authenticated;
 
+CREATE OR REPLACE FUNCTION lifelink_private.can_receive_conversation_access_event(p_topic text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $function$
+    SELECT COALESCE(
+        p_topic IS NOT NULL
+        AND left(p_topic, 20) = 'conversation-access:'
+        AND EXISTS (
+            SELECT 1
+            FROM public.conversations AS conversation
+            LEFT JOIN public.donors AS donor
+                ON donor.id = conversation.donor_id
+            WHERE conversation.id = split_part(p_topic, ':', 2)
+              AND (
+                  conversation.requester_id = (SELECT auth.uid())::text
+                  OR donor.user_id = (SELECT auth.uid())::text
+              )
+        ),
+        false
+    );
+$function$;
+
+ALTER FUNCTION lifelink_private.can_receive_conversation_access_event(text) OWNER TO postgres;
+REVOKE ALL ON FUNCTION lifelink_private.can_receive_conversation_access_event(text)
+    FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION lifelink_private.can_receive_conversation_access_event(text)
+    TO authenticated;
+
+
 CREATE OR REPLACE FUNCTION lifelink_private.broadcast_conversation_message_created()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -156,7 +188,7 @@ BEGIN
     PERFORM realtime.send(
         jsonb_build_object('conversation_id', NEW.conversation_id),
         'conversation_access_revoked',
-        'conversation:' || NEW.conversation_id,
+        'conversation-access:' || NEW.conversation_id,
         true
     );
     RETURN NEW;
@@ -181,13 +213,16 @@ FOR SELECT
 TO authenticated
 USING (
     extension = 'broadcast'
-    AND event IN (
-        'message_created',
-        'read_state_changed',
-        'typing_changed',
-        'conversation_access_revoked'
+    AND (
+        (
+            event IN ('message_created', 'read_state_changed', 'typing_changed')
+            AND lifelink_private.can_receive_conversation_broadcast(realtime.topic())
+        )
+        OR (
+            event = 'conversation_access_revoked'
+            AND lifelink_private.can_receive_conversation_access_event(realtime.topic())
+        )
     )
-    AND lifelink_private.can_receive_conversation_broadcast(realtime.topic())
 );
 
 DROP TRIGGER IF EXISTS trg_lifelink_conversation_message_broadcast ON public.messages;
