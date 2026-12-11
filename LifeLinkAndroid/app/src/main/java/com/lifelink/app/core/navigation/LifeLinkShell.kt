@@ -556,8 +556,6 @@ fun LifeLinkShell(
                                             embeddedInShell = true,
                                             initialSelectedRequestId = selectedDonorRequestId,
                                             onSelectionChanged = { selectedDonorRequestId = it },
-                                            initialSelectedRequestId = selectedDonorRequestId,
-                                            onSelectionChanged = { selectedDonorRequestId = it },
                                         )
                                     } else {
                                         DonorMapScreen(
