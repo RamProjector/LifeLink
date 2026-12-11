@@ -254,6 +254,17 @@ interface LifeLinkApi {
         @Body request: ConversationReadRequest,
     ): Response<ConversationReadResponse>
 
+    @PUT("v1/conversations/{conversationId}/typing")
+    suspend fun setConversationTyping(
+        @Path("conversationId") conversationId: String,
+        @Body request: ConversationTypingRequest,
+    ): Response<ConversationTypingResponse>
+
+    @GET("v1/conversations/{conversationId}/typing")
+    suspend fun getConversationTyping(
+        @Path("conversationId") conversationId: String,
+    ): Response<ConversationTypingResponse>
+
     @POST("v1/conversations/{conversationId}/messages")
     suspend fun sendMessage(
         @Path("conversationId") conversationId: String,
@@ -710,6 +721,8 @@ data class ConversationReadResponse(
     @SerializedName("last_read_at") val lastReadAt: String,
     @SerializedName("unread_count") val unreadCount: Int = 0,
 )
+data class ConversationTypingRequest(@SerializedName("is_typing") val isTyping: Boolean)
+data class ConversationTypingResponse(@SerializedName("other_typing") val otherTyping: Boolean)
 
 data class MessageResponse(
     @SerializedName("message_id") val messageId: String,

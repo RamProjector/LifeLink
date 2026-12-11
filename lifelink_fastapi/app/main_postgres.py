@@ -91,6 +91,8 @@ from .privacy_api import (
     ConversationOut,
     ConversationReadIn,
     ConversationReadOut,
+    ConversationTypingIn,
+    ConversationTypingOut,
     DonorMapOut,
     DonorMapVisibilityIn,
     DonorMapVisibilityOut,
@@ -3095,6 +3097,52 @@ async def list_conversation_messages(
         )
         for message in messages
     ]
+
+
+@app.put("/v1/conversations/{conversation_id}/typing", response_model=ConversationTypingOut)
+async def set_conversation_typing(
+    conversation_id: str,
+    payload: ConversationTypingIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Set or clear this participant's expiring typing lease."""
+    await enforce_rate_limit(f"conversation-typing-set:{principal.subject}", 30, 60)
+    store = SqlAlchemyPrivacyStore(session)
+    try:
+        await store.conversation_for_participant(conversation_id, principal.subject)
+        await store.set_typing_state(conversation_id, principal.subject, payload.is_typing)
+        other_typing = await store.other_participant_is_typing(conversation_id, principal.subject)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="Typing status could not be synchronized.") from None
+    return ConversationTypingOut(other_typing=other_typing)
+
+
+@app.get("/v1/conversations/{conversation_id}/typing", response_model=ConversationTypingOut)
+async def get_conversation_typing(
+    conversation_id: str,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Read only the other participant's currently active typing lease."""
+    await enforce_rate_limit(f"conversation-typing-poll:{principal.subject}", 60, 60)
+    store = SqlAlchemyPrivacyStore(session)
+    try:
+        await store.conversation_for_participant(conversation_id, principal.subject)
+        other_typing = await store.other_participant_is_typing(conversation_id, principal.subject)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="Typing status could not be loaded.") from None
+    return ConversationTypingOut(other_typing=other_typing)
 
 
 @app.put("/v1/conversations/{conversation_id}/read", response_model=ConversationReadOut)

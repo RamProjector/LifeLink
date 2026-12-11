@@ -3,6 +3,7 @@ package com.lifelink.app.data.repository
 import com.lifelink.app.data.remote.ContactShareRequest
 import com.lifelink.app.data.remote.ConversationModerationRequest
 import com.lifelink.app.data.remote.ConversationReadRequest
+import com.lifelink.app.data.remote.ConversationTypingRequest
 import com.lifelink.app.data.remote.DonorMapVisibilityRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.data.remote.MessageRequest
@@ -211,6 +212,28 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
             checkNotNull(response.body()).unreadCount
         }
     }
+
+    override suspend fun setConversationTyping(
+        conversationId: String,
+        isTyping: Boolean,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            val response = api.setConversationTyping(
+                conversationId,
+                ConversationTypingRequest(isTyping),
+            )
+            check(response.isSuccessful) { "Typing status could not be synchronized (${response.code()})." }
+        }
+    }
+
+    override suspend fun otherParticipantTyping(conversationId: String): Result<Boolean> =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                val response = api.getConversationTyping(conversationId)
+                check(response.isSuccessful) { "Typing status could not be loaded (${response.code()})." }
+                checkNotNull(response.body()).otherTyping
+            }
+        }
 
     override suspend fun sendMessage(
         conversationId: String,

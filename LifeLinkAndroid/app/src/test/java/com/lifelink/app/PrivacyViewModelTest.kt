@@ -94,6 +94,22 @@ class PrivacyViewModelTest {
         assertEquals(0, viewModel.state.value.conversations.single().unreadCount)
     }
 
+    @Test
+    fun typing_indicator_uses_server_presence_and_clears_own_lease() = runTest {
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        repository.otherTyping = true
+        viewModel.onAction(PrivacyAction.UpdateTyping("chat-old", true))
+        viewModel.onAction(PrivacyAction.RefreshTyping("chat-old"))
+        advanceUntilIdle()
+
+        assertEquals(true, viewModel.state.value.otherTyping)
+        assertEquals(listOf("chat-old" to true), repository.typingWrites)
+
+        viewModel.onAction(PrivacyAction.UpdateTyping("chat-old", false))
+        advanceUntilIdle()
+        assertEquals(listOf("chat-old" to true, "chat-old" to false), repository.typingWrites)
+    }
+
     /** Prevents an older failed conversation-list request from surfacing an error after a newer success. */
     @Test
     fun stale_conversation_list_failure_cannot_replace_newer_success() = runTest {
@@ -722,6 +738,8 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val savedWrites = mutableListOf<Pair<String, String>>()
     val sends = mutableListOf<Pair<String, String>>()
     val readWrites = mutableListOf<Pair<String, String>>()
+    val typingWrites = mutableListOf<Pair<String, Boolean>>()
+    var otherTyping = false
     var unreadCountAfterRead = 0
     val sendKeys = mutableListOf<String>()
     val shares = mutableListOf<Triple<String, String, String>>()
@@ -767,6 +785,14 @@ private class ConversationRepositoryFake : PrivacyRepository {
         readWrites += conversationId to throughMessageId
         return Result.success(unreadCountAfterRead)
     }
+
+    override suspend fun setConversationTyping(conversationId: String, isTyping: Boolean): Result<Unit> {
+        typingWrites += conversationId to isTyping
+        return Result.success(Unit)
+    }
+
+    override suspend fun otherParticipantTyping(conversationId: String): Result<Boolean> =
+        Result.success(otherTyping)
 
     /** Records the contact-share lookup and returns seeded shares or the configured failure. */
     override suspend fun contactShares(conversationId: String): Result<List<ContactShare>> {

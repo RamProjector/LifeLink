@@ -450,6 +450,25 @@ class Message(Base):
     )
 
 
+class ConversationTypingState(Base):
+    """Short-lived typing presence; expired rows are ignored and opportunistically removed."""
+
+    __tablename__ = "conversation_typing_states"
+
+    id: Mapped[str] = mapped_column(String(128), primary_key=True)
+    conversation_id: Mapped[str] = mapped_column(
+        ForeignKey("conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+    __table_args__ = (
+        UniqueConstraint("conversation_id", "user_id", name="uq_conversation_typing_states_conversation_user"),
+        Index("ix_conversation_typing_states_expires_at", "expires_at"),
+    )
+
+
 class ConversationReadState(Base):
     """Monotonic per-participant read cursor for one private conversation."""
 

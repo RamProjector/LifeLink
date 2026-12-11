@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042-043.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -95,7 +95,7 @@ SELECT
         'lifelink_user_sessions', 'lifelink_security_alerts',
         'lifelink_roles', 'lifelink_permissions',
         'lifelink_user_roles', 'lifelink_role_permissions',
-        'conversation_read_states'
+        'conversation_read_states', 'conversation_typing_states'
       )
       AND acl.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
     ), ARRAY[]::text[]) AS client_table_privileges,
@@ -129,7 +129,7 @@ SELECT
         'lifelink_admin_notification_deliveries',
         'lifelink_admin_push_worker_heartbeats',
         'lifelink_push_delivery_outcomes',
-        'conversation_read_states'
+        'conversation_read_states', 'conversation_typing_states'
       )
     ), ARRAY[]::text[]) AS service_role_push_table_privileges,
   COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
@@ -391,6 +391,22 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "service_role_table:conversation_read_states.SELECT",
         "service_role_table:conversation_read_states.INSERT",
         "service_role_table:conversation_read_states.UPDATE",
+    ),
+    "043": (
+        "table:conversation_typing_states",
+        "column:conversation_typing_states.id",
+        "column:conversation_typing_states.conversation_id",
+        "column:conversation_typing_states.user_id",
+        "column:conversation_typing_states.expires_at",
+        "column:conversation_typing_states.updated_at",
+        "index:ix_conversation_typing_states_expires_at",
+        "constraint:uq_conversation_typing_states_conversation_user",
+        "rls:conversation_typing_states",
+        "client_table_grants:zero",
+        "service_role_table:conversation_typing_states.SELECT",
+        "service_role_table:conversation_typing_states.INSERT",
+        "service_role_table:conversation_typing_states.UPDATE",
+        "service_role_table:conversation_typing_states.DELETE",
     ),
 }
 

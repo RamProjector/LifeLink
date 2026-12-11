@@ -194,6 +194,21 @@ def test_032_requires_backend_worker_heartbeat_table_grants():
     ]
 
 
+def test_043_requires_expiring_private_conversation_typing_leases():
+    report = classify(snapshot(missing={
+        "table:conversation_typing_states",
+        "rls:conversation_typing_states",
+        "service_role_table:conversation_typing_states.DELETE",
+    }))
+
+    assert report["migrations"]["043"]["status"] == "PARTIAL"
+    assert report["migrations"]["043"]["missing"] == [
+        "table:conversation_typing_states",
+        "rls:conversation_typing_states",
+        "service_role_table:conversation_typing_states.DELETE",
+    ]
+
+
 def test_042_requires_private_conversation_read_cursor_table_and_grants():
     report = classify(snapshot(missing={
         "table:conversation_read_states",

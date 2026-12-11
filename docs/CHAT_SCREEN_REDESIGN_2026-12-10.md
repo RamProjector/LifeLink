@@ -51,12 +51,14 @@ The top-level Messages inbox was also simplified into a more familiar messenger 
 - Added a participant-scoped latest-message preview to the inbox API. The server selects the newest message in one batched query for the already-authorized conversation IDs, normalizes whitespace, and caps the preview at 120 characters. It does not expose message content for conversations outside the caller's list.
 - Added a distinct no-results state and a clear-search affordance.
 - Read/unread is implemented with a private per-participant server cursor, batched inbox unread counts, recipient read receipts, and a monotonic mark-through-message endpoint. Android only advances the cursor while the conversation is resumed and the reader is at the bottom; inbox counts refresh while the inbox is resumed.
-- Typing indicators remain intentionally absent until a bounded, expiring server presence mechanism and lifecycle-safe client behavior are implemented.
+- Typing indicators use a server-side 12-second lease, refreshed every four seconds only while the conversation is resumed. The UI polls the other participant's state only while resumed; stale leases are ignored and opportunistically deleted. Set/poll endpoints are participant-scoped and rate-limited.
 - Added backend assertions for the latest preview as both participants send messages, plus an Android instrumentation test for inbox filtering and navigation.
 
 ## Read-state contract
 
 Read cursors are scoped to `(conversation_id, user_id)`, can only move forward by `(created_at, message_id)`, and are advanced only through a message that belongs to the authorized conversation. Inbox unread counts include only messages from the other participant after the cursor. A sender sees a `Read` receipt only for their own messages after the other participant's cursor passes them. Read state is not a device-local boolean and cannot be cleared by a stale client.
+
+Typing leases are scoped to `(conversation_id, user_id)` and expire after 12 seconds. Android refreshes its own lease every four seconds only while the chat is resumed, clears it when the draft is empty or the conversation is left, and polls only the other participant's active lease. No typing state is inferred from network activity or a local timer alone.
 
 ## Attachment boundary — intentionally not represented as complete
 

@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -171,6 +172,44 @@ private fun ConversationContactShareEffect(
 }
 
 @Composable
+private fun ConversationTypingEffects(
+    conversationId: String?,
+    isTypingLocally: Boolean,
+    onAction: (PrivacyAction) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId, isTypingLocally, lifecycleOwner) {
+        if (conversationId.isNullOrBlank()) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            if (!isTypingLocally) {
+                onAction(PrivacyAction.UpdateTyping(conversationId, false))
+            } else {
+                while (true) {
+                    onAction(PrivacyAction.UpdateTyping(conversationId, true))
+                    delay(4_000)
+                }
+            }
+        }
+    }
+    LaunchedEffect(conversationId, lifecycleOwner) {
+        if (conversationId.isNullOrBlank()) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                onAction(PrivacyAction.RefreshTyping(conversationId))
+                delay(3_000)
+            }
+        }
+    }
+    DisposableEffect(conversationId) {
+        onDispose {
+            conversationId?.takeIf { it.isNotBlank() }?.let {
+                onAction(PrivacyAction.UpdateTyping(it, false))
+            }
+        }
+    }
+}
+
+@Composable
 private fun ConversationReadCursorEffect(
     conversationId: String?,
     latestMessageId: String?,
@@ -242,6 +281,7 @@ fun ConversationScreen(
     onBack: () -> Unit,
 ) {
     var draft by remember { mutableStateOf("") }
+    var isTypingLocally by remember { mutableStateOf(false) }
     var draftRevision by remember { mutableStateOf(0) }
     var submittedDraftRevision by remember { mutableStateOf<Int?>(null) }
     ConversationOpenEffect(
@@ -249,6 +289,7 @@ fun ConversationScreen(
         donorId = donorId,
         onReset = {
             draft = ""
+            isTypingLocally = false
             draftRevision += 1
             submittedDraftRevision = null
         },
@@ -295,6 +336,16 @@ fun ConversationScreen(
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.conversationId, state.messages, state.outboxMessages, listState)
     ConversationReadCursorEffect(state.conversationId, state.messages.lastOrNull()?.messageId, listState, onAction)
+    LaunchedEffect(draftRevision, state.conversationId) {
+        if (draft.isBlank()) {
+            isTypingLocally = false
+        } else {
+            isTypingLocally = true
+            delay(5_000)
+            isTypingLocally = false
+        }
+    }
+    ConversationTypingEffects(state.conversationId, isTypingLocally, onAction)
 
     Surface(
         modifier = Modifier.fillMaxSize().testTag("conversation-screen-surface"),
@@ -374,6 +425,15 @@ fun ConversationScreen(
                         onAction = onAction,
                     ),
                 )
+                if (state.otherTyping) {
+                    Text(
+                        "Typing…",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                    )
+                }
 
                 if (state.conversationId == null && !state.chatLoading) {
                     Button(
@@ -407,6 +467,7 @@ fun ConversationScreen(
                         onSend = {
                             if (chatReady) {
                                 submittedDraftRevision = draftRevision
+                                isTypingLocally = false
                                 onAction(PrivacyAction.SendMessage(draft))
                             }
                         },

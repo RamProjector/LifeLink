@@ -53,6 +53,7 @@ data class PrivacyUiState(
     val conversationRefreshError: String? = null,
     val messages: List<ChatMessage> = emptyList(),
     val outboxMessages: List<ChatOutboxEntity> = emptyList(),
+    val otherTyping: Boolean = false,
     val savedMessages: List<ChatMessage> = emptyList(),
     val contactShares: List<ContactShare> = emptyList(),
     val chatLoading: Boolean = false,
@@ -88,6 +89,10 @@ sealed interface PrivacyAction {
     data object RefreshConversation : PrivacyAction
 
     data class MarkConversationRead(val throughMessageId: String) : PrivacyAction
+
+    data class UpdateTyping(val conversationId: String, val isTyping: Boolean) : PrivacyAction
+
+    data class RefreshTyping(val conversationId: String) : PrivacyAction
 
     data object LoadConversations : PrivacyAction
 
@@ -132,6 +137,9 @@ class PrivacyViewModel(
     private val pendingReadCursors = mutableMapOf<String, String>()
     private val readCursorJobs = mutableMapOf<String, Job>()
     private val lastReadCursorByConversation = mutableMapOf<String, String>()
+    private val typingUpdateJobs = mutableMapOf<String, Job>()
+    private val pendingTypingStates = mutableMapOf<String, Boolean>()
+    private val typingPollJobs = mutableMapOf<String, Job>()
     private var conversationsGeneration = 0
     private var mapLoadGeneration = 0
     private var visibilityLoadGeneration = 0
@@ -152,6 +160,8 @@ class PrivacyViewModel(
             is PrivacyAction.OpenConversation,
             PrivacyAction.RefreshConversation,
             is PrivacyAction.MarkConversationRead,
+            is PrivacyAction.UpdateTyping,
+            is PrivacyAction.RefreshTyping,
             PrivacyAction.LoadConversations,
             is PrivacyAction.SendMessage,
             is PrivacyAction.RetryQueuedMessage,
@@ -168,6 +178,8 @@ class PrivacyViewModel(
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
             is PrivacyAction.MarkConversationRead -> markConversationRead(action.throughMessageId)
+            is PrivacyAction.UpdateTyping -> updateTyping(action.conversationId, action.isTyping)
+            is PrivacyAction.RefreshTyping -> refreshTyping(action.conversationId)
             PrivacyAction.LoadConversations -> loadConversations()
             is PrivacyAction.SendMessage -> sendMessage(action.body)
             is PrivacyAction.RetryQueuedMessage -> retryQueuedMessage(action.localId)
@@ -457,6 +469,7 @@ class PrivacyViewModel(
                     participantName = null,
                     messages = emptyList(),
                     outboxMessages = emptyList(),
+                    otherTyping = false,
                     savedMessages = emptyList(),
                     contactShares = emptyList(),
                     conversationRefreshError = null,
@@ -488,6 +501,35 @@ class PrivacyViewModel(
                             message = userFacingError(error, "The conversation could not be opened."),
                         )
                 }
+        }
+    }
+
+    private fun updateTyping(conversationId: String, isTyping: Boolean) {
+        if (conversationId.isBlank()) return
+        pendingTypingStates[conversationId] = isTyping
+        if (typingUpdateJobs[conversationId]?.isActive == true) return
+        val job = viewModelScope.launch {
+            while (true) {
+                val nextState = pendingTypingStates.remove(conversationId) ?: break
+                repository.setConversationTyping(conversationId, nextState)
+            }
+        }
+        typingUpdateJobs[conversationId] = job
+        job.invokeOnCompletion {
+            if (pendingTypingStates.containsKey(conversationId)) {
+                updateTyping(conversationId, pendingTypingStates[conversationId] == true)
+            }
+        }
+    }
+
+    private fun refreshTyping(conversationId: String) {
+        if (conversationId.isBlank() || typingPollJobs[conversationId]?.isActive == true) return
+        typingPollJobs[conversationId] = viewModelScope.launch {
+            val result = repository.otherParticipantTyping(conversationId)
+            if (_state.value.conversationId != conversationId) return@launch
+            _state.value = _state.value.copy(
+                otherTyping = result.getOrNull() ?: false,
+            )
         }
     }
 

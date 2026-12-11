@@ -1125,6 +1125,43 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         )
         assert key_conflict.status_code == 400, key_conflict.text
 
+        # Typing is a participant-only, expiring server lease rather than a
+        # client-side guess. The other participant sees it until it is cleared
+        # or its lease expires.
+        requester_typing = await client.put(
+            f"/v1/conversations/{conversation_id}/typing",
+            json={"is_typing": True},
+        )
+        assert requester_typing.status_code == 200, requester_typing.text
+        current["id"] = donor
+        donor_typing = await client.get(f"/v1/conversations/{conversation_id}/typing")
+        assert donor_typing.status_code == 200, donor_typing.text
+        assert donor_typing.json()["other_typing"] is True
+        current["id"] = requester
+        typing_cleared = await client.put(
+            f"/v1/conversations/{conversation_id}/typing",
+            json={"is_typing": False},
+        )
+        assert typing_cleared.status_code == 200, typing_cleared.text
+        current["id"] = donor
+        donor_typing = await client.get(f"/v1/conversations/{conversation_id}/typing")
+        assert donor_typing.status_code == 200, donor_typing.text
+        assert donor_typing.json()["other_typing"] is False
+
+        current["id"] = requester
+        await client.put(
+            f"/v1/conversations/{conversation_id}/typing",
+            json={"is_typing": True},
+        )
+        await run_sql(
+            "UPDATE conversation_typing_states SET expires_at = now() - interval '1 second' "
+            f"WHERE conversation_id = '{conversation_id}'"
+        )
+        current["id"] = donor
+        expired_typing = await client.get(f"/v1/conversations/{conversation_id}/typing")
+        assert expired_typing.status_code == 200, expired_typing.text
+        assert expired_typing.json()["other_typing"] is False
+
         # The donor can read and reply.
         current["id"] = donor
         donor_conversations = await client.get("/v1/conversations")
@@ -1157,6 +1194,15 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
                 f"/v1/conversations/{conversation_id}/read",
                 json={"through_message_id": sent.json()["message_id"]},
             )
+        ).status_code == 403
+        assert (
+            await client.put(
+                f"/v1/conversations/{conversation_id}/typing",
+                json={"is_typing": True},
+            )
+        ).status_code == 403
+        assert (
+            await client.get(f"/v1/conversations/{conversation_id}/typing")
         ).status_code == 403
 
         # The requester sees both messages and the donor's read receipt for

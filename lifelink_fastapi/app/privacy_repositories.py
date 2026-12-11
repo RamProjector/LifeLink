@@ -11,7 +11,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
-from sqlalchemy import and_, exists, func, or_, select, update
+from sqlalchemy import and_, delete, exists, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -21,6 +21,8 @@ from .db_models import (
     Conversation,
     ConversationBlock,
     ConversationReadState,
+    ConversationTypingState,
+    ConversationTypingState,
     DonorLocationShare,
     LifeLinkProfile,
     Message,
@@ -767,6 +769,80 @@ class SqlAlchemyPrivacyStore:
             for message in messages
             if message.sender_id == viewer_id and (_as_utc(message.created_at), message.id) <= cursor
         }
+
+    async def set_typing_state(
+        self,
+        conversation_id: str,
+        user_id: str,
+        is_typing: bool,
+    ) -> None:
+        """Refresh or clear this participant's short-lived typing lease."""
+        now = datetime.now(UTC)
+        await self.session.execute(
+            delete(ConversationTypingState).where(ConversationTypingState.expires_at <= now)
+        )
+        state = await self.session.scalar(
+            select(ConversationTypingState).where(
+                ConversationTypingState.conversation_id == conversation_id,
+                ConversationTypingState.user_id == user_id,
+            )
+        )
+        if is_typing:
+            if state is None:
+                self.session.add(
+                    ConversationTypingState(
+                        id=f"typing_{uuid4().hex}",
+                        conversation_id=conversation_id,
+                        user_id=user_id,
+                        expires_at=now + timedelta(seconds=12),
+                        updated_at=now,
+                    )
+                )
+            else:
+                state.expires_at = now + timedelta(seconds=12)
+                state.updated_at = now
+        elif state is not None:
+            await self.session.delete(state)
+        try:
+            await self.session.commit()
+        except IntegrityError:
+            # Two devices can create the first lease concurrently. Re-read the
+            # winner and refresh its expiry instead of surfacing a duplicate row.
+            await self.session.rollback()
+            if not is_typing:
+                raise
+            state = await self.session.scalar(
+                select(ConversationTypingState).where(
+                    ConversationTypingState.conversation_id == conversation_id,
+                    ConversationTypingState.user_id == user_id,
+                )
+            )
+            if state is None:
+                raise
+            state.expires_at = now + timedelta(seconds=12)
+            state.updated_at = now
+            await self.session.commit()
+
+    async def other_participant_is_typing(self, conversation_id: str, user_id: str) -> bool:
+        """Return only whether the other participant has a non-expired typing lease."""
+        now = datetime.now(UTC)
+        await self.session.execute(
+            delete(ConversationTypingState).where(
+                ConversationTypingState.conversation_id == conversation_id,
+                ConversationTypingState.expires_at <= now,
+            )
+        )
+        active = await self.session.scalar(
+            select(ConversationTypingState.id)
+            .where(
+                ConversationTypingState.conversation_id == conversation_id,
+                ConversationTypingState.user_id != user_id,
+                ConversationTypingState.expires_at > now,
+            )
+            .limit(1)
+        )
+        await self.session.commit()
+        return active is not None
 
     async def mark_conversation_read(
         self,

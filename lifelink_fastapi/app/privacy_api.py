@@ -127,6 +127,14 @@ class ConversationReadOut(BaseModel):
     unread_count: int = 0
 
 
+class ConversationTypingIn(BaseModel):
+    is_typing: bool
+
+
+class ConversationTypingOut(BaseModel):
+    other_typing: bool
+
+
 class SavedMessageOut(BaseModel):
     message_id: str
     conversation_id: str

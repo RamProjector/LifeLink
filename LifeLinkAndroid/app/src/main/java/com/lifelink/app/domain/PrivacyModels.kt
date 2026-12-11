@@ -103,6 +103,10 @@ interface PrivacyRepository {
 
     suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> = Result.success(0)
 
+    suspend fun setConversationTyping(conversationId: String, isTyping: Boolean): Result<Unit> = Result.success(Unit)
+
+    suspend fun otherParticipantTyping(conversationId: String): Result<Boolean> = Result.success(false)
+
     suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): Result<ChatMessage>
 
     suspend fun savedMessages(conversationId: String): Result<List<ChatMessage>>
