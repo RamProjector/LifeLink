@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -53,8 +55,8 @@ fun DonorRequestMapScreen(
         onAction(DonorAction.LoadRequestMap)
     }
     val selectedPin = state.requestMapPins.firstOrNull { it.requestId == selectedRequestId }
-    val centerLatitude = state.profile.latitude ?: state.requestMapPins.firstOrNull()?.latitude
-    val centerLongitude = state.profile.longitude ?: state.requestMapPins.firstOrNull()?.longitude
+    val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: state.requestMapPins.firstOrNull()?.latitude
+    val centerLongitude = selectedPin?.longitude ?: state.profile.longitude ?: state.requestMapPins.firstOrNull()?.longitude
 
     Column(
         modifier = Modifier.fillMaxSize().testTag("donor-request-map-screen"),
@@ -123,6 +125,22 @@ fun DonorRequestMapScreen(
                     Text(error, color = MaterialTheme.colorScheme.onErrorContainer)
                     OutlinedButton(onClick = { onAction(DonorAction.LoadRequestMap) }) {
                         Text("Retry")
+                    }
+                }
+            }
+        }
+
+        if (state.requestMapPins.isNotEmpty()) {
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.requestMapPins, key = { it.requestId }) { pin ->
+                    OutlinedButton(
+                        onClick = { selectedRequestId = pin.requestId },
+                        modifier = Modifier.testTag("donor-request-map-list-${pin.requestId}"),
+                    ) {
+                        Text("${pin.bloodType} · ${pin.facilityName}")
                     }
                 }
             }
