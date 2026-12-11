@@ -78,6 +78,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -104,6 +105,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.lifelink.app.R
 import com.lifelink.app.core.auth.RoleSwitcher
 import com.lifelink.app.core.auth.UserRole
@@ -1959,6 +1964,20 @@ private fun HelpFaqContent() {
 @Composable
 private fun NotificationSettingsContent() {
     val context = LocalContext.current
+    val notificationManager = remember(context) { NotificationManagerCompat.from(context) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var notificationsEnabled by remember(notificationManager) {
+        mutableStateOf(notificationManager.areNotificationsEnabled())
+    }
+    DisposableEffect(lifecycleOwner, notificationManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsEnabled = notificationManager.areNotificationsEnabled()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1970,10 +1989,20 @@ private fun NotificationSettingsContent() {
             modifier = Modifier.semantics { heading() },
         )
         ListItem(
-            headlineContent = { Text("Device permission") },
+            headlineContent = { Text("Device notifications") },
+            overlineContent = {
+                Text(
+                    if (notificationsEnabled) "Allowed" else "Blocked",
+                    color = if (notificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                )
+            },
             supportingContent = {
                 Text(
-                    "Control notifications and notification channels in Android settings.",
+                    if (notificationsEnabled) {
+                        "Notifications are allowed. Individual channels can still be muted in Android settings."
+                    } else {
+                        "Notifications are blocked for LifeLink. Enable them in Android settings to receive alerts."
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
@@ -2414,7 +2443,7 @@ private fun AccountEmailChangeControls(
     accountEmail: String,
     onRequestEmailChange: (String, (String) -> Unit) -> Unit,
 ) {
-    var emailDraft by rememberSaveable(accountEmail) { mutableStateOf(accountEmail) }
+    var emailDraft by rememberSaveable(accountEmail) { mutableStateOf("") }
     var emailChangeSaving by remember { mutableStateOf(false) }
     var emailChangeMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val normalizedEmail = emailDraft.trim()
@@ -2423,6 +2452,13 @@ private fun AccountEmailChangeControls(
 
     HorizontalDivider()
     Text("Account email", fontWeight = FontWeight.SemiBold)
+    ListItem(
+        headlineContent = { Text("Current email") },
+        supportingContent = {
+            Text(accountEmail.ifBlank { "Not available" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        colors = androidx.compose.material3.ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+    )
     OutlinedTextField(
         value = emailDraft,
         onValueChange = {
@@ -2455,7 +2491,7 @@ private fun AccountEmailChangeControls(
         enabled = !emailChangeSaving &&
             emailLooksValid &&
             normalizedEmail.lowercase() != accountEmail.trim().lowercase(),
-        modifier = Modifier.fillMaxWidth().testTag("request-email-change"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("request-email-change"),
     ) { Text(if (emailChangeSaving) "Sending confirmation…" else "Change email") }
     Text(
         "Your current email stays active until you confirm the link sent to the new address.",
