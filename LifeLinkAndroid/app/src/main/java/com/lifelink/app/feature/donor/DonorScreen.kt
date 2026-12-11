@@ -99,7 +99,7 @@ import kotlinx.coroutines.launch
  * [onOpenConversation] receives the request ID and donor ID when the donor messages
  * a requester from an accepted or arrived request.
  */
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DonorScreen(
