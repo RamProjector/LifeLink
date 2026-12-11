@@ -6,6 +6,7 @@ import com.lifelink.app.core.auth.AuthSession
 import com.lifelink.app.domain.ConversationRealtimeEvent
 import com.lifelink.app.domain.ConversationRealtimeSource
 import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.logging.LogLevel
 import io.github.jan.supabase.realtime.Realtime
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.broadcastFlow
@@ -41,8 +42,9 @@ internal class SupabaseConversationRealtimeDataSource(
         BuildConfig.SUPABASE_URL,
         BuildConfig.SUPABASE_PUBLISHABLE_KEY,
     ) {
+        accessToken = { session.value?.accessToken }
+        defaultLogLevel = LogLevel.ERROR
         install(Realtime) {
-            accessToken = { session.value?.accessToken }
             disconnectOnSessionLoss = false
             disconnectOnNoSubscriptions = true
             heartbeatInterval = 15.seconds
