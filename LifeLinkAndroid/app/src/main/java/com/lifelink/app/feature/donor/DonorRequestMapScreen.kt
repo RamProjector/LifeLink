@@ -68,10 +68,14 @@ fun DonorRequestMapScreen(
         selectedRequestId = initialSelectedRequestId
     }
     LaunchedEffect(requestPins, state.requestMapLoading, state.requestMapLoaded, selectedRequestId) {
-        if (state.requestMapLoaded && !state.requestMapLoading && selectedRequestId != null &&
-            requestPins.none { it.requestId == selectedRequestId }
-        ) {
-            selectRequest(null)
+        if (state.requestMapLoaded) {
+            if (!state.requestMapLoading) {
+                selectedRequestId?.let { selectedId ->
+                    if (requestPins.none { it.requestId == selectedId }) {
+                        selectRequest(null)
+                    }
+                }
+            }
         }
     }
     val selectedPin = requestPins.firstOrNull { it.requestId == selectedRequestId }
