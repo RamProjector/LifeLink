@@ -144,11 +144,11 @@ class DonorViewModel(
             _state.value = _state.value.copy(requestMapLoading = true, requestMapError = null)
             repository.getRequestMapPins()
                 .onSuccess { pins ->
-                    val eligibleIds = _state.value.requests
-                        .filter { it.response != DonorResponse.DECLINED }
-                        .mapTo(mutableSetOf()) { it.requestId }
+                    // The server's request-map endpoint is the authorization source.
+                    // Do not discard valid pins because the local inbox Flow is still
+                    // catching up after login or a refresh.
                     _state.value = _state.value.copy(
-                        requestMapPins = pins.filter { it.requestId in eligibleIds },
+                        requestMapPins = pins,
                         requestMapLoading = false,
                         requestMapError = null,
                     )
@@ -295,6 +295,11 @@ class DonorViewModel(
                 .onSuccess {
                     _state.value = _state.value.copy(
                         saving = false,
+                        requestMapPins = if (response == DonorResponse.DECLINED) {
+                            _state.value.requestMapPins.filterNot { it.requestId == requestId }
+                        } else {
+                            _state.value.requestMapPins
+                        },
                         message = "Response sent.",
                         messageLevel = LifeLinkFeedbackLevel.Success,
                     )
