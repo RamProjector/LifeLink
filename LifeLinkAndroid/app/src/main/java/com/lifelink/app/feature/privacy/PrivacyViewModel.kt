@@ -17,10 +17,16 @@ import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+private const val MAX_REQUESTER_MAP_DONORS = 10
+private const val MIN_VALID_LATITUDE = -90.0
+private const val MAX_VALID_LATITUDE = 90.0
+private const val MIN_VALID_LONGITUDE = -180.0
+private const val MAX_VALID_LONGITUDE = 180.0
+
 data class PrivacyUiState(
     val map: DonorMap? = null,
     val mapLoading: Boolean = false,
@@ -99,6 +105,7 @@ sealed interface PrivacyAction {
  * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
  * re-asks the server, which re-checks the live share.
  */
+@Suppress("TooManyFunctions")
 class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() {
     private val _state = MutableStateFlow(PrivacyUiState())
     val state: StateFlow<PrivacyUiState> = _state.asStateFlow()
@@ -308,28 +315,13 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         )
         viewModelScope.launch {
             val reads = coroutineScope {
-                donors.distinctBy { it.donorId }.take(10).map { donor ->
+                donors.distinctBy { it.donorId }.take(MAX_REQUESTER_MAP_DONORS).map { donor ->
                     async { donor to repository.matchedDonorLocation(requestId, donor.donorId) }
                 }.awaitAll()
             }
             if (generation != matchedDonorPinsGeneration) return@launch
             val pins = reads.mapNotNull { (donor, result) ->
-                val location = result.getOrNull() ?: return@mapNotNull null
-                val latitude = location.latitude ?: return@mapNotNull null
-                val longitude = location.longitude ?: return@mapNotNull null
-                if (!location.shared || location.requestId != requestId ||
-                    location.donorId != donor.donorId ||
-                    !latitude.isFinite() || !longitude.isFinite() ||
-                    latitude !in -90.0..90.0 || longitude !in -180.0..180.0
-                ) return@mapNotNull null
-                MatchedDonorMapPin(
-                    donorId = donor.donorId,
-                    displayName = donor.displayName,
-                    bloodType = donor.bloodType,
-                    distanceKm = donor.distanceKm,
-                    latitude = latitude,
-                    longitude = longitude,
-                )
+                result.getOrNull()?.toMatchedDonorMapPin(donor, requestId)
             }
             val failures = reads.count { it.second.isFailure }
             _state.value = _state.value.copy(
@@ -628,3 +620,23 @@ class PrivacyViewModelFactory(private val repository: PrivacyRepository) : ViewM
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
         PrivacyViewModel(repository) as T
 }
+
+private fun MatchedDonorLocation.toMatchedDonorMapPin(
+    donor: DiscoveredDonor,
+    expectedRequestId: String,
+): MatchedDonorMapPin? {
+    if (!shared || requestId != expectedRequestId || donorId != donor.donorId) return null
+    val latitude = latitude ?: return null
+    val longitude = longitude ?: return null
+    if (!latitude.isFinite() || latitude !in MIN_VALID_LATITUDE..MAX_VALID_LATITUDE) return null
+    if (!longitude.isFinite() || longitude !in MIN_VALID_LONGITUDE..MAX_VALID_LONGITUDE) return null
+    return MatchedDonorMapPin(
+        donorId = donor.donorId,
+        displayName = donor.displayName,
+        bloodType = donor.bloodType,
+        distanceKm = donor.distanceKm,
+        latitude = latitude,
+        longitude = longitude,
+    )
+}
+
