@@ -2251,13 +2251,15 @@ private fun ProfileContent(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primaryContainer),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         ) {
             Row(
                 Modifier.padding(18.dp),
@@ -2267,13 +2269,13 @@ private fun ProfileContent(
                 Surface(
                     modifier = Modifier.size(48.dp),
                     shape = androidx.compose.foundation.shape.CircleShape,
-                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.primary,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             Icons.Default.Person,
                             contentDescription = null,
-                            tint = androidx.compose.material3.MaterialTheme.colorScheme.onPrimary,
+                            tint = MaterialTheme.colorScheme.onPrimary,
                         )
                     }
                 }
@@ -2282,99 +2284,102 @@ private fun ProfileContent(
                         accountDisplayName.ifBlank {
                             accountEmail.ifBlank { "LifeLink account" }
                         },
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                     )
                     if (accountDisplayName.isNotBlank() && accountEmail.isNotBlank()) {
                         Text(
                             accountEmail,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     Text(
                         if (role == UserRole.DONOR) "Donor account" else "Requester account",
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
-        }
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    if (role == UserRole.REQUESTER) "Requester details" else "Profile details",
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { if (it.length <= 160) displayName = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Display name") },
-                    singleLine = true,
-                )
-                Button(
-                    onClick = { onSaveProfile(displayName.trim()) },
-                    enabled = !profileSaving && displayName.trim().length >= 2,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                ) { Text(if (profileSaving) "Saving…" else "Save profile") }
-                profileMessage?.let {
-                    Text(
-                        it,
+                        style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
             }
         }
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-        ) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                if (role == UserRole.REQUESTER) "Requester details" else "Profile details",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            OutlinedTextField(
+                value = displayName,
+                onValueChange = { if (it.length <= 160) displayName = it },
+                modifier = Modifier.fillMaxWidth().testTag("account-display-name"),
+                label = { Text("Display name") },
+                singleLine = true,
+            )
+            Button(
+                onClick = { onSaveProfile(displayName.trim()) },
+                enabled = !profileSaving && displayName.trim().length >= 2,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) { Text(if (profileSaving) "Saving…" else "Save profile") }
+            profileMessage?.let {
                 Text(
-                    "Sign-in & security",
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                AccountSecurityControls(
-                    accountEmail = accountEmail,
-                    onRequestEmailChange = onRequestEmailChange,
-                    onChangePassword = onChangePassword,
+                    it,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
             }
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                "Sign-in & security",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            AccountSecurityControls(
+                accountEmail = accountEmail,
+                onRequestEmailChange = onRequestEmailChange,
+                onChangePassword = onChangePassword,
+            )
+        }
+
         if (RoleSwitcher.shouldShowDonorCapabilityPrompt(role, donorProfileExists, donorProfileResolved)) {
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                ),
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Donor capability", fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            ListItem(
+                headlineContent = { Text("Donor capability") },
+                supportingContent = {
                     Text(
-                        "You can request blood and offer to donate to other people. " +
-                            "Your own requests will never appear as donor opportunities.",
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                        "Offer to donate as well as request blood. Your own requests are never shown as donor opportunities.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    // Separate donor-profile flow: opt in to donating after account creation.
-                    Button(
+                },
+                trailingContent = {
+                    TextButton(
                         onClick = onBecomeDonor,
-                        modifier = Modifier.fillMaxWidth().testTag("open-become-donor"),
-                    ) { Text("Become a donor") }
-                }
-            }
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("open-become-donor"),
+                    ) { Text("Enable") }
+                },
+                colors = androidx.compose.material3.ListItemDefaults.colors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            )
         }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         OutlinedButton(
             onClick = onSwitchRole,
-            modifier = Modifier.fillMaxWidth().testTag("profile-role-switcher"),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("profile-role-switcher"),
         ) {
             Text(if (role == UserRole.DONOR) "Switch to requester mode" else "Switch to donor mode")
         }
-        androidx.compose.material3.OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) { Text("Sign out") }
+        TextButton(
+            onClick = onSignOut,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) { Text("Sign out", color = MaterialTheme.colorScheme.error) }
     }
 }
 
