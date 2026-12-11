@@ -559,7 +559,7 @@ fun LifeLinkShell(
                                         DonorMapScreen(
                                             state = privacyState,
                                             onAction = onPrivacyAction,
-                                            onBack = { tab = ShellTab.HOME },
+                                            onBack = null,
                                             eligibleDonors = state.discoveredDonors,
                                             onRequestChat = state.activeRequest?.requestId?.let { requestId ->
                                                 { donor -> openConversation(requestId, donor.donorId) }
@@ -567,10 +567,6 @@ fun LifeLinkShell(
                                             centerLatitude = state.draft.requesterLatitude,
                                             centerLongitude = state.draft.requesterLongitude,
                                             requestId = state.activeRequest?.requestId,
-                                            showCloseButton = false,
-                                            embeddedInShell = true,
-                                            onOpenNotifications = { showNotifications = true },
-                                            onOpenProfile = { tab = ShellTab.SETTINGS },
                                         )
                                     }
                                 ShellTab.UPDATES ->
