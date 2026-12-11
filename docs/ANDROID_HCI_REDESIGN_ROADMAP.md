@@ -239,26 +239,38 @@ This addendum records a source-level review of the current Android map implement
 - **Not verified in this review:** physical-device behavior, TalkBack / Switch Access, live production database policies, deployed API configuration, legal sufficiency of the privacy notice, and CI for the latest PR head.
 
 
-## Privacy-first map policy (supersedes earlier donor-area discovery guidance)
+## Role-specific GPS map policy — authoritative
 
-This policy is authoritative for all current map work. Any older section in this roadmap or another implementation prompt that asks for anonymous approximate donor pins, donor-area markers, donor density, or a donor-discovery overlay is obsolete.
+This policy supersedes all earlier map text that forbids requester donor pins or asks for approximate donor-area discovery. It is the current source of truth.
 
-### Requester map
-- Never render donor coordinates, approximate donor-area pins, donor density, heatmaps, clusters, or donor location lists.
-- Never convert a donor profile's stored latitude/longitude into a requester-visible marker.
-- The requester may see their own submitted request location and request-related map context, subject to the request's current state and their authorization.
-- Donor review is a separate request-scoped information flow. It must not silently add donor coordinates to the map. Any location-sharing feature must remain explicitly authorized, consent-based, and separate from donor discovery.
+### Requester map: individual donor pins only
 
-### Donor map
-- Render request destinations only, and only for requests currently present in that donor's eligible inbox.
-- Each pin must be keyed by the stable request ID and show information from that exact request when selected.
-- Request coordinates must come from the authorized request-location endpoint; never infer them from a facility name, area label, donor profile, or approximate donor location.
-- Do not eagerly fetch all exact request coordinates. Resolve a location only through the approved request-selection flow, and show a request in a list/preview when its coordinates are not yet available.
-- Remove pins and selected location state immediately when a request becomes ineligible, is declined/withdrawn/cancelled, or disappears from the authoritative inbox.
-- The map drawer contains request summaries only; it must not become a donor directory.
+- Show one separate, independently selectable pin per eligible donor whose exact location is currently shared for the requester's active request.
+- Load each location only through the existing request-scoped matched-donor location endpoint. Render a pin only when the response confirms `shared=true`, the request and donor IDs match, and coordinates are finite and in range.
+- Never use donor profile coordinates or the legacy public `/v1/donor-map` approximate-area feed as a pin source.
+- Do not cluster, compact, merge, aggregate, or replace individual donor pins with area markers, heatmaps, density bands, or donor lists in a map drawer.
+- Tapping each pin opens the same shared donor-review screen used by the existing donor-review flow. Keep the map mounted behind the review so its camera remains intact on Back.
+- If no location share is active, show no donor pins. Keep donor review available from the normal request workflow; do not add a donor directory to the map.
+- Revalidate request-scoped shares while the map is visible. Clear old pins when the active request changes, a share is revoked, an eligible donor disappears, or an authorization read fails. The current Android client uses periodic refresh; realtime revocation delivery is not yet verified.
 
-### Removal and migration
-- Remove requester-facing UI use of `DonorMapArea` and `MapLibrePrivacySafeDonorMap` marker rendering.
-- Do not claim that omitting donor IDs or rounding coordinates makes per-donor map records anonymous.
-- Keep legacy endpoint/schema deletion separate from UI removal. Before deleting backend contracts or database objects, search all clients, tests, jobs, and deployed consumers; prefer a staged deprecation and do not perform destructive production changes without approval.
-- Add regression tests asserting that requester maps render zero donor-location markers and that donor maps can render only eligible request pins.
+### Donor map: eligible request destinations only
+
+- The donor role has a distinct map destination and dataset. Render one separate pin per eligible active request in the signed-in donor's inbox.
+- The map endpoint returns only verified facility coordinates for that donor's eligible inbox requests. It does not return the requester's private GPS coordinates. Requests without a verified facility destination remain visible in Available Requests but are not mapped.
+- Keep request pins keyed by stable request ID. Do not infer coordinates from a facility name, area label, donor profile, or legacy donor-area result.
+- Map selection, the compact request list, and the preview stay synchronized. Selecting a pin opens the exact corresponding Available Requests card; preserve the selected request when returning to the map.
+- The existing exact request-location endpoint remains a separate, lazy, user-initiated action on the request detail. Do not batch-fetch exact requester GPS coordinates to draw the map.
+- The map list contains request summaries only, never a donor directory.
+
+### Legacy contracts and migration
+
+- The legacy `DonorMapArea` client model and `/v1/donor-map` endpoint are not used by the requester map. Keep backend contract/schema removal separate until every client and deployed consumer is traced.
+- Do not claim per-donor markers are anonymous. Requester pins are identity-bearing and are permitted only inside the active request's live location-share boundary.
+- Do not perform destructive production schema changes without explicit approval.
+
+### Required regression coverage
+
+- Requester: one marker per authorized donor; no marker for an unshared, stale, mismatched, or revoked location; marker opens the shared donor review; no approximate area markers or clustering.
+- Donor: one marker per eligible request with verified facility coordinates; two requests at the same facility remain two separate request pins; ineligible, declined, withdrawn, expired, or unverified-facility requests are omitted.
+- Navigation: donor review returns to the mounted map; donor request selection restores the selected request when returning from Available Requests.
+- Verify debug/release builds, unit tests, backend authorization tests, and UI APK compilation. Live-device and deployed-service behavior must be reported separately.
