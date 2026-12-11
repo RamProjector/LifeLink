@@ -29,6 +29,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 private const val MAX_REQUESTER_MAP_DONORS = 100
+private val REUSABLE_OUTBOX_STATUSES = setOf(
+    ChatOutboxStatus.QUEUED,
+    ChatOutboxStatus.SENDING,
+    ChatOutboxStatus.ACKNOWLEDGED,
+    ChatOutboxStatus.FAILED,
+)
 private const val MIN_VALID_LATITUDE = -90.0
 private const val MAX_VALID_LATITUDE = 90.0
 private const val MIN_VALID_LONGITUDE = -180.0
@@ -540,7 +546,7 @@ class PrivacyViewModel(
         }
     }
 
-    @Suppress("LoopWithTooManyJumpStatements")
+    @Suppress("LoopWithTooManyJumpStatements", "CyclomaticComplexMethod")
     private fun markConversationRead(throughMessageId: String) {
         val conversationId = _state.value.conversationId ?: return
         if (throughMessageId.isBlank()) return
