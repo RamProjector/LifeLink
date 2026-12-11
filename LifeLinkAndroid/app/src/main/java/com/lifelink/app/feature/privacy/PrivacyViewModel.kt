@@ -33,6 +33,7 @@ data class PrivacyUiState(
     val visibilitySaveError: String? = null,
     val matchedLocation: MatchedDonorLocation? = null,
     val matchedDonorPins: List<MatchedDonorMapPin> = emptyList(),
+    val matchedDonorPinsRequestId: String? = null,
     val matchedDonorPinsLoading: Boolean = false,
     val matchedDonorPinsError: String? = null,
     val locationLoading: Boolean = false,
@@ -276,6 +277,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         matchedDonorPinsGeneration++
         _state.value = _state.value.copy(
             matchedDonorPins = emptyList(),
+            matchedDonorPinsRequestId = null,
             matchedDonorPinsLoading = false,
             matchedDonorPinsError = null,
         )
@@ -291,8 +293,15 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             )
             return
         }
+        val eligibleDonorIds = donors.mapTo(mutableSetOf()) { it.donorId }
+        val sameRequest = _state.value.matchedDonorPinsRequestId == requestId
         _state.value = _state.value.copy(
-            matchedDonorPins = emptyList(),
+            matchedDonorPins = if (sameRequest) {
+                _state.value.matchedDonorPins.filter { it.donorId in eligibleDonorIds }
+            } else {
+                emptyList()
+            },
+            matchedDonorPinsRequestId = requestId,
             matchedDonorPinsLoading = true,
             matchedDonorPinsError = null,
         )
@@ -324,6 +333,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             val failures = reads.count { it.second.isFailure }
             _state.value = _state.value.copy(
                 matchedDonorPins = pins,
+                matchedDonorPinsRequestId = requestId,
                 matchedDonorPinsLoading = false,
                 matchedDonorPinsError = if (failures > 0 && pins.isEmpty()) {
                     "Donor locations could not be verified. Refresh to try again."
