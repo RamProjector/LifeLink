@@ -142,11 +142,20 @@ class ChatAttachmentRepositoryImpl(
                 cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
             }
             throw cancelled
+        } catch (failure: IOException) {
+            withContext(NonCancellable) {
+                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            }
+            throw failure
         }
         if (!response.isSuccessful) {
+            val statusCode = response.code()
             response.errorBody()?.close()
+            withContext(NonCancellable) {
+                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+            }
             throw IOException(
-                "The image could not be uploaded to private storage (HTTP ${response.code()}).",
+                "The image could not be uploaded to private storage (HTTP $statusCode).",
             )
         }
         response.body()?.close()

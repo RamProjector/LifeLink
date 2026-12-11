@@ -8,14 +8,10 @@ import java.util.concurrent.TimeUnit
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import retrofit2.http.Body
-import retrofit2.http.DELETE
 import retrofit2.http.GET
-import retrofit2.http.HTTP
 import retrofit2.http.Header
-import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.PUT
-import retrofit2.http.Path
 import retrofit2.http.Url
 
 interface SupabaseStorageApi {
@@ -37,35 +33,8 @@ interface SupabaseStorageApi {
     @GET
     suspend fun downloadSigned(@Url signedUrl: String): Response<ResponseBody>
 
-    @POST("storage/v1/object/{bucket}/{objectPath}")
-    @Headers("Cache-Control: no-store")
-    suspend fun upload(
-        @Path("bucket") bucket: String,
-        @Path(value = "objectPath", encoded = true) objectPath: String,
-        @Header("Authorization") authorization: String,
-        @Header("apikey") publishableKey: String,
-        @Header("x-upsert") upsert: String = "false",
-        @Body image: RequestBody,
-    ): Response<ResponseBody>
 
-    @GET("storage/v1/object/authenticated/{bucket}/{objectPath}")
-    suspend fun download(
-        @Path("bucket") bucket: String,
-        @Path(value = "objectPath", encoded = true) objectPath: String,
-        @Header("Authorization") authorization: String,
-        @Header("apikey") publishableKey: String,
-    ): Response<ResponseBody>
-
-    @HTTP(method = "DELETE", path = "storage/v1/object/{bucket}", hasBody = true)
-    suspend fun delete(
-        @Path("bucket") bucket: String,
-        @Header("Authorization") authorization: String,
-        @Header("apikey") publishableKey: String,
-        @Body request: StorageDeleteRequest,
-    ): Response<ResponseBody>
 }
-
-data class StorageDeleteRequest(val prefixes: List<String>)
 
 data class ChatStorageFunctionRequest(
     val action: String,

@@ -34,8 +34,14 @@ async function ensurePrivateBucket(admin: any) {
     if (created.error && !/already exists/i.test(String(created.error.message ?? created.error))) {
       throw new Error("Private attachment bucket could not be created.");
     }
-  } else if (data.public) {
-    throw new Error("The attachment bucket must remain private.");
+  } else {
+    if (data.public) throw new Error("The attachment bucket must remain private.");
+    const updated = await admin.storage.updateBucket(BUCKET, {
+      public: false,
+      fileSizeLimit: MAX_BYTES,
+      allowedMimeTypes: Object.keys(MIME_EXTENSIONS),
+    });
+    if (updated.error) throw new Error("Private attachment bucket restrictions could not be enforced.");
   }
 }
 
@@ -56,9 +62,15 @@ export default {
     const action = String(input.action ?? "");
     const conversationId = String(input.conversation_id ?? "");
     const storagePath = String(input.storage_path ?? "");
-    if (!conversationId || conversationId.length > 128 || !storagePath || storagePath.length > 512) {
-      return json(400, { error: "invalid_attachment_reference" });
-    }
+    const segments = storagePath.split("/");
+    if (
+      !conversationId ||
+      conversationId.length > 128 ||
+      !storagePath ||
+      storagePath.length > 512 ||
+      segments.length !== 3 ||
+      segments.some((part: string) => !part || part === "." || part === ".." || part.includes("\\"))
+    ) return json(400, { error: "invalid_attachment_reference" });
 
     const { data: participant, error: participantError } = await ctx.supabase.rpc(
       "lifelink_can_access_conversation",
@@ -74,7 +86,7 @@ export default {
       if (action === "create-upload") {
         const mimeType = String(input.mime_type ?? "");
         const extension = MIME_EXTENSIONS[mimeType];
-        const attachmentId = storagePath.split("/").at(-1)?.split(".")[0] ?? "";
+        const attachmentId = segments[2].split(".")[0];
         if (
           !extension ||
           !/^[0-9a-f-]{36}$/i.test(attachmentId) ||
@@ -92,17 +104,17 @@ export default {
       }
 
       if (action === "signed-download") {
-        const isUploaderPath = storagePath.startsWith(`${conversationId}/${userId}/`);
+        const isUploaderPath = segments[0] === conversationId && segments[1] === userId;
         const { data: attachment, error: attachmentError } = await admin
           .from("conversation_attachments")
-          .select("id, conversation_id")
+          .select("id, uploader_id")
           .eq("conversation_id", conversationId)
           .eq("storage_path", storagePath)
           .maybeSingle();
         if (attachmentError) throw new Error("Attachment authorization could not be checked.");
 
         let isSent = false;
-        if (attachment?.id) {
+        if (attachment?.id && segments[1] === attachment.uploader_id) {
           const { data: message, error: messageError } = await admin
             .from("messages")
             .select("id")
@@ -120,7 +132,7 @@ export default {
       }
 
       if (action === "delete-unregistered") {
-        if (!storagePath.startsWith(`${conversationId}/${userId}/`)) {
+        if (segments[0] !== conversationId || segments[1] !== userId) {
           return json(403, { error: "not_attachment_uploader" });
         }
         const { data: attachment, error: attachmentError } = await admin
