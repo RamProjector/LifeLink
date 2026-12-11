@@ -20,7 +20,7 @@ Each failure report includes the workflow name, run number, commit SHA, branch, 
 
 There is one open critical issue per workflow name and default branch, rather than one issue per failing commit. The first failure creates the issue. Later failures of the same workflow are appended as comments with their own run links, commit SHAs, and failed-job details.
 
-The bot checks whether a run ID is already present in the issue comments before appending it, so a repeated delivery does not duplicate the same run report. Existing historical per-commit issues are not automatically migrated or closed.
+The bot checks the issue body and comments for the run ID before appending it, so a repeated delivery does not duplicate the same run report. Existing historical per-commit issues are not automatically migrated or closed.
 
 ## Resolution
 
