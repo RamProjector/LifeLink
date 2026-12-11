@@ -28,7 +28,7 @@ _______________________
 
 LifeLink is an authenticated emergency blood-donor discovery and coordination system. A native Kotlin/Jetpack Compose Android application captures a requester’s blood need, urgency, approximate location, facility information, consent, and contact preference. The Android client sends an authenticated request to a PostgreSQL-backed FastAPI service. The service validates the request, applies rule-based blood compatibility and location matching, scores eligible donors, stores the emergency request and matches, and sends optional Firebase Cloud Messaging notifications. The client receives typed JSON responses, displays donor matches, lets the requester select donors, and creates controlled contact requests.
 
-The system also supports donor onboarding, donor availability, donor GPS/location refresh, donor inboxes, donor accept/decline/arrival responses, request status polling, cancellation, fulfillment, offline draft and submission handling, profile capability persistence, push-token registration, account-scoped Room persistence, and privacy-safe distance-band map summaries.
+The system also supports donor onboarding, donor availability, donor GPS/location refresh, donor inboxes, donor accept/decline/arrival responses, request status polling, cancellation, fulfillment, offline draft and submission handling, profile capability persistence, push-token registration, account-scoped Room persistence, and request-scoped individual donor map pins and verified-facility request-destination pins.
 
 LifeLink has exactly three product roles: Requester, Blood Donor, and Admin. The Android application serves Requester and Blood Donor workflows. Admin operates the separate web-only administrative console; user management, security monitoring, audit review, and reporting are permissions within that single Admin role, not additional roles.
 
@@ -126,7 +126,8 @@ The integration problem is to make the following components complete one observa
 - optional FCM push notifications and account-scoped token registration;
 - offline draft/submission retry behavior;
 - active-request polling, cancellation, manual broadcast fallback, and fulfillment;
-- privacy-safe anonymous donor distance-band map;
+- requester map with one independent donor pin per currently authorized request-scoped location share;
+- donor map with one independent verified-facility destination pin per eligible active inbox request;
 - in-progress opt-in exact donor pins and request-scoped chat contracts.
 
 ### Out of scope or not production-complete
@@ -331,9 +332,11 @@ A requester can select eligible matches and create contact requests. A donor can
 
 ### FR-05 — Privacy-safe map behavior
 
-The ordinary requester map shows only the requester location and anonymous distance-band counts. It must not show donor names or exact donor pins.
+The requester map shows one independent donor pin only when the donor has an active, request-scoped location share for the requester's active request. It does not use the public approximate-area endpoint, donor profile coordinates, clusters, heatmaps, or grouped donor markers. Each pin opens the shared donor-review screen. If no share is active, no donor pin is rendered.
 
-**Acceptance:** no donor coordinates are present in ordinary `DonorMatchResponse`; no donor pin appears in the public/anonymous map; a missing requester location does not render `(0,0)` as if it were real.
+The donor map is a separate role-specific destination. It shows one pin per eligible active inbox request only when a verified facility destination exists. It does not use the requester's private GPS coordinates; requests without a verified facility remain in Available Requests but are not mapped.
+
+**Acceptance:** requester pins require a successful authorized exact-location response with matching request/donor IDs and valid coordinates; revoked, expired, mismatched, or stale shares do not produce pins. Two donors or requests are never merged into one logical marker. A missing center coordinate does not render `(0,0)` as if it were real.
 
 ### FR-06 — Opt-in exact donor location
 
@@ -604,7 +607,7 @@ Room database version 9 is the last committed baseline. The in-progress work bum
 
 ### Location and map
 
-`LocationProvider` uses foreground one-shot location capture with device settings resolution and precision metadata. `MapLibreLocationPicker` supports map selection and manual fallback. `MapLibrePrivacySafeDonorMap` shows the requester location and anonymous bands. The in-progress `MapLibreAuthorizedDonorMap` renders exact pins only from the authorized server response and is not suitable for public donor discovery.
+`LocationProvider` uses foreground one-shot location capture with device settings resolution and precision metadata. `MapLibreLocationPicker` supports map selection and manual fallback. `MapLibrePrivacySafeDonorMap` now renders separate marker datasets for request-scoped individual donor pins on the requester map and verified-facility request pins on the donor map. The legacy approximate-area dataset is no longer used by the requester map UI.
 
 ### Notifications
 
