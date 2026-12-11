@@ -13,6 +13,9 @@ pluginManagement {
             if (requested.id.id == "org.jetbrains.kotlin.plugin.compose") {
                 useModule("org.jetbrains.kotlin:compose-compiler-gradle-plugin:${requested.version}")
             }
+            if (requested.id.id == "com.google.devtools.ksp") {
+                useModule("com.google.devtools.ksp:symbol-processing-gradle-plugin:${requested.version}")
+            }
         }
     }
 }
