@@ -97,9 +97,9 @@ CREATE_POLICY_RE = re.compile(
     re.IGNORECASE,
 )
 
-# This checker intentionally supports one application schema. Qualified DDL
-# must target public; rejecting any other schema prevents same-named tables in
-# separate schemas from being silently merged into one name-only inventory.
+# The application inventory is limited to public. Supabase Storage owns the
+# storage schema; migrations may attach narrowly scoped object policies there,
+# but those provider-managed tables are not application tables to inventory.
 QUALIFIED_TABLE_SCHEMA_RE = re.compile(
     r"(?:CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?|"
     r"ALTER\s+TABLE\s+(?:IF\s+EXISTS\s+)?|"
@@ -131,12 +131,12 @@ def main() -> int:
     non_public_qualified = sorted({
         schema.lower()
         for schema, _table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
-        if schema.lower() != "public"
+        if schema.lower() not in {"public", "storage"}
     })
     if non_public_qualified:
         print(
             "FAIL: this checker supports the public application schema only; "
-            "found qualified DDL in: " + ", ".join(non_public_qualified)
+            "found unsupported qualified DDL in: " + ", ".join(non_public_qualified)
         )
         return 1
 
