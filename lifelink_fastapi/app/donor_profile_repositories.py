@@ -107,9 +107,12 @@ class SqlAlchemyDonorProfileStore:
         # flag. The donor-profile row is the server-controlled source of truth,
         # so mirror it onto the operational row here.
         row.verified = bool(verified)
-        row.location_source = location_source
         if location_source == "manual_pin":
-            # User-placed coordinates must not inherit stale device freshness.
+            # A manually selected pin is the operational donor location, but it
+            # is never a fresh device observation.
+            row.latitude = Decimal(str(latitude))
+            row.longitude = Decimal(str(longitude))
+            row.location_source = "manual_pin"
             row.last_presence_at = None
             row.last_location_provider = None
             row.last_location_precision_meters = 10_000
