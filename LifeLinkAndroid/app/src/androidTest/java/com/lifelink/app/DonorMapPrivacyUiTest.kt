@@ -113,7 +113,7 @@ class DonorMapPrivacyUiTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithContentDescription("Donor map rendered").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("maplibre-map-rendered").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("donor-map-native-view").performTouchInput {
             click(Offset(center.x + 32f, center.y))
