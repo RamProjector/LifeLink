@@ -68,6 +68,7 @@ class DonorMapPrivacyUiTest {
     }
 
     @Test
+    @Suppress("LongMethod")
     fun individuallyAuthorizedDonorPinOpensTheSharedDonorReview() {
         val donor = DiscoveredDonor(
             donorId = "donor-1",
