@@ -59,6 +59,10 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
     from app import db
 
     required_tables = {"conversation_read_states", "conversation_typing_states"}
+    required_private_functions = {
+        "can_receive_conversation_broadcast",
+        "can_receive_conversation_access_event",
+    }
     required_indexes = {
         "ix_conversation_read_states_user_conversation",
         "ix_conversation_typing_states_expires_at",
@@ -96,6 +100,8 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
             params = params or {}
             if "to_regclass" in sql or "relation.relrowsecurity" in sql:
                 return FakeResult((name,) for name in sorted(required_tables))
+            if "required.function_name" in sql:
+                return FakeResult((name,) for name in sorted(required_private_functions))
             if "required.index_name" in sql:
                 return FakeResult((name,) for name in sorted(required_indexes))
             if "required.constraint_name" in sql:
@@ -143,4 +149,10 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
         assert constraint in message
     assert "column:conversation_read_states.last_read_message_id" in message
     assert "column:conversation_typing_states.expires_at" in message
+    assert "private_function:can_receive_conversation_broadcast" in message
+    assert "private_function:can_receive_conversation_access_event" in message
+    assert "realtime_function:realtime.send" in message
+    assert "realtime_rls:messages" in message
+    assert "realtime_policy:lifelink_conversation_participant_broadcast_read" in message
+    assert "realtime_authorization_grants:participant_only" in message
 
