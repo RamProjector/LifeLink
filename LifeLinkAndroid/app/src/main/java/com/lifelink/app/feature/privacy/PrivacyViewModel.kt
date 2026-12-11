@@ -129,10 +129,7 @@ sealed interface PrivacyAction {
  * re-asks the server, which re-checks the live share.
  */
 @Suppress("TooManyFunctions", "LargeClass")
-class PrivacyViewModel(
-    private val repository: PrivacyRepository,
-    private val chatOutbox: ChatOutboxRepository? = null,
-) : ViewModel() {
+class PrivacyViewModel(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) : ViewModel() {
     private val _state = MutableStateFlow(PrivacyUiState())
     val state: StateFlow<PrivacyUiState> = _state.asStateFlow()
 
@@ -325,7 +322,6 @@ class PrivacyViewModel(
         }
     }
 
-
     private fun clearMatchedDonorPins() {
         matchedDonorPinsGeneration++
         _state.value = _state.value.copy(
@@ -337,9 +333,13 @@ class PrivacyViewModel(
     }
 
     private fun loadMatchedDonorPins(requestId: String, donors: List<DiscoveredDonor>) {
-        if (requestId.isNotBlank() && _state.value.matchedDonorPinsLoading &&
+        if (
+            requestId.isNotBlank() &&
+            _state.value.matchedDonorPinsLoading &&
             _state.value.matchedDonorPinsRequestId == requestId
-        ) return
+        ) {
+            return
+        }
         val generation = ++matchedDonorPinsGeneration
         if (requestId.isBlank() || donors.isEmpty()) {
             _state.value = _state.value.copy(
@@ -713,7 +713,8 @@ class PrivacyViewModel(
         val outbox = chatOutbox
         if (outbox != null) {
             val existing = current.outboxMessages.firstOrNull {
-                it.conversationId == conversationId && it.body == body.trim() &&
+                it.conversationId == conversationId &&
+                    it.body == body.trim() &&
                     it.status in REUSABLE_OUTBOX_STATUSES
             }
             if (existing != null) {
@@ -840,10 +841,7 @@ class PrivacyViewModel(
     }
 }
 
-class PrivacyViewModelFactory(
-    private val repository: PrivacyRepository,
-    private val chatOutbox: ChatOutboxRepository? = null,
-) : ViewModelProvider.Factory {
+class PrivacyViewModelFactory(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
         PrivacyViewModel(repository, chatOutbox) as T
