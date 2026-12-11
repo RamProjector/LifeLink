@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-036.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-043.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -1828,3 +1828,110 @@ def test_notification_inbox_migrations_are_private_and_allow_multiple_recipients
             await conn.close()
 
     asyncio.run(scenario())
+
+def test_042_043_conversation_state_tables_are_private_and_replayable(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            await conn.execute(
+                "CREATE TABLE public.conversations (id VARCHAR(128) PRIMARY KEY)"
+            )
+            # Ensure the migrations explicitly revoke inherited client grants and
+            # grant the backend role rather than relying on fixture defaults.
+            await conn.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "REVOKE ALL ON TABLES FROM service_role"
+            )
+            await conn.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO anon, authenticated"
+            )
+
+            for filename in (
+                "042_conversation_read_states.sql",
+                "043_conversation_typing_states.sql",
+                "042_conversation_read_states.sql",
+                "043_conversation_typing_states.sql",
+            ):
+                await apply(conn, filename)
+
+            for table in ("conversation_read_states", "conversation_typing_states"):
+                assert await conn.fetchval(
+                    "SELECT relrowsecurity FROM pg_class "
+                    "WHERE oid = $1::regclass",
+                    f"public.{table}",
+                ) is True
+                assert await conn.fetchval(
+                    "SELECT count(*) FROM pg_policies "
+                    "WHERE schemaname = 'public' AND tablename = $1",
+                    table,
+                ) == 0
+                for role in ("anon", "authenticated"):
+                    for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                        assert await conn.fetchval(
+                            "SELECT has_table_privilege($1, $2, $3)",
+                            role,
+                            f"public.{table}",
+                            privilege,
+                        ) is False
+
+            expected_backend_grants = {
+                "conversation_read_states": {"SELECT", "INSERT", "UPDATE"},
+                "conversation_typing_states": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+            }
+            for table, expected in expected_backend_grants.items():
+                grants = await conn.fetch(
+                    "SELECT privilege_type FROM information_schema.role_table_grants "
+                    "WHERE table_schema = 'public' AND table_name = $1 "
+                    "AND grantee = 'service_role'",
+                    table,
+                )
+                assert {row["privilege_type"] for row in grants} == expected
+
+            assert await conn.fetchval(
+                "SELECT count(*) FROM pg_constraint "
+                "WHERE conrelid = 'public.conversation_read_states'::regclass "
+                "AND conname = 'uq_conversation_read_states_conversation_user'"
+            ) == 1
+            assert await conn.fetchval(
+                "SELECT count(*) FROM pg_constraint "
+                "WHERE conrelid = 'public.conversation_typing_states'::regclass "
+                "AND conname = 'uq_conversation_typing_states_conversation_user'"
+            ) == 1
+            assert await conn.fetchval(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' "
+                "AND indexname IN ("
+                "'ix_conversation_read_states_user_conversation', "
+                "'ix_conversation_typing_states_expires_at')"
+            ) == 2
+
+            await conn.execute(
+                "INSERT INTO public.conversations (id) VALUES ('conversation-cascade')"
+            )
+            await conn.execute(
+                "INSERT INTO public.conversation_read_states "
+                "(id, conversation_id, user_id, last_read_message_id, last_read_at) "
+                "VALUES ('read-cursor', 'conversation-cascade', 'participant-a', 'message-a', now())"
+            )
+            await conn.execute(
+                "INSERT INTO public.conversation_typing_states "
+                "(id, conversation_id, user_id, expires_at) "
+                "VALUES ('typing-lease', 'conversation-cascade', 'participant-a', now() + interval '5 seconds')"
+            )
+            await conn.execute(
+                "DELETE FROM public.conversations WHERE id = 'conversation-cascade'"
+            )
+            assert await conn.fetchval(
+                "SELECT count(*) FROM public.conversation_read_states "
+                "WHERE conversation_id = 'conversation-cascade'"
+            ) == 0
+            assert await conn.fetchval(
+                "SELECT count(*) FROM public.conversation_typing_states "
+                "WHERE conversation_id = 'conversation-cascade'"
+            ) == 0
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
+
