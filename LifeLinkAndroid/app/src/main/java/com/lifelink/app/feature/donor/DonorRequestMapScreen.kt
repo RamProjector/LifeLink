@@ -66,16 +66,17 @@ fun DonorRequestMapScreen(
     LaunchedEffect(initialSelectedRequestId) {
         selectedRequestId = initialSelectedRequestId
     }
-    LaunchedEffect(state.requestMapPins, state.requestMapLoading, selectedRequestId) {
+    LaunchedEffect(requestPins, state.requestMapLoading, state.requestMapLoaded, selectedRequestId) {
         if (state.requestMapLoaded && !state.requestMapLoading && selectedRequestId != null &&
-            state.requestMapPins.none { it.requestId == selectedRequestId }
+            requestPins.none { it.requestId == selectedRequestId }
         ) {
             selectRequest(null)
         }
     }
-    val selectedPin = state.requestMapPins.firstOrNull { it.requestId == selectedRequestId }
-    val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: state.requestMapPins.firstOrNull()?.latitude
-    val centerLongitude = selectedPin?.longitude ?: state.profile.longitude ?: state.requestMapPins.firstOrNull()?.longitude
+    val requestPins = if (state.requestMapOwnerId == state.profile.donorId) state.requestMapPins else emptyList()
+    val selectedPin = requestPins.firstOrNull { it.requestId == selectedRequestId }
+    val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: requestPins.firstOrNull()?.latitude
+    val centerLongitude = selectedPin?.longitude ?: state.profile.longitude ?: requestPins.firstOrNull()?.longitude
 
     Column(
         modifier = Modifier.fillMaxSize().testTag("donor-request-map-screen"),
@@ -94,7 +95,7 @@ fun DonorRequestMapScreen(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Request map", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Text(
-                    "${state.requestMapPins.size} mapped request${if (state.requestMapPins.size == 1) "" else "s"}",
+                    "${requestPins.size} mapped request${if (requestPins.size == 1) "" else "s"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -121,7 +122,7 @@ fun DonorRequestMapScreen(
             MapLibrePrivacySafeDonorMap(
                 latitude = centerLatitude,
                 longitude = centerLongitude,
-                requestPins = state.requestMapPins,
+                requestPins = requestPins,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 fullScreen = true,
                 callbacks = MapLibreMapCallbacks(
@@ -155,12 +156,12 @@ fun DonorRequestMapScreen(
             }
         }
 
-        if (state.requestMapPins.isNotEmpty()) {
+        if (requestPins.isNotEmpty()) {
             LazyRow(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                items(state.requestMapPins, key = { it.requestId }) { pin ->
+                items(requestPins, key = { it.requestId }) { pin ->
                     if (pin.requestId == selectedRequestId) {
                         Button(
                             onClick = { selectRequest(pin.requestId) },
@@ -213,7 +214,7 @@ fun DonorRequestMapScreen(
                     }
                 }
             }
-        } else if (state.requestMapPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
+        } else if (requestPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
