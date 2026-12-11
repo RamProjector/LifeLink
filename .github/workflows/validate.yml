@@ -87,9 +87,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Spotless ratchets against origin/main; a shallow checkout has no such
-          # ref, so fetch enough history for the ratchet to resolve.
-          fetch-depth: 0
+          # Fetch only the checked-out revision; the Spotless base is fetched
+          # separately at depth 1 below instead of downloading all Git history.
+          fetch-depth: 1
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -109,7 +109,7 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
       - name: Ensure the Spotless ratchet ref exists
-        run: git rev-parse --verify --quiet origin/main || git fetch --no-tags origin main:refs/remotes/origin/main
+        run: git rev-parse --verify --quiet origin/main || git fetch --no-tags --depth=1 origin main:refs/remotes/origin/main
       - name: Run Android quality gate (lint, detekt, spotless, unit tests)
         # APK packaging is handled by the dedicated Build Android APKs workflow
         # for Android source changes. Keep this job focused on quality checks.

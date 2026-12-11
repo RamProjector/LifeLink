@@ -39,7 +39,7 @@ This document records the repository's workflow boundaries so routine implementa
 - Debug, instrumentation-test, and fake-backend UI-test APKs are packaged in one job and one Gradle invocation; the redundant standalone UI-test APK workflow and duplicate manual debug-only workflow were removed.
 - Validate cloud package no longer builds a duplicate debug APK; Android packaging owns that artifact.
 - Documentation-only changes skip the expensive main-branch application validation and CodeQL push workflows. Pull-request checks remain enabled, and the full-history secret scan still runs.
-
+- Android validation uses a shallow checkout and fetches only the `origin/main` ref needed by the Spotless ratchet, avoiding a full-history clone.
 
 ## Android build triggers
 
