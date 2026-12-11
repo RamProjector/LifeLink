@@ -14,6 +14,7 @@ import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequestLocation
+import com.lifelink.app.domain.DonorRequestMapPin
 import com.lifelink.app.domain.DonorRepository
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
@@ -176,6 +177,40 @@ class DonorRepositoryImpl(
             dao.clearRequests(ownerId)
         }
     }
+
+    override suspend fun getRequestMapPins(): Result<List<DonorRequestMapPin>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val remote = checkNotNull(api) { "Request map is unavailable while offline." }
+                val response = remote.donorRequestMap(donorId())
+                check(response.isSuccessful) {
+                    "Request map could not be loaded (${response.code()})."
+                }
+                checkNotNull(response.body()) { "The server returned an empty request map." }
+                    .map { pin ->
+                        require(pin.requestId.isNotBlank())
+                        require(pin.latitude.isFinite() && pin.latitude in MIN_LATITUDE..MAX_LATITUDE)
+                        require(pin.longitude.isFinite() && pin.longitude in MIN_LONGITUDE..MAX_LONGITUDE)
+                        require(pin.distanceKm.isFinite() && pin.distanceKm >= 0)
+                        require(pin.source == "verified_facility")
+                        DonorRequestMapPin(
+                            requestId = pin.requestId,
+                            bloodType = pin.bloodType,
+                            units = pin.units,
+                            urgency = pin.urgency,
+                            facilityName = pin.facilityName,
+                            area = pin.area,
+                            distanceKm = pin.distanceKm,
+                            status = pin.status,
+                            latitude = pin.latitude,
+                            longitude = pin.longitude,
+                            source = pin.source,
+                        )
+                    }
+            }.onFailure {
+                if (it is CancellationException) throw it
+            }
+        }
 
     override suspend fun getRequestLocation(requestId: String): Result<DonorRequestLocation> =
         withContext(Dispatchers.IO) {
