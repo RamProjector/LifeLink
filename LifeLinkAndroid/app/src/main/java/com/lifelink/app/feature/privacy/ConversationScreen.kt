@@ -72,10 +72,12 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
- * Polls while the conversation is resumed and stops automatically in the background.
+ * Keeps one private Supabase channel active only while this conversation is visible.
+ * Low-frequency API refreshes reconcile missed events and remain the fallback if
+ * the realtime socket is unavailable or the app reconnects after a network gap.
  */
 @Composable
-private fun ConversationRefreshEffect(
+private fun ConversationRealtimeEffect(
     conversationId: String?,
     onAction: (PrivacyAction) -> Unit,
 ) {
@@ -83,9 +85,17 @@ private fun ConversationRefreshEffect(
     LaunchedEffect(conversationId, lifecycleOwner) {
         if (conversationId.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                delay(8_000)
+            onAction(PrivacyAction.StartConversationRealtime(conversationId))
+            try {
+                onAction(PrivacyAction.RefreshTyping(conversationId))
                 onAction(PrivacyAction.RefreshConversation)
+                while (true) {
+                    delay(30_000)
+                    onAction(PrivacyAction.RefreshTyping(conversationId))
+                    onAction(PrivacyAction.RefreshConversation)
+                }
+            } finally {
+                onAction(PrivacyAction.StopConversationRealtime(conversationId))
             }
         }
     }
@@ -191,15 +201,6 @@ private fun ConversationTypingEffects(
             }
         }
     }
-    LaunchedEffect(conversationId, lifecycleOwner) {
-        if (conversationId.isNullOrBlank()) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                onAction(PrivacyAction.RefreshTyping(conversationId))
-                delay(3_000)
-            }
-        }
-    }
     DisposableEffect(conversationId) {
         onDispose {
             conversationId?.takeIf { it.isNotBlank() }?.let {
@@ -226,10 +227,7 @@ private fun ConversationReadCursorEffect(
                 lastIndex >= 0 && layout.visibleItemsInfo.any { it.index == lastIndex }
             }.distinctUntilChanged().collectLatest { atBottom ->
                 if (atBottom) {
-                    while (true) {
-                        onAction(PrivacyAction.MarkConversationRead(latestMessageId))
-                        delay(8_000)
-                    }
+                    onAction(PrivacyAction.MarkConversationRead(latestMessageId))
                 }
             }
         }
@@ -301,7 +299,7 @@ fun ConversationScreen(
         },
         onAction = onAction,
     )
-    ConversationRefreshEffect(state.conversationId, onAction)
+    ConversationRealtimeEffect(state.conversationId, onAction)
     // Clear only the unchanged draft version acknowledged by the server.
     ConversationDraftAcknowledgementEffect(
         state = ConversationDraftAcknowledgementState(
