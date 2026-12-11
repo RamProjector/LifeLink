@@ -711,7 +711,7 @@ class PrivacyViewModel(
         if (outbox != null) {
             val existing = current.outboxMessages.firstOrNull {
                 it.conversationId == conversationId && it.body == body.trim() &&
-                    it.status in setOf(ChatOutboxStatus.QUEUED, ChatOutboxStatus.SENDING, ChatOutboxStatus.ACKNOWLEDGED, ChatOutboxStatus.FAILED)
+                    it.status in REUSABLE_OUTBOX_STATUSES
             }
             if (existing != null) {
                 if (existing.status == ChatOutboxStatus.FAILED) retryQueuedMessage(existing.localId)
