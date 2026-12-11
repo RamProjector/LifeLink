@@ -85,10 +85,15 @@ fun MessagingScreen(
     }
     var handledNotificationKey by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     var selectedConversationId by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
+    var notificationTargetUnavailable by rememberSaveable(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(targetConversationId, targetConversationEventId) {
+        notificationTargetUnavailable = false
+    }
     MessagingNotificationEffect(
         target = targetConversationId?.let { ConversationNotificationTarget(it, targetConversationEventId) },
         handledNotificationKey = handledNotificationKey,
         onHandledNotification = { handledNotificationKey = it },
+        onNotificationTargetUnavailable = { notificationTargetUnavailable = it },
         state = state,
         useListDetailLayout = useListDetailLayout,
         onSelectConversation = { selectedConversationId = it.conversationId },
@@ -102,6 +107,7 @@ fun MessagingScreen(
             ConversationListPane(
                 state = state,
                 selectedConversationId = null,
+                notificationTargetUnavailable = notificationTargetUnavailable,
                 onAction = onAction,
                 onSelectConversation = { conversation ->
                     onOpenConversation(conversation.requestId, conversation.donorId)
@@ -113,6 +119,7 @@ fun MessagingScreen(
                 ConversationListPane(
                     state = state,
                     selectedConversationId = selectedConversationId,
+                    notificationTargetUnavailable = notificationTargetUnavailable,
                     onAction = onAction,
                     onSelectConversation = { selectedConversationId = it.conversationId },
                     modifier = Modifier
@@ -148,23 +155,43 @@ private fun MessagingNotificationEffect(
     target: ConversationNotificationTarget?,
     handledNotificationKey: String?,
     onHandledNotification: (String) -> Unit,
+    onNotificationTargetUnavailable: (Boolean) -> Unit,
     state: PrivacyUiState,
     useListDetailLayout: Boolean,
     onSelectConversation: (Conversation) -> Unit,
     onOpenConversation: (String, String) -> Unit,
 ) {
     val notificationKey = target?.let { "${it.conversationId}|${it.eventId.orEmpty()}" }
-    LaunchedEffect(notificationKey, state.conversations, state.conversationsLoading, useListDetailLayout) {
-        if (notificationKey == null || notificationKey == handledNotificationKey || state.conversationsLoading) {
+    LaunchedEffect(
+        notificationKey,
+        state.conversations,
+        state.conversationsLoading,
+        state.conversationsError,
+        useListDetailLayout,
+    ) {
+        if (
+            notificationKey == null ||
+            notificationKey == handledNotificationKey ||
+            state.conversationsLoading ||
+            state.conversationsError != null
+        ) return@LaunchedEffect
+
+        val conversation = state.conversations.firstOrNull {
+            it.conversationId == target?.conversationId
+        }
+        if (conversation == null) {
+            // Keep the target unhandled so a later successful inbox refresh can
+            // resolve a temporarily delayed conversation record.
+            onNotificationTargetUnavailable(true)
             return@LaunchedEffect
         }
-        state.conversations.firstOrNull { it.conversationId == target?.conversationId }?.let { conversation ->
-            onHandledNotification(notificationKey)
-            if (useListDetailLayout) {
-                onSelectConversation(conversation)
-            } else {
-                onOpenConversation(conversation.requestId, conversation.donorId)
-            }
+
+        onHandledNotification(notificationKey)
+        onNotificationTargetUnavailable(false)
+        if (useListDetailLayout) {
+            onSelectConversation(conversation)
+        } else {
+            onOpenConversation(conversation.requestId, conversation.donorId)
         }
     }
 }
@@ -174,6 +201,7 @@ private fun MessagingNotificationEffect(
 private fun ConversationListPane(
     state: PrivacyUiState,
     selectedConversationId: String?,
+    notificationTargetUnavailable: Boolean,
     onAction: (PrivacyAction) -> Unit,
     onSelectConversation: (Conversation) -> Unit,
     modifier: Modifier,
@@ -197,6 +225,9 @@ private fun ConversationListPane(
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
+            if (notificationTargetUnavailable) {
+                item { ConversationUnavailableNotice() }
+            }
             when {
                 state.conversationsLoading && state.conversations.isEmpty() -> item {
                     LifeLinkLoadingIndicator(label = "Loading conversations…")
@@ -246,6 +277,24 @@ private fun ConversationListPane(
                     }
                 }
             }
+        }
+    }
+}
+
+
+
+@Composable
+private fun ConversationUnavailableNotice() {
+    Card(
+        Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Assertive },
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(
+                "This conversation is no longer available. It may have been closed or your access may have changed.",
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
     }
 }
