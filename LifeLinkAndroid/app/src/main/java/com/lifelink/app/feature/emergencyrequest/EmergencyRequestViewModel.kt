@@ -319,10 +319,6 @@ class EmergencyRequestViewModel(
                             area = action.facility.area ?: "Nearby area",
                             verified = false,
                         ),
-                        requesterLatitude = action.facility.latitude,
-                        requesterLongitude = action.facility.longitude,
-                        locationPrecisionMeters = 500,
-                        locationSource = RequestLocationSource.FACILITY,
                     )
                 }
         }
@@ -589,6 +585,20 @@ class EmergencyRequestViewModel(
                             it.copy(
                                 nearbyFacilities = facilities.sortedBy { facility -> facility.distanceKm },
                                 nearbyFacilitiesLoading = false,
+                                draft = if (it.draft.facility == null) {
+                                    facilities.minByOrNull { facility -> facility.distanceKm }?.let { nearest ->
+                                        it.draft.copy(
+                                            facility = Facility(
+                                                id = nearest.id,
+                                                name = nearest.name,
+                                                area = nearest.area ?: "Nearby area",
+                                                verified = false,
+                                            ),
+                                        )
+                                    } ?: it.draft
+                                } else {
+                                    it.draft
+                                },
                             )
                         }
                     }.onFailure { error ->
