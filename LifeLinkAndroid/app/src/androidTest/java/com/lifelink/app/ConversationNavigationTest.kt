@@ -82,10 +82,10 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Create emergency request").performScrollTo().performClick()
         composeRule.onNodeWithText("Message Alex Donor").performScrollTo().performClick()
 
-        composeRule.onAllNodesWithText("Chat with donor").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(1)
         restoration.emulateSavedInstanceStateRestore()
-        composeRule.onAllNodesWithText("Chat with donor").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with donor").assertIsDisplayed()
         assertOpenedTimes(2)
 
         composeRule.onNodeWithText("Back", substring = false).performClick()
@@ -98,7 +98,7 @@ open class ConversationNavigationTest {
     @Test
     fun donor_can_open_chat_and_system_back_returns_to_the_donor_workspace() {
         renderShell(StateRestorationTester(composeRule), UserRole.DONOR)
-        composeRule.onAllNodesWithTag("open-profile").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("open-profile").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Profile, notifications, privacy, safety, and app preferences.").assertIsDisplayed()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithTag("open-donor-workspace").fetchSemanticsNodes().isNotEmpty()
@@ -115,15 +115,15 @@ open class ConversationNavigationTest {
         composeRule.onAllNodesWithTag("donor-tab-REQUESTS").assertCountEquals(0)
         composeRule.onNodeWithTag("nav-REQUESTS").performClick()
         composeRule.onNodeWithText("Available Requests", substring = false).assertIsDisplayed()
-        composeRule.onAllNodesWithText("Message requester").performScrollTo().performClick()
+        composeRule.onNodeWithText("Message requester").performScrollTo().performClick()
 
-        composeRule.onAllNodesWithText("Chat with requester").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat with requester").assertIsDisplayed()
         assertOpenedTimes(1)
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
 
         composeRule.onAllNodesWithText("Chat with requester").assertCountEquals(0)
         composeRule.onNodeWithTag("nav-REQUESTS").assertIsDisplayed().assertIsSelected()
-        composeRule.onAllNodesWithText("Message requester").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Message requester").performScrollTo().assertIsDisplayed()
         assertOpenedTimes(1)
     }
 
@@ -131,10 +131,10 @@ open class ConversationNavigationTest {
     @Test
     fun settings_subpage_back_button_and_system_back_return_to_settings_list() {
         renderShell(StateRestorationTester(composeRule), UserRole.REQUESTER)
-        composeRule.onAllNodesWithTag("open-profile").performClick()
+        composeRule.onNodeWithTag("open-profile").performClick()
 
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed().performClick()
-        composeRule.onAllNodesWithContentDescription("Back to all settings")
+        composeRule.onNodeWithContentDescription("Back to all settings")
             .assertIsDisplayed()
             .performClick()
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
@@ -153,8 +153,8 @@ open class ConversationNavigationTest {
         sections.forEach { (tag, heading) ->
             composeRule.onNodeWithTag("settings-$tag").performClick()
             composeRule.onNodeWithText(heading, substring = false).assertIsDisplayed()
-            composeRule.onAllNodesWithContentDescription("Back to all settings").assertIsDisplayed()
-            composeRule.onAllNodesWithContentDescription("Back to all settings").performClick()
+            composeRule.onNodeWithContentDescription("Back to all settings").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back to all settings").performClick()
             composeRule.onNodeWithTag("settings-$tag").assertIsDisplayed()
         }
     }
@@ -177,7 +177,7 @@ open class ConversationNavigationTest {
             composeRule.runOnIdle { state.value = state.value.copy(requests = listOf(request.copy(response = response))) }
             composeRule.onNodeWithText("Test Hospital").performScrollTo().assertIsDisplayed()
             if (response == DonorResponse.ACCEPTED || response == DonorResponse.ARRIVED) {
-                composeRule.onAllNodesWithText("Message requester").performScrollTo().performClick()
+                composeRule.onNodeWithText("Message requester").performScrollTo().performClick()
             } else {
                 composeRule.onAllNodesWithText("Message requester").assertCountEquals(0)
             }
@@ -262,14 +262,14 @@ open class ConversationNavigationTest {
         composeRule.onNodeWithText("Find donors", substring = false).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("More map options").assertIsDisplayed()
         composeRule.onNodeWithTag("map-shell-shortcuts").performClick()
-        composeRule.onAllNodesWithTag("map-open-notifications").assertIsDisplayed()
+        composeRule.onNodeWithTag("map-open-notifications").assertIsDisplayed()
         composeRule.onNodeWithText("Notifications", substring = false).assertIsDisplayed()
         composeRule.onNodeWithText("Profile", substring = false).assertIsDisplayed()
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.onAllNodesWithTag("map-open-notifications").assertCountEquals(0)
 
         composeRule.onNodeWithTag("map-shell-shortcuts").performClick()
-        composeRule.onAllNodesWithTag("map-open-notifications").assertIsDisplayed().performClick()
+        composeRule.onNodeWithTag("map-open-notifications").assertIsDisplayed().performClick()
         composeRule.onNodeWithText("Activity", substring = false).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Back").performClick()
         // Notifications are a temporary destination; closing them must restore the map.
@@ -301,14 +301,14 @@ open class ConversationNavigationTest {
             .assertIsDisplayed()
             .assertTextContains("0 requests found")
         composeRule.onNodeWithTag("request-filter-active").performClick()
-        composeRule.onAllNodesWithTag("request-history-filter-summary")
+        composeRule.onNodeWithTag("request-history-filter-summary")
             .assertIsDisplayed()
             .assertTextContains("1 active filter")
         composeRule.onNodeWithTag("request-history-search").performTextReplacement("hospital")
         composeRule.onNodeWithTag("clear-request-history-search")
             .assertIsDisplayed()
             .performClick()
-        composeRule.onAllNodesWithTag("request-history-filter-summary")
+        composeRule.onNodeWithTag("request-history-filter-summary")
             .assertTextContains("1 active filter")
         composeRule.onNodeWithText("Clear filters", substring = false).performClick()
         composeRule.onAllNodesWithTag("request-history-filter-summary").assertCountEquals(0)
@@ -342,7 +342,7 @@ open class ConversationNavigationTest {
         composeRule.onAllNodesWithText("0 areas").assertCountEquals(0)
 
         composeRule.runOnIdle { state.value = PrivacyUiState() }
-        composeRule.onAllNodesWithText("No donor areas available").assertIsDisplayed()
+        composeRule.onNodeWithText("No donor areas available").assertIsDisplayed()
     }
 
     /** Uses a local fixture to verify map-only navigation and donor-map filters without live data. */
