@@ -19,6 +19,7 @@ import com.lifelink.app.feature.donor.DonorAction
 import com.lifelink.app.feature.donor.DonorScreen
 import com.lifelink.app.feature.donor.DonorUiState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +93,34 @@ class DonorRequestReviewUiTest {
         composeRule.onNodeWithText("2.4 km").assertIsDisplayed()
         composeRule.onNodeWithTag("donor-request-review-location").performClick()
         composeRule.runOnIdle { assertEquals("request-1", openedMapRequestId) }
+    }
+
+
+    @Test
+    fun requestWithoutVerifiedMapPinUsesSharedLocationFallback() {
+        val actions = mutableListOf<DonorAction>()
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                DonorScreen(
+                    state = DonorUiState(
+                        profile = profile,
+                        requests = listOf(request),
+                        requestMapOwnerId = "donor-1",
+                        requestMapLoaded = true,
+                    ),
+                    onAction = { actions += it },
+                    onBack = {},
+                    selectedTabKey = "REQUESTS",
+                    embeddedInShell = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("donor-request-card-request-1").performClick()
+        composeRule.onNodeWithText("Open shared location").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertTrue(actions.contains(DonorAction.ShowRequestLocation("request-1")))
+        }
     }
 
     @Test
