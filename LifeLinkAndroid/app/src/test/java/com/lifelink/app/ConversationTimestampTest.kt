@@ -1,6 +1,7 @@
 package com.lifelink.app
 
 import com.lifelink.app.feature.privacy.formatConversationTimestamp
+import com.lifelink.app.feature.privacy.formatOutboxTimestamp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,6 +39,14 @@ class ConversationTimestampTest {
         val result = formatConversationTimestamp(timestamp(date(-1)), now)
 
         assertTrue(result.startsWith("Yesterday · "))
+    }
+
+    @Test
+    fun outbox_epoch_timestamp_is_formatted_as_utc_iso8601() {
+        assertEquals(
+            "1970-01-01T00:00:00.000Z",
+            formatOutboxTimestamp(0L),
+        )
     }
 
     @Test

@@ -90,6 +90,14 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
+ * Formats a local outbox timestamp as UTC ISO-8601 without requiring Android API 26.
+ */
+internal fun formatOutboxTimestamp(epochMillis: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }.format(java.util.Date(epochMillis))
+
+/**
  * Polls while the conversation is resumed and stops automatically in the background.
  */
 @Composable
@@ -847,7 +855,7 @@ private fun LazyListScope.conversationMessageItems(
                 conversationId = row.conversationId,
                 senderId = currentUserId,
                 body = row.body,
-                createdAt = row.serverCreatedAt ?: java.time.Instant.ofEpochMilli(row.createdAtEpochMillis).toString(),
+                createdAt = row.serverCreatedAt ?: formatOutboxTimestamp(row.createdAtEpochMillis),
                 attachment = row.toChatAttachment(),
             ),
             mine = true,
