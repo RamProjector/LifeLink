@@ -532,30 +532,34 @@ fun ConversationScreen(
                         )
                     }
                     MessageComposer(
-                        draft = draft,
-                        sending = state.sending,
-                        sendFailed = state.messageSendFailed && state.pendingMessageBody == draft,
-                        enabled = chatReady,
-                        uploadingAttachment = state.uploadingAttachment,
-                        onPickAttachment = {
-                            attachmentPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
-                        },
-                        onDraftChange = {
-                            if (it.length <= MAX_MESSAGE_LENGTH) {
-                                if (state.messageSendFailed && it != state.pendingMessageBody) {
-                                    onAction(PrivacyAction.ClearMessage)
+                        state = MessageComposerState(
+                            draft = draft,
+                            sending = state.sending,
+                            sendFailed = state.messageSendFailed && state.pendingMessageBody == draft,
+                            enabled = chatReady,
+                            uploadingAttachment = state.uploadingAttachment,
+                        ),
+                        actions = MessageComposerActions(
+                            onPickAttachment = {
+                                attachmentPicker.launch(arrayOf("image/jpeg", "image/png", "image/webp"))
+                            },
+                            onDraftChange = {
+                                if (it.length <= MAX_MESSAGE_LENGTH) {
+                                    if (state.messageSendFailed && it != state.pendingMessageBody) {
+                                        onAction(PrivacyAction.ClearMessage)
+                                    }
+                                    draft = it
+                                    draftRevision += 1
                                 }
-                                draft = it
-                                draftRevision += 1
-                            }
-                        },
-                        onSend = {
-                            if (chatReady) {
-                                submittedDraftRevision = draftRevision
-                                isTypingLocally = false
-                                onAction(PrivacyAction.SendMessage(draft))
-                            }
-                        },
+                            },
+                            onSend = {
+                                if (chatReady) {
+                                    submittedDraftRevision = draftRevision
+                                    isTypingLocally = false
+                                    onAction(PrivacyAction.SendMessage(draft))
+                                }
+                            },
+                        ),
                     )
                 }
             }
@@ -618,7 +622,7 @@ fun ConversationScreen(
                                         onClick = { onAction(PrivacyAction.DownloadAttachment(attachment)) },
                                         enabled = state.downloadingAttachmentId == null,
                                     ) {
-                                        if (state.downloadingAttachmentId == attachment.attachmentId) {
+                                        if (state.actions.downloadingAttachmentId == attachment.attachmentId) {
                                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                         } else {
                                             Text("Open")
@@ -807,10 +811,12 @@ private fun LazyListScope.conversationMessageItems(
                     mine && state.lastSentMessage?.messageId == message.messageId -> "Sent"
                     else -> null
                 },
-                onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
-                saveActionEnabled = chatReady,
-                onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
-                downloadingAttachmentId = state.downloadingAttachmentId,
+                actions = MessageBubbleActions(
+                    onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
+                    saveActionEnabled = chatReady,
+                    onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
+                    downloadingAttachmentId = state.downloadingAttachmentId,
+                ),
             )
         }
     }
@@ -838,10 +844,12 @@ private fun LazyListScope.conversationMessageItems(
             ),
             mine = true,
             deliveryStatus = delivery,
-            onToggleSaved = {},
-            saveActionEnabled = false,
-            onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
-            downloadingAttachmentId = state.downloadingAttachmentId,
+            actions = MessageBubbleActions(
+                onToggleSaved = {},
+                saveActionEnabled = false,
+                onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
+                downloadingAttachmentId = state.downloadingAttachmentId,
+            ),
             onRetry = if (row.status == ChatOutboxStatus.FAILED) {
                 { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
             } else {
@@ -855,23 +863,31 @@ private fun LazyListScope.conversationMessageItems(
 private const val MAX_MESSAGE_LENGTH = 2000
 private const val MAX_CONTACT_VALUE_LENGTH = 320
 
+private data class MessageComposerState(
+    val draft: String,
+    val sending: Boolean,
+    val sendFailed: Boolean,
+    val enabled: Boolean,
+    val uploadingAttachment: Boolean,
+)
+
+private data class MessageComposerActions(
+    val onPickAttachment: () -> Unit,
+    val onDraftChange: (String) -> Unit,
+    val onSend: () -> Unit,
+)
+
 /** Message input row with an IME send action and a send button that shows progress while sending. */
 @Composable
 private fun MessageComposer(
-    draft: String,
-    sending: Boolean,
-    sendFailed: Boolean,
-    enabled: Boolean,
-    uploadingAttachment: Boolean = false,
-    onPickAttachment: () -> Unit = {},
-    onDraftChange: (String) -> Unit,
-    onSend: () -> Unit,
+    state: MessageComposerState,
+    actions: MessageComposerActions,
 ) {
-    val canSend = draft.isNotBlank() && !sending && enabled
+    val canSend = state.state.draft.isNotBlank() && !state.state.sending && state.state.enabled
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         IconButton(
-            onClick = onPickAttachment,
-            enabled = enabled && !sending && !uploadingAttachment,
+            onClick = actions.onPickAttachment,
+            enabled = enabled && !sending && !state.uploadingAttachment,
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
             if (uploadingAttachment) {
@@ -882,7 +898,7 @@ private fun MessageComposer(
         }
         OutlinedTextField(
             value = draft,
-            onValueChange = onDraftChange,
+            onValueChange = actions.onDraftChange,
             enabled = enabled,
             placeholder = { Text("Write a message…") },
             maxLines = 4,
@@ -890,7 +906,7 @@ private fun MessageComposer(
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f).testTag("conversation-message-input"),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(onSend = { if (canSend) onSend() }),
+            keyboardActions = KeyboardActions(actions.onSend = { if (canSend) onSend() }),
         )
         Button(
             onClick = onSend,
@@ -905,7 +921,7 @@ private fun MessageComposer(
             } else {
                 Icon(
                     Icons.AutoMirrored.Filled.Send,
-                    contentDescription = if (sendFailed) "Retry message" else "Send message",
+                    contentDescription = if (state.sendFailed) "Retry message" else "Send message",
                     modifier = Modifier.size(18.dp),
                 )
                 if (sendFailed) Text("Retry")
@@ -951,16 +967,52 @@ private fun ShareContactCard(
     }
 }
 
+private data class MessageBubbleActions(
+    val onToggleSaved: () -> Unit,
+    val saveActionEnabled: Boolean,
+    val onRetry: (() -> Unit)? = null,
+    val onDownloadAttachment: ((ChatAttachment) -> Unit)? = null,
+    val downloadingAttachmentId: String? = null,
+)
+
+@Composable
+private fun MessageAttachmentRow(
+    attachment: ChatAttachment,
+    actions: MessageBubbleActions,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(Icons.Filled.AttachFile, contentDescription = null)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(attachment.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+            Text(
+                "${(attachment.sizeBytes / 1024).coerceAtLeast(1)} KB · ${attachment.mimeType}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        TextButton(
+            onClick = { actions.onDownloadAttachment?.invoke(attachment) },
+            enabled = actions.onDownloadAttachment != null && actions.downloadingAttachmentId == null,
+        ) {
+            if (actions.downloadingAttachmentId == attachment.attachmentId) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            } else {
+                Text("Open")
+            }
+        }
+    }
+}
+
 @Composable
 private fun MessageBubble(
     message: ChatMessage,
     mine: Boolean,
     deliveryStatus: String? = null,
-    onToggleSaved: () -> Unit,
-    saveActionEnabled: Boolean,
-    onRetry: (() -> Unit)? = null,
-    onDownloadAttachment: ((ChatAttachment) -> Unit)? = null,
-    downloadingAttachmentId: String? = null,
+    actions: MessageBubbleActions,
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
         Card(
@@ -981,31 +1033,7 @@ private fun MessageBubble(
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 message.attachment?.let { attachment ->
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Icon(Icons.Filled.AttachFile, contentDescription = null)
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(attachment.fileName, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                            Text(
-                                "${(attachment.sizeBytes / 1024).coerceAtLeast(1)} KB · ${attachment.mimeType}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
-                            onClick = { onDownloadAttachment?.invoke(attachment) },
-                            enabled = onDownloadAttachment != null && downloadingAttachmentId == null,
-                        ) {
-                            if (downloadingAttachmentId == attachment.attachmentId) {
-                                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            } else {
-                                Text("Open")
-                            }
-                        }
-                    }
+                    MessageAttachmentRow(attachment, actions)
                 }
                 if (message.body != "Image attachment") Text(message.body)
                 Row(
@@ -1024,8 +1052,8 @@ private fun MessageBubble(
                         }
                     }
                     IconButton(
-                        onClick = onToggleSaved,
-                        enabled = saveActionEnabled,
+                        onClick = actions.onToggleSaved,
+                        enabled = actions.saveActionEnabled,
                         modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
@@ -1034,7 +1062,7 @@ private fun MessageBubble(
                         )
                     }
                 }
-                onRetry?.let { retry ->
+                actions.onRetry?.let { retry ->
                     TextButton(onClick = retry, modifier = Modifier.align(Alignment.End)) {
                         Text("Retry")
                     }
