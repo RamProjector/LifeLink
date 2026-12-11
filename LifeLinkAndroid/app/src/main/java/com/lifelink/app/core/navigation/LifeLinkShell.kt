@@ -223,6 +223,8 @@ fun LifeLinkShell(
     var conversationDonorId by rememberSaveable { mutableStateOf("") }
     var conversationOpenedFromDonor by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(ShellTab.HOME) }
+    var selectedDonorRequestId by rememberSaveable(accountUserId, role) { mutableStateOf<String?>(null) }
+    var selectedDonorRequestId by rememberSaveable(accountUserId, role) { mutableStateOf<String?>(null) }
     val closeConversation = {
         // Restore the exact workspace that opened this conversation. Assign both
         // states explicitly so a stale donor flag cannot leak into requester flows
@@ -533,6 +535,7 @@ fun LifeLinkShell(
                                             onOpenConversation = openDonorConversation,
                                             selectedTabKey = "REQUESTS",
                                             embeddedInShell = true,
+                                            highlightRequestId = selectedDonorRequestId,
                                         )
                                     } else {
                                         RequestsContent(
@@ -547,8 +550,12 @@ fun LifeLinkShell(
                                         DonorRequestMapScreen(
                                             state = donorState,
                                             onAction = onDonorAction,
-                                            onOpenRequests = { tab = ShellTab.REQUESTS },
+                                            onOpenRequests = { requestId ->
+                                                selectedDonorRequestId = requestId
+                                                tab = ShellTab.REQUESTS
+                                            },
                                             embeddedInShell = true,
+                                            highlightRequestId = selectedDonorRequestId,
                                         )
                                     } else {
                                         DonorMapScreen(
