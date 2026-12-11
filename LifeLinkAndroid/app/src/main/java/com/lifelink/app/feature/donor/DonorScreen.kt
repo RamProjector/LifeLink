@@ -23,9 +23,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -537,7 +537,7 @@ private fun DonorHomeContent(
  *
  * Passes the profile donor ID and [onOpenConversation] to each request card.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun DonorRequestsContent(
     state: DonorUiState,
@@ -1081,7 +1081,7 @@ private fun ProfileCard(
  * Accepted or arrived requests can open a conversation using the request ID and
  * [donorId]; [onOpenConversation] delegates navigation to the caller.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun RequestCard(
     request: DonorRequest,
