@@ -230,16 +230,6 @@ private fun AvailabilityCard(profile: DonorProfileMe, saving: Boolean, onAction:
 @Composable
 private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
     val profile = state.draft
-    var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
-    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
-    var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(gpsCapturedAtElapsedMillis) {
-        val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
-        val elapsedSinceCapture = SystemClock.elapsedRealtime() - capturedAt
-        val remainingMillis = (GPS_CAPTURE_MAX_AGE_MILLIS - elapsedSinceCapture).coerceAtLeast(0L)
-        kotlinx.coroutines.delay(remainingMillis)
-        if (gpsCapturedAtElapsedMillis == capturedAt) gpsCapturedAtElapsedMillis = null
-    }
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -255,52 +245,70 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
             BloodTypePicker(profile.bloodType) { option ->
                 onAction(BecomeDonorAction.UpdateDraft { it.copy(bloodType = option) })
             }
-            GpsLocationCapture(
-                latitude = profile.latitude,
-                longitude = profile.longitude,
-                capturedThisSession = gpsCapturedAtElapsedMillis != null,
-                manualLocationSelected = manualLocationSelected,
-                onCaptureStateChanged = { captured ->
-                    gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
-                },
-                onLocationCaptured = { latitude, longitude, precisionMeters ->
-                    manualLocationSelected = false
-                    onAction(
-                        BecomeDonorAction.UpdateDraft {
-                            it.copy(
-                                latitude = latitude,
-                                longitude = longitude,
-                                locationPrecisionMeters = precisionMeters,
-                            )
-                        },
-                    )
-                },
-                onManualLocationSelected = { latitude, longitude ->
-                    manualLocationSelected = true
-                    onAction(
-                        BecomeDonorAction.UpdateDraft {
-                            it.copy(
-                                latitude = latitude,
-                                longitude = longitude,
-                                locationPrecisionMeters = 10_000,
-                            )
-                        },
-                    )
-                },
-            )
-            RadiusAndSave(
-                state,
-                radius,
-                locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
-                    SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
-                } == true,
-                onRadiusChange = { radius = it },
-                onAction = onAction,
-            )
+            DonorLocationAndSave(state, onAction)
         }
     }
 }
 
+
+
+/** Location capture, manual pin selection, radius, and notification preferences. */
+@Composable
+private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
+    val profile = state.draft
+        var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
+        var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
+        var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
+        LaunchedEffect(gpsCapturedAtElapsedMillis) {
+            val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
+            val elapsedSinceCapture = SystemClock.elapsedRealtime() - capturedAt
+            val remainingMillis = (GPS_CAPTURE_MAX_AGE_MILLIS - elapsedSinceCapture).coerceAtLeast(0L)
+            kotlinx.coroutines.delay(remainingMillis)
+            if (gpsCapturedAtElapsedMillis == capturedAt) gpsCapturedAtElapsedMillis = null
+        }
+        GpsLocationCapture(
+            latitude = profile.latitude,
+            longitude = profile.longitude,
+            capturedThisSession = gpsCapturedAtElapsedMillis != null,
+            manualLocationSelected = manualLocationSelected,
+            onCaptureStateChanged = { captured ->
+                gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
+            },
+            onLocationCaptured = { latitude, longitude, precisionMeters ->
+                manualLocationSelected = false
+                onAction(
+                    BecomeDonorAction.UpdateDraft {
+                        it.copy(
+                            latitude = latitude,
+                            longitude = longitude,
+                            locationPrecisionMeters = precisionMeters,
+                        )
+                    },
+                )
+            },
+            onManualLocationSelected = { latitude, longitude ->
+                manualLocationSelected = true
+                onAction(
+                    BecomeDonorAction.UpdateDraft {
+                        it.copy(
+                            latitude = latitude,
+                            longitude = longitude,
+                            locationPrecisionMeters = 10_000,
+                        )
+                    },
+                )
+            },
+        )
+        RadiusAndSave(
+            state,
+            radius,
+            locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
+                SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
+            } == true,
+            onRadiusChange = { radius = it },
+            onAction = onAction,
+        )
+}
 /** Service-radius field plus the save/become-a-donor action. */
 @Composable
 private fun RadiusAndSave(
@@ -399,353 +407,4 @@ private fun DonorIdentityFields(profile: DonorProfileMe, onAction: (BecomeDonorA
         label = { Text("Area") },
         singleLine = true,
     )
-}
-
-/** Requires a fresh device GPS fix; users cannot type or pin arbitrary coordinates. */
-@Composable
-private fun GpsLocationCapture(
-    latitude: Double?,
-    longitude: Double?,
-    capturedThisSession: Boolean,
-    manualLocationSelected: Boolean,
-    onCaptureStateChanged: (Boolean) -> Unit,
-    onLocationCaptured: (Double, Double, Int) -> Unit,
-    onManualLocationSelected: (Double, Double) -> Unit,
-) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val provider = remember(context) { LocationProvider(context.applicationContext) }
-    var cardState by remember { mutableStateOf(GpsLocationCardState()) }
-    val readState = { cardState }
-    val setState: (GpsLocationCardState) -> Unit = { cardState = it }
-
-    val captureCurrentGps: () -> Unit = {
-        launchGpsCapture(
-            scope = scope,
-            provider = provider,
-            onCaptureStateChanged = onCaptureStateChanged,
-            onLocationCaptured = onLocationCaptured,
-            precise = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
-                PackageManager.PERMISSION_GRANTED,
-            readState = readState,
-            setState = setState,
-        )
-    }
-
-    val settingsResolutionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        handleLocationSettingsResolution(result.resultCode, captureCurrentGps, readState, setState)
-    }
-
-    val checkLocationSettings: () -> Unit = {
-        checkDeviceLocationSettings(provider, settingsResolutionLauncher, captureCurrentGps, readState, setState)
-    }
-
-    var locationRationaleVisible by remember { mutableStateOf(false) }
-    val requestGpsPermission = rememberGpsPermissionRequest(
-        context = context,
-        onGranted = {
-            checkLocationSettings()
-        },
-        onDenied = {
-            onCaptureStateChanged(false)
-            setState(
-                readState().copy(
-                    message = "GPS permission was not granted. You can still choose a location manually on the map.",
-                    messageLevel = LifeLinkFeedbackLevel.Warning,
-                    settingsAction = GpsSettingsAction.APP_PERMISSION,
-                ),
-            )
-        },
-    )
-    val requestCurrentGps: () -> Unit = { locationRationaleVisible = true }
-    if (locationRationaleVisible) {
-        DonorGpsLocationRationaleDialog(
-            onDismiss = { locationRationaleVisible = false },
-            onContinue = {
-                locationRationaleVisible = false
-                requestGpsPermission()
-            },
-        )
-    }
-
-    val cardUiState = cardState.copy(
-        latitude = latitude,
-        longitude = longitude,
-        capturedThisSession = capturedThisSession,
-        manualLocationSelected = manualLocationSelected,
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        GpsLocationCard(cardUiState, requestCurrentGps) {
-            when (cardUiState.settingsAction) {
-                GpsSettingsAction.APP_PERMISSION -> openAppSettings(context)
-                GpsSettingsAction.DEVICE_LOCATION -> openLocationSettings(context)
-                null -> Unit
-            }
-        }
-        ManualDonorLocationPicker(
-            latitude = latitude,
-            longitude = longitude,
-            onLocationSelected = { selectedLatitude, selectedLongitude ->
-                onManualLocationSelected(selectedLatitude, selectedLongitude)
-                onCaptureStateChanged(false)
-                setState(
-                    readState().copy(
-                        message = "Manual map location selected. It is not GPS-verified.",
-                        messageLevel = LifeLinkFeedbackLevel.Warning,
-                        settingsAction = null,
-                    ),
-                )
-            },
-        )
-    }
-}
-
-@Composable
-private fun DonorGpsLocationRationaleDialog(
-    onDismiss: () -> Unit,
-    onContinue: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("About location access") },
-        text = {
-            Text(
-                "GPS access lets LifeLink capture your current location for matching. You can also choose " +
-                    "a location manually on the map. Location is used when needed; continuous background " +
-                    "tracking is not required. Your exact coordinates are not automatically visible to " +
-                    "requesters. Exact location sharing has separate consent controls.",
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = onContinue) { Text("Continue") }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Not now") }
-        },
-    )
-}
-
-@Composable
-private fun ManualDonorLocationPicker(
-    latitude: Double?,
-    longitude: Double?,
-    onLocationSelected: (Double, Double) -> Unit,
-) {
-    Text("Or choose your location manually", fontWeight = FontWeight.SemiBold)
-    Text(
-        "Tap the map to place your donor location. A manual pin is not GPS-verified.",
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
-    MapLibreLocationPicker(
-        latitude = latitude ?: 12.8797,
-        longitude = longitude ?: 121.7740,
-        onLocationSelected = onLocationSelected,
-    )
-}
-
-@Composable
-private fun rememberGpsPermissionRequest(
-    context: Context,
-    onGranted: () -> Unit,
-    onDenied: () -> Unit,
-): () -> Unit {
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-        if (
-            grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
-        ) {
-            onGranted()
-        } else {
-            onDenied()
-        }
-    }
-    return {
-        val fineGranted = context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        val coarseGranted = context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
-            PackageManager.PERMISSION_GRANTED
-        if (fineGranted || coarseGranted) {
-            onGranted()
-        } else {
-            launcher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-        }
-    }
-}
-
-private fun handleLocationSettingsResolution(
-    resultCode: Int,
-    onReady: () -> Unit,
-    readState: () -> GpsLocationCardState,
-    setState: (GpsLocationCardState) -> Unit,
-) {
-    if (resultCode == Activity.RESULT_OK) {
-        onReady()
-    } else {
-        setState(
-            readState().copy(
-                message = "Device location is still off. Turn it on in location settings, then try again.",
-                messageLevel = LifeLinkFeedbackLevel.Warning,
-                settingsAction = GpsSettingsAction.DEVICE_LOCATION,
-            ),
-        )
-    }
-}
-
-private fun checkDeviceLocationSettings(
-    provider: LocationProvider,
-    resolutionLauncher: ActivityResultLauncher<IntentSenderRequest>,
-    onReady: () -> Unit,
-    readState: () -> GpsLocationCardState,
-    setState: (GpsLocationCardState) -> Unit,
-) {
-    setState(
-        readState().copy(
-            message = "Checking device location settings…",
-            messageLevel = LifeLinkFeedbackLevel.Info,
-            settingsAction = null,
-        ),
-    )
-    provider.checkLocationSettings(
-        onReady = onReady,
-        onNeedsResolution = { error ->
-            setState(
-                readState().copy(
-                    message = "Turn on device location to capture a current GPS fix.",
-                    messageLevel = LifeLinkFeedbackLevel.Warning,
-                    settingsAction = GpsSettingsAction.DEVICE_LOCATION,
-                ),
-            )
-            runCatching {
-                resolutionLauncher.launch(IntentSenderRequest.Builder(error.resolution).build())
-            }.onFailure {
-                setState(
-                    readState().copy(
-                        message = "Device location settings could not be opened. Use the button below and try again.",
-                        messageLevel = LifeLinkFeedbackLevel.Error,
-                        settingsAction = GpsSettingsAction.DEVICE_LOCATION,
-                    ),
-                )
-            }
-        },
-        onFailure = {
-            setState(
-                readState().copy(
-                    message = "Device location services are unavailable. Open location settings and try again.",
-                    messageLevel = LifeLinkFeedbackLevel.Warning,
-                    settingsAction = GpsSettingsAction.DEVICE_LOCATION,
-                ),
-            )
-        },
-    )
-}
-
-private fun launchGpsCapture(
-    scope: CoroutineScope,
-    provider: LocationProvider,
-    onCaptureStateChanged: (Boolean) -> Unit,
-    onLocationCaptured: (Double, Double, Int) -> Unit,
-    precise: Boolean,
-    readState: () -> GpsLocationCardState,
-    setState: (GpsLocationCardState) -> Unit,
-) {
-    scope.launch {
-        setState(
-            readState().copy(
-                loading = true,
-                message = null,
-                messageLevel = LifeLinkFeedbackLevel.Info,
-                settingsAction = null,
-            ),
-        )
-        onCaptureStateChanged(false)
-        try {
-            val result = provider.currentLocationResult(precise = precise)
-            when (result) {
-                is LocationCaptureResult.Success -> {
-                    val location = result.location
-                    onLocationCaptured(location.latitude, location.longitude, location.precisionMeters)
-                    onCaptureStateChanged(true)
-                    setState(
-                        readState().copy(
-                            message = "Current device location captured (about ±${location.precisionMeters} m accuracy).",
-                            messageLevel = LifeLinkFeedbackLevel.Success,
-                        ),
-                    )
-                }
-                LocationCaptureResult.TimedOut -> setState(
-                    readState().copy(
-                        message = "No recent GPS fix was available before the request timed out. " +
-                            "Move to an open area and try again.",
-                        messageLevel = LifeLinkFeedbackLevel.Error,
-                    ),
-                )
-                LocationCaptureResult.InvalidFix -> setState(
-                    readState().copy(
-                        message = "The device returned an invalid location or accuracy reading. " +
-                            "Try capturing your current location again.",
-                        messageLevel = LifeLinkFeedbackLevel.Error,
-                    ),
-                )
-                LocationCaptureResult.PermissionDenied -> setState(
-                    readState().copy(
-                        message = "Precise location permission was denied or revoked. Grant it in app settings and try again.",
-                        messageLevel = LifeLinkFeedbackLevel.Error,
-                        settingsAction = GpsSettingsAction.APP_PERMISSION,
-                    ),
-                )
-                LocationCaptureResult.Unavailable -> setState(
-                    readState().copy(
-                        message = "The location service could not complete the request. " +
-                            "Check device location settings and try again.",
-                        messageLevel = LifeLinkFeedbackLevel.Error,
-                    ),
-                )
-            }
-        } finally {
-            setState(readState().copy(loading = false))
-        }
-    }
-}
-
-private fun openAppSettings(context: Context) {
-    context.startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.fromParts("package", context.packageName, null)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        },
-    )
-}
-
-private fun openLocationSettings(context: Context) {
-    context.startActivity(
-        Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
-}
-
-/** Notification preference for matching requests. */
-@Composable
-private fun NotificationToggle(enabled: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .toggleable(value = enabled, role = Role.Switch, onValueChange = onChange),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text("Notify me about matching requests", fontWeight = FontWeight.SemiBold)
-            Text(
-                "Turn off to stay a donor without push notifications.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        Switch(
-            checked = enabled,
-            onCheckedChange = null,
-            modifier = Modifier.testTag("donor-notifications"),
-        )
-    }
 }
