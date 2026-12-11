@@ -199,7 +199,16 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.listMessages(conversationId)
                 check(response.isSuccessful) { "Messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
-                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, it.savedByMe, it.readByRecipient, it.attachment?.toDomain())
+                    ChatMessage(
+                        messageId = it.messageId,
+                        conversationId = it.conversationId,
+                        senderId = it.senderId,
+                        body = it.body,
+                        createdAt = it.createdAt,
+                        isSaved = it.savedByMe,
+                        isReadByRecipient = it.readByRecipient,
+                        attachment = it.attachment?.toDomain(),
+                    )
                 }
             }
         }
@@ -251,7 +260,14 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.sendMessage(conversationId, MessageRequest(body.trim(), idempotencyKey, attachmentId))
                 if (!response.isSuccessful) throw ChatSendHttpException(response.code())
                 val sent = checkNotNull(response.body()) { "The server returned an empty message." }
-                ChatMessage(sent.messageId, sent.conversationId, sent.senderId, sent.body, sent.createdAt, attachment = sent.attachment?.toDomain())
+                ChatMessage(
+                    messageId = sent.messageId,
+                    conversationId = sent.conversationId,
+                    senderId = sent.senderId,
+                    body = sent.body,
+                    createdAt = sent.createdAt,
+                    attachment = sent.attachment?.toDomain(),
+                )
             }
         }
 
@@ -261,7 +277,15 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.listSavedMessages(conversationId)
                 check(response.isSuccessful) { "Saved messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
-                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, isSaved = true, attachment = it.attachment?.toDomain())
+                    ChatMessage(
+                        messageId = it.messageId,
+                        conversationId = it.conversationId,
+                        senderId = it.senderId,
+                        body = it.body,
+                        createdAt = it.createdAt,
+                        isSaved = true,
+                        attachment = it.attachment?.toDomain(),
+                    )
                 }
             }
         }
