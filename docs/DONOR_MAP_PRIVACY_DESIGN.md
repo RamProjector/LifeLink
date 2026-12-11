@@ -1,132 +1,73 @@
-# Donor Map, Matched-Requester Location, Chat, and Contact Sharing
+# LifeLink role-specific GPS maps and location-sharing privacy
 
-**Status date:** 29 September 2026
-**Scope:** the confirmed "Active matched requesters only" privacy direction.
+**Updated:** 2026-12-11  
+**Scope:** requester donor pins, donor request-destination pins, and request-scoped location disclosure.
 
-## Goal
+## Requester map — one pin per shared donor
 
-Let requesters discover available donors and coordinate with a matched donor
-without exposing anyone's exact location or contact details to the wider user
-base. Every disclosure is explicit, bounded in time, and revocable.
+The requester map is not a public donor-discovery map. It shows one individual marker for each eligible donor whose location is actively shared for the requester's current request.
 
-## Privacy model
+Android reads each candidate through the existing request-scoped matched-donor location endpoint. A marker is created only when the server response confirms all of the following:
 
-| Concern | Default | Who can see it | When it ends |
-| --- | --- | --- | --- |
-| Donor on the map | Hidden (opt-in) | Any authenticated user, as one coarsened entry per eligible donor | Donor hides, or goes unavailable |
-| Donor exact location | Not shared | The requester of the matched request only | Donor revokes, request ends, or the share window expires |
-| Conversation | Does not exist | The requester and donor of one request | Never deleted by the app; access stays scoped |
-| Phone / email | Hidden | The two conversation participants, after an explicit share | Not automatic; each share is a deliberate act |
+- The donor is matched and eligible for the active request.
+- The donor's location share is currently active and not revoked or expired.
+- The returned request ID and donor ID match the selected request and candidate donor.
+- Latitude and longitude are finite and within geographic bounds.
 
-The map never returns donor identity or exact coordinates. It currently returns
-one anonymous approximate entry for each eligible donor; it does **not** aggregate
-entries, suppress small cohorts, or guarantee that repeated/overlapping entries
-cannot reveal donor density. Exact coordinates are returned only by
-`GET /v1/emergency-requests/{request_id}/donors/{donor_id}/location`, and only
-while an active, unexpired `donor_location_shares` row exists for that exact
-(request, donor) pair.
+The client does not fall back to donor profile coordinates, approximate areas, or the legacy public `/v1/donor-map` feed. It does not cluster, merge, or compact donor markers. Each marker has its own donor identity mapping and opens the shared donor-review screen. The map remains mounted behind that review so Back preserves the current map camera.
 
-### Coordinate coarsening limitations
+When no donor has an active share, the map shows no donor pins. Donor review remains available through the normal request workflow; the map does not add a donor directory or donor list drawer.
 
-Both API backends now use the same fixed 0.01-degree lower-bound coordinate grid.
-The latitude span is approximately 1.1 km, while the longitude span varies with
-latitude; this is not a globally uniform metric grid. The disclosed uncertainty
-radius conservatively covers the maximum distance from the lower-bound grid
-coordinate to any point in its cell, plus the source GPS uncertainty. It is not
-a donor service radius and does not prove aggregation or a minimum cohort size.
+The Android requester map revalidates locations while visible and clears stale pins when the active request changes, the donor is no longer eligible, a share is revoked, or an authorization read fails. The current implementation uses periodic refresh. A realtime revocation event path has not yet been verified, so revocation visibility is bounded by the refresh interval rather than guaranteed instant delivery.
 
-A privacy/product decision is still required before changing the public map to
-aggregated cells, minimum-cohort suppression, or broad density bands. That
-decision must balance sparse-community utility against re-identification risk.
-Until approved, the API contract remains per-donor approximate entries and the
-client must not label the map as aggregated or anonymous density.
+## Donor map — one pin per eligible request
 
-## Backend
+The donor map is a separate role-specific experience. It maps eligible blood requests, not donors.
 
-* **Migration** `sql/007_donor_map_chat_contact_sharing.sql` — adds
-  `donors.map_visible`, `donors.map_visibility_updated_at`,
-  `donors.exact_location_sharing_enabled`, and the `donor_location_shares`,
-  `conversations`, `messages`, and `contact_shares` tables.
-* **Models** — `app/db_models.py` gains `DonorLocationShare`, `Conversation`,
-  `Message`, and `ContactShare`.
-* **Policy** — `app/privacy_repositories.py` is the single place that decides
-  whether exact coordinates may be disclosed. Every read re-checks the live
-  share, so a stale client cannot keep showing a pin after revocation.
-* **API** — `app/privacy_api.py` defines the request/response contract;
-  `app/main_postgres.py` wires the endpoints.
-* **Expiry** — cancelling or fulfilling a request expires every live share for
-  it (`expire_shares_for_request`). A background sweeper
-  (`expire_stale_shares`, started in the app lifespan) also closes shares whose
-  window or request deadline has passed, so a request that simply times out
-  never leaves a readable pin behind.
-* **Freshness** — the map hides donors whose location snapshot is older than
-  `LIFELINK_DONOR_LOCATION_MAX_AGE_MINUTES`, and exact location is withheld once
-  the donor's snapshot goes stale, so an old coordinate is never disclosed.
-* **Validation** — contact shares are shape-checked (email/phone) and blank
-  messages are rejected, so a typo cannot be broadcast as a "shared" detail.
+### Backend contract
 
-### Endpoints
+`GET /v1/donors/{donor_id}/request-map` returns one map record for each request in the signed-in donor's active eligible inbox when that request has a verified facility destination.
 
-| Method | Path | Purpose |
-| --- | --- | --- |
-| GET | `/v1/donor-map` | Approximate donor areas + freshness |
-| PUT | `/v1/donors/{donor_id}/map-visibility` | Donor opt-in / hide / exact-sharing toggle |
-| POST | `/v1/emergency-requests/{request_id}/donors/{donor_id}/location-share` | Activate exact-location sharing (requester, matched donor only) |
-| DELETE | `/v1/emergency-requests/{request_id}/donors/{donor_id}/location-share` | Donor revokes sharing |
-| GET | `/v1/emergency-requests/{request_id}/donors/{donor_id}/location` | Exact location, only while a live share exists |
-| POST | `/v1/emergency-requests/{request_id}/donors/{donor_id}/conversation` | Open the scoped conversation |
-| GET | `/v1/conversations` | Conversations for the signed-in user |
-| GET/POST | `/v1/conversations/{id}/messages` | Read / send messages (participants only) |
-| GET/POST | `/v1/conversations/{id}/contact-shares` | Read / create audited contact shares |
+Authorization and filtering:
 
-## Android client
+- Authenticated principal must match the requested donor identity.
+- Donor participation capability and completed donor setup are required.
+- The source dataset is the donor's server-authorized active inbox.
+- Declined and withdrawn matches/contacts are excluded.
+- The request must still be active and within its response deadline.
+- The associated facility must be verified and have valid coordinates.
+- The response uses facility coordinates only. It does not expose the requester's private GPS coordinates.
+- Requests without a verified facility destination remain in Available Requests and are not given fabricated coordinates.
 
-* `domain/PrivacyModels.kt` — domain types and the `PrivacyRepository` interface.
-* `data/repository/PrivacyRepository.kt` — remote-only implementation; nothing
-  caches exact coordinates.
-* `feature/privacy/PrivacyViewModel.kt` — state and actions.
-* `feature/privacy/DonorMapScreen.kt` — approximate map, freshness, donor
-  visibility controls, and the matched-requester location card.
-* `feature/privacy/ConversationScreen.kt` — scoped chat and explicit contact
-  sharing.
-* `core/navigation/LifeLinkShell.kt` — a "Donor map" entry point on Home.
+The exact request-location endpoint remains separate and is fetched lazily only when the donor explicitly opens the request's location action. It must not be used to eagerly fetch all request coordinates for the map.
 
-## Tests
+### Android interaction
 
-`lifelink_fastapi/tests/test_privacy_flows.py` runs against a real PostgreSQL
-(via `pgserver`) and covers: approximate-only map output, authentication
-requirement, hide-revokes-share, match + opt-in gating, expiry on cancel, donor
-revocation, conversation participant scoping, and audited contact sharing.
+- One marker per request ID; overlapping requests at the same facility remain separate records.
+- Marker and compact request-list selection are synchronized.
+- Selecting a request shows a concise preview with blood type, units, urgency/status, facility, area, and distance.
+- **Open in Available Requests** navigates to the exact matching request card and highlights it.
+- Returning to the map restores the selected request and recenters on it.
+- The map offers a saved-donor-location recenter control and a refresh action.
+- The request list contains request summaries only, never donor profiles.
 
-## Not yet done
+## Legacy donor-area contract
 
-* Migration 007 has not been applied to the live Supabase database.
-* The Android client changes are not compiled here (no Android SDK in this
-  environment); they need a Gradle build and instrumented-test run.
-* Push notifications for new messages and location-share events are out of scope
-  for this change.
+The older `GET /v1/donor-map` response and Android `DonorMapArea` model describe approximate donor areas. They are no longer used by the requester map UI. Do not describe those entries as anonymous aggregation: the old response could still expose one approximate entry per donor and did not guarantee a minimum cohort size.
 
+Keep the legacy backend contract and database objects until all deployed clients and consumers are traced. Do not remove production schema or data as part of this UI change.
 
-## Request eligibility and invalid-coordinate safeguards — 2026-12-09
+## Audit and privacy safeguards
 
-The matched-requester location read now includes a backward-compatible `can_request` boolean. The server sets it only when all of the following are true:
+- Exact donor pins are held in Android view-model memory only; they are not written to Room or analytics.
+- The backend rechecks the request-scoped share on every exact-location read.
+- Revocation, expiry, request completion, or donor ineligibility must make the next authorization read return no usable pin.
+- Exact coordinates must never appear in logs, notification payloads, analytics, accessibility descriptions, or the donor-review text.
+- Verified facility coordinates are public destination coordinates, not requester GPS. The donor map must continue to use only the facility location returned by the authorized request-map endpoint.
 
-- The emergency request is active and has not expired.
-- The requester is authorized for the request and the donor is currently matched to it.
-- The donor has enabled both approximate map visibility and exact-location sharing.
-- The donor has a fresh server-recorded presence timestamp.
-- The stored latitude/longitude pair is finite and within geographic bounds.
-- No permanent donor revocation exists for the request-scoped share.
+## Verification status
 
-The Android requester card displays **Request exact location** only when `can_request` is true. A failed location read clears any previously displayed coordinates, exposes an inline retry action, and clears the error after a successful retry. Exact coordinates remain uncached by the client.
-
-Both in-memory and PostgreSQL approximate-map implementations now validate coordinate pairs before coarsening or returning them. The PostgreSQL matched-location read also fails closed for malformed stored coordinates. Unit and integration coverage exercise coordinate validation, eligibility gating, and the Android retry state.
-
-**Remaining limitation:** the public map still emits one anonymous approximate entry per eligible donor. Coordinate coarsening is not donor aggregation or a minimum-cohort privacy guarantee. The existing per-donor blood-type field also means aggregation requires a deliberate API and filter redesign; do not treat this change as resolving sparse-area density disclosure.
-
-
-## Coarse public freshness disclosure — 2026-12-09
-
-The public donor-map response now rounds `freshness_at` down to a 15-minute UTC bucket and rounds `freshness_age_minutes` down to the same interval in both the in-memory and PostgreSQL implementations. The original server-side presence timestamp remains unchanged and is still used for stale-location eligibility; this is response minimization, not a change to the freshness threshold.
-
-This reduces the precision of presence/activity timing exposed to map viewers. It does **not** address the separate open issue that the map emits one anonymous entry per donor or provide a minimum-cohort privacy guarantee.
+- Backend request-map authorization and verified-facility filtering have been implemented and covered by PostgreSQL integration tests, including multiple requests at the same facility.
+- Android requester and donor map screens, pin callbacks, request selection, and shared donor review are implemented in the current branch.
+- Android debug/release builds, Detekt/Spotless, unit tests, and UI APK compilation remain CI acceptance gates.
+- Live Render deployment, live Supabase state, physical-device GPS behavior, and full instrumentation execution are not claimed verified unless their corresponding checks are explicitly green.
