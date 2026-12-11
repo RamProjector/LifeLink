@@ -433,3 +433,14 @@ The project’s main gap is not the basic request system. The main gap is comple
 > **Requester finds donor → donor accepts → authorized map location appears → both users chat safely → request is completed or closed.**
 
 Until that journey passes Android, backend, database, and two-account live tests, LifeLink should be presented as an MVP under active development rather than a production emergency service.
+
+
+## Map behavior update — 2026-12-11
+
+The earlier September description of an anonymous distance-band map is historical. The current map design is role-specific:
+
+- **Requester:** one independent donor pin only while the donor's exact location share is active for the requester's active request. Each pin opens the shared donor-review screen. No donor-area markers, clustering, or donor list drawer are used.
+- **Donor:** one request-destination pin per eligible active inbox request when a verified facility destination exists. The map does not expose requester GPS. Selecting a pin opens the corresponding Available Requests item.
+- The legacy approximate `/v1/donor-map` endpoint remains separate and is not the source for requester pins.
+
+This source update does not by itself prove live Render deployment or physical-device GPS behavior. See [implementation status](IMPLEMENTATION_STATUS.md) for the latest verification boundary.
