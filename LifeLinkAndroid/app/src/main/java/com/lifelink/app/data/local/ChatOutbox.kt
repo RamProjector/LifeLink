@@ -285,26 +285,41 @@ class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWo
         queued: ChatOutboxEntity,
     ): ChatOutboxProcessResult {
         if (!isCurrentOwner(application, ownerId)) return ChatOutboxProcessResult.SESSION_CHANGED
-        val result = application.accountContainer(ownerId).privacyRepository.sendMessage(
-            queued.conversationId,
-            queued.body,
-            queued.idempotencyKey,
-            queued.attachmentId,
-        )
+        val result = sendQueuedMessage(application, ownerId, queued)
         val sent = result.getOrNull()
-        if (sent != null) {
+        return if (sent != null) {
             acknowledgeOrFail(dao, ownerId, queued, sent)
-            return ChatOutboxProcessResult.CONTINUE
+            ChatOutboxProcessResult.CONTINUE
+        } else {
+            handleSendFailure(dao, ownerId, queued, result.exceptionOrNull())
         }
+    }
 
-        val failure = result.exceptionOrNull()
+    private suspend fun sendQueuedMessage(
+        application: LifeLinkApplication,
+        ownerId: String,
+        queued: ChatOutboxEntity,
+    ): Result<ChatMessage> = application.accountContainer(ownerId).privacyRepository.sendMessage(
+        queued.conversationId,
+        queued.body,
+        queued.idempotencyKey,
+        queued.attachmentId,
+    )
+
+    private suspend fun handleSendFailure(
+        dao: ChatOutboxDao,
+        ownerId: String,
+        queued: ChatOutboxEntity,
+        failure: Throwable?,
+    ): ChatOutboxProcessResult {
         val message = failure.toUserFacingSendFailure()
-        if (isPermanentChatSendFailure(failure)) {
+        return if (isPermanentChatSendFailure(failure)) {
             dao.markFailed(ownerId, queued.localId, message)
-            return ChatOutboxProcessResult.CONTINUE
+            ChatOutboxProcessResult.CONTINUE
+        } else {
+            dao.returnToQueue(ownerId, queued.localId, message)
+            ChatOutboxProcessResult.RETRY
         }
-        dao.returnToQueue(ownerId, queued.localId, message)
-        return ChatOutboxProcessResult.RETRY
     }
 
     private suspend fun acknowledgeOrFail(
