@@ -52,6 +52,7 @@ class DonorRequestMapUiTest {
             longitude = 125.011,
         )
         var openedRequest: String? = null
+        var selectedRequest: String? = null
         val actions = mutableListOf<DonorAction>()
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
@@ -70,6 +71,7 @@ class DonorRequestMapUiTest {
                             ),
                             onAction = { actions += it },
                             onOpenRequests = { openedRequest = it },
+                            onSelectionChanged = { selectedRequest = it },
                         )
                     }
                 }
@@ -80,6 +82,7 @@ class DonorRequestMapUiTest {
         composeRule.onAllNodesWithTag("donor-request-map-list-request-2").assertCountEquals(1)
         composeRule.onNodeWithTag("donor-request-map-list-request-2").performClick()
         composeRule.onNodeWithTag("donor-request-map-preview").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals("request-2", selectedRequest) }
         composeRule.onNodeWithText("A+ · 2 units").assertIsDisplayed()
         composeRule.onNodeWithText("Verified Hospital Two").assertIsDisplayed()
         composeRule.onNodeWithText("Open in Available Requests").performClick()
