@@ -813,7 +813,6 @@ private fun BottomBar(
 ) {
     val submitting = state.submission is SubmissionState.Submitting
     val reviewStep = state.step == RequestStep.REVIEW
-    val primaryAction = if (reviewStep) onSubmit else onContinue
     Surface(
         Modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.background,
@@ -832,63 +831,73 @@ private fun BottomBar(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (reviewStep) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OutlinedButton(
-                            onClick = onSave,
-                            modifier = Modifier.weight(1f).height(52.dp),
-                            enabled = !submitting,
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            Text("Save draft")
-                        }
-                        Button(
-                            onClick = primaryAction,
-                            modifier = Modifier.weight(1.2f).height(52.dp),
-                            enabled = !submitting,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.primary,
-                            ),
-                            shape = MaterialTheme.shapes.medium,
-                        ) {
-                            if (submitting) {
-                                CircularProgressIndicator(
-                                    Modifier.size(20.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimary,
-                                )
-                            } else {
-                                Text("Submit request", fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                    }
+                    ReviewBottomActions(submitting, onSave, onSubmit)
                 } else {
-                    Button(
-                        onClick = primaryAction,
-                        modifier = Modifier.fillMaxWidth().height(54.dp),
-                        enabled = !submitting,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                        ),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        if (submitting) {
-                            CircularProgressIndicator(
-                                Modifier.size(22.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Text("Submitting…")
-                        } else {
-                            Text("Continue", fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+                    ContinueBottomAction(submitting, onContinue)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ReviewBottomActions(
+    submitting: Boolean,
+    onSave: () -> Unit,
+    onSubmit: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedButton(
+            onClick = onSave,
+            modifier = Modifier.weight(1f).height(52.dp),
+            enabled = !submitting,
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            Text("Save draft")
+        }
+        Button(
+            onClick = onSubmit,
+            modifier = Modifier.weight(1.2f).height(52.dp),
+            enabled = !submitting,
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            shape = MaterialTheme.shapes.medium,
+        ) {
+            if (submitting) {
+                CircularProgressIndicator(
+                    Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
+                Text("Submit request", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinueBottomAction(submitting: Boolean, onContinue: () -> Unit) {
+    Button(
+        onClick = onContinue,
+        modifier = Modifier.fillMaxWidth().height(54.dp),
+        enabled = !submitting,
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        if (submitting) {
+            CircularProgressIndicator(
+                Modifier.size(22.dp),
+                strokeWidth = 2.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+            Spacer(Modifier.width(10.dp))
+            Text("Submitting…")
+        } else {
+            Text("Continue", fontWeight = FontWeight.SemiBold)
         }
     }
 }

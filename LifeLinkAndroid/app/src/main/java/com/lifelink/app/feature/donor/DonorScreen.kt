@@ -820,29 +820,6 @@ private fun AvailabilityCard(
     onAction: (DonorAction) -> Unit,
     saving: Boolean,
 ) {
-    val status = when {
-        !profile.verified -> "Verification needed"
-        !profile.profileVisible -> "Hidden"
-        profile.availability == DonorAvailability.AVAILABLE -> "Available"
-        profile.availability == DonorAvailability.PAUSED -> "Paused"
-        else -> "Offline"
-    }
-    val statusColors = when {
-        !profile.verified -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
-        !profile.profileVisible -> MaterialTheme.colorScheme.surfaceContainerHighest to
-            MaterialTheme.colorScheme.onSurfaceVariant
-        profile.availability == DonorAvailability.AVAILABLE -> MaterialTheme.colorScheme.primaryContainer to
-            MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.surfaceContainerHighest to
-            MaterialTheme.colorScheme.onSurfaceVariant
-    }
-    val description = when {
-        !profile.verified -> "Complete verification before appearing in matching."
-        !profile.profileVisible -> "Your profile is hidden from matching."
-        profile.availability == DonorAvailability.PAUSED -> "Paused. New matching requests are on hold."
-        profile.availability == DonorAvailability.OFFLINE -> "Offline. New matching requests are on hold."
-        else -> "Visible to eligible matches using your saved approximate location."
-    }
     Card(
         Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -859,35 +836,73 @@ private fun AvailabilityCard(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.semantics { heading() },
                 )
-                Surface(color = statusColors.first, shape = MaterialTheme.shapes.small) {
-                    Text(
-                        status,
-                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        color = statusColors.second,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                AvailabilityStatusChip(profile)
             }
             Text(
-                description,
+                availabilityDescription(profile),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                DonorAvailability.entries.forEach { option ->
-                    FilterChip(
-                        selected = profile.availability == option,
-                        enabled = !saving,
-                        onClick = { onAction(DonorAction.SetAvailability(option)) },
-                        label = { Text(option.label) },
-                        modifier = Modifier.testTag("donor-availability-${option.name}"),
-                    )
-                }
-            }
+            DonorAvailabilityOptions(profile, onAction, saving)
+        }
+    }
+}
+
+@Composable
+private fun AvailabilityStatusChip(profile: DonorProfile) {
+    val status = when {
+        !profile.verified -> "Verification needed"
+        !profile.profileVisible -> "Hidden"
+        profile.availability == DonorAvailability.AVAILABLE -> "Available"
+        profile.availability == DonorAvailability.PAUSED -> "Paused"
+        else -> "Offline"
+    }
+    val colors = when {
+        !profile.verified -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        !profile.profileVisible -> MaterialTheme.colorScheme.surfaceContainerHighest to
+            MaterialTheme.colorScheme.onSurfaceVariant
+        profile.availability == DonorAvailability.AVAILABLE -> MaterialTheme.colorScheme.primaryContainer to
+            MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest to
+            MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Surface(color = colors.first, shape = MaterialTheme.shapes.small) {
+        Text(
+            status,
+            Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+            color = colors.second,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+private fun availabilityDescription(profile: DonorProfile): String = when {
+    !profile.verified -> "Complete verification before appearing in matching."
+    !profile.profileVisible -> "Your profile is hidden from matching."
+    profile.availability == DonorAvailability.PAUSED -> "Paused. New matching requests are on hold."
+    profile.availability == DonorAvailability.OFFLINE -> "Offline. New matching requests are on hold."
+    else -> "Visible to eligible matches using your saved approximate location."
+}
+
+@Composable
+private fun DonorAvailabilityOptions(
+    profile: DonorProfile,
+    onAction: (DonorAction) -> Unit,
+    saving: Boolean,
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        DonorAvailability.entries.forEach { option ->
+            FilterChip(
+                selected = profile.availability == option,
+                enabled = !saving,
+                onClick = { onAction(DonorAction.SetAvailability(option)) },
+                label = { Text(option.label) },
+                modifier = Modifier.testTag("donor-availability-${option.name}"),
+            )
         }
     }
 }
