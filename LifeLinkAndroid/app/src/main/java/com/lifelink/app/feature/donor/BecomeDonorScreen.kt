@@ -461,25 +461,11 @@ private fun GpsLocationCapture(
     )
     val requestCurrentGps: () -> Unit = { locationRationaleVisible = true }
     if (locationRationaleVisible) {
-        AlertDialog(
-            onDismissRequest = { locationRationaleVisible = false },
-            title = { Text("About location access") },
-            text = {
-                Text(
-                    "GPS access lets LifeLink capture your current location for matching. You can also choose " +
-                        "a location manually on the map. Location is used when needed; continuous background " +
-                        "tracking is not required. Your exact coordinates are not automatically visible to " +
-                        "requesters. Exact location sharing has separate consent controls.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    locationRationaleVisible = false
-                    requestGpsPermission()
-                }) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = { locationRationaleVisible = false }) { Text("Not now") }
+        DonorGpsLocationRationaleDialog(
+            onDismiss = { locationRationaleVisible = false },
+            onContinue = {
+                locationRationaleVisible = false
+                requestGpsPermission()
             },
         )
     }
@@ -514,6 +500,31 @@ private fun GpsLocationCapture(
             },
         )
     }
+}
+
+@Composable
+private fun DonorGpsLocationRationaleDialog(
+    onDismiss: () -> Unit,
+    onContinue: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("About location access") },
+        text = {
+            Text(
+                "GPS access lets LifeLink capture your current location for matching. You can also choose " +
+                    "a location manually on the map. Location is used when needed; continuous background " +
+                    "tracking is not required. Your exact coordinates are not automatically visible to " +
+                    "requesters. Exact location sharing has separate consent controls.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onContinue) { Text("Continue") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Not now") }
+        },
+    )
 }
 
 @Composable
