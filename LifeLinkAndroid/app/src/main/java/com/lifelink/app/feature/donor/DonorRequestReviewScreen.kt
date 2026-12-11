@@ -49,7 +49,7 @@ fun DonorRequestReviewScreen(
     onMessageRequester: () -> Unit,
     saving: Boolean,
     locationLoading: Boolean,
-    hasVerifiedMapPin: Boolean,
+    canOpenMap: Boolean,
 ) {
     BackHandler(onBack = onBack)
     Scaffold(
@@ -106,7 +106,7 @@ fun DonorRequestReviewScreen(
                 }
             }
             OutlinedButton(
-                onClick = if (hasVerifiedMapPin) onOpenMap else onShowSharedLocation,
+                onClick = if (canOpenMap) onOpenMap else onShowSharedLocation,
                 enabled = !locationLoading,
                 modifier = Modifier.fillMaxWidth().testTag("donor-request-review-location"),
                 contentPadding = PaddingValues(vertical = 12.dp),
@@ -115,7 +115,7 @@ fun DonorRequestReviewScreen(
                 Text(
                     when {
                         locationLoading -> "Loading location…"
-                        hasVerifiedMapPin -> "View on map"
+                        canOpenMap -> "View on map"
                         else -> "Open shared location"
                     },
                     Modifier.padding(start = 8.dp),
