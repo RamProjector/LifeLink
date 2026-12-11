@@ -98,6 +98,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -1929,7 +1930,9 @@ private fun HelpFaqContent() {
                     )
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 4.dp, vertical = 12.dp)
-                    .semantics { },
+                    .semantics {
+                        stateDescription = if (expandedFaq == index) "Expanded" else "Collapsed"
+                    },
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(question, Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -2254,6 +2257,12 @@ private fun ProfileContent(
             .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
+        Text(
+            "Account",
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.semantics { heading() },
+        )
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
