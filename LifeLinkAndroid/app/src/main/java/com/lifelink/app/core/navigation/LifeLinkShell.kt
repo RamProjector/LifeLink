@@ -1698,7 +1698,7 @@ private fun SettingsContent(
     BackHandler(enabled = section != null) { section = null }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        SettingsHeader(section, expandedLayout)
+        SettingsHeader(section)
         Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.Top) {
             if (expandedLayout) {
                 SettingsNavigationRail(section, onSectionSelected = { section = it })
@@ -1721,7 +1721,7 @@ private fun SettingsContent(
 }
 
 @Composable
-private fun SettingsHeader(section: SettingsSection?, expandedLayout: Boolean) {
+private fun SettingsHeader(section: SettingsSection?) {
     Column(
         Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1897,15 +1897,20 @@ private fun HelpFaqContent() {
     val faqs =
         listOf(
             "Is LifeLink an emergency service?" to
-                "No. Call your local emergency number for immediate medical help. LifeLink helps coordinate requests and donor connections; it does not replace clinicians or emergency services.",
+                "No. Call your local emergency number for immediate medical help. " +
+                    "LifeLink helps coordinate requests and donor connections; " +
+                    "it does not replace clinicians or emergency services.",
             "How does donor location privacy work?" to
                 "The donor map shows approximate areas. Exact location is shared only in an authorized, consent-based request flow.",
             "When can I message another person?" to
-                "Messaging is tied to an eligible request connection. Share contact details only when you are comfortable and use the available consent action.",
+                "Messaging is tied to an eligible request connection. Share contact details " +
+                    "only when you are comfortable and use the available consent action.",
             "Why did I not receive a notification?" to
-                "Check Android notification permission and channel settings. You can still review durable activity in the Updates area of LifeLink.",
+                "Check Android notification permission and channel settings. You can still " +
+                    "review durable activity in the Updates area of LifeLink.",
             "How do I recover my account?" to
-                "Use the password-reset action in Privacy, Safety & Legal. For further help, use the support contact supplied by your deployment administrator.",
+                "Use the password-reset action in Privacy, Safety & Legal. For further help, " +
+                    "use the support contact supplied by your deployment administrator.",
         )
     var expandedFaq by rememberSaveable { mutableStateOf(-1) }
 
@@ -2103,17 +2108,23 @@ private fun PrivacySafetyContent(onRequestPasswordReset: ((String) -> Unit) -> U
         PrivacyCapabilityCard(
             title = "Location and matching",
             status = "Approximate by default",
-            body = "The map shows approximate areas. Exact location and identity details are shared only through an authorized, consent-based request flow. Availability does not guarantee eligibility or a successful connection.",
+            body = "The map shows approximate areas. Exact location and identity details " +
+                "are shared only through an authorized, consent-based request flow. " +
+                "Availability does not guarantee eligibility or a successful connection.",
         )
         PrivacyCapabilityCard(
             title = "Messages and contact details",
             status = "Participant access",
-            body = "Conversation messages are visible to their participants. Contact details are shared only through the available consent action. Never send passwords, payment details, or medical records in chat.",
+            body = "Conversation messages are visible to their participants. Contact details " +
+                "are shared only through the available consent action. Never send " +
+                "passwords, payment details, or medical records in chat.",
         )
         PrivacyCapabilityCard(
             title = "Privacy requests",
             status = "Not available in-app",
-            body = "Consent history, data export, account deletion requests, and request-status tracking are not implemented in this build. Use the support or privacy contact supplied by your deployment administrator.",
+            body = "Consent history, data export, account deletion requests, and request-status " +
+                "tracking are not implemented in this build. Use the support or privacy " +
+                "contact supplied by your deployment administrator.",
         )
         Text("Account security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Card(
