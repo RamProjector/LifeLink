@@ -25,6 +25,17 @@ import okhttp3.RequestBody.Companion.toRequestBody
 private const val CHAT_ATTACHMENT_BUCKET = "lifelink-chat-attachments"
 private const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 private const val MAX_ATTACHMENT_PIXELS = 20_000_000L
+private const val MAX_DECODED_IMAGE_PIXELS = 8_000_000L
+private const val STREAM_BUFFER_SIZE_BYTES = 8 * 1024
+private const val HTTP_NOT_FOUND = 404
+private const val JPEG_SIGNATURE_LENGTH = 3
+private const val PNG_SIGNATURE_LENGTH = 8
+private const val WEBP_HEADER_LENGTH = 12
+private const val WEBP_FORMAT_OFFSET = 8
+private const val DISPLAY_NAME_MAX_LENGTH = 48
+private const val JPEG_QUALITY = 90
+private const val PNG_QUALITY = 100
+private val PNG_SIGNATURE = "\u0089PNG\r\n\u001a\n".toByteArray(Charsets.ISO_8859_1)
 
 private data class PreparedChatImage(
     val bytes: ByteArray,
@@ -224,7 +235,7 @@ class ChatAttachmentRepositoryImpl(
                 }
                 val token = requireToken()
                 val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
-                if (!metadata.isSuccessful && metadata.code() != 404) {
+                if (!metadata.isSuccessful && metadata.code() != HTTP_NOT_FOUND) {
                     metadata.errorBody()?.close()
                     throw IOException("The unsent image could not be removed from the conversation.")
                 }
@@ -235,7 +246,7 @@ class ChatAttachmentRepositoryImpl(
                     publishableKey,
                     StorageDeleteRequest(listOf(attachment.storagePath)),
                 )
-                if (!stored.isSuccessful && stored.code() != 404) {
+                if (!stored.isSuccessful && stored.code() != HTTP_NOT_FOUND) {
                     stored.errorBody()?.close()
                     throw IOException("The unsent image could not be removed from private storage.")
                 }
@@ -277,7 +288,7 @@ class ChatAttachmentRepositoryImpl(
 
     private fun readBounded(input: java.io.InputStream): ByteArray {
         val output = ByteArrayOutputStream()
-        val buffer = ByteArray(8 * 1024)
+        val buffer = ByteArray(STREAM_BUFFER_SIZE_BYTES)
         var total = 0
         while (true) {
             val read = input.read(buffer)
@@ -297,7 +308,7 @@ class ChatAttachmentRepositoryImpl(
             throw IOException("This image has unsupported dimensions.")
         }
         var sampleSize = 1
-        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > 8_000_000L) {
+        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > MAX_DECODED_IMAGE_PIXELS) {
             sampleSize *= 2
         }
         val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
@@ -311,7 +322,7 @@ class ChatAttachmentRepositoryImpl(
                 "image/webp" -> Bitmap.CompressFormat.WEBP
                 else -> throw IOException("Choose a JPG, PNG, or WebP image.")
             }
-            if (!bitmap.compress(format, if (mime == "image/png") 100 else 90, output)) {
+            if (!bitmap.compress(format, if (mime == "image/png") PNG_QUALITY else JPEG_QUALITY, output)) {
                 throw IOException("The image could not be safely optimized.")
             }
             output.toByteArray()
@@ -321,39 +332,50 @@ class ChatAttachmentRepositoryImpl(
     }
 
     private fun verifyImage(bytes: ByteArray, mime: String) {
+        val bitmap = decodeSupportedImage(bytes, "The downloaded image")
+        bitmap.recycle()
+        if (!matchesImageSignature(bytes, mime)) {
+            throw IOException("The downloaded image type does not match its metadata.")
+        }
+    }
+
+    private fun decodeSupportedImage(bytes: ByteArray, subject: String): Bitmap {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || pixels > MAX_ATTACHMENT_PIXELS) {
-            throw IOException("The downloaded image has unsupported dimensions.")
+            throw IOException("$subject has unsupported dimensions.")
         }
+        val sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight)
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?: throw IOException("$subject could not be decoded.")
+    }
+
+    private fun calculateSampleSize(width: Int, height: Int): Int {
         var sampleSize = 1
-        while ((bounds.outWidth / sampleSize).toLong() * (bounds.outHeight / sampleSize) > 8_000_000L) {
+        while ((width / sampleSize).toLong() * (height / sampleSize) > MAX_DECODED_IMAGE_PIXELS) {
             sampleSize *= 2
         }
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            ?: throw IOException("The downloaded image could not be decoded.")
-        bitmap.recycle()
-        val signatureValid = when (mime) {
-            "image/jpeg" -> bytes.size >= 3 && bytes[0] == 0xFF.toByte() &&
-                bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()
-            "image/png" -> bytes.size >= 8 && bytes.copyOfRange(0, 8).contentEquals(
-                byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
-            )
-            "image/webp" -> bytes.size >= 12 &&
-                bytes.copyOfRange(0, 4).decodeToString() == "RIFF" &&
-                bytes.copyOfRange(8, 12).decodeToString() == "WEBP"
-            else -> false
-        }
-        if (!signatureValid) throw IOException("The downloaded image type does not match its metadata.")
+        return sampleSize
+    }
+
+    private fun matchesImageSignature(bytes: ByteArray, mime: String): Boolean = when (mime) {
+        "image/jpeg" -> bytes.size >= JPEG_SIGNATURE_LENGTH &&
+            bytes.take(JPEG_SIGNATURE_LENGTH).joinToString("") { "%02X".format(it) } == "FFD8FF"
+        "image/png" -> bytes.size >= PNG_SIGNATURE_LENGTH &&
+            bytes.copyOfRange(0, PNG_SIGNATURE_LENGTH).contentEquals(PNG_SIGNATURE)
+        "image/webp" -> bytes.size >= WEBP_HEADER_LENGTH &&
+            bytes.copyOfRange(0, WEBP_FORMAT_OFFSET).decodeToString().startsWith("RIFF") &&
+            bytes.copyOfRange(WEBP_FORMAT_OFFSET, WEBP_HEADER_LENGTH).decodeToString() == "WEBP"
+        else -> false
     }
 
     private fun safeDisplayName(uri: Uri, extension: String): String {
         val original = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
         val base = original?.substringBeforeLast('.', original)?.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            ?.take(48)?.trim('_')?.takeIf { it.isNotBlank() } ?: "image"
+            ?.take(DISPLAY_NAME_MAX_LENGTH)?.trim('_')?.takeIf { it.isNotBlank() } ?: "image"
         return "$base.$extension"
     }
 
