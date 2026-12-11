@@ -31,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -70,7 +71,10 @@ fun DonorMapScreen(
         if (requestId.isNullOrBlank()) {
             onAction(PrivacyAction.ClearMatchedDonorPins)
         } else {
-            onAction(PrivacyAction.LoadMatchedDonorPins(requestId, eligibleDonors))
+            while (true) {
+                onAction(PrivacyAction.LoadMatchedDonorPins(requestId, eligibleDonors))
+                delay(15_000)
+            }
         }
     }
     var selectedDonorId by rememberSaveable(requestId) { mutableStateOf<String?>(null) }
@@ -165,7 +169,7 @@ fun DonorMapScreen(
                 enabled = !state.matchedDonorPinsLoading,
                 modifier = Modifier.testTag("refresh-authorized-donor-pins"),
             ) {
-                if (state.matchedDonorPinsLoading) {
+                if (state.matchedDonorPinsLoading && pins.isEmpty()) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 } else {
                     Icon(Icons.Default.Refresh, contentDescription = "Refresh shared donor locations")
