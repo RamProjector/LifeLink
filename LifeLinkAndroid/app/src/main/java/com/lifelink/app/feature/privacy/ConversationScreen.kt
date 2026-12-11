@@ -248,7 +248,13 @@ private fun ConversationAutoScrollEffect(
         row.serverMessageId == null || messages.none { it.messageId == row.serverMessageId }
     }
     val lastMessageIndex = (messages.size + visibleOutboxCount - 1).coerceAtLeast(0)
-    LaunchedEffect(conversationId, messages.size, messages.lastOrNull()?.messageId, visibleOutboxCount, outboxMessages.lastOrNull()?.localId) {
+    LaunchedEffect(
+        conversationId,
+        messages.size,
+        messages.lastOrNull()?.messageId,
+        visibleOutboxCount,
+        outboxMessages.lastOrNull()?.localId,
+    ) {
         if (messages.isEmpty() && visibleOutboxCount == 0) return@LaunchedEffect
         if (!didInitialScroll) {
             listState.scrollToItem(lastMessageIndex)
@@ -670,7 +676,11 @@ private fun LazyListScope.conversationMessageItems(
             MessageBubble(
                 message = message,
                 mine = mine,
-                deliveryStatus = if (mine && message.isReadByRecipient) "Read" else if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
+                deliveryStatus = when {
+                    mine && message.isReadByRecipient -> "Read"
+                    mine && state.lastSentMessage?.messageId == message.messageId -> "Sent"
+                    else -> null
+                },
                 onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                 saveActionEnabled = chatReady,
             )
