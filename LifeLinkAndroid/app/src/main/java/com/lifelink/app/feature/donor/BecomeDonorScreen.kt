@@ -61,6 +61,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkFeedbackCard
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
@@ -443,12 +444,35 @@ private fun GpsLocationCapture(
         longitude = longitude,
         capturedThisSession = capturedThisSession,
     )
-    GpsLocationCard(cardUiState, requestCurrentGps) {
-        when (cardUiState.settingsAction) {
-            GpsSettingsAction.APP_PERMISSION -> openAppSettings(context)
-            GpsSettingsAction.DEVICE_LOCATION -> openLocationSettings(context)
-            null -> Unit
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        GpsLocationCard(cardUiState, requestCurrentGps) {
+            when (cardUiState.settingsAction) {
+                GpsSettingsAction.APP_PERMISSION -> openAppSettings(context)
+                GpsSettingsAction.DEVICE_LOCATION -> openLocationSettings(context)
+                null -> Unit
+            }
         }
+        Text("Or choose your location manually", fontWeight = FontWeight.SemiBold)
+        Text(
+            "Tap the map to place your donor location. A manual pin is not GPS-verified.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        MapLibreLocationPicker(
+            latitude = latitude ?: 12.8797,
+            longitude = longitude ?: 121.7740,
+            onLocationSelected = { selectedLatitude, selectedLongitude ->
+                onLocationCaptured(selectedLatitude, selectedLongitude, 10_000)
+                onCaptureStateChanged(true)
+                setState(
+                    readState().copy(
+                        message = "Manual map location selected. It is not GPS-verified.",
+                        messageLevel = LifeLinkFeedbackLevel.Warning,
+                        settingsAction = null,
+                    ),
+                )
+            },
+        )
     }
 }
 

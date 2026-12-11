@@ -82,6 +82,7 @@ import androidx.core.content.ContextCompat
 import com.google.android.gms.common.api.ResolvableApiException
 import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
+import com.lifelink.app.core.location.MapLibreLocationPicker
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkFeedbackLevel
@@ -794,6 +795,8 @@ private fun ProfileCard(
     // survive switching between the tabbed and full-screen editors. Saved approximate
     // coordinates remain usable until the donor explicitly updates their location.
     var showMoreSettings by rememberSaveable(profile.donorId) { mutableStateOf(false) }
+    var showManualLocationMap by rememberSaveable(profile.donorId) { mutableStateOf(false) }
+    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
     val parsedServiceRadius = serviceRadius.toIntOrNull()
     val serviceRadiusValid = parsedServiceRadius != null && parsedServiceRadius in 1..100
     Card(
@@ -952,6 +955,36 @@ private fun ProfileCard(
                         "Update current location"
                     },
                 )
+            }
+            OutlinedButton(
+                onClick = { showManualLocationMap = !showManualLocationMap },
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth().testTag("donor-manual-location-toggle"),
+            ) {
+                Text(if (showManualLocationMap) "Hide location map" else "Edit location on map")
+            }
+            if (showManualLocationMap) {
+                Text(
+                    "Tap the map to place your donor location. A manual pin is not GPS-verified.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                MapLibreLocationPicker(
+                    latitude = profile.latitude ?: 12.8797,
+                    longitude = profile.longitude ?: 121.7740,
+                    onLocationSelected = { latitude, longitude ->
+                        manualLocationSelected = true
+                        onAction(DonorAction.SetLocation(latitude, longitude, 10_000))
+                    },
+                    modifier = Modifier.testTag("donor-manual-location-map"),
+                )
+                if (manualLocationSelected) {
+                    Text(
+                        "Manual location selected. Save your profile to apply it to matching.",
+                        color = MaterialTheme.colorScheme.tertiary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
             Text(
                 "Your saved approximate location stays in use until you update it. " +
