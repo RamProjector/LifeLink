@@ -43,7 +43,7 @@ concurrency:
 
 jobs:
   build:
-    name: Validate and build debug APK
+    name: Build debug, instrumentation, and fake-backend UI APKs
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -123,11 +123,13 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Rename APKs
+      - name: Stage APK artifacts
         if: ${{ env.SAFE_PR_BUILD != 'true' }}
         run: |
+          set -euo pipefail
           mkdir -p ../android-artifacts
           cp app/build/outputs/apk/debug/app-debug.apk ../android-artifacts/lifelink-debug.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk ../android-artifacts/lifelink-instrumentation-test.apk
 
       - name: Upload APK artifacts
         if: ${{ env.SAFE_PR_BUILD != 'true' }}
