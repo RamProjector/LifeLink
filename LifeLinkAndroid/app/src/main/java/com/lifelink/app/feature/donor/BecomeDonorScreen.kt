@@ -229,6 +229,7 @@ private fun AvailabilityCard(profile: DonorProfileMe, saving: Boolean, onAction:
 private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
     val profile = state.draft
     var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
+    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
     var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(gpsCapturedAtElapsedMillis) {
         val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
@@ -260,6 +261,7 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
                     gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
                 },
                 onLocationCaptured = { latitude, longitude, precisionMeters ->
+                    manualLocationSelected = false
                     onAction(
                         BecomeDonorAction.UpdateDraft {
                             it.copy(
@@ -270,11 +272,23 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
                         },
                     )
                 },
+                onManualLocationSelected = { latitude, longitude ->
+                    manualLocationSelected = true
+                    onAction(
+                        BecomeDonorAction.UpdateDraft {
+                            it.copy(
+                                latitude = latitude,
+                                longitude = longitude,
+                                locationPrecisionMeters = 10_000,
+                            )
+                        },
+                    )
+                },
             )
             RadiusAndSave(
                 state,
                 radius,
-                locationCaptured = gpsCapturedAtElapsedMillis?.let { capturedAt ->
+                locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
                     SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
                 } == true,
                 onRadiusChange = { radius = it },
@@ -392,6 +406,7 @@ private fun GpsLocationCapture(
     capturedThisSession: Boolean,
     onCaptureStateChanged: (Boolean) -> Unit,
     onLocationCaptured: (Double, Double, Int) -> Unit,
+    onManualLocationSelected: (Double, Double) -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -462,8 +477,8 @@ private fun GpsLocationCapture(
             latitude = latitude ?: 12.8797,
             longitude = longitude ?: 121.7740,
             onLocationSelected = { selectedLatitude, selectedLongitude ->
-                onLocationCaptured(selectedLatitude, selectedLongitude, 10_000)
-                onCaptureStateChanged(true)
+                onManualLocationSelected(selectedLatitude, selectedLongitude)
+                onCaptureStateChanged(false)
                 setState(
                     readState().copy(
                         message = "Manual map location selected. It is not GPS-verified.",
