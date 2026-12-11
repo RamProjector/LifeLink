@@ -906,6 +906,32 @@ def test_manual_pin_is_persisted_without_recording_device_presence(pg_url):
         assert operational is not None and operational.location_source == "device"
         assert operational.last_presence_at is not None
 
+        # Editing back to a manual pin updates the operational coordinates,
+        # while explicitly clearing the previous device-freshness metadata.
+        manual_update = await client.put(
+            "/v1/donor-profile",
+            json={
+                "blood_type": "O+",
+                "latitude": 11.2600,
+                "longitude": 125.0200,
+                "location_source": "manual_pin",
+                "area": "Tacloban",
+                "service_radius_km": 15,
+                "availability_status": "offline",
+            },
+        )
+        assert manual_update.status_code == 200, manual_update.text
+        async with current["_session_factory"]() as session:
+            operational = await session.scalar(
+                select(db_models.Donor).where(db_models.Donor.user_id == donor)
+            )
+        assert operational is not None
+        assert float(operational.latitude) == pytest.approx(11.2600)
+        assert float(operational.longitude) == pytest.approx(125.0200)
+        assert operational.location_source == "manual_pin"
+        assert operational.last_presence_at is None
+        assert operational.last_location_provider is None
+
     run_scenario(pg_url, scenario)
 
 
