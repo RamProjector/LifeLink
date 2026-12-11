@@ -52,16 +52,17 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.Conversation
+import kotlinx.coroutines.delay
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.delay
 
 /**
  * Loads conversations on entry and chooses compact navigation or expanded list-detail presentation.
  */
+@Suppress("LongMethod")
 @Composable
 fun MessagingScreen(
     state: PrivacyUiState,
@@ -168,6 +169,7 @@ private fun MessagingNotificationEffect(
     }
 }
 
+@Suppress("LongMethod")
 @Composable
 private fun ConversationListPane(
     state: PrivacyUiState,
@@ -411,14 +413,20 @@ private fun ConversationAvatar(conversation: Conversation, selected: Boolean) {
     Surface(
         modifier = Modifier.size(48.dp),
         shape = CircleShape,
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-        else MaterialTheme.colorScheme.primaryContainer,
+        color = if (selected) {
+            MaterialTheme.colorScheme.secondaryContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Text(
                 initials,
-                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-                else MaterialTheme.colorScheme.onPrimaryContainer,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                },
                 fontWeight = FontWeight.SemiBold,
             )
         }

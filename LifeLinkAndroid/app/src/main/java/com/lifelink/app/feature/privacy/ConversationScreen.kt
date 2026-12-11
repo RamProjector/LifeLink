@@ -56,9 +56,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -248,7 +248,13 @@ private fun ConversationAutoScrollEffect(
         row.serverMessageId == null || messages.none { it.messageId == row.serverMessageId }
     }
     val lastMessageIndex = (messages.size + visibleOutboxCount - 1).coerceAtLeast(0)
-    LaunchedEffect(conversationId, messages.size, messages.lastOrNull()?.messageId, visibleOutboxCount, outboxMessages.lastOrNull()?.localId) {
+    LaunchedEffect(
+        conversationId,
+        messages.size,
+        messages.lastOrNull()?.messageId,
+        visibleOutboxCount,
+        outboxMessages.lastOrNull()?.localId,
+    ) {
         if (messages.isEmpty() && visibleOutboxCount == 0) return@LaunchedEffect
         if (!didInitialScroll) {
             listState.scrollToItem(lastMessageIndex)
@@ -482,11 +488,26 @@ fun ConversationScreen(
             savedMessagesAvailable = state.savedMessages.isNotEmpty(),
             sharedContactsAvailable = state.contactShares.isNotEmpty(),
             onDismiss = { showConversationOptions = false },
-            onSavedMessages = { showConversationOptions = false; showSavedMessages = true },
-            onSharedContacts = { showConversationOptions = false; showSharedContacts = true },
-            onShareContact = { showConversationOptions = false; showShareContact = true },
-            onReport = { showConversationOptions = false; showReport = true },
-            onBlock = { showConversationOptions = false; showBlockConfirm = true },
+            onSavedMessages = {
+                showConversationOptions = false
+                showSavedMessages = true
+            },
+            onSharedContacts = {
+                showConversationOptions = false
+                showSharedContacts = true
+            },
+            onShareContact = {
+                showConversationOptions = false
+                showShareContact = true
+            },
+            onReport = {
+                showConversationOptions = false
+                showReport = true
+            },
+            onBlock = {
+                showConversationOptions = false
+                showBlockConfirm = true
+            },
         )
     }
 
@@ -658,6 +679,7 @@ private fun ConversationInlineEmptyState(title: String, body: String) {
     }
 }
 
+@Suppress("CyclomaticComplexMethod")
 private fun LazyListScope.conversationMessageItems(
     state: PrivacyUiState,
     currentUserId: String,
@@ -670,7 +692,11 @@ private fun LazyListScope.conversationMessageItems(
             MessageBubble(
                 message = message,
                 mine = mine,
-                deliveryStatus = if (mine && message.isReadByRecipient) "Read" else if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
+                deliveryStatus = when {
+                    mine && message.isReadByRecipient -> "Read"
+                    mine && state.lastSentMessage?.messageId == message.messageId -> "Sent"
+                    else -> null
+                },
                 onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                 saveActionEnabled = chatReady,
             )
@@ -816,8 +842,11 @@ private fun MessageBubble(
                 bottomStart = if (mine) 18.dp else 6.dp,
             ),
             colors = CardDefaults.cardColors(
-                containerColor = if (mine) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.surfaceContainerLow,
+                containerColor = if (mine) {
+                    MaterialTheme.colorScheme.primaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerLow
+                },
             ),
         ) {
             Column(Modifier.padding(horizontal = 12.dp, vertical = 9.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

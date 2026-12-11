@@ -18,10 +18,13 @@ import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.data.repository.ChatSendHttpException
+import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.flow.Flow
 import androidx.work.ListenableWorker.Result as WorkResult
+
+private const val MAX_CHAT_MESSAGE_LENGTH = 2_000
+private const val CHAT_OUTBOX_INITIAL_BACKOFF_SECONDS = 30L
 
 private val PERMANENT_CHAT_SEND_HTTP_ERRORS = setOf(400, 401, 403, 404, 409, 410, 413, 415, 422)
 
@@ -128,11 +131,7 @@ interface ChatOutboxDao {
     suspend fun clearAll(ownerId: String)
 }
 
-class ChatOutboxRepository(
-    private val ownerId: String,
-    private val dao: ChatOutboxDao,
-    private val workManager: WorkManager,
-) {
+class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOutboxDao, private val workManager: WorkManager) {
     init {
         require(ownerId.isNotBlank())
     }
@@ -141,7 +140,7 @@ class ChatOutboxRepository(
         dao.observeConversation(ownerId, conversationId)
 
     suspend fun enqueue(conversationId: String, body: String): ChatOutboxEntity {
-        require(conversationId.isNotBlank() && body.isNotBlank() && body.trim().length <= 2000)
+        require(conversationId.isNotBlank() && body.isNotBlank() && body.trim().length <= MAX_CHAT_MESSAGE_LENGTH)
         val entity = ChatOutboxEntity(
             ownerId = ownerId,
             localId = UUID.randomUUID().toString(),
@@ -172,7 +171,7 @@ class ChatOutboxRepository(
                     .setRequiredNetworkType(NetworkType.CONNECTED)
                     .build(),
             )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, CHAT_OUTBOX_INITIAL_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag("lifelink-account-$ownerId")
             .build()
         workManager.enqueueUniqueWork(
@@ -184,6 +183,7 @@ class ChatOutboxRepository(
 }
 
 class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    @Suppress("ReturnCount", "LoopWithTooManyJumpStatements")
     override suspend fun doWork(): WorkResult {
         val application = applicationContext as? LifeLinkApplication ?: return WorkResult.failure()
         val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()

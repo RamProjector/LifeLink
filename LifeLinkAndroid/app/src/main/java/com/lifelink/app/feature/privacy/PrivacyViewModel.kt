@@ -17,7 +17,6 @@ import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
-import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,6 +26,19 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.util.UUID
+
+private const val MAX_REQUESTER_MAP_DONORS = 100
+private val REUSABLE_OUTBOX_STATUSES = setOf(
+    ChatOutboxStatus.QUEUED,
+    ChatOutboxStatus.SENDING,
+    ChatOutboxStatus.ACKNOWLEDGED,
+    ChatOutboxStatus.FAILED,
+)
+private const val MIN_VALID_LATITUDE = -90.0
+private const val MAX_VALID_LATITUDE = 90.0
+private const val MIN_VALID_LONGITUDE = -180.0
+private const val MAX_VALID_LONGITUDE = 180.0
 
 data class PrivacyUiState(
     val map: DonorMap? = null,
@@ -116,11 +128,8 @@ sealed interface PrivacyAction {
  * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
  * re-asks the server, which re-checks the live share.
  */
-@Suppress("TooManyFunctions")
-class PrivacyViewModel(
-    private val repository: PrivacyRepository,
-    private val chatOutbox: ChatOutboxRepository? = null,
-) : ViewModel() {
+@Suppress("TooManyFunctions", "LargeClass")
+class PrivacyViewModel(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) : ViewModel() {
     private val _state = MutableStateFlow(PrivacyUiState())
     val state: StateFlow<PrivacyUiState> = _state.asStateFlow()
 
@@ -313,7 +322,6 @@ class PrivacyViewModel(
         }
     }
 
-
     private fun clearMatchedDonorPins() {
         matchedDonorPinsGeneration++
         _state.value = _state.value.copy(
@@ -325,9 +333,13 @@ class PrivacyViewModel(
     }
 
     private fun loadMatchedDonorPins(requestId: String, donors: List<DiscoveredDonor>) {
-        if (requestId.isNotBlank() && _state.value.matchedDonorPinsLoading &&
+        if (
+            requestId.isNotBlank() &&
+            _state.value.matchedDonorPinsLoading &&
             _state.value.matchedDonorPinsRequestId == requestId
-        ) return
+        ) {
+            return
+        }
         val generation = ++matchedDonorPinsGeneration
         if (requestId.isBlank() || donors.isEmpty()) {
             _state.value = _state.value.copy(
@@ -533,6 +545,7 @@ class PrivacyViewModel(
         }
     }
 
+    @Suppress("LoopWithTooManyJumpStatements", "CyclomaticComplexMethod")
     private fun markConversationRead(throughMessageId: String) {
         val conversationId = _state.value.conversationId ?: return
         if (throughMessageId.isBlank()) return
@@ -549,10 +562,9 @@ class PrivacyViewModel(
                         pendingReadCursors[conversationId] = targetMessageId
                     }
                     _state.value = _state.value.copy(
-                        message = userFacingError(
-                            result.exceptionOrNull(),
-                            "Read status could not be synchronized.",
-                        ),
+                        message = result.exceptionOrNull()?.let { error ->
+                            userFacingError(error, "Read status could not be synchronized.")
+                        } ?: "Read status could not be synchronized.",
                     )
                     break
                 }
@@ -617,7 +629,11 @@ class PrivacyViewModel(
                 messageSendFailed = failedOutbox != null,
                 pendingMessageIdempotencyKey = failedOutbox?.idempotencyKey,
                 pendingMessageBody = failedOutbox?.body,
-                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) null else latest.message,
+                message = if (failedOutbox == null && latest.message?.startsWith("Message not sent:") == true) {
+                    null
+                } else {
+                    latest.message
+                },
                 savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
                 contactShares = sharesResult.getOrElse { latest.contactShares },
                 chatLoading = false,
@@ -688,6 +704,7 @@ class PrivacyViewModel(
         }
     }
 
+    @Suppress("LongMethod")
     private fun sendMessage(body: String) {
         val current = _state.value
         val conversationId = current.conversationId ?: return
@@ -696,14 +713,20 @@ class PrivacyViewModel(
         val outbox = chatOutbox
         if (outbox != null) {
             val existing = current.outboxMessages.firstOrNull {
-                it.conversationId == conversationId && it.body == body.trim() &&
-                    it.status in setOf(ChatOutboxStatus.QUEUED, ChatOutboxStatus.SENDING, ChatOutboxStatus.ACKNOWLEDGED, ChatOutboxStatus.FAILED)
+                it.conversationId == conversationId &&
+                    it.body == body.trim() &&
+                    it.status in REUSABLE_OUTBOX_STATUSES
             }
             if (existing != null) {
                 if (existing.status == ChatOutboxStatus.FAILED) retryQueuedMessage(existing.localId)
                 return
             }
-            _state.value = current.copy(sending = true, message = null, lastSentMessage = null, messageSendFailed = false)
+            _state.value = current.copy(
+                sending = true,
+                message = null,
+                lastSentMessage = null,
+                messageSendFailed = false,
+            )
             viewModelScope.launch {
                 runCatchingCancellable { outbox.enqueue(conversationId, body) }
                     .onSuccess { queued ->
@@ -818,10 +841,8 @@ class PrivacyViewModel(
     }
 }
 
-class PrivacyViewModelFactory(
-    private val repository: PrivacyRepository,
-    private val chatOutbox: ChatOutboxRepository? = null,
-) : ViewModelProvider.Factory {
+class PrivacyViewModelFactory(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) :
+    ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
         PrivacyViewModel(repository, chatOutbox) as T

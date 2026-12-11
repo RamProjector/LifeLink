@@ -22,7 +22,6 @@ from .db_models import (
     ConversationBlock,
     ConversationReadState,
     ConversationTypingState,
-    ConversationTypingState,
     DonorLocationShare,
     LifeLinkProfile,
     Message,

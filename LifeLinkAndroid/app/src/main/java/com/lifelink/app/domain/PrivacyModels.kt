@@ -82,6 +82,7 @@ data class ContactShare(
     val createdAt: String,
 )
 
+@Suppress("TooManyFunctions")
 interface PrivacyRepository {
     suspend fun donorMap(): Result<DonorMap>
 
