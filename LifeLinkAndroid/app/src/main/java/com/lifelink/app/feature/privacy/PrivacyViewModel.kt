@@ -841,7 +841,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
     }
 }
 
-class PrivacyViewModelFactory(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) : ViewModelProvider.Factory {
+class PrivacyViewModelFactory(private val repository: PrivacyRepository, private val chatOutbox: ChatOutboxRepository? = null) :
+    ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
         PrivacyViewModel(repository, chatOutbox) as T
