@@ -228,3 +228,66 @@ def test_send_and_record_fcm_hashes_oversized_event_keys(monkeypatch):
     assert persisted["event_key"] == hashlib.sha256(oversized_key.encode("utf-8")).hexdigest()
     assert len(persisted["event_key"]) == 64
     assert oversized_key not in repr(persisted)
+
+
+
+def test_transient_fcm_outcome_persists_retry_schedule_and_releases_claim():
+    from app.main_postgres import _persist_fcm_delivery_outcomes
+
+    session = FakeSession()
+    asyncio.run(
+        _persist_fcm_delivery_outcomes(
+            session,
+            event_type="message",
+            event_key="message-stable",
+            outcomes=[
+                SimpleNamespace(
+                    owner_id="recipient",
+                    state="transient_failure",
+                    http_status=503,
+                    error_code="provider_unavailable",
+                )
+            ],
+        )
+    )
+    statement = session.calls[0][0]
+    assert "next_attempt_at" in statement
+    assert "claimed_until = NULL" in statement
+    assert "power(2" in statement
+    assert "random()" in statement
+    assert session.commits == 1
+
+
+def test_fcm_retry_copy_is_generic_and_supported_events_are_explicit():
+    from app.main_postgres import _fcm_retry_notification_copy
+
+    for event_type in (
+        "contact_request", "donor_response", "location_share", "message", "contact_share"
+    ):
+        title, body = _fcm_retry_notification_copy(event_type)
+        assert title
+        assert body
+        assert "message body" not in body.lower()
+    assert _fcm_retry_notification_copy("unknown") is None
+
+
+def test_fcm_authorization_rejection_is_not_retried():
+    import httpx
+
+    from app.fcm import _classify_response
+
+    response = httpx.Response(403, json={"error": {"status": "PERMISSION_DENIED"}})
+    assert _classify_response(response) == ("permanent_failure", "provider_authorization")
+
+
+def test_fcm_unavailable_and_rate_limit_are_retryable():
+    import httpx
+
+    from app.fcm import _classify_response
+
+    assert _classify_response(httpx.Response(503)) == (
+        "transient_failure", "provider_unavailable"
+    )
+    assert _classify_response(httpx.Response(429)) == (
+        "transient_failure", "provider_unavailable"
+    )

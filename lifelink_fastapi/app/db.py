@@ -164,7 +164,7 @@ async def verify_production_schema() -> None:
             "delivery_id", "event_type", "event_key", "recipient_user_id",
             "state", "http_status", "error_code", "attempt_count",
             "first_attempt_at", "last_attempt_at", "last_success_at",
-            "updated_at",
+            "next_attempt_at", "claimed_until", "updated_at",
         },
     }
     required_triggers = {
@@ -218,6 +218,7 @@ async def verify_production_schema() -> None:
         "ix_lifelink_admin_push_worker_heartbeat",
         "ix_lifelink_push_delivery_outcomes_recent",
         "ix_lifelink_push_delivery_outcomes_retry",
+        "ix_lifelink_push_delivery_outcomes_due",
         "ix_lifelink_security_scanner_runs_status",
         "ix_lifelink_admin_push_subscriptions_user_active",
         "ix_lifelink_admin_notification_delivery_due",

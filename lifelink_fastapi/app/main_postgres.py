@@ -45,7 +45,7 @@ from .db_models import (
     RequestStatusEnum,
 )
 from .ids_rules import ids_rule_threshold, ids_rule_window_minutes
-from .fcm import send_push_safely
+from .fcm import PushDeliveryResult, send_push_safely
 from . import admin_push
 from .main import (
     EmergencyRequestIn,
@@ -141,6 +141,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(_expire_timed_out_requests_forever()),
         asyncio.create_task(_scan_rbac_discrepancies_forever()),
         asyncio.create_task(_deliver_admin_push_forever()),
+        asyncio.create_task(_retry_mobile_fcm_deliveries_forever()),
     ]
     try:
         yield
@@ -775,17 +776,32 @@ async def _persist_fcm_delivery_outcomes(
                 text(
                     "INSERT INTO lifelink_push_delivery_outcomes "
                     "(event_type, event_key, recipient_user_id, state, http_status, error_code, "
-                    "attempt_count, first_attempt_at, last_attempt_at, last_success_at, updated_at) "
+                    "attempt_count, first_attempt_at, last_attempt_at, last_success_at, "
+                    "next_attempt_at, claimed_until, updated_at) "
                     "VALUES (:event_type, :event_key, :recipient_user_id, :state, :http_status, "
                     ":error_code, 1, now(), now(), "
-                    "CASE WHEN :state = 'sent' THEN now() ELSE NULL END, now()) "
+                    "CASE WHEN :state = 'sent' THEN now() ELSE NULL END, "
+                    "CASE WHEN :state = 'transient_failure' THEN "
+                    "now() + make_interval(secs => 30 * (0.9 + random() * 0.2)) "
+                    "ELSE NULL END, NULL, now()) "
                     "ON CONFLICT (event_type, event_key, recipient_user_id) DO UPDATE SET "
-                    "state = EXCLUDED.state, http_status = EXCLUDED.http_status, "
-                    "error_code = EXCLUDED.error_code, "
+                    "state = CASE WHEN EXCLUDED.state = 'transient_failure' AND "
+                    "lifelink_push_delivery_outcomes.attempt_count + 1 >= 6 "
+                    "THEN 'permanent_failure' ELSE EXCLUDED.state END, "
+                    "http_status = EXCLUDED.http_status, "
+                    "error_code = CASE WHEN EXCLUDED.state = 'transient_failure' AND "
+                    "lifelink_push_delivery_outcomes.attempt_count + 1 >= 6 "
+                    "THEN 'retry_exhausted' ELSE EXCLUDED.error_code END, "
                     "attempt_count = lifelink_push_delivery_outcomes.attempt_count + 1, "
                     "last_attempt_at = now(), "
                     "last_success_at = CASE WHEN EXCLUDED.state = 'sent' THEN now() "
-                    "ELSE lifelink_push_delivery_outcomes.last_success_at END, updated_at = now()"
+                    "ELSE lifelink_push_delivery_outcomes.last_success_at END, "
+                    "next_attempt_at = CASE WHEN EXCLUDED.state = 'transient_failure' AND "
+                    "lifelink_push_delivery_outcomes.attempt_count + 1 < 6 THEN "
+                    "now() + make_interval(secs => LEAST(3600, "
+                    "(30 * power(2, lifelink_push_delivery_outcomes.attempt_count)) * "
+                    "(0.9 + random() * 0.2))) ELSE NULL END, "
+                    "claimed_until = NULL, updated_at = now()"
                 ),
                 {
                     "event_type": event_type,
@@ -874,6 +890,155 @@ async def _send_and_record_fcm(
     await _persist_fcm_delivery_outcomes(
         session, event_type=event_type, event_key=event_key, outcomes=outcomes
     )
+
+
+
+def _fcm_retry_notification_copy(event_type: str) -> tuple[str, str] | None:
+    """Return generic copy; notification bodies and chat text never enter the retry ledger."""
+    return {
+        "contact_request": ("New donor request", "Open LifeLink to review the request."),
+        "donor_response": ("Donor response received", "Open LifeLink to view the update."),
+        "location_share": ("Location shared", "Open LifeLink to view the shared location."),
+        "message": ("New message", "Open LifeLink to view the conversation."),
+        "contact_share": ("Contact shared", "Open LifeLink to view the shared contact."),
+    }.get(event_type)
+
+
+async def _mark_fcm_retry_permanent(session: AsyncSession, delivery_id: int, error_code: str) -> None:
+    await session.execute(
+        text(
+            "UPDATE lifelink_push_delivery_outcomes SET state = 'permanent_failure', "
+            "error_code = :error_code, next_attempt_at = NULL, claimed_until = NULL, "
+            "updated_at = now() WHERE delivery_id = :delivery_id "
+            "AND state = 'transient_failure'"
+        ),
+        {"delivery_id": delivery_id, "error_code": error_code},
+    )
+    await session.commit()
+
+
+async def _retry_mobile_fcm_deliveries_forever() -> None:
+    """Retry transient mobile FCM failures with leases, bounded batches and backoff."""
+    try:
+        configured_interval = float(os.getenv("LIFELINK_FCM_RETRY_SWEEP_SECONDS", "15"))
+        if not math.isfinite(configured_interval):
+            raise ValueError("FCM retry interval must be finite")
+        interval = min(300.0, max(5.0, configured_interval))
+    except (ValueError, OverflowError):
+        logger.warning("LIFELINK_FCM_RETRY_SWEEP_SECONDS is invalid; using 15 seconds")
+        interval = 15.0
+
+    claim_sql = text(
+        "WITH due AS ("
+        "SELECT delivery_id FROM lifelink_push_delivery_outcomes "
+        "WHERE state = 'transient_failure' AND attempt_count < 6 "
+        "AND next_attempt_at IS NOT NULL AND next_attempt_at <= now() "
+        "AND (claimed_until IS NULL OR claimed_until < now()) "
+        "ORDER BY next_attempt_at, delivery_id FOR UPDATE SKIP LOCKED LIMIT :batch_size"
+        ") UPDATE lifelink_push_delivery_outcomes AS delivery "
+        "SET claimed_until = now() + interval '180 seconds', updated_at = now() "
+        "FROM due WHERE delivery.delivery_id = due.delivery_id "
+        "RETURNING delivery.delivery_id, delivery.event_type, delivery.event_key, "
+        "delivery.recipient_user_id, delivery.attempt_count"
+    )
+    event_sql = text(
+        "SELECT notification.event_type, notification.event_key, notification.request_id, "
+        "notification.conversation_id, profile.fcm_token "
+        "FROM lifelink_user_notifications AS notification "
+        "LEFT JOIN lifelink_profiles AS profile "
+        "ON profile.user_id = notification.recipient_user_id "
+        "WHERE notification.recipient_user_id = :recipient_user_id "
+        "AND notification.event_type = :event_type AND notification.event_key = :event_key"
+    )
+
+    while True:
+        try:
+            async with AsyncSessionLocal() as claim_session:
+                claimed_result = await claim_session.execute(claim_sql, {"batch_size": 5})
+                claimed = claimed_result.mappings().all()
+                # Commit leases before any network call; SKIP LOCKED prevents
+                # concurrent API instances from claiming the same delivery.
+                await claim_session.commit()
+
+            for delivery in claimed:
+                delivery_id = int(delivery["delivery_id"])
+                recipient_id = str(delivery["recipient_user_id"])
+                event_type = str(delivery["event_type"])
+                event_key = str(delivery["event_key"])
+                try:
+                    async with AsyncSessionLocal() as read_session:
+                        event_result = await read_session.execute(
+                            event_sql,
+                            {
+                                "recipient_user_id": recipient_id,
+                                "event_type": event_type,
+                                "event_key": event_key,
+                            },
+                        )
+                        notification = event_result.mappings().first()
+                        await read_session.commit()
+
+                    if not notification:
+                        async with AsyncSessionLocal() as failure_session:
+                            await _mark_fcm_retry_permanent(
+                                failure_session, delivery_id, "inbox_event_missing"
+                            )
+                        continue
+
+                    copy = _fcm_retry_notification_copy(event_type)
+                    token = notification.get("fcm_token")
+                    if not copy or not isinstance(token, str) or not token.strip():
+                        async with AsyncSessionLocal() as failure_session:
+                            await _mark_fcm_retry_permanent(
+                                failure_session, delivery_id, "no_active_registration"
+                            )
+                        continue
+
+                    title, body = copy
+                    data = {
+                        "type": event_type,
+                        "event_id": f"{event_type}:{event_key}",
+                    }
+                    if notification.get("request_id"):
+                        data["request_id"] = str(notification["request_id"])
+                    if notification.get("conversation_id"):
+                        data["conversation_id"] = str(notification["conversation_id"])
+
+                    recipients = [(recipient_id, token)]
+                    outcomes = await send_push_safely(
+                        recipients, title, body, data
+                    )
+                    if not outcomes:
+                        outcomes = [
+                            PushDeliveryResult(
+                                recipient_id,
+                                "transient_failure",
+                                error_code="empty_delivery_result",
+                            )
+                        ]
+
+                    async with AsyncSessionLocal() as persist_session:
+                        await _clear_unregistered_fcm_tokens(
+                            persist_session, recipients, outcomes
+                        )
+                        await _persist_fcm_delivery_outcomes(
+                            persist_session,
+                            event_type=event_type,
+                            event_key=event_key,
+                            outcomes=outcomes,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    # Leave the lease to expire if persistence itself failed;
+                    # this avoids immediately duplicating a possibly accepted send.
+                    logger.exception("Mobile FCM retry attempt failed")
+
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Mobile FCM retry sweep failed")
+        await asyncio.sleep(interval)
 
 
 async def _push_recipient_for_user(session: AsyncSession, user_id: str) -> list[tuple[str, str]]:

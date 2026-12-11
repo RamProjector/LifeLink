@@ -91,10 +91,12 @@ def _classify_response(response: httpx.Response) -> tuple[DeliveryState, str | N
     provider_code = _provider_error_code(response)
     if provider_code == "UNREGISTERED":
         return "invalid_token", provider_code.lower()
-    if response.status_code == 429 or response.status_code >= 500:
+    if response.status_code == 429 or response.status_code == 408 or response.status_code >= 500:
         return "transient_failure", "provider_unavailable"
     if response.status_code in {401, 403}:
-        return "transient_failure", "provider_authorization"
+        # FCM documents authorization failures as non-retryable; retrying a
+        # misconfigured service account only amplifies load without recovery.
+        return "permanent_failure", "provider_authorization"
     return "permanent_failure", "provider_rejected"
 
 
