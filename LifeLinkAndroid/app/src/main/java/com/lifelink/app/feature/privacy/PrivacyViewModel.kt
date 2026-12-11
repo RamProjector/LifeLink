@@ -8,6 +8,7 @@ import com.lifelink.app.data.local.ChatOutboxEntity
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.DebugFileLogger
 import com.lifelink.app.data.local.ChatOutboxStatus
+import com.lifelink.app.domain.ConversationRealtimeEvent
 import com.lifelink.app.data.repository.runCatchingCancellable
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
@@ -575,8 +576,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
                     when (event) {
                         ConversationRealtimeEvent.MessageCreated,
                         ConversationRealtimeEvent.ReadStateChanged,
-                        ConversationRealtimeEvent.Reconnected,
-                        -> {
+                        ConversationRealtimeEvent.Reconnected -> {
                             refreshConversation(conversationId, generation)
                             if (event == ConversationRealtimeEvent.Reconnected) refreshTyping(conversationId)
                         }
