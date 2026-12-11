@@ -55,7 +55,7 @@ jobs:
             --jq --arg title "$title" '.[] | select(.title == $title) | .number' | head -n 1)"
 
           if [[ -n "$existing_issue" ]]; then
-            if gh issue view "$existing_issue" --repo "$REPOSITORY" --json comments --jq '.comments[].body' | grep -Fq "$RUN_ID"; then
+            if gh issue view "$existing_issue" --repo "$REPOSITORY" --json body,comments --jq '[.body, (.comments[].body)] | join("\\n")' | grep -Fq "$RUN_ID"; then
               echo "Run $RUN_ID is already recorded in issue #$existing_issue."
               exit 0
             fi
