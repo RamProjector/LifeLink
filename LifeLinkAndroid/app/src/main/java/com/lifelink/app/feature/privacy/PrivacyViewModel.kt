@@ -319,7 +319,6 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
                     distanceKm = donor.distanceKm,
                     latitude = latitude,
                     longitude = longitude,
-                    precisionMeters = location.precisionMeters?.coerceAtLeast(1) ?: 1,
                 )
             }
             val failures = reads.count { it.second.isFailure }
