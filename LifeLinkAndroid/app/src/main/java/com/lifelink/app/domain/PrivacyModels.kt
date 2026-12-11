@@ -60,6 +60,7 @@ data class Conversation(
     val lastMessageAt: String? = null,
     val createdAt: String,
     val lastMessagePreview: String? = null,
+    val unreadCount: Int = 0,
 )
 
 data class ChatMessage(
@@ -69,6 +70,7 @@ data class ChatMessage(
     val body: String,
     val createdAt: String,
     val isSaved: Boolean = false,
+    val isReadByRecipient: Boolean = false,
 )
 
 data class ContactShare(
@@ -98,6 +100,8 @@ interface PrivacyRepository {
     suspend fun conversations(): Result<List<Conversation>>
 
     suspend fun messages(conversationId: String): Result<List<ChatMessage>>
+
+    suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> = Result.success(0)
 
     suspend fun sendMessage(conversationId: String, body: String, idempotencyKey: String): Result<ChatMessage>
 

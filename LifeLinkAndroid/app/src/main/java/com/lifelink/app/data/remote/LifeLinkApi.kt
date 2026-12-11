@@ -248,6 +248,12 @@ interface LifeLinkApi {
         @Path("conversationId") conversationId: String,
     ): Response<List<MessageResponse>>
 
+    @PUT("v1/conversations/{conversationId}/read")
+    suspend fun markConversationRead(
+        @Path("conversationId") conversationId: String,
+        @Body request: ConversationReadRequest,
+    ): Response<ConversationReadResponse>
+
     @POST("v1/conversations/{conversationId}/messages")
     suspend fun sendMessage(
         @Path("conversationId") conversationId: String,
@@ -693,9 +699,17 @@ data class ConversationResponse(
     @SerializedName("last_message_at") val lastMessageAt: String? = null,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("last_message_preview") val lastMessagePreview: String? = null,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
 )
 
 data class MessageRequest(val body: String, @SerializedName("idempotency_key") val idempotencyKey: String? = null)
+data class ConversationReadRequest(@SerializedName("through_message_id") val throughMessageId: String)
+data class ConversationReadResponse(
+    @SerializedName("conversation_id") val conversationId: String,
+    @SerializedName("last_read_message_id") val lastReadMessageId: String,
+    @SerializedName("last_read_at") val lastReadAt: String,
+    @SerializedName("unread_count") val unreadCount: Int = 0,
+)
 
 data class MessageResponse(
     @SerializedName("message_id") val messageId: String,
@@ -704,6 +718,7 @@ data class MessageResponse(
     val body: String,
     @SerializedName("created_at") val createdAt: String,
     @SerializedName("saved_by_me") val savedByMe: Boolean = false,
+    @SerializedName("read_by_recipient") val readByRecipient: Boolean = false,
 )
 
 data class SavedMessageResponse(

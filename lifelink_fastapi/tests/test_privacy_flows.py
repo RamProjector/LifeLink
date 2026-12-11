@@ -1131,9 +1131,16 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         assert donor_conversations.status_code == 200, donor_conversations.text
         assert donor_conversations.json()[0]["participant_name"] == "Test Requester"
         assert donor_conversations.json()[0]["last_message_preview"] == "Hello, are you available to donate?"
+        assert donor_conversations.json()[0]["unread_count"] == 1
         donor_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert donor_view.status_code == 200, donor_view.text
         assert [m["body"] for m in donor_view.json()] == ["Hello, are you available to donate?"]
+        donor_read = await client.put(
+            f"/v1/conversations/{conversation_id}/read",
+            json={"through_message_id": sent.json()["message_id"]},
+        )
+        assert donor_read.status_code == 200, donor_read.text
+        assert donor_read.json()["unread_count"] == 0
         reply = await client.post(
             f"/v1/conversations/{conversation_id}/messages", json={"body": "Yes, I can help."}
         )
@@ -1145,17 +1152,48 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url):
         assert (
             await client.post(f"/v1/conversations/{conversation_id}/messages", json={"body": "hi"})
         ).status_code == 403
+        assert (
+            await client.put(
+                f"/v1/conversations/{conversation_id}/read",
+                json={"through_message_id": sent.json()["message_id"]},
+            )
+        ).status_code == 403
 
-        # The requester sees both messages, in order.
+        # The requester sees both messages and the donor's read receipt for
+        # the original message, then advances their own cursor through the reply.
         current["id"] = requester
         full = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert [m["body"] for m in full.json()] == [
             "Hello, are you available to donate?",
             "Yes, I can help.",
         ]
+        assert full.json()[0]["read_by_recipient"] is True
+        assert full.json()[1]["read_by_recipient"] is False
+        requester_unread = await client.get("/v1/conversations")
+        assert requester_unread.status_code == 200, requester_unread.text
+        assert requester_unread.json()[0]["unread_count"] == 1
+        requester_read = await client.put(
+            f"/v1/conversations/{conversation_id}/read",
+            json={"through_message_id": reply.json()["message_id"]},
+        )
+        assert requester_read.status_code == 200, requester_read.text
+        assert requester_read.json()["unread_count"] == 0
+        # A stale device cannot move the cursor backwards.
+        stale_read = await client.put(
+            f"/v1/conversations/{conversation_id}/read",
+            json={"through_message_id": sent.json()["message_id"]},
+        )
+        assert stale_read.status_code == 200, stale_read.text
+        assert stale_read.json()["last_read_message_id"] == reply.json()["message_id"]
         requester_conversations = await client.get("/v1/conversations")
         assert requester_conversations.status_code == 200, requester_conversations.text
         assert requester_conversations.json()[0]["last_message_preview"] == "Yes, I can help."
+        assert requester_conversations.json()[0]["unread_count"] == 0
+
+        current["id"] = donor
+        donor_receipts = await client.get(f"/v1/conversations/{conversation_id}/messages")
+        assert donor_receipts.status_code == 200, donor_receipts.text
+        assert donor_receipts.json()[1]["read_by_recipient"] is True
         message_audits = await run_sql(
             "SELECT id FROM audit_events WHERE action = 'message_sent' ORDER BY created_at"
         )

@@ -79,6 +79,21 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.conversationsError)
     }
 
+    @Test
+    fun marking_conversation_read_updates_the_matching_inbox_unread_count() = runTest {
+        repository.conversationList = {
+            Result.success(listOf(conversation("chat-old", "request-1", "donor-1").copy(unreadCount = 3)))
+        }
+        repository.unreadCountAfterRead = 0
+        viewModel.onAction(PrivacyAction.LoadConversations)
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        viewModel.onAction(PrivacyAction.MarkConversationRead("message-last"))
+        advanceUntilIdle()
+
+        assertEquals(listOf("chat-old" to "message-last"), repository.readWrites)
+        assertEquals(0, viewModel.state.value.conversations.single().unreadCount)
+    }
+
     /** Prevents an older failed conversation-list request from surfacing an error after a newer success. */
     @Test
     fun stale_conversation_list_failure_cannot_replace_newer_success() = runTest {
@@ -706,6 +721,8 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val savedReads = mutableListOf<String>()
     val savedWrites = mutableListOf<Pair<String, String>>()
     val sends = mutableListOf<Pair<String, String>>()
+    val readWrites = mutableListOf<Pair<String, String>>()
+    var unreadCountAfterRead = 0
     val sendKeys = mutableListOf<String>()
     val shares = mutableListOf<Triple<String, String, String>>()
     var map: suspend () -> Result<DonorMap> = { error("Unexpected map request") }
@@ -744,6 +761,11 @@ private class ConversationRepositoryFake : PrivacyRepository {
     override suspend fun messages(conversationId: String): Result<List<ChatMessage>> {
         messageReads += conversationId
         return if (failHistory) Result.failure(IllegalStateException("History unavailable")) else Result.success(loadedMessages)
+    }
+
+    override suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> {
+        readWrites += conversationId to throughMessageId
+        return Result.success(unreadCountAfterRead)
     }
 
     /** Records the contact-share lookup and returns seeded shares or the configured failure. */

@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -66,6 +67,8 @@ import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 
 /**
  * Polls while the conversation is resumed and stops automatically in the background.
@@ -168,6 +171,33 @@ private fun ConversationContactShareEffect(
 }
 
 @Composable
+private fun ConversationReadCursorEffect(
+    conversationId: String?,
+    latestMessageId: String?,
+    listState: LazyListState,
+    onAction: (PrivacyAction) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(conversationId, latestMessageId, listState, lifecycleOwner) {
+        if (conversationId.isNullOrBlank() || latestMessageId.isNullOrBlank()) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            snapshotFlow {
+                val layout = listState.layoutInfo
+                val lastIndex = layout.totalItemsCount - 1
+                lastIndex >= 0 && layout.visibleItemsInfo.any { it.index == lastIndex }
+            }.distinctUntilChanged().collectLatest { atBottom ->
+                if (atBottom) {
+                    while (true) {
+                        onAction(PrivacyAction.MarkConversationRead(latestMessageId))
+                        delay(8_000)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ConversationAutoScrollEffect(
     conversationId: String?,
     messages: List<ChatMessage>,
@@ -264,6 +294,7 @@ fun ConversationScreen(
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
     ConversationAutoScrollEffect(state.conversationId, state.messages, state.outboxMessages, listState)
+    ConversationReadCursorEffect(state.conversationId, state.messages.lastOrNull()?.messageId, listState, onAction)
 
     Surface(
         modifier = Modifier.fillMaxSize().testTag("conversation-screen-surface"),
@@ -578,7 +609,7 @@ private fun LazyListScope.conversationMessageItems(
             MessageBubble(
                 message = message,
                 mine = mine,
-                deliveryStatus = if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
+                deliveryStatus = if (mine && message.isReadByRecipient) "Read" else if (mine && state.lastSentMessage?.messageId == message.messageId) "Sent" else null,
                 onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                 saveActionEnabled = chatReady,
             )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -94,7 +94,8 @@ SELECT
       AND c.relname IN (
         'lifelink_user_sessions', 'lifelink_security_alerts',
         'lifelink_roles', 'lifelink_permissions',
-        'lifelink_user_roles', 'lifelink_role_permissions'
+        'lifelink_user_roles', 'lifelink_role_permissions',
+        'conversation_read_states'
       )
       AND acl.privilege_type IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')
     ), ARRAY[]::text[]) AS client_table_privileges,
@@ -127,7 +128,8 @@ SELECT
         'lifelink_admin_push_subscriptions',
         'lifelink_admin_notification_deliveries',
         'lifelink_admin_push_worker_heartbeats',
-        'lifelink_push_delivery_outcomes'
+        'lifelink_push_delivery_outcomes',
+        'conversation_read_states'
       )
     ), ARRAY[]::text[]) AS service_role_push_table_privileges,
   COALESCE((SELECT array_agg(c.relname || '.' || acl.privilege_type
@@ -374,6 +376,22 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
             "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
             "service_role_sequence:lifelink_push_delivery_outcomes_delivery_id_seq.USAGE"),
     "034": ("column_type:lifelink_security_subject_blocks.user_id.uuid",),
+    "042": (
+        "table:conversation_read_states",
+        "column:conversation_read_states.id",
+        "column:conversation_read_states.conversation_id",
+        "column:conversation_read_states.user_id",
+        "column:conversation_read_states.last_read_message_id",
+        "column:conversation_read_states.last_read_at",
+        "column:conversation_read_states.updated_at",
+        "index:ix_conversation_read_states_user_conversation",
+        "constraint:uq_conversation_read_states_conversation_user",
+        "rls:conversation_read_states",
+        "client_table_grants:zero",
+        "service_role_table:conversation_read_states.SELECT",
+        "service_role_table:conversation_read_states.INSERT",
+        "service_role_table:conversation_read_states.UPDATE",
+    ),
 }
 
 

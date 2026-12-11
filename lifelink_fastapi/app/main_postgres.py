@@ -89,6 +89,8 @@ from .privacy_api import (
     ConversationModerationIn,
     ConversationModerationOut,
     ConversationOut,
+    ConversationReadIn,
+    ConversationReadOut,
     DonorMapOut,
     DonorMapVisibilityIn,
     DonorMapVisibilityOut,
@@ -3038,7 +3040,9 @@ async def list_conversations(
         return []
     store = SqlAlchemyPrivacyStore(session)
     conversations = await store.list_conversations_for_user(principal.subject)
-    previews = await store.latest_message_previews([conversation.id for conversation in conversations])
+    conversation_ids = [conversation.id for conversation in conversations]
+    previews = await store.latest_message_previews(conversation_ids)
+    unread_counts = await store.unread_counts_for_user(principal.subject, conversation_ids)
     return [
         ConversationOut(
             conversation_id=conversation.id,
@@ -3049,6 +3053,7 @@ async def list_conversations(
             last_message_at=conversation.last_message_at,
             created_at=conversation.created_at,
             last_message_preview=previews.get(conversation.id),
+            unread_count=unread_counts.get(conversation.id, 0),
         )
         for conversation in conversations
     ]
@@ -3070,6 +3075,7 @@ async def list_conversation_messages(
         raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
     saved_ids = await store.saved_message_ids(principal.subject, conversation_id)
     messages = await store.list_messages(conversation_id)
+    read_receipt_ids = await store.read_receipt_message_ids(conversation, principal.subject, messages)
     await store.record_audit_async(
         principal.subject,
         "conversation_messages_viewed",
@@ -3085,9 +3091,46 @@ async def list_conversation_messages(
             body=message.body,
             created_at=message.created_at,
             saved_by_me=message.id in saved_ids,
+            read_by_recipient=message.id in read_receipt_ids,
         )
         for message in messages
     ]
+
+
+@app.put("/v1/conversations/{conversation_id}/read", response_model=ConversationReadOut)
+async def mark_conversation_read(
+    conversation_id: str,
+    payload: ConversationReadIn,
+    session: AsyncSession = Depends(get_db_session),
+    principal: Principal = Depends(get_active_postgres_principal),
+):
+    """Advance only this participant's read cursor to a message in this conversation."""
+    store = SqlAlchemyPrivacyStore(session)
+    try:
+        conversation = await store.conversation_for_participant(conversation_id, principal.subject)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Conversation not found") from None
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Not a participant in this conversation") from None
+    try:
+        read_state = await store.mark_conversation_read(
+            conversation,
+            principal.subject,
+            payload.through_message_id,
+        )
+        unread_count = await store.unread_count_for_user(conversation_id, principal.subject)
+    except KeyError:
+        await session.rollback()
+        raise HTTPException(status_code=404, detail="Message not found in this conversation") from None
+    except SQLAlchemyError:
+        await session.rollback()
+        raise HTTPException(status_code=503, detail="Read state could not be synchronized. Please retry.") from None
+    return ConversationReadOut(
+        conversation_id=conversation_id,
+        last_read_message_id=read_state.last_read_message_id,
+        last_read_at=read_state.last_read_at,
+        unread_count=unread_count,
+    )
 
 
 @app.get("/v1/conversations/{conversation_id}/saved-messages", response_model=list[SavedMessageOut])

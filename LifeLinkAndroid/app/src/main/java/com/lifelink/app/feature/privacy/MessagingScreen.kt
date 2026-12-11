@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -45,6 +46,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
 import com.lifelink.app.domain.Conversation
@@ -53,6 +57,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
 /**
  * Loads conversations on entry and chooses compact navigation or expanded list-detail presentation.
@@ -67,7 +72,16 @@ fun MessagingScreen(
     targetConversationId: String? = null,
     targetConversationEventId: String? = null,
 ) {
-    LaunchedEffect(Unit) { onAction(PrivacyAction.LoadConversations) }
+    LaunchedEffect(currentUserId) { onAction(PrivacyAction.LoadConversations) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(currentUserId, lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                delay(15_000)
+                onAction(PrivacyAction.LoadConversations)
+            }
+        }
+    }
     var handledNotificationKey by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     var selectedConversationId by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     MessagingNotificationEffect(
@@ -182,8 +196,10 @@ private fun ConversationListPane(
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             when {
-                state.conversationsLoading -> item { LifeLinkLoadingIndicator(label = "Loading conversations…") }
-                state.conversationsError != null -> item {
+                state.conversationsLoading && state.conversations.isEmpty() -> item {
+                    LifeLinkLoadingIndicator(label = "Loading conversations…")
+                }
+                state.conversations.isEmpty() && state.conversationsError != null -> item {
                     ConversationLoadError(state.conversationsError, onRetry = {
                         onAction(PrivacyAction.LoadConversations)
                     })
@@ -195,19 +211,37 @@ private fun ConversationListPane(
                         body = "Chats appear when you request chat with a matched participant or receive a contact request.",
                     )
                 }
-                filteredConversations.isEmpty() -> item {
-                    LifeLinkEmptyState(
-                        icon = Icons.AutoMirrored.Filled.Chat,
-                        title = "No matching chats",
-                        body = "Try another name or request reference.",
-                    )
+                filteredConversations.isEmpty() -> {
+                    if (state.conversationsError != null) {
+                        item {
+                            ConversationLoadError(state.conversationsError, onRetry = {
+                                onAction(PrivacyAction.LoadConversations)
+                            })
+                        }
+                    }
+                    item {
+                        LifeLinkEmptyState(
+                            icon = Icons.AutoMirrored.Filled.Chat,
+                            title = "No matching chats",
+                            body = "Try another name or request reference.",
+                        )
+                    }
                 }
-                else -> items(filteredConversations, key = { it.conversationId }) { conversation ->
-                    ConversationRow(
-                        conversation = conversation,
-                        selected = selectedConversationId == conversation.conversationId,
-                        onOpen = { onSelectConversation(conversation) },
-                    )
+                else -> {
+                    if (state.conversationsError != null) {
+                        item {
+                            ConversationLoadError(state.conversationsError, onRetry = {
+                                onAction(PrivacyAction.LoadConversations)
+                            })
+                        }
+                    }
+                    items(filteredConversations, key = { it.conversationId }) { conversation ->
+                        ConversationRow(
+                            conversation = conversation,
+                            selected = selectedConversationId == conversation.conversationId,
+                            onOpen = { onSelectConversation(conversation) },
+                        )
+                    }
                 }
             }
         }
@@ -337,6 +371,25 @@ private fun ConversationRow(conversation: Conversation, selected: Boolean, onOpe
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                 )
+            }
+            if (conversation.unreadCount > 0) {
+                Surface(
+                    modifier = Modifier.sizeIn(minWidth = 22.dp, minHeight = 22.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primary,
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            if (conversation.unreadCount > 99) "99+" else conversation.unreadCount.toString(),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
             }
         }
         androidx.compose.material3.HorizontalDivider(

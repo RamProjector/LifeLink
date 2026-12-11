@@ -20,6 +20,7 @@ from .db_models import (
     ContactShare,
     Conversation,
     ConversationBlock,
+    ConversationReadState,
     DonorLocationShare,
     LifeLinkProfile,
     Message,
@@ -687,9 +688,178 @@ class SqlAlchemyPrivacyStore:
         rows = await self.session.scalars(
             select(Message)
             .where(Message.conversation_id == conversation_id)
-            .order_by(Message.created_at.asc())
+            .order_by(Message.created_at.asc(), Message.id.asc())
         )
         return list(rows.all())
+
+    async def read_state_for_user(self, conversation_id: str, user_id: str) -> ConversationReadState | None:
+        """Return only the authenticated participant's private read cursor."""
+        return await self.session.scalar(
+            select(ConversationReadState).where(
+                ConversationReadState.conversation_id == conversation_id,
+                ConversationReadState.user_id == user_id,
+            )
+        )
+
+    async def unread_count_for_user(self, conversation_id: str, user_id: str) -> int:
+        """Count incoming messages strictly after this participant's read cursor."""
+        state = await self.read_state_for_user(conversation_id, user_id)
+        statement = select(func.count(Message.id)).where(
+            Message.conversation_id == conversation_id,
+            Message.sender_id != user_id,
+        )
+        if state is not None:
+            statement = statement.where(
+                or_(
+                    Message.created_at > state.last_read_at,
+                    and_(
+                        Message.created_at == state.last_read_at,
+                        Message.id > state.last_read_message_id,
+                    ),
+                )
+            )
+        return int((await self.session.scalar(statement)) or 0)
+
+    async def unread_counts_for_user(self, user_id: str, conversation_ids: list[str]) -> dict[str, int]:
+        """Batch unread counts for an already-authorized conversation list."""
+        if not conversation_ids:
+            return {}
+        cursor_join = and_(
+            ConversationReadState.conversation_id == Message.conversation_id,
+            ConversationReadState.user_id == user_id,
+        )
+        unread_predicate = or_(
+            ConversationReadState.id.is_(None),
+            Message.created_at > ConversationReadState.last_read_at,
+            and_(
+                Message.created_at == ConversationReadState.last_read_at,
+                Message.id > ConversationReadState.last_read_message_id,
+            ),
+        )
+        rows = await self.session.execute(
+            select(Message.conversation_id, func.count(Message.id))
+            .outerjoin(ConversationReadState, cursor_join)
+            .where(
+                Message.conversation_id.in_(conversation_ids),
+                Message.sender_id != user_id,
+                unread_predicate,
+            )
+            .group_by(Message.conversation_id)
+        )
+        return {conversation_id: int(count) for conversation_id, count in rows.all()}
+
+    async def read_receipt_message_ids(
+        self,
+        conversation: Conversation,
+        viewer_id: str,
+        messages: list[Message],
+    ) -> set[str]:
+        """Return this viewer's own messages that the other participant has read."""
+        other_user_id = await self.other_participant_user_id(conversation, viewer_id)
+        if other_user_id is None:
+            return set()
+        state = await self.read_state_for_user(conversation.id, other_user_id)
+        if state is None:
+            return set()
+        cursor = (_as_utc(state.last_read_at), state.last_read_message_id)
+        return {
+            message.id
+            for message in messages
+            if message.sender_id == viewer_id and (_as_utc(message.created_at), message.id) <= cursor
+        }
+
+    async def mark_conversation_read(
+        self,
+        conversation: Conversation,
+        user_id: str,
+        through_message_id: str,
+    ) -> ConversationReadState:
+        """Advance a participant's read cursor monotonically to a real message."""
+        message = await self.session.scalar(
+            select(Message).where(
+                Message.id == through_message_id,
+                Message.conversation_id == conversation.id,
+            )
+        )
+        if message is None:
+            raise KeyError(through_message_id)
+        target_at = _as_utc(message.created_at)
+        state = await self.session.scalar(
+            select(ConversationReadState)
+            .where(
+                ConversationReadState.conversation_id == conversation.id,
+                ConversationReadState.user_id == user_id,
+            )
+            .with_for_update()
+        )
+        advanced = False
+        if state is None:
+            state = ConversationReadState(
+                id=f"read_{uuid4().hex}",
+                conversation_id=conversation.id,
+                user_id=user_id,
+                last_read_message_id=message.id,
+                last_read_at=target_at,
+                updated_at=datetime.now(UTC),
+            )
+            self.session.add(state)
+            advanced = True
+        elif (target_at, message.id) > (_as_utc(state.last_read_at), state.last_read_message_id):
+            state.last_read_message_id = message.id
+            state.last_read_at = target_at
+            state.updated_at = datetime.now(UTC)
+            advanced = True
+
+        if advanced:
+            self.session.add(
+                AuditEvent(
+                    id=f"audit_{uuid4().hex}",
+                    actor_id=user_id,
+                    action="conversation_read_cursor_updated",
+                    request_id=conversation.request_id,
+                    donor_id=conversation.donor_id,
+                    event_metadata={
+                        "conversation_id": conversation.id,
+                        "through_message_id": message.id,
+                    },
+                )
+            )
+            try:
+                await self.session.commit()
+            except IntegrityError:
+                # Two devices may create the first cursor simultaneously. The
+                # unique participant/conversation constraint wins; re-read and
+                # apply only a forward move, never overwrite a newer cursor.
+                await self.session.rollback()
+                state = await self.session.scalar(
+                    select(ConversationReadState)
+                    .where(
+                        ConversationReadState.conversation_id == conversation.id,
+                        ConversationReadState.user_id == user_id,
+                    )
+                    .with_for_update()
+                )
+                if state is None:
+                    raise
+                if (target_at, message.id) > (_as_utc(state.last_read_at), state.last_read_message_id):
+                    state.last_read_message_id = message.id
+                    state.last_read_at = target_at
+                    state.updated_at = datetime.now(UTC)
+                    self.session.add(
+                        AuditEvent(
+                            id=f"audit_{uuid4().hex}",
+                            actor_id=user_id,
+                            action="conversation_read_cursor_updated",
+                            request_id=conversation.request_id,
+                            donor_id=conversation.donor_id,
+                            event_metadata={
+                                "conversation_id": conversation.id,
+                                "through_message_id": message.id,
+                            },
+                        )
+                    )
+                    await self.session.commit()
+        return state
 
     async def add_message(self, conversation: Conversation, sender_id: str, payload: MessageIn) -> tuple[Message, bool]:
         """Persist a message and bump the conversation's activity timestamps.

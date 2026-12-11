@@ -50,8 +50,13 @@ The top-level Messages inbox was also simplified into a more familiar messenger 
 - Replaced the generic chat glyph with participant initials, retained the request reference as secondary context, and moved last-message recency to the trailing edge.
 - Added a participant-scoped latest-message preview to the inbox API. The server selects the newest message in one batched query for the already-authorized conversation IDs, normalizes whitespace, and caps the preview at 120 characters. It does not expose message content for conversations outside the caller's list.
 - Added a distinct no-results state and a clear-search affordance.
-- Did not add unread badges, read receipts, or typing indicators: the inspected data model has no per-participant read cursor or live typing state. Those need explicit backend state and lifecycle rules before the UI can claim them.
+- Read/unread is implemented with a private per-participant server cursor, batched inbox unread counts, recipient read receipts, and a monotonic mark-through-message endpoint. Android only advances the cursor while the conversation is resumed and the reader is at the bottom; inbox counts refresh while the inbox is resumed.
+- Typing indicators remain intentionally absent until a bounded, expiring server presence mechanism and lifecycle-safe client behavior are implemented.
 - Added backend assertions for the latest preview as both participants send messages, plus an Android instrumentation test for inbox filtering and navigation.
+
+## Read-state contract
+
+Read cursors are scoped to `(conversation_id, user_id)`, can only move forward by `(created_at, message_id)`, and are advanced only through a message that belongs to the authorized conversation. Inbox unread counts include only messages from the other participant after the cursor. A sender sees a `Read` receipt only for their own messages after the other participant's cursor passes them. Read state is not a device-local boolean and cannot be cleared by a stale client.
 
 ## Attachment boundary — intentionally not represented as complete
 

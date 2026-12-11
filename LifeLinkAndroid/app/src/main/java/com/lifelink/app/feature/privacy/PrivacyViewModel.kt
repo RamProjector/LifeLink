@@ -5,32 +5,28 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.lifelink.app.core.errors.userFacingError
 import com.lifelink.app.data.local.ChatOutboxEntity
-import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.data.local.ChatOutboxRepository
+import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.data.repository.runCatchingCancellable
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
+import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapVisibility
-import com.lifelink.app.domain.DiscoveredDonor
-import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.MatchedDonorLocation
+import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
 import java.util.UUID
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-private const val MAX_REQUESTER_MAP_DONORS = 10
-private const val MIN_VALID_LATITUDE = -90.0
-private const val MAX_VALID_LATITUDE = 90.0
-private const val MIN_VALID_LONGITUDE = -180.0
-private const val MAX_VALID_LONGITUDE = 180.0
 
 data class PrivacyUiState(
     val map: DonorMap? = null,
@@ -91,6 +87,8 @@ sealed interface PrivacyAction {
 
     data object RefreshConversation : PrivacyAction
 
+    data class MarkConversationRead(val throughMessageId: String) : PrivacyAction
+
     data object LoadConversations : PrivacyAction
 
     data class SendMessage(val body: String) : PrivacyAction
@@ -131,6 +129,9 @@ class PrivacyViewModel(
     private var conversationRefreshJob: kotlinx.coroutines.Job? = null
     private var outboxObservationJob: kotlinx.coroutines.Job? = null
     private val acknowledgedRefreshes = mutableSetOf<String>()
+    private val pendingReadCursors = mutableMapOf<String, String>()
+    private val readCursorJobs = mutableMapOf<String, Job>()
+    private val lastReadCursorByConversation = mutableMapOf<String, String>()
     private var conversationsGeneration = 0
     private var mapLoadGeneration = 0
     private var visibilityLoadGeneration = 0
@@ -150,6 +151,7 @@ class PrivacyViewModel(
             PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null, messageSendFailed = false)
             is PrivacyAction.OpenConversation,
             PrivacyAction.RefreshConversation,
+            is PrivacyAction.MarkConversationRead,
             PrivacyAction.LoadConversations,
             is PrivacyAction.SendMessage,
             is PrivacyAction.RetryQueuedMessage,
@@ -165,6 +167,7 @@ class PrivacyViewModel(
         when (action) {
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
+            is PrivacyAction.MarkConversationRead -> markConversationRead(action.throughMessageId)
             PrivacyAction.LoadConversations -> loadConversations()
             is PrivacyAction.SendMessage -> sendMessage(action.body)
             is PrivacyAction.RetryQueuedMessage -> retryQueuedMessage(action.localId)
@@ -212,7 +215,11 @@ class PrivacyViewModel(
         // Ignore stale results when a retry or screen re-entry starts a newer load.
         val generation = ++conversationsGeneration
         viewModelScope.launch {
-            _state.value = _state.value.copy(conversationsLoading = true, conversationsError = null)
+            val current = _state.value
+            _state.value = current.copy(
+                conversationsLoading = current.conversations.isEmpty(),
+                conversationsError = null,
+            )
             repository
                 .conversations()
                 .onSuccess { conversations ->
@@ -481,6 +488,44 @@ class PrivacyViewModel(
                             message = userFacingError(error, "The conversation could not be opened."),
                         )
                 }
+        }
+    }
+
+    private fun markConversationRead(throughMessageId: String) {
+        val conversationId = _state.value.conversationId ?: return
+        if (throughMessageId.isBlank()) return
+        pendingReadCursors[conversationId] = throughMessageId
+        if (readCursorJobs[conversationId]?.isActive == true) return
+        readCursorJobs[conversationId] = viewModelScope.launch {
+            while (true) {
+                val targetMessageId = pendingReadCursors[conversationId] ?: break
+                pendingReadCursors.remove(conversationId)
+                if (lastReadCursorByConversation[conversationId] == targetMessageId) continue
+                val result = repository.markConversationRead(conversationId, targetMessageId)
+                if (result.isFailure) {
+                    if (pendingReadCursors[conversationId] == null) {
+                        pendingReadCursors[conversationId] = targetMessageId
+                    }
+                    _state.value = _state.value.copy(
+                        message = userFacingError(
+                            result.exceptionOrNull(),
+                            "Read status could not be synchronized.",
+                        ),
+                    )
+                    break
+                }
+                val unreadCount = result.getOrNull() ?: 0
+                lastReadCursorByConversation[conversationId] = targetMessageId
+                _state.value = _state.value.copy(
+                    conversations = _state.value.conversations.map { conversation ->
+                        if (conversation.conversationId == conversationId) {
+                            conversation.copy(unreadCount = unreadCount)
+                        } else {
+                            conversation
+                        }
+                    },
+                )
+            }
         }
     }
 

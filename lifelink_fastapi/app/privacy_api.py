@@ -98,6 +98,7 @@ class ConversationOut(BaseModel):
     last_message_at: datetime | None = None
     created_at: datetime
     last_message_preview: str | None = None
+    unread_count: int = 0
 
 
 class MessageIn(BaseModel):
@@ -112,6 +113,18 @@ class MessageOut(BaseModel):
     body: str
     created_at: datetime
     saved_by_me: bool = False
+    read_by_recipient: bool = False
+
+
+class ConversationReadIn(BaseModel):
+    through_message_id: str = Field(min_length=1, max_length=128)
+
+
+class ConversationReadOut(BaseModel):
+    conversation_id: str
+    last_read_message_id: str
+    last_read_at: datetime
+    unread_count: int = 0
 
 
 class SavedMessageOut(BaseModel):

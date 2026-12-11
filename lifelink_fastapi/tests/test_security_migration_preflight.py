@@ -194,6 +194,21 @@ def test_032_requires_backend_worker_heartbeat_table_grants():
     ]
 
 
+def test_042_requires_private_conversation_read_cursor_table_and_grants():
+    report = classify(snapshot(missing={
+        "table:conversation_read_states",
+        "rls:conversation_read_states",
+        "service_role_table:conversation_read_states.UPDATE",
+    }))
+
+    assert report["migrations"]["042"]["status"] == "PARTIAL"
+    assert report["migrations"]["042"]["missing"] == [
+        "table:conversation_read_states",
+        "rls:conversation_read_states",
+        "service_role_table:conversation_read_states.UPDATE",
+    ]
+
+
 def test_033_requires_backend_delivery_table_and_sequence_grants():
     report = classify(snapshot(missing={
         "service_role_table:lifelink_push_delivery_outcomes.INSERT",

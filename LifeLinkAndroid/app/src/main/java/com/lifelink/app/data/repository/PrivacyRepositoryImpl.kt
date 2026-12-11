@@ -2,6 +2,7 @@ package com.lifelink.app.data.repository
 
 import com.lifelink.app.data.remote.ContactShareRequest
 import com.lifelink.app.data.remote.ConversationModerationRequest
+import com.lifelink.app.data.remote.ConversationReadRequest
 import com.lifelink.app.data.remote.DonorMapVisibilityRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.data.remote.MessageRequest
@@ -180,6 +181,7 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                         lastMessageAt = it.lastMessageAt,
                         createdAt = it.createdAt,
                         lastMessagePreview = it.lastMessagePreview,
+                        unreadCount = it.unreadCount,
                     )
                 }
             }
@@ -191,10 +193,24 @@ class PrivacyRepositoryImpl(private val api: LifeLinkApi, private val donorIdPro
                 val response = api.listMessages(conversationId)
                 check(response.isSuccessful) { "Messages could not be loaded (${response.code()})." }
                 checkNotNull(response.body()).map {
-                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, it.savedByMe)
+                    ChatMessage(it.messageId, it.conversationId, it.senderId, it.body, it.createdAt, it.savedByMe, it.readByRecipient)
                 }
             }
         }
+
+    override suspend fun markConversationRead(
+        conversationId: String,
+        throughMessageId: String,
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            val response = api.markConversationRead(
+                conversationId,
+                ConversationReadRequest(throughMessageId),
+            )
+            check(response.isSuccessful) { "Read status could not be synchronized (${response.code()})." }
+            checkNotNull(response.body()).unreadCount
+        }
+    }
 
     override suspend fun sendMessage(
         conversationId: String,
