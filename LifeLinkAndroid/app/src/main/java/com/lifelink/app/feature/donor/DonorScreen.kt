@@ -577,8 +577,11 @@ private fun DonorRequestsContent(
             onMessageRequester = { onOpenConversation(selectedRequest.requestId, state.profile.donorId) },
             saving = state.saving,
             locationLoading = state.requestLocationLoadingId == selectedRequest.requestId,
-            hasVerifiedMapPin = state.requestMapOwnerId == state.profile.donorId &&
-                state.requestMapPins.any { it.requestId == selectedRequest.requestId },
+            canOpenMap = !state.requestMapLoaded ||
+                (
+                    state.requestMapOwnerId == state.profile.donorId &&
+                        state.requestMapPins.any { it.requestId == selectedRequest.requestId }
+                ),
         )
     } else {
         LifeLinkAdaptiveContent(
