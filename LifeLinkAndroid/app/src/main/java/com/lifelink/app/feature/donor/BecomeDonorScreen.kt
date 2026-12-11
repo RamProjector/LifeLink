@@ -232,59 +232,60 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
 @Composable
 private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
     val profile = state.draft
-        var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
-        var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
-        var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
-        LaunchedEffect(gpsCapturedAtElapsedMillis) {
-            val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
-            val elapsedSinceCapture = SystemClock.elapsedRealtime() - capturedAt
-            val remainingMillis = (GPS_CAPTURE_MAX_AGE_MILLIS - elapsedSinceCapture).coerceAtLeast(0L)
-            kotlinx.coroutines.delay(remainingMillis)
-            if (gpsCapturedAtElapsedMillis == capturedAt) gpsCapturedAtElapsedMillis = null
-        }
-        GpsLocationCapture(
-            latitude = profile.latitude,
-            longitude = profile.longitude,
-            capturedThisSession = gpsCapturedAtElapsedMillis != null,
-            manualLocationSelected = manualLocationSelected,
-            onCaptureStateChanged = { captured ->
-                gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
-            },
-            onLocationCaptured = { latitude, longitude, precisionMeters ->
-                manualLocationSelected = false
-                onAction(
-                    BecomeDonorAction.UpdateDraft {
-                        it.copy(
-                            latitude = latitude,
-                            longitude = longitude,
-                            locationPrecisionMeters = precisionMeters,
-                        )
-                    },
-                )
-            },
-            onManualLocationSelected = { latitude, longitude ->
-                manualLocationSelected = true
-                onAction(
-                    BecomeDonorAction.UpdateDraft {
-                        it.copy(
-                            latitude = latitude,
-                            longitude = longitude,
-                            locationPrecisionMeters = 10_000,
-                        )
-                    },
-                )
-            },
-        )
-        RadiusAndSave(
-            state,
-            radius,
-            locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
-                SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
-            } == true,
-            onRadiusChange = { radius = it },
-            onAction = onAction,
-        )
+    var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
+    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
+    var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(gpsCapturedAtElapsedMillis) {
+        val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
+        val elapsedSinceCapture = SystemClock.elapsedRealtime() - capturedAt
+        val remainingMillis = (GPS_CAPTURE_MAX_AGE_MILLIS - elapsedSinceCapture).coerceAtLeast(0L)
+        kotlinx.coroutines.delay(remainingMillis)
+        if (gpsCapturedAtElapsedMillis == capturedAt) gpsCapturedAtElapsedMillis = null
+    }
+    GpsLocationCapture(
+        latitude = profile.latitude,
+        longitude = profile.longitude,
+        capturedThisSession = gpsCapturedAtElapsedMillis != null,
+        manualLocationSelected = manualLocationSelected,
+        onCaptureStateChanged = { captured ->
+            gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
+        },
+        onLocationCaptured = { latitude, longitude, precisionMeters ->
+            manualLocationSelected = false
+            onAction(
+                BecomeDonorAction.UpdateDraft {
+                    it.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        locationPrecisionMeters = precisionMeters,
+                    )
+                },
+            )
+        },
+        onManualLocationSelected = { latitude, longitude ->
+            manualLocationSelected = true
+            onAction(
+                BecomeDonorAction.UpdateDraft {
+                    it.copy(
+                        latitude = latitude,
+                        longitude = longitude,
+                        locationPrecisionMeters = 10_000,
+                    )
+                },
+            )
+        },
+    )
+    RadiusAndSave(
+        state,
+        radius,
+        locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
+            SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
+        } == true,
+        onRadiusChange = { radius = it },
+        onAction = onAction,
+    )
 }
+
 /** Service-radius field plus the save/become-a-donor action. */
 @Composable
 private fun RadiusAndSave(
