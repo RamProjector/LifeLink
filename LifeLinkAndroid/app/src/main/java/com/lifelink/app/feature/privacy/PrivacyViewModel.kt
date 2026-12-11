@@ -137,14 +137,8 @@ sealed interface PrivacyAction {
     data object ClearMessage : PrivacyAction
 }
 
-/**
- * Drives the donor map, matched-requester exact location, chat, and contact
- * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
- * re-asks the server, which re-checks the live share.
- */
 data class DownloadedChatAttachment(val file: File, val fileName: String, val mimeType: String)
 
-@Suppress("LargeClass", "TooManyFunctions") // This screen deliberately shares one state contract across map, chat, and privacy actions.
 private data class ConversationRefreshReads(
     val messages: Result<List<ChatMessage>>,
     val shares: Result<List<ContactShare>>,
@@ -156,6 +150,12 @@ private data class AttachmentSendResult(
     val message: String?,
 )
 
+/**
+ * Drives the donor map, matched-requester exact location, chat, and contact
+ * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
+ * re-asks the server, which re-checks the live share.
+ */
+@Suppress("LargeClass", "TooManyFunctions") // This screen deliberately shares one state contract across map, chat, and privacy actions.
 class PrivacyViewModel(
     private val repository: PrivacyRepository,
     private val chatOutbox: ChatOutboxRepository? = null,
