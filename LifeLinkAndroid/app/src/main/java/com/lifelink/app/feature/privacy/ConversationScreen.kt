@@ -883,40 +883,42 @@ private fun MessageComposer(
     state: MessageComposerState,
     actions: MessageComposerActions,
 ) {
-    val canSend = state.state.draft.isNotBlank() && !state.state.sending && state.state.enabled
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val canSend = state.draft.isNotBlank() && !state.sending && state.enabled
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         IconButton(
             onClick = actions.onPickAttachment,
-            enabled = enabled && !sending && !state.uploadingAttachment,
+            enabled = state.enabled && !state.sending && !state.uploadingAttachment,
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
-            if (uploadingAttachment) {
+            if (state.uploadingAttachment) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
                 Icon(Icons.Filled.AttachFile, contentDescription = "Attach an image")
             }
         }
         OutlinedTextField(
-            value = draft,
+            value = state.draft,
             onValueChange = actions.onDraftChange,
-            enabled = enabled,
+            enabled = state.enabled,
             placeholder = { Text("Write a message…") },
             maxLines = 4,
             minLines = 1,
             shape = MaterialTheme.shapes.extraLarge,
             modifier = Modifier.weight(1f).testTag("conversation-message-input"),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-            keyboardActions = KeyboardActions(actions.onSend = { if (canSend) onSend() }),
+            keyboardActions = KeyboardActions(onSend = { if (canSend) actions.onSend() }),
         )
         Button(
-            onClick = onSend,
+            onClick = actions.onSend,
             enabled = canSend,
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
-            contentPadding =
-            androidx.compose.foundation.layout
-                .PaddingValues(horizontal = 16.dp),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp),
         ) {
-            if (sending) {
+            if (state.sending) {
                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
             } else {
                 Icon(
@@ -924,7 +926,7 @@ private fun MessageComposer(
                     contentDescription = if (state.sendFailed) "Retry message" else "Send message",
                     modifier = Modifier.size(18.dp),
                 )
-                if (sendFailed) Text("Retry")
+                if (state.sendFailed) Text("Retry")
             }
         }
     }
