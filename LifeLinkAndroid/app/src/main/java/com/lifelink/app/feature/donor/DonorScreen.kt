@@ -651,13 +651,8 @@ private fun DonorRequestsContent(
                             Text(
                                 "Available requests",
                                 Modifier.semantics { heading() },
-                                style = MaterialTheme.typography.headlineSmall,
+                                style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Matched to your saved profile and service area.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Surface(
@@ -691,18 +686,25 @@ private fun DonorRequestsContent(
                 }
                 if (!state.profile.isSetupComplete) {
                     item { SetupRequiredCard(state.profile) }
-                } else if (
-                    state.requests.isEmpty() &&
-                    !state.requestsRefreshing &&
-                    state.messageLevel != LifeLinkFeedbackLevel.Error
-                ) {
+                } else if (state.requests.isEmpty() && !state.requestsRefreshing) {
                     item {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            LifeLinkEmptyState(
-                                icon = Icons.Default.Refresh,
-                                title = "No matching requests",
-                                body = "New requests will appear here when available. Refreshing does not change your availability.",
-                            )
+                        Column(
+                            Modifier.testTag("donor-requests-empty-state"),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (state.messageLevel == LifeLinkFeedbackLevel.Error) {
+                                LifeLinkEmptyState(
+                                    icon = Icons.AutoMirrored.Filled.Assignment,
+                                    title = "Requests couldn't load",
+                                    body = "Check your connection and try again.",
+                                )
+                            } else {
+                                LifeLinkEmptyState(
+                                    icon = Icons.AutoMirrored.Filled.Assignment,
+                                    title = "No matching requests",
+                                    body = "New requests will appear here when available.",
+                                )
+                            }
                             OutlinedButton(
                                 onClick = { onAction(DonorAction.RefreshRequests) },
                                 enabled = !state.requestsRefreshing,
@@ -1241,7 +1243,7 @@ private fun RequestCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    "${request.area} · ${request.distanceKm} km away",
+                    "${request.area} · ${"%.1f".format(request.distanceKm)} km away",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
