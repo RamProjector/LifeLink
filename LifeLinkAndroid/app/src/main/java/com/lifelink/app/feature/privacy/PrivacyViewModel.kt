@@ -142,8 +142,19 @@ sealed interface PrivacyAction {
  * sharing. Exact coordinates are never cached: [PrivacyAction.LoadMatchedLocation]
  * re-asks the server, which re-checks the live share.
  */
-@Suppress("TooManyFunctions", "LargeClass")
 data class DownloadedChatAttachment(val file: File, val fileName: String, val mimeType: String)
+
+@Suppress("LargeClass", "TooManyFunctions") // This screen deliberately shares one state contract across map, chat, and privacy actions.
+private data class ConversationRefreshReads(
+    val messages: Result<List<ChatMessage>>,
+    val shares: Result<List<ContactShare>>,
+    val savedMessages: Result<List<ChatMessage>>,
+)
+
+private data class AttachmentSendResult(
+    val queued: Boolean,
+    val message: String?,
+)
 
 class PrivacyViewModel(
     private val repository: PrivacyRepository,
@@ -209,17 +220,56 @@ class PrivacyViewModel(
 
     private fun handleConversationAction(action: PrivacyAction) {
         when (action) {
+            is PrivacyAction.OpenConversation,
+            PrivacyAction.RefreshConversation,
+            is PrivacyAction.MarkConversationRead,
+            is PrivacyAction.UpdateTyping,
+            is PrivacyAction.RefreshTyping,
+            PrivacyAction.LoadConversations,
+            -> handleConversationNavigationAction(action)
+
+            is PrivacyAction.SendMessage,
+            is PrivacyAction.SendAttachment,
+            is PrivacyAction.DownloadAttachment,
+            PrivacyAction.ClearDownloadedAttachment,
+            is PrivacyAction.RetryQueuedMessage,
+            -> handleConversationMessageAction(action)
+
+            is PrivacyAction.ToggleSavedMessage,
+            is PrivacyAction.ShareContact,
+            is PrivacyAction.ReportParticipant,
+            is PrivacyAction.BlockParticipant,
+            -> handleConversationInteractionAction(action)
+
+            else -> Unit
+        }
+    }
+
+    private fun handleConversationNavigationAction(action: PrivacyAction) {
+        when (action) {
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
             PrivacyAction.RefreshConversation -> refreshCurrentConversation()
             is PrivacyAction.MarkConversationRead -> markConversationRead(action.throughMessageId)
             is PrivacyAction.UpdateTyping -> updateTyping(action.conversationId, action.isTyping)
             is PrivacyAction.RefreshTyping -> refreshTyping(action.conversationId)
             PrivacyAction.LoadConversations -> loadConversations()
+            else -> Unit
+        }
+    }
+
+    private fun handleConversationMessageAction(action: PrivacyAction) {
+        when (action) {
             is PrivacyAction.SendMessage -> sendMessage(action.body)
             is PrivacyAction.SendAttachment -> sendAttachment(action.uri)
             is PrivacyAction.DownloadAttachment -> downloadAttachment(action.attachment)
             PrivacyAction.ClearDownloadedAttachment -> _state.value = _state.value.copy(downloadedAttachment = null)
             is PrivacyAction.RetryQueuedMessage -> retryQueuedMessage(action.localId)
+            else -> Unit
+        }
+    }
+
+    private fun handleConversationInteractionAction(action: PrivacyAction) {
+        when (action) {
             is PrivacyAction.ToggleSavedMessage -> toggleSavedMessage(action.messageId)
             is PrivacyAction.ShareContact -> shareContact(action.field, action.value)
             is PrivacyAction.ReportParticipant, is PrivacyAction.BlockParticipant -> handleModerationAction(action)
@@ -643,44 +693,66 @@ class PrivacyViewModel(
     }
 
     private suspend fun refreshConversationOnce(conversationId: String, generation: Int) = coroutineScope {
-        // These independent participant-scoped reads run concurrently; a single
-        // slow endpoint no longer serially delays the other conversation sections.
-        val messagesRequest = async { repository.messages(conversationId) }
-        val sharesRequest = async { repository.contactShares(conversationId) }
-        val savedMessagesRequest = async { repository.savedMessages(conversationId) }
-        val messagesResult = messagesRequest.await()
-        val sharesResult = sharesRequest.await()
-        val savedMessagesResult = savedMessagesRequest.await()
+        val reads = loadConversationSections(conversationId)
         if (generation != conversationGeneration || _state.value.conversationId != conversationId) return@coroutineScope
 
         val current = _state.value
-        val refreshFailed = messagesResult.isFailure || sharesResult.isFailure || savedMessagesResult.isFailure
-        val remoteMessages = messagesResult.getOrElse { current.messages }
-        val confirmedOutbox = if (messagesResult.isSuccess) {
-            current.outboxMessages.filter { row ->
-                row.status == ChatOutboxStatus.ACKNOWLEDGED &&
-                    row.serverMessageId != null &&
-                    remoteMessages.any { it.messageId == row.serverMessageId }
-            }
-        } else {
-            emptyList()
-        }
-        confirmedOutbox.forEach { row ->
-            val serverId = row.serverMessageId ?: return@forEach
-            chatOutbox?.confirmRemoteMessage(row.localId, serverId)
-        }
-        val newlyConfirmed = confirmedOutbox.firstOrNull()
-        val confirmedIds = confirmedOutbox.mapTo(mutableSetOf()) { it.localId }
+        val remoteMessages = reads.messages.getOrElse { current.messages }
+        val confirmedOutbox = confirmAcknowledgedOutbox(current.outboxMessages, reads.messages, remoteMessages)
         val latest = _state.value
+        val confirmedIds = confirmedOutbox.mapTo(mutableSetOf()) { it.localId }
         val remainingOutbox = latest.outboxMessages.filterNot { it.localId in confirmedIds }
         val failedOutbox = remainingOutbox.lastOrNull { it.status == ChatOutboxStatus.FAILED }
+        publishConversationRefresh(
+            reads,
+            latest,
+            remoteMessages,
+            remainingOutbox,
+            failedOutbox,
+            confirmedOutbox.firstOrNull(),
+        )
+    }
+
+    private suspend fun loadConversationSections(conversationId: String): ConversationRefreshReads = coroutineScope {
+        // Independent participant-scoped reads run concurrently.
+        val messages = async { repository.messages(conversationId) }
+        val shares = async { repository.contactShares(conversationId) }
+        val savedMessages = async { repository.savedMessages(conversationId) }
+        ConversationRefreshReads(messages.await(), shares.await(), savedMessages.await())
+    }
+
+    private suspend fun confirmAcknowledgedOutbox(
+        rows: List<ChatOutboxEntity>,
+        messages: Result<List<ChatMessage>>,
+        remoteMessages: List<ChatMessage>,
+    ): List<ChatOutboxEntity> {
+        if (messages.isFailure) return emptyList()
+        val confirmed = rows.filter { row ->
+            row.status == ChatOutboxStatus.ACKNOWLEDGED &&
+                row.serverMessageId != null &&
+                remoteMessages.any { it.messageId == row.serverMessageId }
+        }
+        confirmed.forEach { row ->
+            row.serverMessageId?.let { serverId ->
+                chatOutbox?.confirmRemoteMessage(row.localId, serverId)
+            }
+        }
+        return confirmed
+    }
+
+    private fun publishConversationRefresh(
+        reads: ConversationRefreshReads,
+        latest: PrivacyUiState,
+        remoteMessages: List<ChatMessage>,
+        remainingOutbox: List<ChatOutboxEntity>,
+        failedOutbox: ChatOutboxEntity?,
+        newlyConfirmed: ChatOutboxEntity?,
+    ) {
+        val refreshFailed = reads.messages.isFailure || reads.shares.isFailure || reads.savedMessages.isFailure
         _state.value = latest.copy(
             lastSentMessage = newlyConfirmed?.let { row ->
                 remoteMessages.firstOrNull { it.messageId == row.serverMessageId }
             } ?: latest.lastSentMessage,
-            // A transient read failure must never erase a conversation that was
-            // already displayed. A newly opened conversation starts empty, so it
-            // still fails closed while showing the retry state.
             messages = remoteMessages,
             outboxMessages = remainingOutbox,
             sending = remainingOutbox.any { it.status != ChatOutboxStatus.FAILED },
@@ -692,8 +764,8 @@ class PrivacyViewModel(
             } else {
                 latest.message
             },
-            savedMessages = savedMessagesResult.getOrElse { latest.savedMessages },
-            contactShares = sharesResult.getOrElse { latest.contactShares },
+            savedMessages = reads.savedMessages.getOrElse { latest.savedMessages },
+            contactShares = reads.shares.getOrElse { latest.contactShares },
             chatLoading = false,
             conversationRefreshError = if (refreshFailed) {
                 "Some conversation details could not be refreshed. Your existing messages are still shown."
@@ -777,46 +849,45 @@ class PrivacyViewModel(
             return
         }
         if (_state.value.uploadingAttachment || _state.value.sending) return
+
         val generation = conversationGeneration
         _state.value = _state.value.copy(uploadingAttachment = true, sending = true, message = null)
         viewModelScope.launch {
-            val uploaded = attachments.upload(conversationId, uri)
-            val attachment = uploaded.getOrNull()
-            if (attachment == null) {
-                if (generation == conversationGeneration && _state.value.conversationId == conversationId) {
-                    _state.value = _state.value.copy(
-                        uploadingAttachment = false,
-                        sending = false,
-                        message = userFacingError(
-                            uploaded.exceptionOrNull()
-                                ?: IllegalStateException("The image upload returned no attachment."),
-                            "The image could not be uploaded.",
-                        ),
-                    )
-                }
-                return@launch
-            }
-            val queued = runCatchingCancellable {
-                outbox.enqueue(conversationId, "Image attachment", attachment)
-            }
-            val queueFailure = queued.exceptionOrNull()
-            val cleanupFailure = if (queueFailure != null) {
-                attachments.deleteUnsent(attachment).exceptionOrNull()
-            } else {
-                null
-            }
-            if (generation != conversationGeneration || _state.value.conversationId != conversationId) {
-                return@launch
-            }
+            val result = uploadAndQueueAttachment(conversationId, uri, outbox, attachments)
+            if (generation != conversationGeneration || _state.value.conversationId != conversationId) return@launch
             _state.value = _state.value.copy(
                 uploadingAttachment = false,
-                sending = queueFailure == null,
-                message = queueFailure?.let {
-                    userFacingError(it, "The image could not be queued for sending.") +
-                        if (cleanupFailure != null) " The uploaded image could not be cleaned up." else ""
-                },
+                sending = result.queued,
+                message = result.message,
             )
         }
+    }
+
+    private suspend fun uploadAndQueueAttachment(
+        conversationId: String,
+        uri: Uri,
+        outbox: ChatOutboxRepository,
+        attachments: ChatAttachmentRepository,
+    ): AttachmentSendResult {
+        val uploaded = attachments.upload(conversationId, uri)
+        val attachment = uploaded.getOrNull() ?: return AttachmentSendResult(
+            queued = false,
+            message = userFacingError(
+                uploaded.exceptionOrNull() ?: IllegalStateException("The image upload returned no attachment."),
+                "The image could not be uploaded.",
+            ),
+        )
+        val queued = runCatchingCancellable {
+            outbox.enqueue(conversationId, "Image attachment", attachment)
+        }
+        val queueFailure = queued.exceptionOrNull()
+            ?: return AttachmentSendResult(queued = true, message = null)
+        val cleanupFailure = attachments.deleteUnsent(attachment).exceptionOrNull()
+        val error = userFacingError(queueFailure, "The image could not be queued for sending.")
+        return AttachmentSendResult(
+            queued = false,
+            message = error + if (cleanupFailure != null) " The uploaded image could not be cleaned up." else "",
+        )
     }
 
     private fun downloadAttachment(attachment: ChatAttachment) {

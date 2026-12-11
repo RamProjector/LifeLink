@@ -30,6 +30,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass") // Map and conversation regressions share one account-scoped fake fixture.
 class PrivacyViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
     private val store = ViewModelStore()

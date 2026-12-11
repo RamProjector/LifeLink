@@ -90,14 +90,18 @@ fun MessagingScreen(
         notificationTargetUnavailable = false
     }
     MessagingNotificationEffect(
-        target = targetConversationId?.let { ConversationNotificationTarget(it, targetConversationEventId) },
-        handledNotificationKey = handledNotificationKey,
-        onHandledNotification = { handledNotificationKey = it },
-        onNotificationTargetUnavailable = { notificationTargetUnavailable = it },
-        state = state,
-        useListDetailLayout = useListDetailLayout,
-        onSelectConversation = { selectedConversationId = it.conversationId },
-        onOpenConversation = onOpenConversation,
+        state = MessagingNotificationEffectState(
+            target = targetConversationId?.let { ConversationNotificationTarget(it, targetConversationEventId) },
+            handledNotificationKey = handledNotificationKey,
+            uiState = state,
+            useListDetailLayout = useListDetailLayout,
+        ),
+        actions = MessagingNotificationEffectActions(
+            onHandledNotification = { handledNotificationKey = it },
+            onNotificationTargetUnavailable = { notificationTargetUnavailable = it },
+            onSelectConversation = { selectedConversationId = it.conversationId },
+            onOpenConversation = onOpenConversation,
+        ),
     )
     Surface(
         modifier = Modifier.fillMaxSize().testTag("messaging-screen-surface"),
@@ -151,47 +155,54 @@ fun MessagingScreen(
 private data class ConversationNotificationTarget(val conversationId: String, val eventId: String?)
 
 @Composable
+private data class MessagingNotificationEffectState(
+    val target: ConversationNotificationTarget?,
+    val handledNotificationKey: String?,
+    val uiState: PrivacyUiState,
+    val useListDetailLayout: Boolean,
+)
+
+private data class MessagingNotificationEffectActions(
+    val onHandledNotification: (String) -> Unit,
+    val onNotificationTargetUnavailable: (Boolean) -> Unit,
+    val onSelectConversation: (Conversation) -> Unit,
+    val onOpenConversation: (String, String) -> Unit,
+)
+
+@Composable
 private fun MessagingNotificationEffect(
-    target: ConversationNotificationTarget?,
-    handledNotificationKey: String?,
-    onHandledNotification: (String) -> Unit,
-    onNotificationTargetUnavailable: (Boolean) -> Unit,
-    state: PrivacyUiState,
-    useListDetailLayout: Boolean,
-    onSelectConversation: (Conversation) -> Unit,
-    onOpenConversation: (String, String) -> Unit,
+    state: MessagingNotificationEffectState,
+    actions: MessagingNotificationEffectActions,
 ) {
-    val notificationKey = target?.let { "${it.conversationId}|${it.eventId.orEmpty()}" }
+    val notificationKey = state.target?.let { "${it.conversationId}|${it.eventId.orEmpty()}" }
     LaunchedEffect(
         notificationKey,
-        state.conversations,
-        state.conversationsLoading,
-        state.conversationsError,
-        useListDetailLayout,
+        state.uiState.conversations,
+        state.uiState.conversationsLoading,
+        state.uiState.conversationsError,
+        state.useListDetailLayout,
     ) {
         if (
             notificationKey == null ||
-            notificationKey == handledNotificationKey ||
-            state.conversationsLoading ||
-            state.conversationsError != null
+            notificationKey == state.handledNotificationKey ||
+            state.uiState.conversationsLoading ||
+            state.uiState.conversationsError != null
         ) return@LaunchedEffect
 
-        val conversation = state.conversations.firstOrNull {
-            it.conversationId == target?.conversationId
+        val conversation = state.uiState.conversations.firstOrNull {
+            it.conversationId == state.target?.conversationId
         }
         if (conversation == null) {
-            // Keep the target unhandled so a later successful inbox refresh can
-            // resolve a temporarily delayed conversation record.
-            onNotificationTargetUnavailable(true)
+            actions.onNotificationTargetUnavailable(true)
             return@LaunchedEffect
         }
 
-        onHandledNotification(notificationKey)
-        onNotificationTargetUnavailable(false)
-        if (useListDetailLayout) {
-            onSelectConversation(conversation)
+        actions.onHandledNotification(notificationKey)
+        actions.onNotificationTargetUnavailable(false)
+        if (state.useListDetailLayout) {
+            actions.onSelectConversation(conversation)
         } else {
-            onOpenConversation(conversation.requestId, conversation.donorId)
+            actions.onOpenConversation(conversation.requestId, conversation.donorId)
         }
     }
 }

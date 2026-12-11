@@ -575,6 +575,7 @@ private class EmergencyRequestSubmissionRepositoryImpl(
 
 private data class ApiErrorResponse(val detail: String? = null)
 
+@Suppress("LongParameterList") // Explicit account-scoped dependency composition boundary.
 class LifeLinkAccountContainer(
     val api: LifeLinkApi,
     val emergencyRequestRepository: EmergencyRequestRepository,
