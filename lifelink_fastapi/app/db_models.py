@@ -133,6 +133,7 @@ class Donor(Base):
     available: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     availability_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_presence_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    location_source: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown", server_default="unknown")
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     service_radius_km: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False, default=15)
     last_location_precision_meters: Mapped[int] = mapped_column(Integer, nullable=False, default=500)
@@ -163,6 +164,7 @@ class Donor(Base):
     __table_args__ = (
         Index("ix_donors_active_blood_type", "available", "verified", "blood_type"),
         Index("ix_donors_availability_updated_at", "availability_updated_at"),
+        CheckConstraint("location_source IN ('device', 'manual_pin', 'unknown')", name="ck_donors_location_source"),
         Index("ix_donors_last_presence_at", "last_presence_at"),
     )
 
@@ -189,6 +191,7 @@ class DonorProfile(Base):
     latitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
     longitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
     area: Mapped[str] = mapped_column(String(120), nullable=False, default="")
+    location_source: Mapped[str] = mapped_column(String(16), nullable=False, default="unknown", server_default="unknown")
     availability_status: Mapped[str] = mapped_column(String(16), nullable=False, default="offline")
     last_donation_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     verified: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
@@ -200,6 +203,7 @@ class DonorProfile(Base):
     )
 
     __table_args__ = (
+        CheckConstraint("location_source IN ('device', 'manual_pin', 'unknown')", name="ck_donor_profiles_location_source"),
         Index("ix_donor_profiles_availability", "availability_status", "verified"),
     )
 

@@ -29,12 +29,12 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -226,14 +226,13 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
     }
 }
 
-
-
 /** Location capture, manual pin selection, radius, and notification preferences. */
 @Composable
 private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDonorAction) -> Unit) {
     val profile = state.draft
     var radius by rememberSaveable(profile.donorId) { mutableStateOf(profile.serviceRadiusKm.toString()) }
-    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(false) }
+    val isManualPin = profile.locationSource == "manual_pin"
+    var manualLocationSelected by rememberSaveable(profile.donorId) { mutableStateOf(isManualPin) }
     var gpsCapturedAtElapsedMillis by remember(profile.donorId) { mutableStateOf<Long?>(null) }
     LaunchedEffect(gpsCapturedAtElapsedMillis) {
         val capturedAt = gpsCapturedAtElapsedMillis ?: return@LaunchedEffect
@@ -258,6 +257,7 @@ private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDon
                         latitude = latitude,
                         longitude = longitude,
                         locationPrecisionMeters = precisionMeters,
+                        locationSource = "device",
                     )
                 },
             )
@@ -270,6 +270,7 @@ private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDon
                         latitude = latitude,
                         longitude = longitude,
                         locationPrecisionMeters = 10_000,
+                        locationSource = "manual_pin",
                     )
                 },
             )
@@ -278,9 +279,10 @@ private fun DonorLocationAndSave(state: BecomeDonorUiState, onAction: (BecomeDon
     RadiusAndSave(
         state,
         radius,
-        locationCaptured = manualLocationSelected || gpsCapturedAtElapsedMillis?.let { capturedAt ->
-            SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
-        } == true,
+        locationCaptured = manualLocationSelected ||
+            gpsCapturedAtElapsedMillis?.let { capturedAt ->
+                SystemClock.elapsedRealtime() - capturedAt < GPS_CAPTURE_MAX_AGE_MILLIS
+            } == true,
         onRadiusChange = { radius = it },
         onAction = onAction,
     )

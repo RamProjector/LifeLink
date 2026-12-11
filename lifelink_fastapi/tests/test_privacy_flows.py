@@ -2833,7 +2833,7 @@ def test_donor_profile_create_and_update_are_audited_without_pii(pg_url):
             user,
             {
                 "changed_fields": [
-                    "blood_type", "latitude", "longitude", "area",
+                    "blood_type", "latitude", "longitude", "location_source", "area",
                     "availability_status", "last_donation_date",
                     "notifications_enabled", "service_radius_km",
                     "display_name", "donor_note", "preferred_contact_method",

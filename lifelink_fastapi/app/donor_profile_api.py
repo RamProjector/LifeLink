@@ -23,6 +23,7 @@ class DonorProfileUpsertIn(BaseModel):
     blood_type: BloodType
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
+    location_source: Literal["device", "manual_pin", "unknown"] = "unknown"
     area: str = Field(default="", max_length=120)
     service_radius_km: float = Field(default=15, gt=0, le=500)
     availability_status: DonorAvailability = DonorAvailability.OFFLINE
@@ -57,6 +58,7 @@ class DonorProfileMeOut(BaseModel):
     blood_type: BloodType
     latitude: float
     longitude: float
+    location_source: Literal["device", "manual_pin", "unknown"] = "unknown"
     area: str
     service_radius_km: float
     availability_status: DonorAvailability

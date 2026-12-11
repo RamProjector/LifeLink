@@ -83,6 +83,7 @@ class SqlAlchemyDonorProfileStore:
         profile_visible: bool,
         verified: bool,
         availability_status: str,
+        location_source: str,
     ) -> DonorRow:
         """Create/update the operational donor row the matching engine reads."""
         store = SqlAlchemyDonorStore(self.session)
@@ -106,6 +107,15 @@ class SqlAlchemyDonorProfileStore:
         # flag. The donor-profile row is the server-controlled source of truth,
         # so mirror it onto the operational row here.
         row.verified = bool(verified)
+        if location_source == "manual_pin":
+            # A manually selected pin is the operational donor location, but it
+            # is never a fresh device observation.
+            row.latitude = Decimal(str(latitude))
+            row.longitude = Decimal(str(longitude))
+            row.location_source = "manual_pin"
+            row.last_presence_at = None
+            row.last_location_provider = None
+            row.last_location_precision_meters = 10_000
         row.available = effective_available(availability_status, verified)
         now = datetime.now(UTC)
         row.availability_updated_at = now
@@ -120,6 +130,7 @@ class SqlAlchemyDonorProfileStore:
             "blood_type",
             "latitude",
             "longitude",
+            "location_source",
             "area",
             "availability_status",
             "last_donation_date",
@@ -145,6 +156,7 @@ class SqlAlchemyDonorProfileStore:
             "blood_type": payload.blood_type.value,
             "latitude": Decimal(str(payload.latitude)),
             "longitude": Decimal(str(payload.longitude)),
+            "location_source": payload.location_source,
             "area": payload.area,
             "availability_status": payload.availability_status.value,
             "last_donation_date": payload.last_donation_date,
@@ -162,6 +174,7 @@ class SqlAlchemyDonorProfileStore:
                 blood_type=payload.blood_type.value,
                 latitude=Decimal(str(payload.latitude)),
                 longitude=Decimal(str(payload.longitude)),
+                location_source=payload.location_source,
                 area=payload.area,
                 availability_status=payload.availability_status.value,
                 last_donation_date=payload.last_donation_date,
@@ -174,6 +187,7 @@ class SqlAlchemyDonorProfileStore:
             row.blood_type = payload.blood_type.value
             row.latitude = Decimal(str(payload.latitude))
             row.longitude = Decimal(str(payload.longitude))
+            row.location_source = payload.location_source
             row.area = payload.area
             row.availability_status = payload.availability_status.value
             row.last_donation_date = payload.last_donation_date
@@ -194,6 +208,7 @@ class SqlAlchemyDonorProfileStore:
             profile_visible=payload.profile_visible,
             verified=row.verified,
             availability_status=row.availability_status,
+            location_source=payload.location_source,
         )
 
         changed_fields = [
@@ -227,6 +242,7 @@ class SqlAlchemyDonorProfileStore:
         now = datetime.now(UTC)
         row.latitude = Decimal(str(payload.latitude))
         row.longitude = Decimal(str(payload.longitude))
+        row.location_source = "device"
         row.updated_at = now
 
         donor_row = await SqlAlchemyDonorStore(self.session).get_by_identity(user_id)
@@ -234,6 +250,7 @@ class SqlAlchemyDonorProfileStore:
             raise KeyError(user_id)
         donor_row.latitude = Decimal(str(payload.latitude))
         donor_row.longitude = Decimal(str(payload.longitude))
+        donor_row.location_source = "device"
         donor_row.last_location_precision_meters = payload.precision_meters
         if payload.provider is not None:
             donor_row.last_location_provider = payload.provider
@@ -352,6 +369,7 @@ class SqlAlchemyDonorProfileStore:
             blood_type=_enum_value(row.blood_type),
             latitude=float(row.latitude),
             longitude=float(row.longitude),
+            location_source=row.location_source,
             area=row.area,
             service_radius_km=float(row.service_radius_km),
             availability_status=row.availability_status,

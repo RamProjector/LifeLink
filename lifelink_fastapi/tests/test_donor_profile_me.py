@@ -849,6 +849,92 @@ def test_deprecated_presence_sweeper_never_changes_availability(pg_url):
     run_scenario(pg_url, scenario)
 
 
+def test_manual_pin_is_persisted_without_recording_device_presence(pg_url):
+    async def scenario(client, current, run_sql):
+        donor = new_user("manual-pin-provenance")
+        await create_account(client, current, donor)
+        current["id"] = donor
+        response = await client.put(
+            "/v1/donor-profile",
+            json={
+                "blood_type": "O+",
+                "latitude": 11.2440,
+                "longitude": 125.0010,
+                "location_source": "manual_pin",
+                "area": "Tacloban",
+                "service_radius_km": 15,
+                "availability_status": "offline",
+            },
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["location_source"] == "manual_pin"
+        async with current["_session_factory"]() as session:
+            profile = await session.get(db_models.DonorProfile, donor)
+            operational = await session.scalar(
+                select(db_models.Donor).where(db_models.Donor.user_id == donor)
+            )
+            presence_events = list((await session.scalars(
+                select(db_models.AuditEvent).where(
+                    db_models.AuditEvent.actor_id == donor,
+                    db_models.AuditEvent.action == "donor_presence_recorded",
+                )
+            )).all())
+        assert profile is not None and profile.location_source == "manual_pin"
+        assert operational is not None and operational.location_source == "manual_pin"
+        assert operational.last_presence_at is None
+        assert operational.last_location_provider is None
+        assert operational.last_location_precision_meters == 10_000
+        assert presence_events == []
+
+        observed = await client.post(
+            "/v1/donor-profile/presence",
+            json={
+                "latitude": 11.2501,
+                "longitude": 125.0102,
+                "precision_meters": 35,
+                "provider": "fused",
+            },
+        )
+        assert observed.status_code == 200, observed.text
+        assert observed.json()["location_source"] == "device"
+        async with current["_session_factory"]() as session:
+            profile = await session.get(db_models.DonorProfile, donor)
+            operational = await session.scalar(
+                select(db_models.Donor).where(db_models.Donor.user_id == donor)
+            )
+        assert profile is not None and profile.location_source == "device"
+        assert operational is not None and operational.location_source == "device"
+        assert operational.last_presence_at is not None
+
+        # Editing back to a manual pin updates the operational coordinates,
+        # while explicitly clearing the previous device-freshness metadata.
+        manual_update = await client.put(
+            "/v1/donor-profile",
+            json={
+                "blood_type": "O+",
+                "latitude": 11.2600,
+                "longitude": 125.0200,
+                "location_source": "manual_pin",
+                "area": "Tacloban",
+                "service_radius_km": 15,
+                "availability_status": "offline",
+            },
+        )
+        assert manual_update.status_code == 200, manual_update.text
+        async with current["_session_factory"]() as session:
+            operational = await session.scalar(
+                select(db_models.Donor).where(db_models.Donor.user_id == donor)
+            )
+        assert operational is not None
+        assert float(operational.latitude) == pytest.approx(11.2600)
+        assert float(operational.longitude) == pytest.approx(125.0200)
+        assert operational.location_source == "manual_pin"
+        assert operational.last_presence_at is None
+        assert operational.last_location_provider is None
+
+    run_scenario(pg_url, scenario)
+
+
 def test_donor_presence_updates_location_and_server_freshness(pg_url):
     async def scenario(client, current, run_sql):
         donor = new_user("donor")

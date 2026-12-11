@@ -64,6 +64,7 @@ class DonorProfileRepositoryTest {
                 latitude = 11.24,
                 longitude = 125.0,
                 locationPrecisionMeters = 35,
+                locationSource = "device",
                 area = "Tacloban",
             ),
         )
@@ -79,6 +80,33 @@ class DonorProfileRepositoryTest {
         assertEquals("POST", presence.method)
         assertEquals("/v1/donor-profile/presence", presence.path)
         assertTrue(presence.body.readUtf8().contains("\"precision_meters\":35"))
+    }
+
+    @Test
+    fun manual_pin_save_does_not_send_device_presence() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """{"user_id":"alice","donor_id":"alice","blood_type":"O+","latitude":11.24,"longitude":125.0,""" +
+                    """"location_source":"manual_pin","area":"Tacloban","service_radius_km":15.0,"availability_status":"offline",""" +
+                    """"last_donation_date":null,"verified":false,"notifications_enabled":true,""" +
+                    """"display_name":"Alice","donor_note":"","preferred_contact_method":"in_app","profile_visible":true}""",
+            ),
+        )
+        val saved = repository.save(
+            DonorProfileMe(
+                bloodType = BloodType.O_POS,
+                latitude = 11.24,
+                longitude = 125.0,
+                locationPrecisionMeters = 10_000,
+                locationSource = "manual_pin",
+                area = "Tacloban",
+            ),
+        )
+        assertEquals("manual_pin", saved.locationSource)
+        val request = server.takeRequest()
+        assertEquals("PUT", request.method)
+        assertTrue(request.body.readUtf8().contains("\"location_source\":\"manual_pin\""))
+        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -130,6 +158,7 @@ class DonorProfileRepositoryTest {
                     latitude = 11.24,
                     longitude = 125.0,
                     locationPrecisionMeters = 35,
+                    locationSource = "device",
                     area = "Tacloban",
                 ),
             )
@@ -159,6 +188,7 @@ class DonorProfileRepositoryTest {
                     latitude = 11.24,
                     longitude = 125.0,
                     locationPrecisionMeters = 35,
+                    locationSource = "device",
                     area = "Tacloban",
                 ),
             )

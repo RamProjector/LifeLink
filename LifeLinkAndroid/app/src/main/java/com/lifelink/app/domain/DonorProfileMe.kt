@@ -13,6 +13,7 @@ data class DonorProfileMe(
     val bloodType: BloodType? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    val locationSource: String = "unknown",
     val locationPrecisionMeters: Int = 1000,
     val area: String = "",
     val serviceRadiusKm: Int = 15,
@@ -27,7 +28,11 @@ data class DonorProfileMe(
 ) {
     /** Enough of the profile is filled in to be saved. */
     val isSetupComplete: Boolean
-        get() = bloodType != null && latitude != null && longitude != null && serviceRadiusKm in 1..500
+        get() = bloodType != null &&
+            latitude != null &&
+            longitude != null &&
+            locationSource in setOf("device", "manual_pin") &&
+            serviceRadiusKm in 1..500
 
     /** The gating rule: only a verified, available profile can be matched. */
     val isMatchable: Boolean
