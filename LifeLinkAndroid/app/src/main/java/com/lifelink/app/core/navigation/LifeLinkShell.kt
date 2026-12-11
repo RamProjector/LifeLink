@@ -1972,7 +1972,6 @@ private fun HelpFaqRow(
 }
 
 /** Opens Android's app-notification controls rather than storing a duplicate permission preference. */
-/** Opens Android's app-notification controls rather than storing a duplicate permission preference. */
 @Composable
 private fun NotificationSettingsContent() {
     val context = LocalContext.current
@@ -2204,7 +2203,6 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
-/** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
 /** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
 @Composable
 private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
