@@ -1771,8 +1771,7 @@ private fun SettingsSectionBody(
         Column(
             Modifier
                 .fillMaxWidth()
-                .widthIn(max = 760.dp)
-                .align(Alignment.TopCenter),
+.widthIn(max = 760.dp),
         ) {
         if (section != null) {
             Row(
