@@ -2,10 +2,10 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -192,9 +192,9 @@ class DonorRequestReviewUiTest {
 
         composeRule.onNodeWithTag("donor-request-card-request-1").assertIsDisplayed()
         composeRule.onNodeWithText("Review details  ›").assertIsDisplayed()
-        composeRule.onNodeWithText("Accept").assertDoesNotExist()
-        composeRule.onNodeWithText("Decline").assertDoesNotExist()
-        composeRule.onNodeWithText("Show location").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("Accept").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Decline").fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Show location").fetchSemanticsNodes().isEmpty())
     }
 
 }

@@ -101,6 +101,14 @@ class UpdatesRepositoryPrivacyTest {
             state.value = rows.values.toList()
         }
 
+        override suspend fun insertIfAbsent(update: UpdateEntity): Long {
+            val key = update.ownerId to update.id
+            if (rows.containsKey(key)) return -1L
+            rows[key] = update
+            state.value = rows.values.toList()
+            return 1L
+        }
+
         override suspend fun markRead(ownerId: String, id: String) {
             rows[ownerId to id]?.let { rows[ownerId to id] = it.copy(isRead = true) }
             state.value = rows.values.toList()
