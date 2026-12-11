@@ -616,7 +616,7 @@ data class DonorProfileMeResponse(
     @SerializedName("blood_type") val bloodType: String,
     val latitude: Double,
     val longitude: Double,
-    @SerializedName("location_source") val locationSource: String = "unknown",
+    @SerializedName("location_source") val locationSource: String? = null,
     val area: String = "",
     @SerializedName("service_radius_km") val serviceRadiusKm: Double = 15.0,
     @SerializedName("availability_status") val availabilityStatus: String = "offline",
