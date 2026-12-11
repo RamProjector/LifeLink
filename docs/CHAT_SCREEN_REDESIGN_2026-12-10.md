@@ -40,6 +40,7 @@ TACResQ is a separate emergency-dispatch product. LifeLink keeps its requester/d
 - Changed the composer label to a short placeholder and retained the 2,000-character bound, IME Send action, send progress, retry state, and minimum 48 dp send target.
 - Changed auto-scroll behavior: first populated history opens at the newest message; later arrivals only auto-scroll if the reader is already near the bottom. Reading older messages is not interrupted.
 - Replaced the broad document picker with Android Photo Picker in image-only mode for chat attachments.
+- Notification taps now wait for a successful inbox refresh before resolving a conversation ID. If the conversation is genuinely absent, the Messages screen explains that it is unavailable; network failures remain retryable and do not masquerade as a missing chat.
 - Added a single-flight conversation refresh coordinator: reconnect, polling, and outbox acknowledgements coalesce instead of repeatedly cancelling slow reads. Message, contact-share, and saved-message reads run concurrently while retaining last-known data on partial failure.
 - Opening a different conversation cancels the previous thread refresh immediately; inbox loads cancel superseded requests, and attachment operation completions cannot overwrite the newly selected thread.
 - Pending or interrupted chat outbox work is rescheduled when the same account becomes active again, so a worker stopped by sign-out or process recreation does not leave queued messages stranded.

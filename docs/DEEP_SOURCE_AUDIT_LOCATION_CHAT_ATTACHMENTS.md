@@ -643,6 +643,7 @@ The source follow-up on 11 December implements the high-priority active-chat and
 - Thread refreshes use a single-flight coordinator. Repeated polling, reconnect, and outbox-ack triggers coalesce into one follow-up refresh instead of cancelling a slow request on every interval.
 - Messages, contact shares, and saved-message reads start concurrently. A failed section retains its last-known data and sets the visible conversation-refresh error; a failed read is never converted into an empty successful list.
 - Inbox loads cancel superseded requests and retain a generation check so an older response cannot overwrite the latest result.
+- Notification deep links are resolved only after a successful, current inbox refresh. A genuinely missing conversation now shows a neutral unavailable notice; a failed inbox refresh remains a retryable error rather than being mislabeled as a missing conversation.
 - Attachment upload, download, and queued-retry completions are guarded by the conversation generation so a late result cannot overwrite another thread's UI. Opening a new thread resets attachment progress state.
 - Chat image selection now uses Android Photo Picker with image-only selection rather than the broad document picker. The server still validates actual bytes and MIME independently.
 - The account-scoped outbox now checks for queued/interrupted rows on account entry and schedules its unique WorkManager chain again. The worker recovers SENDING rows before draining; failed rows remain user-retryable.
