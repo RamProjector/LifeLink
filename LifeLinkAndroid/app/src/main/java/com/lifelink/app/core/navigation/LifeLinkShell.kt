@@ -1,5 +1,6 @@
 package com.lifelink.app.core.navigation
 
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -1929,7 +1930,6 @@ private fun HelpFaqContent() {
         helpFaqEntries.forEachIndexed { index, faq ->
             if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             HelpFaqRow(
-                index = index,
                 faq = faq,
                 expanded = expandedFaq == index,
                 onClick = { expandedFaq = if (expandedFaq == index) -1 else index },
@@ -1940,7 +1940,6 @@ private fun HelpFaqContent() {
 
 @Composable
 private fun HelpFaqRow(
-    index: Int,
     faq: HelpFaqEntry,
     expanded: Boolean,
     onClick: () -> Unit,
