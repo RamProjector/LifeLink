@@ -1,6 +1,6 @@
 name: Android Debug + Release Build
 
-# Version-tag or manual build of BOTH a debug and a release APK.
+# Version tags build the signed release APK; manual dispatch can also build debug.
 #
 # The debug APK is signed with the standard debug key (or the stable debug key
 # when the LIFELINK_DEBUG_* secrets are present). The release APK is signed with
@@ -64,7 +64,7 @@ env:
 jobs:
   debug:
     name: Build debug APK
-    if: ${{ (inputs.build_type || 'both') == 'both' || (inputs.build_type || 'both') == 'debug' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && ((inputs.build_type || 'both') == 'both' || (inputs.build_type || 'both') == 'debug') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -128,7 +128,7 @@ jobs:
 
   release:
     name: Build release APK
-    if: ${{ (inputs.build_type || 'both') == 'both' || (inputs.build_type || 'both') == 'release' }}
+    if: ${{ (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && ((inputs.build_type || 'both') == 'both' || (inputs.build_type || 'both') == 'release')) }}
     runs-on: ubuntu-latest
     env:
       # Production release keystore (required for a distributable release APK).
