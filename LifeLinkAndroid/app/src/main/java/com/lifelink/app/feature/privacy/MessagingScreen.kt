@@ -51,6 +51,8 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkEmptyState
 import com.lifelink.app.core.ui.LifeLinkLoadingIndicator
+import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
+import com.lifelink.app.core.ui.LifeLinkPageHeader
 import com.lifelink.app.domain.Conversation
 import kotlinx.coroutines.delay
 import java.text.ParsePosition
@@ -192,7 +194,8 @@ private fun MessagingNotificationEffect(
         state.uiState.conversationsError,
         state.useListDetailLayout,
     ) {
-        if (!shouldResolveNotificationTarget(notificationKey, state.handledNotificationKey, state.uiState)) {
+        val resolvedNotificationKey = notificationKey ?: return@LaunchedEffect
+        if (!shouldResolveNotificationTarget(resolvedNotificationKey, state.handledNotificationKey, state.uiState)) {
             return@LaunchedEffect
         }
 
@@ -204,7 +207,7 @@ private fun MessagingNotificationEffect(
             return@LaunchedEffect
         }
 
-        actions.onHandledNotification(notificationKey)
+        actions.onHandledNotification(resolvedNotificationKey)
         actions.onNotificationTargetUnavailable(false)
         if (state.useListDetailLayout) {
             actions.onSelectConversation(conversation)
@@ -231,12 +234,9 @@ private fun ConversationListPane(
             conversation.participantName.contains(query, ignoreCase = true) ||
             conversation.requestId.contains(query, ignoreCase = true)
     }
-    Column(modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
-        Text(
-            "Messages",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold,
-        )
+    LifeLinkAdaptiveContent(modifier = modifier) { contentModifier ->
+        Column(contentModifier.padding(vertical = 16.dp)) {
+            LifeLinkPageHeader("Messages")
         ConversationSearchField(searchQuery) { searchQuery = it }
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -296,6 +296,7 @@ private fun ConversationListPane(
                     }
                 }
             }
+        }
         }
     }
 }
