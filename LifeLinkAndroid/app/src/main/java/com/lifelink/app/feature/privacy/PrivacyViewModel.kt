@@ -9,6 +9,8 @@ import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapVisibility
+import com.lifelink.app.domain.DiscoveredDonor
+import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
 import java.util.UUID
@@ -16,6 +18,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 data class PrivacyUiState(
     val map: DonorMap? = null,
     val mapLoading: Boolean = false,
@@ -27,6 +32,9 @@ data class PrivacyUiState(
     val visibilitySaving: Boolean = false,
     val visibilitySaveError: String? = null,
     val matchedLocation: MatchedDonorLocation? = null,
+    val matchedDonorPins: List<MatchedDonorMapPin> = emptyList(),
+    val matchedDonorPinsLoading: Boolean = false,
+    val matchedDonorPinsError: String? = null,
     val locationLoading: Boolean = false,
     val locationError: String? = null,
     val conversationId: String? = null,
@@ -57,6 +65,10 @@ sealed interface PrivacyAction {
     data class SetMapVisibility(val mapVisible: Boolean, val exactLocationSharingEnabled: Boolean) : PrivacyAction
 
     data class LoadMatchedLocation(val requestId: String, val donorId: String) : PrivacyAction
+
+    data class LoadMatchedDonorPins(val requestId: String, val donors: List<DiscoveredDonor>) : PrivacyAction
+
+    data object ClearMatchedDonorPins : PrivacyAction
 
     data class ActivateLocationShare(val requestId: String, val donorId: String) : PrivacyAction
 
@@ -102,6 +114,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
     private var mapLoadGeneration = 0
     private var visibilityLoadGeneration = 0
     private var matchedLocationGeneration = 0
+    private var matchedDonorPinsGeneration = 0
 
     fun onAction(action: PrivacyAction) {
         when (action) {
@@ -109,6 +122,8 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
             PrivacyAction.LoadMapVisibility -> loadMapVisibility()
             is PrivacyAction.SetMapVisibility -> setVisibility(action.mapVisible, action.exactLocationSharingEnabled)
             is PrivacyAction.LoadMatchedLocation -> loadMatchedLocation(action.requestId, action.donorId)
+            is PrivacyAction.LoadMatchedDonorPins -> loadMatchedDonorPins(action.requestId, action.donors)
+            PrivacyAction.ClearMatchedDonorPins -> clearMatchedDonorPins()
             is PrivacyAction.ActivateLocationShare -> activateShare(action.requestId, action.donorId)
             is PrivacyAction.RevokeLocationShare -> revokeShare(action.requestId, action.donorId)
             PrivacyAction.ClearMessage -> _state.value = _state.value.copy(message = null, messageSendFailed = false)
@@ -256,6 +271,70 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         }
     }
 
+
+    private fun clearMatchedDonorPins() {
+        matchedDonorPinsGeneration++
+        _state.value = _state.value.copy(
+            matchedDonorPins = emptyList(),
+            matchedDonorPinsLoading = false,
+            matchedDonorPinsError = null,
+        )
+    }
+
+    private fun loadMatchedDonorPins(requestId: String, donors: List<DiscoveredDonor>) {
+        val generation = ++matchedDonorPinsGeneration
+        if (requestId.isBlank() || donors.isEmpty()) {
+            _state.value = _state.value.copy(
+                matchedDonorPins = emptyList(),
+                matchedDonorPinsLoading = false,
+                matchedDonorPinsError = null,
+            )
+            return
+        }
+        _state.value = _state.value.copy(
+            matchedDonorPins = emptyList(),
+            matchedDonorPinsLoading = true,
+            matchedDonorPinsError = null,
+        )
+        viewModelScope.launch {
+            val reads = coroutineScope {
+                donors.distinctBy { it.donorId }.take(10).map { donor ->
+                    async { donor to repository.matchedDonorLocation(requestId, donor.donorId) }
+                }.awaitAll()
+            }
+            if (generation != matchedDonorPinsGeneration) return@launch
+            val pins = reads.mapNotNull { (donor, result) ->
+                val location = result.getOrNull() ?: return@mapNotNull null
+                val latitude = location.latitude ?: return@mapNotNull null
+                val longitude = location.longitude ?: return@mapNotNull null
+                if (!location.shared || location.requestId != requestId ||
+                    location.donorId != donor.donorId ||
+                    !latitude.isFinite() || !longitude.isFinite() ||
+                    latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+                ) return@mapNotNull null
+                MatchedDonorMapPin(
+                    donorId = donor.donorId,
+                    displayName = donor.displayName,
+                    bloodType = donor.bloodType,
+                    distanceKm = donor.distanceKm,
+                    latitude = latitude,
+                    longitude = longitude,
+                    precisionMeters = location.precisionMeters?.coerceAtLeast(1) ?: 1,
+                )
+            }
+            val failures = reads.count { it.second.isFailure }
+            _state.value = _state.value.copy(
+                matchedDonorPins = pins,
+                matchedDonorPinsLoading = false,
+                matchedDonorPinsError = if (failures > 0 && pins.isEmpty()) {
+                    "Donor locations could not be verified. Refresh to try again."
+                } else {
+                    null
+                },
+            )
+        }
+    }
+
     private fun loadMatchedLocation(requestId: String, donorId: String) {
         // A later request or revocation invalidates any earlier in-flight exact-location read.
         val generation = ++matchedLocationGeneration
@@ -309,6 +388,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository) : ViewModel() 
         matchedLocationGeneration++
         _state.value = _state.value.copy(
             matchedLocation = null,
+            matchedDonorPins = _state.value.matchedDonorPins.filterNot { it.donorId == donorId },
             locationLoading = false,
             locationError = null,
         )
