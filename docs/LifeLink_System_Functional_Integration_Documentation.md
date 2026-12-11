@@ -340,9 +340,9 @@ The donor map is a separate role-specific destination. It shows one pin per elig
 
 ### FR-06 — Opt-in exact donor location
 
-A donor can explicitly enable “Share exact location after acceptance.” The requester can fetch exact donor pins only for accepted contacts in an active request when the donor’s location is fresh.
+A donor can explicitly enable request-scoped exact-location sharing. The requester can fetch an exact donor pin only for a currently matched donor in the active request while the server confirms a live, unexpired share and fresh valid coordinates.
 
-**Acceptance:** sharing is off by default; disabled sharing returns no exact pin; pending/declined contacts return no exact pin; non-requester accounts receive `403`; terminal requests return no locations; stale locations are excluded; accepted requester can see the donor pin and timestamp.
+**Acceptance:** sharing is off by default; disabled/revoked/expired sharing returns no usable pin; unrelated or ineligible users receive `403`; terminal requests return no locations; stale locations are excluded; only the authorized requester can see the donor pin while the share remains active.
 
 ### FR-07 — Request-scoped chat
 
