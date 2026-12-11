@@ -181,7 +181,11 @@ CREATE POLICY lifelink_chat_attachments_select_guard
                 AND (
                     (storage.foldername(name))[2] = auth.uid()::text
                     OR EXISTS (
-                        SELECT 1 FROM public.conversation_attachments a
+                        SELECT 1
+                        FROM public.conversation_attachments a
+                        JOIN public.messages m
+                          ON m.attachment_id = a.id
+                         AND m.conversation_id = a.conversation_id
                         WHERE a.storage_path = name
                           AND a.conversation_id = (storage.foldername(name))[1]
                     )

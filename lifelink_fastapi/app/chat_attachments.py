@@ -32,6 +32,9 @@ def verify_chat_image_bytes(data: bytes, mime_type: str, size_bytes: int, sha256
                 raise ValueError("The uploaded image dimensions are not supported")
             if image.getexif():
                 raise ValueError("The uploaded image contains metadata; reselect it from the app")
-            image.verify()
+        # Metadata inspection may consume the decoder stream. Pillow requires
+        # verify() to run on a freshly opened image before any other operation.
+        with Image.open(BytesIO(data)) as verification_image:
+            verification_image.verify()
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValueError("The uploaded image is not a valid decodable image") from exc
