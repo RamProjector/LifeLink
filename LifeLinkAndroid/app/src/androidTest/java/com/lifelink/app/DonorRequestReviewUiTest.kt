@@ -13,6 +13,7 @@ import com.lifelink.app.domain.BloodType
 import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequest
+import com.lifelink.app.domain.DonorRequestMapPin
 import com.lifelink.app.domain.DonorResponse
 import com.lifelink.app.feature.donor.DonorAction
 import com.lifelink.app.feature.donor.DonorScreen
@@ -30,7 +31,7 @@ class DonorRequestReviewUiTest {
     private val profile = DonorProfile(
         donorId = "donor-1",
         displayName = "Alex Donor",
-        bloodType = BloodType.O_POSITIVE,
+        bloodType = BloodType.O_POS,
         area = "Tacloban",
         serviceRadiusKm = 15,
         availability = DonorAvailability.AVAILABLE,
@@ -59,7 +60,21 @@ class DonorRequestReviewUiTest {
                     state = DonorUiState(
                         profile = profile,
                         requests = listOf(request),
-                        requestMapPins = emptyList(),
+                        requestMapPins = listOf(
+                            DonorRequestMapPin(
+                                requestId = "request-1",
+                                bloodType = "O+",
+                                units = 2,
+                                urgency = "urgent",
+                                facilityName = "Verified Hospital",
+                                area = "Downtown",
+                                distanceKm = 2.4,
+                                status = "notified",
+                                latitude = 11.25,
+                                longitude = 125.01,
+                                source = "verified_facility",
+                            ),
+                        ),
                         requestMapOwnerId = "donor-1",
                     ),
                     onAction = { actions += it },
