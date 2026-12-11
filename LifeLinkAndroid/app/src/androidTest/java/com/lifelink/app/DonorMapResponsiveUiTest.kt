@@ -6,9 +6,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.location.LocalMapLibreStyleJson
@@ -18,6 +20,7 @@ import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.MatchedDonorMapPin
 import org.junit.Assert.assertEquals
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +56,7 @@ class DonorMapResponsiveUiTest {
             latitude = 11.251,
             longitude = 125.011,
         )
-        val selected = mutableListOf<String>()
+        val selected = CopyOnWriteArrayList<String>()
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
                 LifeLinkTheme(themeMode = testTheme) {
@@ -73,10 +76,10 @@ class DonorMapResponsiveUiTest {
             }
         }
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText("Donor map rendered").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithContentDescription("Donor map rendered").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("donor-map-native-view").assertIsDisplayed()
-        composeRule.onNodeWithTag("donor-map-native-view").performClick()
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
         composeRule.waitUntil(timeoutMillis = 5_000) { selected.isNotEmpty() }
         org.junit.Assert.assertTrue(selected.all { it == "donor-1" || it == "donor-2" })
     }
