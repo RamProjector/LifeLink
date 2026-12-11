@@ -25,6 +25,7 @@ class NotificationPrivacyTest {
         assertEquals(LifeLinkNotifications.EMERGENCY_CHANNEL_ID, LifeLinkNotifications.notificationChannelFor(UpdateType.REQUEST_STATUS))
         assertEquals(LifeLinkNotifications.EMERGENCY_CHANNEL_ID, LifeLinkNotifications.notificationChannelFor(UpdateType.DONOR_RESPONSE))
         assertNotEquals(LifeLinkNotifications.CHAT_CHANNEL_ID, LifeLinkNotifications.EMERGENCY_CHANNEL_ID)
+        assertTrue(LifeLinkNotifications.CHAT_CHANNEL_ID.endsWith("_v2"))
     }
 
     @Test

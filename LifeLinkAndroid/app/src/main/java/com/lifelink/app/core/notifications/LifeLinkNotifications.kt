@@ -40,7 +40,7 @@ object LifeLinkNotifications {
     // A new ID is required because Android keeps the sound/importance settings of
     // an existing channel and ignores attempts to change them after creation.
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
-    const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v1"
+    const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v2"
 
     internal fun notificationChannelFor(type: UpdateType): String =
         if (type == UpdateType.MESSAGE) CHAT_CHANNEL_ID else EMERGENCY_CHANNEL_ID
@@ -69,7 +69,10 @@ object LifeLinkNotifications {
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "New private messages from your LifeLink conversations"
-                setSound(Settings.System.DEFAULT_NOTIFICATION_URI, notificationAudio)
+                setSound(
+                    android.net.Uri.parse("android.resource://${context.packageName}/${com.lifelink.app.R.raw.lifelink_chat_chime}"),
+                    notificationAudio,
+                )
                 enableVibration(true)
             },
         )
