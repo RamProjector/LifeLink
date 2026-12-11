@@ -36,12 +36,22 @@ async function ensurePrivateBucket(admin: any) {
     }
   } else {
     if (data.public) throw new Error("The attachment bucket must remain private.");
-    const updated = await admin.storage.updateBucket(BUCKET, {
-      public: false,
-      fileSizeLimit: MAX_BYTES,
-      allowedMimeTypes: Object.keys(MIME_EXTENSIONS),
-    });
-    if (updated.error) throw new Error("Private attachment bucket restrictions could not be enforced.");
+    const expectedMimeTypes = Object.keys(MIME_EXTENSIONS).sort();
+    const configuredMimeTypes = Array.isArray(data.allowedMimeTypes)
+      ? [...data.allowedMimeTypes].sort()
+      : [];
+    const needsUpdate =
+      Number(data.fileSizeLimit) !== MAX_BYTES ||
+      configuredMimeTypes.length !== expectedMimeTypes.length ||
+      expectedMimeTypes.some((mimeType, index) => configuredMimeTypes[index] !== mimeType);
+    if (needsUpdate) {
+      const updated = await admin.storage.updateBucket(BUCKET, {
+        public: false,
+        fileSizeLimit: MAX_BYTES,
+        allowedMimeTypes: expectedMimeTypes,
+      });
+      if (updated.error) throw new Error("Private attachment bucket restrictions could not be enforced.");
+    }
   }
 }
 
