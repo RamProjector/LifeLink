@@ -487,16 +487,17 @@ private fun DonorHomeContent(
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        "Donor overview",
+                        "Donor home",
                         Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        "Your availability and matched requests at a glance.",
+                        "Availability and incoming requests",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
                     )
                 }
             }
@@ -811,32 +812,63 @@ private fun feedbackContentColor(level: LifeLinkFeedbackLevel) =
     }
 
 /** Displays availability choices and dispatches changes while no save is in progress. */
-@Composable private fun AvailabilityCard(profile: DonorProfile, onAction: (DonorAction) -> Unit, saving: Boolean) {
+@Composable
+private fun AvailabilityCard(
+    profile: DonorProfile,
+    onAction: (DonorAction) -> Unit,
+    saving: Boolean,
+) {
+    val status = when {
+        !profile.verified -> "Verification needed"
+        !profile.profileVisible -> "Hidden"
+        profile.availability == DonorAvailability.AVAILABLE -> "Available"
+        profile.availability == DonorAvailability.PAUSED -> "Paused"
+        else -> "Offline"
+    }
+    val statusColors = when {
+        !profile.verified -> MaterialTheme.colorScheme.errorContainer to MaterialTheme.colorScheme.onErrorContainer
+        !profile.profileVisible -> MaterialTheme.colorScheme.surfaceContainerHighest to
+            MaterialTheme.colorScheme.onSurfaceVariant
+        profile.availability == DonorAvailability.AVAILABLE -> MaterialTheme.colorScheme.primaryContainer to
+            MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerHighest to
+            MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val description = when {
+        !profile.verified -> "Complete verification before appearing in matching."
+        !profile.profileVisible -> "Your profile is hidden from matching."
+        profile.availability == DonorAvailability.PAUSED -> "Paused. New matching requests are on hold."
+        profile.availability == DonorAvailability.OFFLINE -> "Offline. New matching requests are on hold."
+        else -> "Visible to eligible matches using your saved approximate location."
+    }
     Card(
         Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    "Availability",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Surface(color = statusColors.first, shape = MaterialTheme.shapes.small) {
+                    Text(
+                        status,
+                        Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = statusColors.second,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             Text(
-                "Availability",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(profile.availability.label, color = MaterialTheme.colorScheme.onSecondaryContainer)
-            Text(
-                when {
-                    !profile.verified -> "Your profile must be verified before you can appear in matching."
-                    !profile.profileVisible -> "Your profile is hidden from matching. Make it visible when you are ready to be found."
-                    profile.availability == DonorAvailability.PAUSED ->
-                        "You will not receive new matching requests until you choose Available."
-                    profile.availability == DonorAvailability.OFFLINE ->
-                        "You will not receive new matching requests until you choose Available."
-                    else ->
-                        "Your saved approximate location is used until you update it. " +
-                            "Location freshness does not change your availability."
-                },
+                description,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
