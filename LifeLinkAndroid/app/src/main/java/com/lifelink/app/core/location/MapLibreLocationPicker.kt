@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.lifelink.app.domain.DonorMapArea
 import com.lifelink.app.domain.DonorRequestMapPin
+import com.lifelink.app.domain.MatchedDonorMapPin
 import kotlinx.coroutines.delay
 import org.maplibre.android.MapLibre
 import org.maplibre.android.annotations.Marker
@@ -72,7 +73,7 @@ internal const val MAPLIBRE_DONOR_MAP_VIEW_TAG = "lifelink-donor-map-native-view
  * Optional observation hooks for a privacy-safe donor map. Tile callbacks expose
  * operation categories only; tile coordinates and source identifiers stay private.
  */
-data class MapLibreMapCallbacks(val onAreaSelected: (DonorMapArea) -> Unit = {}, val onRequestSelected: (DonorRequestMapPin) -> Unit = {}, val onTileAction: (TileOperation) -> Unit = {})
+data class MapLibreMapCallbacks(val onAreaSelected: (DonorMapArea) -> Unit = {}, val onRequestSelected: (DonorRequestMapPin) -> Unit = {}, val onMatchedDonorSelected: (MatchedDonorMapPin) -> Unit = {}, val onTileAction: (TileOperation) -> Unit = {})
 
 /**
  * Supplies a deterministic local MapLibre style to previews and instrumentation tests.
@@ -384,6 +385,28 @@ private fun addRequestMarkers(
     }
 }
 
+private fun addMatchedDonorMarkers(
+    map: MapLibreMap,
+    pins: List<MatchedDonorMapPin>,
+    markerMatchedDonors: MutableMap<Long, MatchedDonorMapPin>,
+) {
+    map.clear()
+    markerMatchedDonors.clear()
+    pins.filter {
+        it.latitude.isFinite() && it.longitude.isFinite() &&
+            it.latitude in MIN_MAP_LATITUDE..MAX_MAP_LATITUDE &&
+            it.longitude in MIN_MAP_LONGITUDE..MAX_MAP_LONGITUDE
+    }.forEach { pin ->
+        val marker = map.addMarker(
+            MarkerOptions()
+                .position(LatLng(pin.latitude, pin.longitude))
+                .title("${pin.bloodType} donor")
+                .snippet("${pin.displayName} · ${"%.1f".format(pin.distanceKm)} km"),
+        )
+        markerMatchedDonors[marker.id] = pin
+    }
+}
+
 @Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun MapLibrePrivacySafeDonorMap(
@@ -391,6 +414,7 @@ fun MapLibrePrivacySafeDonorMap(
     longitude: Double,
     areas: List<DonorMapArea> = emptyList(),
     requestPins: List<DonorRequestMapPin> = emptyList(),
+    matchedDonorPins: List<MatchedDonorMapPin> = emptyList(),
     modifier: Modifier = Modifier,
     fullScreen: Boolean = false,
     callbacks: MapLibreMapCallbacks = MapLibreMapCallbacks(),
@@ -399,12 +423,15 @@ fun MapLibrePrivacySafeDonorMap(
     val context = LocalContext.current
     val latestOnAreaSelected by rememberUpdatedState(callbacks.onAreaSelected)
     val latestOnRequestSelected by rememberUpdatedState(callbacks.onRequestSelected)
+    val latestOnMatchedDonorSelected by rememberUpdatedState(callbacks.onMatchedDonorSelected)
     val latestOnTileAction = rememberUpdatedState(callbacks.onTileAction)
     val markerAreas = remember { mutableMapOf<Long, DonorMapArea>() }
     val markerRequests = remember { mutableMapOf<Long, DonorRequestMapPin>() }
+    val markerMatchedDonors = remember { mutableMapOf<Long, MatchedDonorMapPin>() }
     val onMarkerClick: (Marker) -> Boolean = { marker ->
         markerAreas[marker.id]?.let(latestOnAreaSelected)
         markerRequests[marker.id]?.let(latestOnRequestSelected)
+        markerMatchedDonors[marker.id]?.let(latestOnMatchedDonorSelected)
         true
     }
     val center = remember(latitude, longitude) { LatLng(latitude, longitude) }
@@ -418,6 +445,7 @@ fun MapLibrePrivacySafeDonorMap(
     var appliedCenter by remember { mutableStateOf<LatLng?>(null) }
     var appliedAreas by remember { mutableStateOf<List<DonorMapArea>?>(null) }
     var appliedRequestPins by remember { mutableStateOf<List<DonorRequestMapPin>?>(null) }
+    var appliedMatchedDonorPins by remember { mutableStateOf<List<MatchedDonorMapPin>?>(null) }
     val mapView = remember {
         MapLibre.getInstance(context.applicationContext)
         MapView(context).also { it.onCreate(null) }
@@ -503,7 +531,10 @@ fun MapLibrePrivacySafeDonorMap(
                             map.cameraPosition = CameraPosition.Builder().target(center).zoom(12.0).build()
                             appliedCenter = center
                             appliedRecenterRequest = recenterRequest
-                            if (requestPins.isNotEmpty()) {
+                            if (matchedDonorPins.isNotEmpty()) {
+                                addMatchedDonorMarkers(map, matchedDonorPins, markerMatchedDonors)
+                                appliedMatchedDonorPins = matchedDonorPins.toList()
+                            } else if (requestPins.isNotEmpty()) {
                                 addRequestMarkers(map, requestPins, markerRequests)
                                 appliedRequestPins = requestPins.toList()
                             } else {
@@ -526,7 +557,10 @@ fun MapLibrePrivacySafeDonorMap(
                             styleReady = true
                             mapLoading = false
                             mapError = false
-                            if (requestPins.isNotEmpty()) {
+                            if (matchedDonorPins.isNotEmpty()) {
+                                addMatchedDonorMarkers(map, matchedDonorPins, markerMatchedDonors)
+                                appliedMatchedDonorPins = matchedDonorPins.toList()
+                            } else if (requestPins.isNotEmpty()) {
                                 addRequestMarkers(map, requestPins, markerRequests)
                                 appliedRequestPins = requestPins.toList()
                             } else {
@@ -544,7 +578,13 @@ fun MapLibrePrivacySafeDonorMap(
                         retryRequest = 0
                     }
                     if (!styleReady) return@getMapAsync
-                    if (requestPins.isNotEmpty() || appliedRequestPins != null) {
+                    if (matchedDonorPins.isNotEmpty() || appliedMatchedDonorPins != null) {
+                        if (appliedMatchedDonorPins != matchedDonorPins) {
+                            addMatchedDonorMarkers(map, matchedDonorPins, markerMatchedDonors)
+                            appliedMatchedDonorPins = matchedDonorPins.toList()
+                            map.setOnMarkerClickListener { marker -> onMarkerClick(marker) }
+                        }
+                    } else if (requestPins.isNotEmpty() || appliedRequestPins != null) {
                         if (appliedRequestPins != requestPins) {
                             addRequestMarkers(map, requestPins, markerRequests)
                             appliedRequestPins = requestPins.toList()
