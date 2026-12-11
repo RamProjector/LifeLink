@@ -441,7 +441,7 @@ private enum class DonorTab(val label: String) {
 }
 
 /** Shows donor availability or setup guidance, status messages, and the expandable profile editor. */
-@Suppress("LongParameterList") // The editor keeps each field callback explicit for Compose state ownership.
+@Suppress("LongParameterList", "LongMethod") // The editor keeps each field callback explicit for Compose state ownership.
 @Composable
 private fun DonorHomeContent(
     state: DonorUiState,
