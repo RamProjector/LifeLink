@@ -58,8 +58,7 @@ internal fun GpsLocationCapture(
     var cardState by remember { mutableStateOf(GpsLocationCardState()) }
     val readState = { cardState }
     val setState: (GpsLocationCardState) -> Unit = { cardState = it }
-
-    val captureCurrentGps: () -> Unit = {
+    val captureCurrentGps = {
         launchGpsCapture(
             scope = scope,
             provider = provider,
@@ -71,45 +70,14 @@ internal fun GpsLocationCapture(
             setState = setState,
         )
     }
-
-    val settingsResolutionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        handleLocationSettingsResolution(result.resultCode, captureCurrentGps, readState, setState)
-    }
-
-    val checkLocationSettings: () -> Unit = {
-        checkDeviceLocationSettings(provider, settingsResolutionLauncher, captureCurrentGps, readState, setState)
-    }
-
-    var locationRationaleVisible by remember { mutableStateOf(false) }
-    val requestGpsPermission = rememberGpsPermissionRequest(
+    val requestCurrentGps = rememberGpsPermissionFlow(
         context = context,
-        onGranted = {
-            checkLocationSettings()
-        },
-        onDenied = {
-            onCaptureStateChanged(false)
-            setState(
-                readState().copy(
-                    message = "GPS permission was not granted. You can still choose a location manually on the map.",
-                    messageLevel = LifeLinkFeedbackLevel.Warning,
-                    settingsAction = GpsSettingsAction.APP_PERMISSION,
-                ),
-            )
-        },
+        provider = provider,
+        captureCurrentGps = captureCurrentGps,
+        onCaptureStateChanged = onCaptureStateChanged,
+        readState = readState,
+        setState = setState,
     )
-    val requestCurrentGps: () -> Unit = { locationRationaleVisible = true }
-    if (locationRationaleVisible) {
-        DonorGpsLocationRationaleDialog(
-            onDismiss = { locationRationaleVisible = false },
-            onContinue = {
-                locationRationaleVisible = false
-                requestGpsPermission()
-            },
-        )
-    }
-
     val cardUiState = cardState.copy(
         latitude = latitude,
         longitude = longitude,
@@ -140,6 +108,50 @@ internal fun GpsLocationCapture(
             },
         )
     }
+}
+
+@Composable
+private fun rememberGpsPermissionFlow(
+    context: Context,
+    provider: LocationProvider,
+    captureCurrentGps: () -> Unit,
+    onCaptureStateChanged: (Boolean) -> Unit,
+    readState: () -> GpsLocationCardState,
+    setState: (GpsLocationCardState) -> Unit,
+): () -> Unit {
+    val settingsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        handleLocationSettingsResolution(result.resultCode, captureCurrentGps, readState, setState)
+    }
+    val checkSettings = {
+        checkDeviceLocationSettings(provider, settingsLauncher, captureCurrentGps, readState, setState)
+    }
+    var rationaleVisible by remember { mutableStateOf(false) }
+    val requestPermission = rememberGpsPermissionRequest(
+        context = context,
+        onGranted = checkSettings,
+        onDenied = {
+            onCaptureStateChanged(false)
+            setState(
+                readState().copy(
+                    message = "GPS permission was not granted. You can still choose a location manually on the map.",
+                    messageLevel = LifeLinkFeedbackLevel.Warning,
+                    settingsAction = GpsSettingsAction.APP_PERMISSION,
+                ),
+            )
+        },
+    )
+    if (rationaleVisible) {
+        DonorGpsLocationRationaleDialog(
+            onDismiss = { rationaleVisible = false },
+            onContinue = {
+                rationaleVisible = false
+                requestPermission()
+            },
+        )
+    }
+    return { rationaleVisible = true }
 }
 
 @Composable
