@@ -2099,6 +2099,12 @@ def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
                 "AND tablename = 'messages' "
                 "AND policyname = 'lifelink_conversation_participant_broadcast_read'"
             ) == 1
+            policy_qual = await conn.fetchval(
+                "SELECT qual FROM pg_policies WHERE schemaname = 'realtime' "
+                "AND tablename = 'messages' "
+                "AND policyname = 'lifelink_conversation_participant_broadcast_read'"
+            )
+            assert "private" in policy_qual.lower()
             assert await conn.fetchval(
                 "SELECT has_function_privilege('authenticated', "
                 "'lifelink_private.can_receive_conversation_broadcast(text)', 'EXECUTE')"
