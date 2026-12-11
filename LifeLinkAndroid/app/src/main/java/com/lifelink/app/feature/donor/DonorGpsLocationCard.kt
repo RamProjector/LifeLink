@@ -30,6 +30,7 @@ internal data class GpsLocationCardState(
     val latitude: Double? = null,
     val longitude: Double? = null,
     val capturedThisSession: Boolean = false,
+    val manualLocationSelected: Boolean = false,
     val loading: Boolean = false,
     val message: String? = null,
     val messageLevel: LifeLinkFeedbackLevel = LifeLinkFeedbackLevel.Info,
@@ -56,8 +57,8 @@ internal fun GpsLocationCard(
                 Text(
                     when {
                         state.loading -> "Getting GPS location…"
-                        state.capturedThisSession -> "Refresh current GPS location"
-                        else -> "Use current GPS location"
+                        state.capturedThisSession -> "Refresh current location"
+                        else -> "Use current location"
                     },
                 )
             }
@@ -69,13 +70,14 @@ internal fun GpsLocationCard(
 
 @Composable
 private fun GpsLocationSummary(state: GpsLocationCardState) {
-    Text("Required GPS location", fontWeight = FontWeight.SemiBold)
+    Text("Donor location", fontWeight = FontWeight.SemiBold)
     Text(
         when {
-            state.capturedThisSession -> "A current device location has been captured for this session."
+            state.capturedThisSession -> "Current device location captured for this session."
+            state.manualLocationSelected -> "Manual map pin selected. This location is not GPS-verified."
             state.latitude != null && state.longitude != null ->
-                "A saved location exists, but it must be refreshed from device GPS before saving."
-            else -> "Capture your device's current GPS location before saving your donor profile."
+                "A saved location exists. Refresh it or choose a new point on the map."
+            else -> "Use your current location or choose a point manually on the map."
         },
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodySmall,

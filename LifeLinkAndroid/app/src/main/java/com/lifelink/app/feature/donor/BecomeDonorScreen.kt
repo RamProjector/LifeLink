@@ -259,6 +259,7 @@ private fun DonorDetailsCard(state: BecomeDonorUiState, onAction: (BecomeDonorAc
                 latitude = profile.latitude,
                 longitude = profile.longitude,
                 capturedThisSession = gpsCapturedAtElapsedMillis != null,
+                manualLocationSelected = manualLocationSelected,
                 onCaptureStateChanged = { captured ->
                     gpsCapturedAtElapsedMillis = if (captured) SystemClock.elapsedRealtime() else null
                 },
@@ -406,6 +407,7 @@ private fun GpsLocationCapture(
     latitude: Double?,
     longitude: Double?,
     capturedThisSession: Boolean,
+    manualLocationSelected: Boolean,
     onCaptureStateChanged: (Boolean) -> Unit,
     onLocationCaptured: (Double, Double, Int) -> Unit,
     onManualLocationSelected: (Double, Double) -> Unit,
@@ -486,6 +488,7 @@ private fun GpsLocationCapture(
         latitude = latitude,
         longitude = longitude,
         capturedThisSession = capturedThisSession,
+        manualLocationSelected = manualLocationSelected,
     )
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         GpsLocationCard(cardUiState, requestCurrentGps) {
