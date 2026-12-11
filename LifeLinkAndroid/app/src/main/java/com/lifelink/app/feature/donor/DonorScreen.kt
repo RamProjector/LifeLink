@@ -465,7 +465,6 @@ private fun DonorHomeContent(
         expandedMaxWidth = 960.dp,
     ) { contentModifier ->
         LazyColumn(
-            state = listState,
             modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
@@ -544,6 +543,7 @@ private fun DonorRequestsContent(
         expandedMaxWidth = 960.dp,
     ) { contentModifier ->
         LazyColumn(
+            state = listState,
             modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
