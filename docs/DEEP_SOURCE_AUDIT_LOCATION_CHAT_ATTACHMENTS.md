@@ -635,6 +635,19 @@ By contrast, active conversation refresh uses `getOrDefault(emptyList())` for me
 
 **Recommendation:** define explicit loading, fresh, stale-with-error, and empty states for both inbox and thread. Empty should mean a successful server response with zero records—not a network/auth/parse failure. For contact shares and exact location, apply stricter privacy rules if retaining stale disclosure data could display a revoked value; do not apply generic stale caching blindly. For ordinary chat history, decide whether last-known messages can remain visible with a prominent refresh-failed indicator, while preventing sends until authorization/session state is confirmed.
 
+## 2026-12-11 chat reliability follow-up — implementation status
+
+The source follow-up on 11 December implements the high-priority active-chat and inbox race fixes identified in Findings 17, 23, and 24:
+
+- Opening another conversation now cancels the previous thread refresh immediately, before the new conversation-open request completes.
+- Thread refreshes use a single-flight coordinator. Repeated polling, reconnect, and outbox-ack triggers coalesce into one follow-up refresh instead of cancelling a slow request on every interval.
+- Messages, contact shares, and saved-message reads start concurrently. A failed section retains its last-known data and sets the visible conversation-refresh error; a failed read is never converted into an empty successful list.
+- Inbox loads cancel superseded requests and retain a generation check so an older response cannot overwrite the latest result.
+- Attachment upload, download, and queued-retry completions are guarded by the conversation generation so a late result cannot overwrite another thread's UI. Opening a new thread resets attachment progress state.
+- Chat image selection now uses Android Photo Picker with image-only selection rather than the broad document picker. The server still validates actual bytes and MIME independently.
+
+These are source changes, not proof of live-device behavior. The comprehensive Chat 6 validation phase remains deferred until the remaining implementation work is complete. Do not mark the concurrency findings fully device-verified without the later regression suite and two-account/device checks.
+
 ## Finding 25 — The backend list is authorization-scoped, but inbox display needs a role-aware identity contract
 
 The backend list returns conversation IDs, request IDs, donor IDs, requester IDs, last-message time, and creation time. The Android `Conversation` domain model maps those fields directly. The current inbox UI uses only conversation ID, request ID, and last-message time.
