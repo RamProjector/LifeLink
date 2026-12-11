@@ -1,6 +1,5 @@
 package com.lifelink.app.feature.privacy
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,15 +73,6 @@ fun DonorMapScreen(
     }
     var selectedDonorId by rememberSaveable(requestId) { mutableStateOf<String?>(null) }
     val selectedDonor = eligibleDonors.firstOrNull { it.donorId == selectedDonorId }
-    if (selectedDonor != null) {
-        MatchedDonorProfileScreen(
-            donor = selectedDonor,
-            onBack = { selectedDonorId = null },
-            onRequestChat = onRequestChat?.let { callback -> { callback(selectedDonor) } },
-        )
-        return
-    }
-    BackHandler(enabled = selectedDonorId != null) { selectedDonorId = null }
 
     val pins = if (state.matchedDonorPinsRequestId == requestId) {
         state.matchedDonorPins.filter { pin -> eligibleDonors.any { it.donorId == pin.donorId } }
@@ -223,6 +213,16 @@ fun DonorMapScreen(
                         ) { Text("Retry") }
                     }
                 }
+            }
+        }
+
+        selectedDonor?.let { donor ->
+            Surface(Modifier.fillMaxSize()) {
+                MatchedDonorProfileScreen(
+                    donor = donor,
+                    onBack = { selectedDonorId = null },
+                    onRequestChat = onRequestChat?.let { callback -> { callback(donor) } },
+                )
             }
         }
     }
