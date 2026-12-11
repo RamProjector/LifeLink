@@ -40,23 +40,36 @@ object LifeLinkNotifications {
     // A new ID is required because Android keeps the sound/importance settings of
     // an existing channel and ignores attempts to change them after creation.
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
+    const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v1"
+
+    internal fun notificationChannelFor(type: UpdateType): String =
+        if (type == UpdateType.MESSAGE) CHAT_CHANNEL_ID else EMERGENCY_CHANNEL_ID
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
+        val notificationAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
         manager.createNotificationChannel(
             NotificationChannel(
                 EMERGENCY_CHANNEL_ID,
                 "LifeLink alerts",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = "Time-sensitive updates from LifeLink"
-                setSound(
-                    Settings.System.DEFAULT_NOTIFICATION_URI,
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_NOTIFICATION_EVENT)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                        .build(),
-                )
+                description = "Important request and account updates from LifeLink"
+                setSound(Settings.System.DEFAULT_NOTIFICATION_URI, notificationAudio)
+                enableVibration(true)
+            },
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(
+                CHAT_CHANNEL_ID,
+                "Chat messages",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = "New private messages from your LifeLink conversations"
+                setSound(Settings.System.DEFAULT_NOTIFICATION_URI, notificationAudio)
                 enableVibration(true)
             },
         )
@@ -113,7 +126,7 @@ object LifeLinkNotifications {
             )
             if (!canPostNotification) return@launchAccountWrite
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-            postNotification(context, ownerId, safeTitle, safeBody, eventId, pendingIntent)
+            postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
         }
     }
 
@@ -147,14 +160,17 @@ object LifeLinkNotifications {
         title: String,
         body: String,
         eventId: String,
+        channelId: String,
         pendingIntent: PendingIntent,
     ) {
-        val notification = NotificationCompat.Builder(context, EMERGENCY_CHANNEL_ID)
+        val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(if (channelId == CHAT_CHANNEL_ID) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_EVENT)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()

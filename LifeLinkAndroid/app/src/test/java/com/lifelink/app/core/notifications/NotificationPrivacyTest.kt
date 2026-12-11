@@ -20,6 +20,14 @@ class NotificationPrivacyTest {
     }
 
     @Test
+    fun chat_messages_use_a_separate_user_controllable_notification_channel() {
+        assertEquals(LifeLinkNotifications.CHAT_CHANNEL_ID, LifeLinkNotifications.notificationChannelFor(UpdateType.MESSAGE))
+        assertEquals(LifeLinkNotifications.EMERGENCY_CHANNEL_ID, LifeLinkNotifications.notificationChannelFor(UpdateType.REQUEST_STATUS))
+        assertEquals(LifeLinkNotifications.EMERGENCY_CHANNEL_ID, LifeLinkNotifications.notificationChannelFor(UpdateType.DONOR_RESPONSE))
+        assertNotEquals(LifeLinkNotifications.CHAT_CHANNEL_ID, LifeLinkNotifications.EMERGENCY_CHANNEL_ID)
+    }
+
+    @Test
     fun privateEventTypesNeverExposePayloadTextInPreviewOrLocalUpdate() {
         val expectedTitles = mapOf(
             UpdateType.MESSAGE to "New LifeLink message",
