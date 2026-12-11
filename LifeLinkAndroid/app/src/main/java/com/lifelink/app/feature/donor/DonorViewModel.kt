@@ -74,13 +74,16 @@ class DonorViewModel(
                             profile = if (current.profileDirty) current.profile else profile,
                             requests = if (profile.isSetupComplete) requests else emptyList(),
                         ).let { updated ->
-                            val locationRequestId = updated.requestLocation?.requestId
+                            val locationRequestId = updated.requestLocation?.requestId ?: updated.requestLocationLoadingId
                             if (locationRequestId != null && !isRequestLocationEligible(locationRequestId, updated.requests)) {
+                                requestLocationGeneration++
+                                requestLocationJob?.cancel()
+                                requestLocationJob = null
                                 updated.copy(requestLocation = null, requestLocationLoadingId = null)
                             } else {
                                 updated
                             }
-                        )
+                        }
                     }
                 }
         }
