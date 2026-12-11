@@ -86,7 +86,7 @@ class DonorRequestMapUiTest {
         composeRule.runOnIdle { assertEquals("request-2", selectedRequest) }
         composeRule.onNodeWithText("A+ · 2 units").assertIsDisplayed()
         composeRule.onNodeWithText("Verified Hospital Two").assertIsDisplayed()
-        composeRule.onNodeWithText("Open in Available Requests").performClick()
+        composeRule.onNodeWithText("Review request").performClick()
         composeRule.runOnIdle { assertEquals("request-2", openedRequest) }
         composeRule.runOnIdle {
             assertEquals(DonorAction.LoadRequestMap, actions.first())

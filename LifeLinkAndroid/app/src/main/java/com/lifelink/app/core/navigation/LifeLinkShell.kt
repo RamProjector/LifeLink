@@ -120,9 +120,8 @@ import com.lifelink.app.feature.donor.BecomeDonorAction
 import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
 import com.lifelink.app.feature.donor.DonorAction
+import com.lifelink.app.feature.donor.DonorRequestMapScreen
 import com.lifelink.app.feature.donor.DonorScreen
-import com.lifelink.app.feature.donor.DonorRequestMapScreen
-import com.lifelink.app.feature.donor.DonorRequestMapScreen
 import com.lifelink.app.feature.donor.DonorUiState
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestScreen
@@ -517,14 +516,16 @@ fun LifeLinkShell(
                                         onDonorAction = onDonorAction,
                                         onOpenDonorConversation = openDonorConversation,
                                         onOpenUpdate = { update ->
-                                        onUpdateRead(update.id)
-                                        update.requestId?.let { requestId ->
-                                            onAction(EmergencyRequestAction.OpenRequest(requestId))
-                                            showActive = true
-                                        } ?: run { showNotifications = true }
-                                    }, onRefreshHistory = {
-                                        onAction(EmergencyRequestAction.RefreshHistory)
-                                    })
+                                            onUpdateRead(update.id)
+                                            update.requestId?.let { requestId ->
+                                                onAction(EmergencyRequestAction.OpenRequest(requestId))
+                                                showActive = true
+                                            } ?: run { showNotifications = true }
+                                        },
+                                        onRefreshHistory = {
+                                            onAction(EmergencyRequestAction.RefreshHistory)
+                                        },
+                                    )
                                 ShellTab.REQUESTS ->
                                     if (role == UserRole.DONOR) {
                                         DonorScreen(
@@ -535,6 +536,10 @@ fun LifeLinkShell(
                                             selectedTabKey = "REQUESTS",
                                             embeddedInShell = true,
                                             highlightRequestId = selectedDonorRequestId,
+                                            onOpenRequestMap = { requestId ->
+                                                selectedDonorRequestId = requestId
+                                                tab = ShellTab.MAP
+                                            },
                                         )
                                     } else {
                                         RequestsContent(

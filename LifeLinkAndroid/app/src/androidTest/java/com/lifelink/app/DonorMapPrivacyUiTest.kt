@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,7 +14,6 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -123,7 +123,12 @@ class DonorMapPrivacyUiTest {
             composeRule.onAllNodesWithText("Donor review").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
+        composeRule.onNodeWithText("Matched for this request").assertIsDisplayed()
+        composeRule.onNodeWithText("Location shared for this request only").assertIsDisplayed()
         composeRule.onNodeWithTag("donor-map-native-view").assertExists()
+        composeRule.onNodeWithTag("matched-donor-privacy-info").performClick()
+        composeRule.onNodeWithText("Location privacy").assertIsDisplayed()
+        composeRule.onNodeWithText("Got it").performClick()
         composeRule.onAllNodesWithTag("matched-donor-message").assertCountEquals(1)
         composeRule.onNodeWithTag("matched-donor-message").performClick()
         composeRule.runOnIdle { assertEquals("donor-1", requestedDonorId) }

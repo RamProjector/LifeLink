@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,9 +23,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
@@ -91,7 +92,6 @@ import com.lifelink.app.domain.DonorAvailability
 import com.lifelink.app.domain.DonorProfile
 import com.lifelink.app.domain.DonorRequest
 import com.lifelink.app.domain.DonorResponse
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -112,6 +112,7 @@ fun DonorScreen(
     onSelectedTabKeyChange: ((String) -> Unit)? = null,
     embeddedInShell: Boolean = false,
     highlightRequestId: String? = null,
+    onOpenRequestMap: (String) -> Unit = {},
 ) {
     var profileExpanded by rememberSaveable { mutableStateOf(false) }
     var fullScreenProfile by rememberSaveable { mutableStateOf(false) }
@@ -282,25 +283,27 @@ fun DonorScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().testTag("donor-workspace-screen"),
         topBar = {
-            if (!embeddedInShell) TopAppBar(
-                title = { Text("Home") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = {
-                    IconButton(
-                        onClick = { fullScreenProfile = !fullScreenProfile },
-                        enabled = profileExpanded || fullScreenProfile,
-                    ) {
-                        Icon(
-                            if (fullScreenProfile) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
-                            if (fullScreenProfile) "Exit full screen profile" else "Open profile in full screen",
-                        )
-                    }
-                    IconButton(
-                        onClick = { onAction(DonorAction.RefreshRequests) },
-                        enabled = !state.requestsRefreshing && state.profile.isSetupComplete,
-                    ) { Icon(Icons.Default.Refresh, "Refresh requests") }
-                },
-            )
+            if (!embeddedInShell) {
+                TopAppBar(
+                    title = { Text("Home") },
+                    navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                    actions = {
+                        IconButton(
+                            onClick = { fullScreenProfile = !fullScreenProfile },
+                            enabled = profileExpanded || fullScreenProfile,
+                        ) {
+                            Icon(
+                                if (fullScreenProfile) Icons.Default.FullscreenExit else Icons.Default.Fullscreen,
+                                if (fullScreenProfile) "Exit full screen profile" else "Open profile in full screen",
+                            )
+                        }
+                        IconButton(
+                            onClick = { onAction(DonorAction.RefreshRequests) },
+                            enabled = !state.requestsRefreshing && state.profile.isSetupComplete,
+                        ) { Icon(Icons.Default.Refresh, "Refresh requests") }
+                    },
+                )
+            }
         },
     ) { padding ->
         if (fullScreenProfile) {
@@ -432,7 +435,13 @@ fun DonorScreen(
                                         },
                                         locationCapturedThisSession = locationCapturedThisSession,
                                     )
-                                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation, highlightRequestId)
+                                DonorTab.REQUESTS -> DonorRequestsContent(
+                                    state = state,
+                                    onAction = onAction,
+                                    onOpenConversation = onOpenConversation,
+                                    highlightRequestId = highlightRequestId,
+                                    onOpenRequestMap = onOpenRequestMap,
+                                )
                             }
                         }
                     }
@@ -529,77 +538,117 @@ private fun DonorHomeContent(
  *
  * Passes the profile donor ID and [onOpenConversation] to each request card.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "CyclomaticComplexMethod")
 @Composable
 private fun DonorRequestsContent(
     state: DonorUiState,
     onAction: (DonorAction) -> Unit,
     onOpenConversation: (String, String) -> Unit,
     highlightRequestId: String? = null,
+    onOpenRequestMap: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val listState = rememberLazyListState()
+    var selectedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(highlightRequestId, state.requests) {
+        if (highlightRequestId != null && state.requests.any { it.requestId == highlightRequestId }) {
+            selectedRequestId = highlightRequestId
+        }
         val index = state.requests.indexOfFirst { it.requestId == highlightRequestId }
         if (index >= 0) listState.animateScrollToItem(index + 1)
     }
-    LifeLinkAdaptiveContent(
-        compactMaxWidth = 760.dp,
-        expandedMaxWidth = 960.dp,
-    ) { contentModifier ->
-        LazyColumn(
-            state = listState,
-            modifier = contentModifier,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+    LaunchedEffect(selectedRequestId, state.requests, state.requestsRefreshing) {
+        if (
+            selectedRequestId != null &&
+            !state.requestsRefreshing &&
+            state.requests.none { it.requestId == selectedRequestId }
         ) {
-            item {
-                Text(
-                    "Requests near you",
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    "Only requests matching your saved profile and availability appear here.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.requestsRefreshing) item { StatusMessage("Refreshing eligible requests\u2026", compact = true, loading = true) }
-            state.message?.let { message ->
-                if (!state.requestsRefreshing) {
-                    item { StatusMessage(message, compact = true, level = state.messageLevel) }
-                }
-            }
-            if (!state.profile.isSetupComplete) {
-                item { SetupRequiredCard(state.profile) }
-            } else if (state.requests.isEmpty() && !state.requestsRefreshing && state.messageLevel != LifeLinkFeedbackLevel.Error) {
+            selectedRequestId = null
+        }
+    }
+    val selectedRequest = state.requests.firstOrNull { it.requestId == selectedRequestId }
+    if (selectedRequest != null) {
+        DonorRequestReviewScreen(
+            request = selectedRequest,
+            onBack = { selectedRequestId = null },
+            onOpenMap = { onOpenRequestMap(selectedRequest.requestId) },
+            onShowSharedLocation = { onAction(DonorAction.ShowRequestLocation(selectedRequest.requestId)) },
+            onAccept = { onAction(DonorAction.Respond(selectedRequest.requestId, DonorResponse.ACCEPTED)) },
+            onDecline = { onAction(DonorAction.Respond(selectedRequest.requestId, DonorResponse.DECLINED)) },
+            onMessageRequester = { onOpenConversation(selectedRequest.requestId, state.profile.donorId) },
+            saving = state.saving,
+            locationLoading = state.requestLocationLoadingId == selectedRequest.requestId,
+            canOpenMap = !state.requestMapLoaded ||
+                (
+                    state.requestMapOwnerId == state.profile.donorId &&
+                        state.requestMapPins.any { it.requestId == selectedRequest.requestId }
+                    ),
+        )
+    } else {
+        LifeLinkAdaptiveContent(
+            compactMaxWidth = 760.dp,
+            expandedMaxWidth = 960.dp,
+        ) { contentModifier ->
+            LazyColumn(
+                state = listState,
+                modifier = contentModifier,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
+            ) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        LifeLinkEmptyState(
-                            icon = Icons.Default.Refresh,
-                            title = "No matching requests",
-                            body =
-                            "New requests will appear here when available. Refreshing does not change your availability.",
-                        )
-                        OutlinedButton(
-                            onClick = { onAction(DonorAction.RefreshRequests) },
-                            enabled = !state.requestsRefreshing,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Refresh requests") }
+                    Text(
+                        "Requests near you",
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        "Only requests matching your saved profile and availability appear here.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (state.requestsRefreshing) {
+                    item { StatusMessage("Refreshing eligible requests…", compact = true, loading = true) }
+                }
+                state.message?.let { message ->
+                    if (!state.requestsRefreshing) {
+                        item { StatusMessage(message, compact = true, level = state.messageLevel) }
                     }
                 }
-            } else {
-                items(state.requests, key = { it.requestId }) { request ->
-                    RequestCard(
-                        request = request,
-                        onAction = onAction,
-                        saving = state.saving,
-                        requestLocationLoadingId = state.requestLocationLoadingId,
-                        donorId = state.profile.donorId,
-                        onOpenConversation = onOpenConversation,
-                        highlighted = request.requestId == highlightRequestId,
-                    )
+                if (!state.profile.isSetupComplete) {
+                    item { SetupRequiredCard(state.profile) }
+                } else if (
+                    state.requests.isEmpty() &&
+                    !state.requestsRefreshing &&
+                    state.messageLevel != LifeLinkFeedbackLevel.Error
+                ) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            LifeLinkEmptyState(
+                                icon = Icons.Default.Refresh,
+                                title = "No matching requests",
+                                body = "New requests will appear here when available. Refreshing does not change your availability.",
+                            )
+                            OutlinedButton(
+                                onClick = { onAction(DonorAction.RefreshRequests) },
+                                enabled = !state.requestsRefreshing,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Refresh requests") }
+                        }
+                    }
+                } else {
+                    items(state.requests, key = { it.requestId }) { request ->
+                        RequestCard(
+                            request = request,
+                            onAction = onAction,
+                            saving = state.saving,
+                            requestLocationLoadingId = state.requestLocationLoadingId,
+                            donorId = state.profile.donorId,
+                            onOpenConversation = onOpenConversation,
+                            highlighted = request.requestId == highlightRequestId,
+                            onReview = { selectedRequestId = request.requestId },
+                        )
+                    }
                 }
             }
         }
@@ -1033,7 +1082,7 @@ private fun ProfileCard(
  * Accepted or arrived requests can open a conversation using the request ID and
  * [donorId]; [onOpenConversation] delegates navigation to the caller.
  */
-@Suppress("LongMethod")
+@Suppress("LongMethod", "LongParameterList")
 @Composable
 private fun RequestCard(
     request: DonorRequest,
@@ -1043,9 +1092,12 @@ private fun RequestCard(
     donorId: String,
     onOpenConversation: (String, String) -> Unit,
     highlighted: Boolean = false,
+    onReview: () -> Unit,
 ) {
     Card(
-        Modifier.fillMaxWidth().testTag("donor-request-card-${request.requestId}"),
+        Modifier.fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onReview)
+            .testTag("donor-request-card-${request.requestId}"),
         colors = CardDefaults.cardColors(
             containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
         ),

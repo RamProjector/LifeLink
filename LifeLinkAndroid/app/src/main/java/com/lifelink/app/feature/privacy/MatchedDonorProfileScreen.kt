@@ -15,8 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,8 +28,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -159,11 +165,7 @@ private fun MatchedDonorIdentityCard(donor: DiscoveredDonor) {
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(donor.displayName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Text("Matched donor", color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(
-                "Eligible for this request based on the current authenticated match result.",
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
+            Text("Matched for this request", color = MaterialTheme.colorScheme.onPrimaryContainer)
         }
     }
 }
@@ -180,10 +182,13 @@ private fun MatchedDonorMatchDetails(donor: DiscoveredDonor) {
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 DetailRow("Blood type", donor.bloodType)
-                DetailRow("Approximate distance", "${"%.1f".format(donor.distanceKm)} km")
-                DetailRow("Estimated travel", "About ${donor.travelMinutes} minutes")
-                donor.explanation.forEach { explanation ->
-                    Text("• $explanation", style = MaterialTheme.typography.bodyMedium)
+                DetailRow("Distance", "${"%.1f".format(donor.distanceKm)} km")
+                DetailRow("Estimated travel", "${donor.travelMinutes} min")
+                if (donor.explanation.isNotEmpty()) {
+                    Text("Match reasons", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    donor.explanation.forEach { explanation ->
+                        Text("• $explanation", style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
             }
         }
@@ -192,25 +197,50 @@ private fun MatchedDonorMatchDetails(donor: DiscoveredDonor) {
 
 @Composable
 private fun MatchedDonorPrivacyCard() {
+    var showPrivacyDetails by remember { mutableStateOf(false) }
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        Modifier.fillMaxWidth().testTag("matched-donor-privacy-notice"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.LocationOn, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text("Request-scoped location", Modifier.padding(start = 8.dp), fontWeight = FontWeight.SemiBold)
-            }
-            Text(
-                "This pin is shown only while the donor’s location share for this request remains authorized. " +
-                    "Contact details stay private unless explicitly shared.",
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                Icons.Default.LocationOn,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Default.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-                Text("Privacy protected", Modifier.padding(start = 8.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                "Location shared for this request only",
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            IconButton(
+                onClick = { showPrivacyDetails = true },
+                modifier = Modifier.testTag("matched-donor-privacy-info"),
+            ) {
+                Icon(Icons.Default.Info, contentDescription = "Location privacy information")
             }
         }
+    }
+    if (showPrivacyDetails) {
+        AlertDialog(
+            onDismissRequest = { showPrivacyDetails = false },
+            title = { Text("Location privacy") },
+            text = {
+                Text(
+                    "The donor’s location appears only while sharing is authorized for this request. " +
+                        "Exact coordinates and private contact details are not shown on this review page.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showPrivacyDetails = false }) {
+                    Text("Got it")
+                }
+            },
+        )
     }
 }
 

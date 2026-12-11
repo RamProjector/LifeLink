@@ -1,0 +1,163 @@
+package com.lifelink.app.feature.donor
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.lifelink.app.domain.DonorRequest
+import com.lifelink.app.domain.DonorResponse
+
+/** Focused review of one eligible request, with actions kept separate from its details. */
+@Suppress("LongMethod", "LongParameterList")
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DonorRequestReviewScreen(
+    request: DonorRequest,
+    onBack: () -> Unit,
+    onOpenMap: () -> Unit,
+    onShowSharedLocation: () -> Unit,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onMessageRequester: () -> Unit,
+    saving: Boolean,
+    locationLoading: Boolean,
+    canOpenMap: Boolean,
+) {
+    BackHandler(onBack = onBack)
+    Scaffold(
+        modifier = Modifier.fillMaxSize().testTag("donor-request-review"),
+        topBar = {
+            TopAppBar(
+                title = { Text("Request review") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(padding)
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    "${request.bloodType} · ${request.units} unit${if (request.units == 1) "" else "s"}",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    request.urgency.replaceFirstChar { it.titlecase() },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = when (request.urgency.lowercase()) {
+                        "critical" -> MaterialTheme.colorScheme.error
+                        "urgent" -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.primary
+                    },
+                )
+            }
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(
+                        "Request details",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    DetailRow("Facility", request.facilityName)
+                    DetailRow("Area", request.area)
+                    DetailRow("Distance", "${"%.1f".format(request.distanceKm)} km")
+                    DetailRow("Your response", request.response?.label ?: "Not responded")
+                }
+            }
+            OutlinedButton(
+                onClick = if (canOpenMap) onOpenMap else onShowSharedLocation,
+                enabled = !locationLoading,
+                modifier = Modifier.fillMaxWidth().testTag("donor-request-review-location"),
+                contentPadding = PaddingValues(vertical = 12.dp),
+            ) {
+                Icon(Icons.Default.LocationOn, contentDescription = null)
+                Text(
+                    when {
+                        locationLoading -> "Loading location…"
+                        canOpenMap -> "View on map"
+                        else -> "Open shared location"
+                    },
+                    Modifier.padding(start = 8.dp),
+                )
+            }
+            when (request.response) {
+                null -> Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Button(
+                        onClick = onAccept,
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f).testTag("donor-request-review-accept"),
+                    ) { Text("Accept") }
+                    OutlinedButton(
+                        onClick = onDecline,
+                        enabled = !saving,
+                        modifier = Modifier.weight(1f).testTag("donor-request-review-decline"),
+                    ) { Text("Decline") }
+                }
+                DonorResponse.ACCEPTED, DonorResponse.ARRIVED -> Button(
+                    onClick = onMessageRequester,
+                    modifier = Modifier.fillMaxWidth().testTag("donor-request-review-message"),
+                ) { Text("Message requester") }
+                DonorResponse.DECLINED -> Text(
+                    "You declined this request.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onBack, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Back to requests")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodyLarge)
+    }
+}
