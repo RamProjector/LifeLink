@@ -37,7 +37,6 @@ internal suspend inline fun <T> runCatchingCancellable(crossinline block: suspen
         Result.failure(failure)
     }
 
-
 /**
  * Remote-only repository for the privacy features. Nothing here caches exact
  * coordinates: every read re-asks the server, which re-checks the live share.
