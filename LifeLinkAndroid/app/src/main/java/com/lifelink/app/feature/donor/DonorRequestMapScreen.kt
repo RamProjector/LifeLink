@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -36,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.location.MapLibreMapCallbacks
 import com.lifelink.app.core.location.MapLibrePrivacySafeDonorMap
+import kotlinx.coroutines.delay
 
 /**
  * Donor-only GPS map. Every marker represents one eligible inbox request at a
@@ -49,11 +51,29 @@ fun DonorRequestMapScreen(
     onOpenRequests: (String?) -> Unit,
     onBack: () -> Unit = {},
     embeddedInShell: Boolean = true,
+    initialSelectedRequestId: String? = null,
+    onSelectionChanged: (String?) -> Unit = {},
 ) {
-    var selectedRequestId by rememberSaveable(state.profile.donorId) { mutableStateOf<String?>(null) }
+    var selectedRequestId by rememberSaveable(state.profile.donorId) { mutableStateOf(initialSelectedRequestId) }
+    val selectRequest: (String?) -> Unit = { requestId ->
+        selectedRequestId = requestId
+        onSelectionChanged(requestId)
+    }
     LaunchedEffect(state.profile.donorId) {
-        selectedRequestId = null
-        onAction(DonorAction.LoadRequestMap)
+        while (true) {
+            onAction(DonorAction.LoadRequestMap)
+            delay(30_000)
+        }
+    }
+    LaunchedEffect(initialSelectedRequestId) {
+        selectedRequestId = initialSelectedRequestId
+    }
+    LaunchedEffect(state.requestMapPins, state.requestMapLoading, selectedRequestId) {
+        if (!state.requestMapLoading && selectedRequestId != null &&
+            state.requestMapPins.none { it.requestId == selectedRequestId }
+        ) {
+            selectRequest(null)
+        }
     }
     val selectedPin = state.requestMapPins.firstOrNull { it.requestId == selectedRequestId }
     val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: state.requestMapPins.firstOrNull()?.latitude
@@ -82,6 +102,12 @@ fun DonorRequestMapScreen(
                 )
             }
             IconButton(
+                onClick = { selectRequest(null) },
+                enabled = state.profile.latitude != null && state.profile.longitude != null,
+            ) {
+                Icon(Icons.Default.MyLocation, contentDescription = "Center on saved donor location")
+            }
+            IconButton(
                 onClick = { onAction(DonorAction.LoadRequestMap) },
                 enabled = !state.requestMapLoading,
             ) {
@@ -101,7 +127,7 @@ fun DonorRequestMapScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 fullScreen = true,
                 callbacks = MapLibreMapCallbacks(
-                    onRequestSelected = { pin -> selectedRequestId = pin.requestId },
+                    onRequestSelected = { pin -> selectRequest(pin.requestId) },
                 ),
             )
         } else {
@@ -137,17 +163,26 @@ fun DonorRequestMapScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(state.requestMapPins, key = { it.requestId }) { pin ->
-                    OutlinedButton(
-                        onClick = { selectedRequestId = pin.requestId },
-                        modifier = Modifier.testTag("donor-request-map-list-${pin.requestId}"),
-                    ) {
-                        Text("${pin.bloodType} · ${pin.facilityName}")
+                    if (pin.requestId == selectedRequestId) {
+                        Button(
+                            onClick = { selectRequest(pin.requestId) },
+                            modifier = Modifier.testTag("donor-request-map-list-${pin.requestId}"),
+                        ) {
+                            Text("${pin.bloodType} · ${pin.facilityName}")
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { selectRequest(pin.requestId) },
+                            modifier = Modifier.testTag("donor-request-map-list-${pin.requestId}"),
+                        ) {
+                            Text("${pin.bloodType} · ${pin.facilityName}")
+                        }
                     }
                 }
             }
         }
 
-        selectedPin?.let { pin ->
+        if (selectedPin != null) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                     .testTag("donor-request-map-preview"),
@@ -155,24 +190,32 @@ fun DonorRequestMapScreen(
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"}",
+                        "${selectedPin.bloodType} · ${selectedPin.units} unit${if (selectedPin.units == 1) "" else "s"}",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                     )
-                    Text(pin.facilityName, fontWeight = FontWeight.SemiBold)
+                    Text(selectedPin.facilityName, fontWeight = FontWeight.SemiBold)
                     Text(
-                        "${pin.area} · ${"%.1f".format(pin.distanceKm)} km away",
+                        selectedPin.urgency.replaceFirstChar { it.titlecase() } + " · " + selectedPin.status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "${selectedPin.area} · ${"%.1f".format(selectedPin.distanceKm)} km away",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
-                        onClick = { onOpenRequests(pin.requestId) },
+                        onClick = {
+                            selectRequest(selectedPin.requestId)
+                            onOpenRequests(selectedPin.requestId)
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Open in Available Requests")
                     }
                 }
             }
-        } ?: if (state.requestMapPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
+        } else if (state.requestMapPins.isEmpty() && !state.requestMapLoading && state.requestMapError == null) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
@@ -189,8 +232,6 @@ fun DonorRequestMapScreen(
                     }
                 }
             }
-        } else {
-            Spacer(Modifier.height(0.dp))
         }
     }
 }
