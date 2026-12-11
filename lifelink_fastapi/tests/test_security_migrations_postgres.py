@@ -2009,40 +2009,21 @@ def test_044_private_conversation_attachments_migration_is_replayable_and_scoped
                 WHERE table_schema = 'public' AND table_name = 'messages'
                   AND column_name = 'attachment_id'
             """) == 1
+            # Storage bucket lifecycle and signed URL issuance live in the
+            # authenticated Edge Function. This metadata migration must not
+            # mutate Supabase-managed Storage tables or install object policies.
             assert await conn.fetchval("""
                 SELECT count(*) FROM pg_policies
                 WHERE schemaname = 'storage' AND tablename = 'objects'
                   AND policyname LIKE 'lifelink_chat_attachments_%'
-            """) == 7
-            restrictive_policies = await conn.fetch("""
-                SELECT policyname, permissive, cmd
-                FROM pg_policies
-                WHERE schemaname = 'storage' AND tablename = 'objects'
-                  AND policyname LIKE 'lifelink_chat_attachments_%_guard'
-                ORDER BY policyname
-            """)
-            assert len(restrictive_policies) == 4
-            assert all(row["permissive"] == "RESTRICTIVE" for row in restrictive_policies)
-            assert {row["cmd"] for row in restrictive_policies} == {"SELECT", "INSERT", "UPDATE", "DELETE"}
-            select_guard = await conn.fetchval("""
-                SELECT qual FROM pg_policies
-                WHERE schemaname = 'storage' AND tablename = 'objects'
-                  AND policyname = 'lifelink_chat_attachments_select_guard'
-            """)
-            assert "conversation_attachments" in select_guard
-            assert "messages" in select_guard
-            assert "auth.uid" in select_guard
+            """) == 0
             assert await conn.fetchval("""
                 SELECT relrowsecurity FROM pg_class
                 WHERE oid = 'storage.objects'::regclass
-            """) is True
-            assert await conn.fetchval("""
-                SELECT public FROM storage.buckets WHERE id = 'lifelink-chat-attachments'
             """) is False
             assert await conn.fetchval("""
-                SELECT file_size_limit FROM storage.buckets
-                WHERE id = 'lifelink-chat-attachments'
-            """) == 10485760
+                SELECT count(*) FROM storage.buckets WHERE id = 'lifelink-chat-attachments'
+            """) == 0
             assert await conn.fetchval("""
                 SELECT has_table_privilege('service_role', 'public.conversation_attachments', 'INSERT')
             """) is True
