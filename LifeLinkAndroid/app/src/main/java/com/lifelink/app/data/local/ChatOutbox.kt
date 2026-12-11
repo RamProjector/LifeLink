@@ -11,7 +11,6 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
-import androidx.work.ListenableWorker.Result as WorkResult
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -22,6 +21,7 @@ import com.lifelink.app.data.repository.ChatSendHttpException
 import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 import java.util.concurrent.TimeUnit
+import androidx.work.ListenableWorker.Result as WorkResult
 
 private const val MAX_CHAT_MESSAGE_LENGTH = 2_000
 private const val CHAT_OUTBOX_INITIAL_BACKOFF_SECONDS = 30L
