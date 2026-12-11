@@ -95,7 +95,6 @@ class DonorRequestReviewUiTest {
         composeRule.runOnIdle { assertEquals("request-1", openedMapRequestId) }
     }
 
-
     @Test
     fun requestWithoutVerifiedMapPinUsesSharedLocationFallback() {
         val actions = mutableListOf<DonorAction>()
