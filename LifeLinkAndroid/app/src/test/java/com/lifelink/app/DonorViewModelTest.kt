@@ -108,7 +108,7 @@ class DonorViewModelTest {
             source = "gps",
         )
         val repository = FakeDonorRepository(
-            persisted = MutableStateFlow(DonorProfile()),
+            persisted = MutableStateFlow(readyDonorProfile()),
             requestLocation = expected,
             initialRequests = listOf(donorRequest("req-1")),
         )
@@ -124,7 +124,7 @@ class DonorViewModelTest {
     fun inbox_removal_clears_an_already_loaded_exact_request_location() = runTest {
         val location = DonorRequestLocation("req-1", 11.2433, 125.0, 100, "gps")
         val repository = FakeDonorRepository(
-            persisted = MutableStateFlow(DonorProfile()),
+            persisted = MutableStateFlow(readyDonorProfile()),
             requestLocation = location,
             initialRequests = listOf(donorRequest("req-1")),
         )
@@ -143,7 +143,7 @@ class DonorViewModelTest {
     fun declining_a_request_clears_its_exact_location_immediately() = runTest {
         val location = DonorRequestLocation("req-1", 11.2433, 125.0, 100, "gps")
         val repository = FakeDonorRepository(
-            persisted = MutableStateFlow(DonorProfile()),
+            persisted = MutableStateFlow(readyDonorProfile()),
             requestLocation = location,
             initialRequests = listOf(donorRequest("req-1")),
         )
@@ -272,6 +272,14 @@ class DonorViewModelTest {
         assertTrue("the response should still reach the repository after the store is cleared", wroteResponse)
     }
 }
+
+private fun readyDonorProfile() =
+    DonorProfile(
+        displayName = "Alex Donor",
+        bloodType = BloodType.O_POS,
+        latitude = 11.2433,
+        longitude = 125.0,
+    )
 
 private fun donorRequest(requestId: String): DonorRequest =
     DonorRequest(
