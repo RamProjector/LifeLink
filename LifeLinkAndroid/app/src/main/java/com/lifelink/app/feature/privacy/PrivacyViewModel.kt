@@ -17,7 +17,6 @@ import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
-import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -27,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private const val MAX_REQUESTER_MAP_DONORS = 100
 private val REUSABLE_OUTBOX_STATUSES = setOf(
@@ -39,7 +39,6 @@ private const val MIN_VALID_LATITUDE = -90.0
 private const val MAX_VALID_LATITUDE = 90.0
 private const val MIN_VALID_LONGITUDE = -180.0
 private const val MAX_VALID_LONGITUDE = 180.0
-
 
 data class PrivacyUiState(
     val map: DonorMap? = null,
