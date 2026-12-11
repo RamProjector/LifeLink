@@ -17,6 +17,7 @@ import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -66,14 +67,22 @@ class ChatAttachmentRepositoryImpl(
                 val storagePath = "$conversationId/$ownerId/$attachmentId.$extension"
                 val digest = sha256(normalized)
                 val fileName = safeDisplayName(uri, extension)
-                val upload = storageApi.upload(
-                    CHAT_ATTACHMENT_BUCKET,
-                    storagePath,
-                    "Bearer $token",
-                    publishableKey,
-                    "false",
-                    normalized.toRequestBody(mime.toMediaType()),
-                )
+                val upload = try {
+                    storageApi.upload(
+                        CHAT_ATTACHMENT_BUCKET,
+                        storagePath,
+                        "Bearer $token",
+                        publishableKey,
+                        "false",
+                        normalized.toRequestBody(mime.toMediaType()),
+                    )
+                } catch (cancelled: CancellationException) {
+                    // Storage may have accepted the object before the client was cancelled.
+                    withContext(NonCancellable) {
+                        cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+                    }
+                    throw cancelled
+                }
                 if (!upload.isSuccessful) {
                     upload.errorBody()?.close()
                     throw IOException("The image could not be uploaded to private storage (HTTP ${upload.code()}).")
@@ -92,6 +101,10 @@ class ChatAttachmentRepositoryImpl(
                         ),
                     )
                 } catch (cancelled: CancellationException) {
+                    // Registration may have completed remotely before cancellation arrived.
+                    withContext(NonCancellable) {
+                        cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
+                    }
                     throw cancelled
                 } catch (failure: Exception) {
                     cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
