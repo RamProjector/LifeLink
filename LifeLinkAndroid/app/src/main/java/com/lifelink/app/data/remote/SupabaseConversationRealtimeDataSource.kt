@@ -1,0 +1,213 @@
+package com.lifelink.app.data.remote
+
+import com.lifelink.app.BuildConfig
+import com.lifelink.app.core.auth.AuthSession
+import com.lifelink.app.domain.ConversationRealtimeEvent
+import com.lifelink.app.domain.ConversationRealtimeSource
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.realtime.Realtime
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.broadcastFlow
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
+import java.time.OffsetDateTime
+import kotlin.time.Duration.Companion.seconds
+
+internal class SupabaseConversationRealtimeDataSource(
+    private val session: StateFlow<AuthSession?>,
+    applicationScope: CoroutineScope,
+) : ConversationRealtimeSource {
+    private val client = createSupabaseClient(
+        BuildConfig.SUPABASE_URL,
+        BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+    ) {
+        install(Realtime) {
+            accessToken = { session.value?.accessToken }
+            disconnectOnSessionLoss = false
+            disconnectOnNoSubscriptions = true
+            heartbeatInterval = 15.seconds
+            reconnectDelay = 5.seconds
+        }
+    }
+
+    init {
+        applicationScope.launch {
+            var previousUserId: String? = null
+            var previousAccessToken: String? = null
+            session.collect { activeSession ->
+                val activeUserId = activeSession?.userId
+                val activeAccessToken = activeSession?.accessToken
+                if (activeUserId != previousUserId) {
+                    runCatching { client.realtime.removeAllChannels() }
+                    client.realtime.disconnect()
+                }
+                if (activeAccessToken != null && activeAccessToken != previousAccessToken) {
+                    client.realtime.setAuth(activeAccessToken)
+                }
+                previousUserId = activeUserId
+                previousAccessToken = activeAccessToken
+            }
+        }
+    }
+
+    override fun observeConversation(
+        conversationId: String,
+        ownerId: String,
+    ): Flow<ConversationRealtimeEvent> = channelFlow {
+        if (
+            conversationId.isBlank() ||
+            ownerId.isBlank() ||
+            session.value?.userId != ownerId
+        ) {
+            return@channelFlow
+        }
+
+        val conversationChannel = client.channel("conversation:$conversationId") {
+            isPrivate = true
+        }
+        val accessChannel = client.channel("conversation-access:$conversationId") {
+            isPrivate = true
+        }
+
+        val statusJob = launch {
+            combine(conversationChannel.status, accessChannel.status) { conversation, access ->
+                conversation == RealtimeChannel.Status.SUBSCRIBED &&
+                    access == RealtimeChannel.Status.SUBSCRIBED
+            }.distinctUntilChanged().collect { subscribed ->
+                if (subscribed && session.value?.userId == ownerId) {
+                    send(ConversationRealtimeEvent.Reconnected)
+                }
+            }
+        }
+
+        val eventJob = launch {
+            merge(
+                conversationChannel.broadcastFlow<JsonObject>("message_created")
+                    .mapNotNull { payload ->
+                        parseConversationRealtimeEvent(
+                            event = "message_created",
+                            payload = payload,
+                            conversationId = conversationId,
+                            ownerId = ownerId,
+                        )
+                    },
+                conversationChannel.broadcastFlow<JsonObject>("read_state_changed")
+                    .mapNotNull { payload ->
+                        parseConversationRealtimeEvent(
+                            event = "read_state_changed",
+                            payload = payload,
+                            conversationId = conversationId,
+                            ownerId = ownerId,
+                        )
+                    },
+                conversationChannel.broadcastFlow<JsonObject>("typing_changed")
+                    .mapNotNull { payload ->
+                        parseConversationRealtimeEvent(
+                            event = "typing_changed",
+                            payload = payload,
+                            conversationId = conversationId,
+                            ownerId = ownerId,
+                        )
+                    },
+                accessChannel.broadcastFlow<JsonObject>("conversation_access_revoked")
+                    .mapNotNull { payload ->
+                        parseConversationRealtimeEvent(
+                            event = "conversation_access_revoked",
+                            payload = payload,
+                            conversationId = conversationId,
+                            ownerId = ownerId,
+                        )
+                    },
+            ).collect { event ->
+                if (session.value?.userId == ownerId) send(event)
+            }
+        }
+
+        val sessionJob = launch {
+            session.collect { activeSession ->
+                if (activeSession?.userId != ownerId) {
+                    this@channelFlow.cancel(
+                        CancellationException("LifeLink account changed during conversation subscription"),
+                    )
+                }
+            }
+        }
+
+        try {
+            withTimeout(CHANNEL_SUBSCRIBE_TIMEOUT_SECONDS.seconds) {
+                conversationChannel.subscribe(blockUntilSubscribed = true)
+                accessChannel.subscribe(blockUntilSubscribed = true)
+            }
+            awaitCancellation()
+        } finally {
+            sessionJob.cancel()
+            eventJob.cancel()
+            statusJob.cancel()
+            runCatching { client.realtime.removeChannel(conversationChannel) }
+            runCatching { client.realtime.removeChannel(accessChannel) }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private companion object {
+        const val CHANNEL_SUBSCRIBE_TIMEOUT_SECONDS = 20L
+    }
+}
+
+internal fun parseConversationRealtimeEvent(
+    event: String,
+    payload: JsonObject,
+    conversationId: String,
+    ownerId: String,
+    now: Instant = Instant.now(),
+): ConversationRealtimeEvent? {
+    if (payload.stringValue("conversation_id") != conversationId) return null
+
+    return when (event) {
+        "message_created" -> ConversationRealtimeEvent.MessageCreated
+        "read_state_changed" -> {
+            if (payload.stringValue("user_id") == ownerId) {
+                null
+            } else {
+                ConversationRealtimeEvent.ReadStateChanged
+            }
+        }
+        "typing_changed" -> {
+            if (payload.stringValue("user_id") == ownerId) {
+                null
+            } else {
+                val active = payload["is_typing"]?.jsonPrimitive?.booleanOrNull == true
+                val expiresAt = payload.stringValue("expires_at")
+                val notExpired = expiresAt?.let { value ->
+                    runCatching { OffsetDateTime.parse(value).toInstant().isAfter(now) }.getOrDefault(false)
+                } == true
+                ConversationRealtimeEvent.TypingChanged(active && notExpired)
+            }
+        }
+        "conversation_access_revoked" -> ConversationRealtimeEvent.AccessRevoked
+        else -> null
+    }
+}
+
+private fun JsonObject.stringValue(key: String): String? =
+    this[key]?.jsonPrimitive?.contentOrNull
