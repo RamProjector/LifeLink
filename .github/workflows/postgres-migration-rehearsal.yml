@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "lifelink_fastapi/sql/**"
+      - "lifelink_fastapi/app/db.py"
+      - "lifelink_fastapi/tests/test_db_config.py"
       - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
       - "lifelink_fastapi/tests/test_security_migration_preflight.py"
       - "lifelink_fastapi/scripts/security_migration_preflight.py"
