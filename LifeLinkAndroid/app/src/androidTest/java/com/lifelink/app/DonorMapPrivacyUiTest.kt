@@ -110,12 +110,15 @@ class DonorMapPrivacyUiTest {
         }
         composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithText("Donor profile").fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText("Donor review").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Alex Donor").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-map-native-view").assertExists()
         composeRule.onAllNodesWithTag("matched-donor-message").assertCountEquals(1)
         composeRule.onNodeWithTag("matched-donor-message").performClick()
         composeRule.runOnIdle { assertEquals("donor-1", requestedDonorId) }
+        composeRule.onNodeWithText("Back to map").performClick()
+        composeRule.onNodeWithText("Donor locations").assertIsDisplayed()
     }
 
     @Test
