@@ -1124,7 +1124,7 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
         await run_sql(
             "INSERT INTO storage.objects (bucket_id, name, metadata) VALUES "
             "('lifelink-chat-attachments', "
-            f"'{storage_path}', '{{\\"size\\": 1024, \\"mimetype\\": \\"image/jpeg\\"}}'::jsonb) "
+            f"'{storage_path}', jsonb_build_object('size', 1024, 'mimetype', 'image/jpeg')) "
             "ON CONFLICT (bucket_id, name) DO UPDATE SET metadata = EXCLUDED.metadata"
         )
         registered = await client.post(
