@@ -17,10 +17,10 @@ Work in small, validated slices, commit directly to `main` only after each slice
 ### 1. Role-specific GPS map experiences
 
 **Requester map**
-- Show donor discovery/matched donor map information relevant to the requester's active request.
+- Show individually authorized donor pins relevant to the requester's active request. Do not show approximate donor-area markers, anonymous bands, density zones, heatmaps, or grouped donor areas.
 - Tapping a donor/map pin must open the same shared donor-review component used by the donor-review/list flow. Do not show a different, reduced detail page depending on whether the donor was opened from a pin or a list.
-- Preserve the current distinction between anonymous approximate donor-area pins and an identified matched donor. An anonymous area pin must not be presented as an identified donor. Use a shared review layout with the correct data mode rather than fabricating identity.
-- Add a clear **Show location** action on an authorized donor review. It should open the map focused on the location the server is permitted to return for that request. If exact donor location is not currently shared/authorized, explain the limitation and show only the existing approximate information.
+- Remove anonymous approximate donor-area pins entirely. Show individual donor pins only when that donor has an active, request-scoped location share and the backend authorizes the current requester to view it. Never derive a pin from a donor profile's stored coordinates or the legacy public donor-map endpoint.
+- Each individual donor pin must correspond to one eligible donor in the active request context. Tapping it opens the same shared donor-review component as the donor list. The review's **Show location** action may focus the map only on the currently authorized, request-scoped donor location. If no active share exists, do not show a pin; retain donor review through the non-map list.
 - Remove redundant donor-list cards/strips from the map surface if pins and a dedicated pin drawer already provide the same information. Do not add a second donor directory inside a map options drawer.
 
 **Donor map**
@@ -90,7 +90,7 @@ Implement Supabase as the durable event and realtime layer:
 
 Add tests before marking each item complete:
 - Shared donor review renders identically from list and pin entry points.
-- Anonymous area pin never becomes a named donor.
+- Requester map pins represent individual donors only when request-scoped location authorization is active; no anonymous area pin, approximate donor-area marker, density zone, or heatmap is rendered.
 - Requester map and donor map render different authorized datasets and controls.
 - Donor request pins match Available Requests results; unavailable/ineligible requests never appear.
 - Pin preview → full request → Back restores exact camera/zoom/filter/selected pin.
