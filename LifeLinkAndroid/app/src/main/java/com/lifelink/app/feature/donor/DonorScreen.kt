@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -109,6 +110,7 @@ fun DonorScreen(
     selectedTabKey: String? = null,
     onSelectedTabKeyChange: ((String) -> Unit)? = null,
     embeddedInShell: Boolean = false,
+    highlightRequestId: String? = null,
 ) {
     var profileExpanded by rememberSaveable { mutableStateOf(false) }
     var fullScreenProfile by rememberSaveable { mutableStateOf(false) }
@@ -425,7 +427,7 @@ fun DonorScreen(
                                         },
                                         locationCapturedThisSession = locationCapturedThisSession,
                                     )
-                                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation)
+                                DonorTab.REQUESTS -> DonorRequestsContent(state, onAction, onOpenConversation, highlightRequestId)
                             }
                         }
                     }
@@ -463,6 +465,7 @@ private fun DonorHomeContent(
         expandedMaxWidth = 960.dp,
     ) { contentModifier ->
         LazyColumn(
+            state = listState,
             modifier = contentModifier,
             verticalArrangement = Arrangement.spacedBy(16.dp),
             contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 20.dp),
@@ -528,8 +531,14 @@ private fun DonorRequestsContent(
     state: DonorUiState,
     onAction: (DonorAction) -> Unit,
     onOpenConversation: (String, String) -> Unit,
+    highlightRequestId: String? = null,
 ) {
     val context = LocalContext.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(highlightRequestId, state.requests) {
+        val index = state.requests.indexOfFirst { it.requestId == highlightRequestId }
+        if (index >= 0) listState.animateScrollToItem(index + 1)
+    }
     LifeLinkAdaptiveContent(
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 960.dp,
@@ -584,6 +593,7 @@ private fun DonorRequestsContent(
                         requestLocationLoadingId = state.requestLocationLoadingId,
                         donorId = state.profile.donorId,
                         onOpenConversation = onOpenConversation,
+                        highlighted = request.requestId == highlightRequestId,
                     )
                 }
             }
@@ -995,10 +1005,13 @@ private fun RequestCard(
     requestLocationLoadingId: String?,
     donorId: String,
     onOpenConversation: (String, String) -> Unit,
+    highlighted: Boolean = false,
 ) {
     Card(
-        Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        Modifier.fillMaxWidth().testTag("donor-request-card-${request.requestId}"),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlighted) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
     ) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val urgencyColors =
