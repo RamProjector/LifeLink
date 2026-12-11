@@ -213,6 +213,7 @@ FOR SELECT
 TO authenticated
 USING (
     extension = 'broadcast'
+    AND private IS TRUE
     AND (
         (
             event IN ('message_created', 'read_state_changed', 'typing_changed')
