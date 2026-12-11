@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
  * Request-scoped donor location status. Coordinates are never rendered as text;
  * the map is the only location presentation while the server confirms a live share.
  */
+@Suppress("LongMethod")
 @Composable
 fun MatchedDonorLocationCard(
     state: PrivacyUiState,
