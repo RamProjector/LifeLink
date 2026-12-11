@@ -85,7 +85,7 @@ object LifeLinkNotifications {
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
         val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag == accountTag || it.tag == null }
+            .filter { it.tag == accountTag }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
