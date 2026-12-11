@@ -115,6 +115,13 @@ async def verify_production_schema() -> None:
         "rate_limit_counters": {"bucket_key", "window_start", "hits"},
         # Request create/update paths require this migration-owned column.
         "emergency_requests": {"requester_location_source"},
+        "conversation_read_states": {
+            "id", "conversation_id", "user_id", "last_read_message_id",
+            "last_read_at", "updated_at",
+        },
+        "conversation_typing_states": {
+            "id", "conversation_id", "user_id", "expires_at", "updated_at",
+        },
         "lifelink_role_security_findings": {
             "id", "rule_id", "role_key", "severity", "status", "summary",
             "evidence", "occurrences", "created_at", "last_seen_at",
@@ -171,6 +178,8 @@ async def verify_production_schema() -> None:
         "donor_location_shares",
         "conversations",
         "messages",
+        "conversation_read_states",
+        "conversation_typing_states",
         "rate_limit_counters",
         "saved_messages",
         "contact_shares",
@@ -207,6 +216,8 @@ async def verify_production_schema() -> None:
         "ix_lifelink_security_scanner_runs_status",
         "ix_lifelink_admin_push_subscriptions_user_active",
         "ix_lifelink_admin_notification_delivery_due",
+        "ix_conversation_read_states_user_conversation",
+        "ix_conversation_typing_states_expires_at",
     }
     required_constraints = {
         ("audit_events", "ck_audit_events_actions"),
@@ -214,6 +225,8 @@ async def verify_production_schema() -> None:
         ("lifelink_admin_mfa_recovery_approvals", "ck_lifelink_recovery_expiry"),
         ("lifelink_admin_mfa_recovery_approvals", "ck_lifelink_recovery_operator_not_target"),
         ("lifelink_admin_mfa_recovery_approvals", "uq_lifelink_recovery_operator_ticket"),
+        ("conversation_read_states", "uq_conversation_read_states_conversation_user"),
+        ("conversation_typing_states", "uq_conversation_typing_states_conversation_user"),
     }
     required_rls_tables = {
         "audit_events",
@@ -232,6 +245,8 @@ async def verify_production_schema() -> None:
         "lifelink_security_subject_blocks",
         "lifelink_user_roles",
         "lifelink_user_sessions",
+        "conversation_read_states",
+        "conversation_typing_states",
     }
     async with engine.connect() as connection:
         missing_tables = await connection.execute(
@@ -353,7 +368,9 @@ async def verify_production_schema() -> None:
                 "('lifelink_security_scanner_runs', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
                 "('lifelink_security_subject_blocks', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
                 "('lifelink_user_roles', ARRAY['SELECT']::text[]), "
-                "('lifelink_user_sessions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[])) "
+                "('lifelink_user_sessions', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('conversation_read_states', ARRAY['SELECT', 'INSERT', 'UPDATE']::text[]), "
+                "('conversation_typing_states', ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']::text[])) "
                 "SELECT required.table_name FROM required "
                 "JOIN pg_class relation ON relation.relname = required.table_name "
                 "JOIN pg_namespace namespace ON namespace.oid = relation.relnamespace "
