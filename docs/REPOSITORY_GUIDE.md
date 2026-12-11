@@ -134,7 +134,7 @@ The backend keeps the donor's explicit availability preference separate from the
 - A periodic sweep expires stale operational presence without overriding an explicit paused/offline preference.
 - The Android app refreshes GPS only while foregrounded, with fine-location permission, for verified donors who remain explicitly available.
 
-The public map uses coarsened anonymous coordinates and a details view without identity, contact details, or exact location. Exact-location sharing must remain consent-based, request-scoped, time-limited, and server-authorized.
+The legacy public donor-map API still exposes coarsened area entries, but the current requester map does not consume it. Requester pins are exact and request-scoped, shown only while the server confirms an active donor share. The donor map uses verified facility destinations, not requester GPS. Exact donor-location sharing remains consent-based, request-scoped, time-limited, and server-authorized.
 
 The additive migration is `lifelink_fastapi/sql/012_donor_presence_freshness.sql`. The application startup also performs an idempotent add/backfill/index upgrade for this column so an existing database is not left without the field. Keep schema changes additive; do not drop or rewrite production data.
 
