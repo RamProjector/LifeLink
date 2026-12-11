@@ -1871,25 +1871,21 @@ private fun HelpFaqContent() {
     val faqs =
         listOf(
             "Is LifeLink an emergency service?" to
-                "No. Call your local emergency number for immediate medical help. " +
-                "LifeLink helps coordinate requests and donor connections; it does not replace " +
-                "clinicians or emergency services.",
+                "No. Call your local emergency number for immediate medical help. LifeLink helps coordinate requests and donor connections; it does not replace clinicians or emergency services.",
             "How does donor location privacy work?" to
-                "The donor map uses approximate areas. Exact location is shared only in an authorized, " +
-                "consent-based request flow and should never be treated as a public pin.",
+                "The donor map shows approximate areas. Exact location is shared only in an authorized, consent-based request flow.",
             "When can I message another person?" to
-                "Messaging is tied to a request and its connection state. Share phone or email details only " +
-                "when you are comfortable and only through the available consent action.",
+                "Messaging is tied to an eligible request connection. Share contact details only when you are comfortable and use the available consent action.",
             "Why did I not receive a notification?" to
-                "Check Android notification permission and device notification settings. Open Updates in " +
-                "LifeLink to review durable activity even when a system notification was dismissed.",
+                "Check Android notification permission and channel settings. You can still review durable activity in the Updates area of LifeLink.",
             "How do I recover my account?" to
-                "Use the password-reset action in Privacy, Safety & Legal. If you still cannot access " +
-                "the account, contact the support channel provided by your deployment administrator.",
+                "Use the password-reset action in Privacy, Safety & Legal. For further help, use the support contact supplied by your deployment administrator.",
         )
+    var expandedFaq by rememberSaveable { mutableStateOf(-1) }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             "Help & FAQ",
@@ -1898,14 +1894,39 @@ private fun HelpFaqContent() {
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            "Quick guidance for safer use of LifeLink.",
+            "Quick answers about using LifeLink safely.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
         )
-        faqs.forEach { (question, answer) ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(question, fontWeight = FontWeight.SemiBold)
-                    Text(answer, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        faqs.forEachIndexed { index, (question, answer) ->
+            Card(
+                Modifier.fillMaxWidth().clickable {
+                    expandedFaq = if (expandedFaq == index) -1 else index
+                },
+                colors = CardDefaults.cardColors(
+                    containerColor = if (expandedFaq == index) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    },
+                ),
+            ) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            question,
+                            modifier = Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            if (expandedFaq == index) "−" else "+",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    }
+                    if (expandedFaq == index) {
+                        Text(answer, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -1926,33 +1947,47 @@ private fun NotificationSettingsContent() {
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
-        Text(
-            "Choose whether LifeLink can send notifications from Android app settings. " +
-                "Emergency request notifications use the device's notification permission and channel controls.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Button(
-            onClick = {
-                val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                } else {
-                    Intent(
-                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        Uri.fromParts("package", context.packageName, null),
-                    )
-                }
-                context.startActivity(intent)
-            },
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            Text("Manage device notifications")
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Device permission", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Allow LifeLink notifications in Android settings. Delivery also depends on the device's notification-channel settings.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Button(
+                    onClick = {
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        } else {
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", context.packageName, null),
+                            )
+                        }
+                        context.startActivity(intent)
+                    },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) {
+                    Text("Open notification settings")
+                }
+            }
         }
-        Text(
-            "In-app activity remains available from the bell at the top of Home.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("In-app activity", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Your activity history remains available in LifeLink from the notification bell, even when device notifications are disabled.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -2000,7 +2035,7 @@ private fun PrivacySafetyContent(onRequestPasswordReset: ((String) -> Unit) -> U
     var resetMessage by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             "Privacy, Safety & Legal",
@@ -2009,74 +2044,38 @@ private fun PrivacySafetyContent(onRequestPasswordReset: ((String) -> Unit) -> U
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            "Review what LifeLink shares, what you control, and which privacy requests still need support processing.",
+            "Understand what is shared and review the documents governing your use of LifeLink.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Location and matching", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "The map uses approximate areas. Exact location and identity details are shared only " +
-                        "in a consent-based request flow. " +
-                        "Availability does not guarantee eligibility or a successful connection.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("Messages and data", fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Messages are visible to the participants in the conversation. " +
-                        "Do not share passwords, payment details, or medical records in chat. " +
-                        "Use the report and block actions when a connection is unsafe.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
+        Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         PrivacyCapabilityCard(
-            title = "Contact sharing",
-            status = "Consent required",
-            body =
-            "Phone numbers and email addresses are not public donor-profile fields. Share contact details " +
-                "only after you choose the available consent action with a matched participant.",
+            title = "Location and matching",
+            status = "Approximate by default",
+            body = "The map shows approximate areas. Exact location and identity details are shared only through an authorized, consent-based request flow. Availability does not guarantee eligibility or a successful connection.",
         )
         PrivacyCapabilityCard(
-            title = "Notifications",
-            status = "Controlled by Android",
-            body =
-            "LifeLink may send request and conversation updates when Android notification permission and " +
-                "device settings allow it. In-app Updates remains the source of durable activity history.",
-        )
-        PrivacyCapabilityCard(
-            title = "Retention summary",
-            status = "Server policy required",
-            body =
-            "This build does not claim a user-configurable retention schedule. Request, profile, and message " +
-                "retention enforcement must be defined and operated on the server before we describe a deletion date.",
+            title = "Messages and contact details",
+            status = "Participant access",
+            body = "Conversation messages are visible to their participants. Contact details are shared only through the available consent action. Never send passwords, payment details, or medical records in chat.",
         )
         PrivacyCapabilityCard(
             title = "Privacy requests",
-            status = "Not available in-app yet",
-            body =
-            "Consent history, data export, account deletion requests, request status, and DPO processing are " +
-                "not implemented in this build. Contact the support or privacy address supplied by your deployment administrator.",
+            status = "Not available in-app",
+            body = "Consent history, data export, account deletion requests, and request-status tracking are not implemented in this build. Use the support or privacy contact supplied by your deployment administrator.",
         )
-        Card(Modifier.fillMaxWidth()) {
+        Text("Account security", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Account security", fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Signing out clears the local session on this device. " +
-                        "If you suspect unauthorized access, reset your password and sign out.",
+                    "If you suspect unauthorized access, reset your password and sign out of this device.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
                 )
                 OutlinedButton(
                     onClick = { onRequestPasswordReset { message -> resetMessage = message } },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text("Send password reset link") }
                 resetMessage?.let {
                     Text(
@@ -2087,15 +2086,21 @@ private fun PrivacySafetyContent(onRequestPasswordReset: ((String) -> Unit) -> U
                 }
             }
         }
-        Card(Modifier.fillMaxWidth()) {
+        Text("Legal documents", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Legal documents", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Review the current policy and terms.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 LegalDocumentPicker(onSelect = { legalDocument = it })
             }
         }
         Text(
-            "Need help? Contact the LifeLink support or privacy contact listed by your deployment administrator. " +
-                "LifeLink is not a substitute for emergency medical services.",
+            "LifeLink does not replace emergency medical services. For immediate medical help, contact your local emergency number.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -2119,50 +2124,67 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
 }
 
 /** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
-@Composable private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+@Composable
+private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .selectableGroup()
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             "Appearance",
-            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.semantics { heading() },
         )
+        Text(
+            "Choose how LifeLink looks on this device.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         ThemeMode.values().forEach { mode ->
+            val selected = themeMode == mode
+            val title = when (mode) {
+                ThemeMode.SYSTEM -> "Use device setting"
+                ThemeMode.LIGHT -> "Light"
+                ThemeMode.DARK -> "Dark"
+                ThemeMode.DYNAMIC -> "Wallpaper colors"
+            }
+            val description = when (mode) {
+                ThemeMode.SYSTEM -> "Follow your Android appearance preference."
+                ThemeMode.LIGHT -> "Always use a light appearance."
+                ThemeMode.DARK -> "Always use a dark appearance."
+                ThemeMode.DYNAMIC -> "Use colors from your wallpaper on Android 12 and later."
+            }
             Card(
-                Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(selected = themeMode == mode, role = Role.RadioButton, onClick = {
-                    onThemeModeChange(mode)
-                }),
-                colors =
-                CardDefaults.cardColors(
-                    containerColor =
-                    if (themeMode ==
-                        mode
-                    ) {
-                        MaterialTheme.colorScheme.primaryContainer
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 68.dp)
+                    .selectable(selected = selected, role = Role.RadioButton, onClick = {
+                        onThemeModeChange(mode)
+                    }),
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected) {
+                        MaterialTheme.colorScheme.secondaryContainer
                     } else {
                         MaterialTheme.colorScheme.surfaceContainerLow
                     },
                 ),
             ) {
-                Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = themeMode == mode, onClick = null)
-                    Text(
-                        when (mode) {
-                            ThemeMode.SYSTEM -> "Use device setting"
-                            ThemeMode.LIGHT -> "Light"
-                            ThemeMode.DARK -> "Dark"
-                            ThemeMode.DYNAMIC -> "Wallpaper colors (Android 12+)"
-                        },
-                        modifier = Modifier.padding(start = 4.dp),
-                        fontWeight = if (themeMode == mode) FontWeight.SemiBold else FontWeight.Normal,
-                    )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = selected, onClick = null)
+                    Column(
+                        Modifier.weight(1f).padding(start = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(title, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+                        Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
@@ -2257,9 +2279,7 @@ private fun ProfileContent(
         }
         Card(
             Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
             Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
@@ -2275,17 +2295,29 @@ private fun ProfileContent(
                     singleLine = true,
                 )
                 Button(
-                    onClick = { onSaveProfile(displayName) },
+                    onClick = { onSaveProfile(displayName.trim()) },
                     enabled = !profileSaving && displayName.trim().length >= 2,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) { Text(if (profileSaving) "Saving…" else "Save profile") }
                 profileMessage?.let {
                     Text(
                         it,
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
                 }
+            }
+        }
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    "Sign-in & security",
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.semantics { heading() },
+                )
                 AccountSecurityControls(
                     accountEmail = accountEmail,
                     onRequestEmailChange = onRequestEmailChange,
