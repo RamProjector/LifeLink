@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -69,7 +67,7 @@ fun DonorRequestMapScreen(
         selectedRequestId = initialSelectedRequestId
     }
     LaunchedEffect(state.requestMapPins, state.requestMapLoading, selectedRequestId) {
-        if (!state.requestMapLoading && selectedRequestId != null &&
+        if (state.requestMapLoaded && !state.requestMapLoading && selectedRequestId != null &&
             state.requestMapPins.none { it.requestId == selectedRequestId }
         ) {
             selectRequest(null)
