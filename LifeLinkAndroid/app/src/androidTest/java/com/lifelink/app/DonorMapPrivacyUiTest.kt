@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.location.LocalMapLibreStyleJson
@@ -102,7 +103,7 @@ class DonorMapPrivacyUiTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText("Donor locations").fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("donor-map-native-view").performClick()
+        composeRule.onNodeWithTag("donor-map-native-view").performTouchInput { click() }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodesWithText("Donor profile").fetchSemanticsNodes().isNotEmpty()
         }
