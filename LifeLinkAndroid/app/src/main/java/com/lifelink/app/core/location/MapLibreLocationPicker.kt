@@ -526,8 +526,13 @@ fun MapLibrePrivacySafeDonorMap(
                             styleReady = true
                             mapLoading = false
                             mapError = false
-                            addAreaMarkers(map, areas, markerAreas)
-                            appliedAreas = areas.toList()
+                            if (requestPins.isNotEmpty()) {
+                                addRequestMarkers(map, requestPins, markerRequests)
+                                appliedRequestPins = requestPins.toList()
+                            } else {
+                                addAreaMarkers(map, areas, markerAreas)
+                                appliedAreas = areas.toList()
+                            }
                             map.cameraPosition = CameraPosition.Builder()
                                 .target(center)
                                 .zoom(12.0)
