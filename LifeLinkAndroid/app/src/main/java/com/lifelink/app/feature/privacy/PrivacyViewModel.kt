@@ -625,18 +625,25 @@ private fun MatchedDonorLocation.toMatchedDonorMapPin(
     donor: DiscoveredDonor,
     expectedRequestId: String,
 ): MatchedDonorMapPin? {
-    if (!shared || requestId != expectedRequestId || donorId != donor.donorId) return null
-    val latitude = latitude ?: return null
-    val longitude = longitude ?: return null
-    if (!latitude.isFinite() || latitude !in MIN_VALID_LATITUDE..MAX_VALID_LATITUDE) return null
-    if (!longitude.isFinite() || longitude !in MIN_VALID_LONGITUDE..MAX_VALID_LONGITUDE) return null
-    return MatchedDonorMapPin(
-        donorId = donor.donorId,
-        displayName = donor.displayName,
-        bloodType = donor.bloodType,
-        distanceKm = donor.distanceKm,
-        latitude = latitude,
-        longitude = longitude,
-    )
+    val validLatitude = latitude?.takeIf { isValidMapLatitude(it) } ?: return null
+    val validLongitude = longitude?.takeIf { isValidMapLongitude(it) } ?: return null
+    val authorizedForRequest = shared && requestId == expectedRequestId && donorId == donor.donorId
+    return if (authorizedForRequest) {
+        MatchedDonorMapPin(
+            donorId = donor.donorId,
+            displayName = donor.displayName,
+            bloodType = donor.bloodType,
+            distanceKm = donor.distanceKm,
+            latitude = validLatitude,
+            longitude = validLongitude,
+        )
+    } else {
+        null
+    }
 }
 
+private fun isValidMapLatitude(value: Double): Boolean =
+    value.isFinite() && value in MIN_VALID_LATITUDE..MAX_VALID_LATITUDE
+
+private fun isValidMapLongitude(value: Double): Boolean =
+    value.isFinite() && value in MIN_VALID_LONGITUDE..MAX_VALID_LONGITUDE
