@@ -67,7 +67,7 @@ fun DonorMapScreen(
         } else {
             while (true) {
                 onAction(PrivacyAction.LoadMatchedDonorPins(requestId, eligibleDonors))
-                delay(15_000)
+                delay(30_000)
             }
         }
     }
