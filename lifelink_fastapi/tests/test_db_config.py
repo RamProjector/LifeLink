@@ -50,3 +50,97 @@ def test_password_without_reserved_characters_is_unchanged(monkeypatch):
 
 def test_sqlalchemy_hides_bound_parameters_from_logs_and_exceptions():
     assert engine.sync_engine.hide_parameters is True
+
+def test_production_schema_requires_conversation_state_migrations(monkeypatch):
+    import asyncio
+
+    import pytest
+
+    from app import db
+
+    required_tables = {"conversation_read_states", "conversation_typing_states"}
+    required_indexes = {
+        "ix_conversation_read_states_user_conversation",
+        "ix_conversation_typing_states_expires_at",
+    }
+    required_constraints = {
+        "uq_conversation_read_states_conversation_user",
+        "uq_conversation_typing_states_conversation_user",
+    }
+    required_columns = {
+        "conversation_read_states": {
+            "id", "conversation_id", "user_id", "last_read_message_id",
+            "last_read_at", "updated_at",
+        },
+        "conversation_typing_states": {
+            "id", "conversation_id", "user_id", "expires_at", "updated_at",
+        },
+    }
+
+    class FakeResult:
+        def __init__(self, rows=()):
+            self.rows = list(rows)
+
+        def fetchall(self):
+            return self.rows
+
+    class FakeConnection:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return False
+
+        async def execute(self, statement, params=None):
+            sql = str(statement)
+            params = params or {}
+            if "to_regclass" in sql or "relation.relrowsecurity" in sql:
+                return FakeResult((name,) for name in sorted(required_tables))
+            if "required.index_name" in sql:
+                return FakeResult((name,) for name in sorted(required_indexes))
+            if "required.constraint_name" in sql:
+                return FakeResult(
+                    (table, constraint)
+                    for table, constraint in zip(
+                        params["table_names"], params["constraint_names"], strict=True
+                    )
+                    if constraint in required_constraints
+                )
+            if "information_schema.columns" in sql:
+                table = params["table_name"]
+                return FakeResult((name,) for name in sorted(required_columns.get(table, set())))
+            if "backend_role.rolname = current_user" in sql:
+                return FakeResult((name,) for name in sorted(required_tables))
+            return FakeResult()
+
+        async def scalar(self, statement, *_args, **_kwargs):
+            sql = str(statement)
+            if "pg_index" in sql:
+                return True
+            if "lifelink_security_subject_blocks" in sql:
+                return "uuid"
+            if "rate_limit_counters" in sql:
+                return "bigint"
+            return None
+
+    class FakeEngine:
+        def connect(self):
+            return FakeConnection()
+
+    monkeypatch.setattr(db, "engine", FakeEngine())
+
+    with pytest.raises(RuntimeError) as error:
+        asyncio.run(db.verify_production_schema())
+
+    message = str(error.value)
+    for table in required_tables:
+        assert f"table:{table}" in message
+        assert f"rls:{table}" in message
+        assert f"rls_backend_access:{table}" in message
+    for index in required_indexes:
+        assert f"index:{index}" in message
+    for constraint in required_constraints:
+        assert constraint in message
+    assert "column:conversation_read_states.last_read_message_id" in message
+    assert "column:conversation_typing_states.expires_at" in message
+

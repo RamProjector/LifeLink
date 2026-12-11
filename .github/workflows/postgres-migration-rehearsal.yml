@@ -4,6 +4,8 @@ on:
     branches: [main]
     paths:
       - "lifelink_fastapi/sql/**"
+      - "lifelink_fastapi/app/db.py"
+      - "lifelink_fastapi/tests/test_db_config.py"
       - "lifelink_fastapi/tests/test_security_migrations_postgres.py"
       - "lifelink_fastapi/tests/test_security_migration_preflight.py"
       - "lifelink_fastapi/scripts/security_migration_preflight.py"
@@ -87,7 +89,7 @@ jobs:
           python -c "import pgserver; print('Disposable PostgreSQL runtime available')"
           echo "CI=1" >> "$GITHUB_ENV"
 
-      - name: Rehearse selected security migrations 021–036 and recovery invariants
+      - name: Rehearse security migrations 021–036, 038–043, and recovery invariants
         run: |
           # This focused migration suite has its own assertions; the repository-wide
           # coverage threshold is not meaningful when only this small test module runs.
