@@ -15,13 +15,14 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.ListenableWorker.Result as WorkResult
 import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.data.repository.ChatSendHttpException
 import java.util.UUID
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.Flow
-import androidx.work.ListenableWorker.Result as WorkResult
+import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 private const val MAX_CHAT_MESSAGE_LENGTH = 2_000
 private const val CHAT_OUTBOX_INITIAL_BACKOFF_SECONDS = 30L
@@ -131,11 +132,7 @@ interface ChatOutboxDao {
     suspend fun clearAll(ownerId: String)
 }
 
-class ChatOutboxRepository(
-    private val ownerId: String,
-    private val dao: ChatOutboxDao,
-    private val workManager: WorkManager,
-) {
+class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOutboxDao, private val workManager: WorkManager) {
     init {
         require(ownerId.isNotBlank())
     }
