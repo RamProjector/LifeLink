@@ -121,6 +121,8 @@ import com.lifelink.app.feature.donor.BecomeDonorScreen
 import com.lifelink.app.feature.donor.BecomeDonorUiState
 import com.lifelink.app.feature.donor.DonorAction
 import com.lifelink.app.feature.donor.DonorScreen
+import com.lifelink.app.feature.donor.DonorRequestMapScreen
+import com.lifelink.app.feature.donor.DonorRequestMapScreen
 import com.lifelink.app.feature.donor.DonorUiState
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestAction
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestScreen
@@ -541,21 +543,30 @@ fun LifeLinkShell(
                                         )
                                     }
                                 ShellTab.MAP ->
-                                    DonorMapScreen(
-                                        state = privacyState,
-                                        onAction = onPrivacyAction,
-                                        onBack = { tab = ShellTab.HOME },
-                                        eligibleDonors = state.discoveredDonors,
-                                        onRequestChat = state.activeRequest?.requestId?.let { requestId ->
-                                            { donor -> openConversation(requestId, donor.donorId) }
-                                        },
-                                        centerLatitude = state.draft.requesterLatitude,
-                                        centerLongitude = state.draft.requesterLongitude,
-                                        showCloseButton = false,
-                                        embeddedInShell = true,
-                                        onOpenNotifications = { showNotifications = true },
-                                        onOpenProfile = { tab = ShellTab.SETTINGS },
-                                    )
+                                    if (role == UserRole.DONOR) {
+                                        DonorRequestMapScreen(
+                                            state = donorState,
+                                            onAction = onDonorAction,
+                                            onOpenRequests = { tab = ShellTab.REQUESTS },
+                                            embeddedInShell = true,
+                                        )
+                                    } else {
+                                        DonorMapScreen(
+                                            state = privacyState,
+                                            onAction = onPrivacyAction,
+                                            onBack = { tab = ShellTab.HOME },
+                                            eligibleDonors = state.discoveredDonors,
+                                            onRequestChat = state.activeRequest?.requestId?.let { requestId ->
+                                                { donor -> openConversation(requestId, donor.donorId) }
+                                            },
+                                            centerLatitude = state.draft.requesterLatitude,
+                                            centerLongitude = state.draft.requesterLongitude,
+                                            showCloseButton = false,
+                                            embeddedInShell = true,
+                                            onOpenNotifications = { showNotifications = true },
+                                            onOpenProfile = { tab = ShellTab.SETTINGS },
+                                        )
+                                    }
                                 ShellTab.UPDATES ->
                                     MessagingScreen(
                                         state = privacyState,
