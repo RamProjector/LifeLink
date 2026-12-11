@@ -31,8 +31,11 @@ class DonorProfileRepositoryImpl(private val api: LifeLinkApi) : DonorProfileRep
     }
 
     override suspend fun save(profile: DonorProfileMe): DonorProfileMe = withContext(Dispatchers.IO) {
-        val latitude = checkNotNull(profile.latitude) { "Capture your current GPS location before saving." }
-        val longitude = checkNotNull(profile.longitude) { "Capture your current GPS location before saving." }
+        val latitude = checkNotNull(profile.latitude) { "Choose a donor location before saving." }
+        val longitude = checkNotNull(profile.longitude) { "Choose a donor location before saving." }
+        require(profile.locationSource == "device" || profile.locationSource == "manual_pin") {
+            "Capture GPS or choose a location pin before saving."
+        }
         val response = api.upsertDonorProfile(profile.toRequest())
         check(response.isSuccessful) {
             // Do not surface arbitrary backend detail text: it may contain implementation
@@ -40,20 +43,21 @@ class DonorProfileRepositoryImpl(private val api: LifeLinkApi) : DonorProfileRep
             "Donor profile could not be saved (${response.code()})."
         }
         val saved = checkNotNull(response.body()) { "The server returned an empty donor profile." }.toDomain()
-        val presence = api.recordDonorPresence(
-            DonorPresenceRequest(
-                latitude = latitude,
-                longitude = longitude,
-                precisionMeters = profile.locationPrecisionMeters.coerceIn(MIN_LOCATION_PRECISION_METERS, MAX_LOCATION_PRECISION_METERS),
-            ),
-        )
-        check(presence.isSuccessful) {
-            // The profile upsert already succeeded; make this partial-success state explicit so
-            // users know a retry is for location confirmation, not a failed profile write.
-            "Your donor profile was saved, but your current location could not be confirmed " +
-                "(${presence.code()}). Please retry to confirm your location."
+        if (profile.locationSource == "device") {
+            val presence = api.recordDonorPresence(
+                DonorPresenceRequest(
+                    latitude = latitude,
+                    longitude = longitude,
+                    precisionMeters = profile.locationPrecisionMeters.coerceIn(MIN_LOCATION_PRECISION_METERS, MAX_LOCATION_PRECISION_METERS),
+                ),
+            )
+            check(presence.isSuccessful) {
+                // The profile write succeeded; make the separate presence failure explicit.
+                "Your donor profile was saved, but your current location could not be confirmed " +
+                    "(${presence.code()}). Please retry to confirm your location."
+            }
         }
-        saved.copy(locationPrecisionMeters = profile.locationPrecisionMeters)
+        saved.copy(locationPrecisionMeters = profile.locationPrecisionMeters, locationSource = profile.locationSource)
     }
 
     override suspend fun setAvailability(availability: DonorAvailability): DonorProfileMe = withContext(Dispatchers.IO) {
@@ -74,6 +78,7 @@ private fun DonorProfileMe.toRequest() = DonorProfileMeRequest(
     bloodType = bloodType?.label?.replace('\u2212', '-') ?: "UNKNOWN",
     latitude = latitude ?: 0.0,
     longitude = longitude ?: 0.0,
+    locationSource = locationSource,
     area = area,
     serviceRadiusKm = serviceRadiusKm.toDouble(),
     availabilityStatus = availability.name.lowercase(),
@@ -91,6 +96,7 @@ private fun DonorProfileMeResponse.toDomain() = DonorProfileMe(
     bloodType = BloodType.values().firstOrNull { it.label.replace('\u2212', '-') == bloodType },
     latitude = latitude,
     longitude = longitude,
+    locationSource = locationSource,
     area = area,
     serviceRadiusKm = serviceRadiusKm.toInt(),
     availability = runCatching { DonorAvailability.valueOf(availabilityStatus.uppercase()) }
