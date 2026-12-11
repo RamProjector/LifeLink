@@ -30,6 +30,7 @@ class DonorRequestMapUiTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    @Suppress("LongMethod")
     fun eachRequestHasItsOwnSelectableMapListEntryAndOpensAvailableRequests() {
         val first = DonorRequestMapPin(
             requestId = "request-1",
