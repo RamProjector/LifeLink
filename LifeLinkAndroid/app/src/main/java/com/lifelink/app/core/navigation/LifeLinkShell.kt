@@ -1770,8 +1770,8 @@ private fun SettingsSectionBody(
     } else {
         Column(
             Modifier
-                .fillMaxWidth()
-.widthIn(max = 760.dp),
+                .widthIn(max = 760.dp)
+                .fillMaxWidth(),
         ) {
         if (section != null) {
             Row(
