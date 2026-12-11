@@ -267,7 +267,7 @@ class PrivacyViewModel(
         conversationsLoadJob = viewModelScope.launch {
             val current = _state.value
             _state.value = current.copy(
-                conversationsLoading = current.conversations.isEmpty(),
+                conversationsLoading = true,
                 conversationsError = null,
             )
             repository
