@@ -57,6 +57,7 @@ fun DonorRequestMapScreen(
         selectedRequestId = requestId
         onSelectionChanged(requestId)
     }
+    val requestPins = if (state.requestMapOwnerId == state.profile.donorId) state.requestMapPins else emptyList()
     LaunchedEffect(state.profile.donorId) {
         while (true) {
             onAction(DonorAction.LoadRequestMap)
@@ -73,7 +74,6 @@ fun DonorRequestMapScreen(
             selectRequest(null)
         }
     }
-    val requestPins = if (state.requestMapOwnerId == state.profile.donorId) state.requestMapPins else emptyList()
     val selectedPin = requestPins.firstOrNull { it.requestId == selectedRequestId }
     val centerLatitude = selectedPin?.latitude ?: state.profile.latitude ?: requestPins.firstOrNull()?.latitude
     val centerLongitude = selectedPin?.longitude ?: state.profile.longitude ?: requestPins.firstOrNull()?.longitude
