@@ -176,3 +176,26 @@ This is branch implementation status. The latest-head CI checks and connected-de
 ## Donor-map freshness minimization — 2026-12-09
 
 Both donor-map backends now disclose presence freshness only in 15-minute buckets. Server-side freshness eligibility continues to use the original timestamp, so stale donor locations are still excluded at the configured threshold. Regression tests cover bucket boundaries, negative ages, timezone normalization, and timestamp rounding. This reduces activity-timing precision but does not replace donor aggregation or resolve sparse-area density disclosure.
+
+
+## Role-specific GPS map implementation — 2026-12-11
+
+This section supersedes earlier statements that the requester map must not show individual donor pins or that a donor request-map endpoint does not exist.
+
+### Implemented in the current source branch
+
+- Backend `GET /v1/donors/{donor_id}/request-map` returns one map record per active eligible inbox request with a verified facility destination. It checks the authenticated donor identity, donor capability/setup, active inbox eligibility, declined/withdrawn state, facility verification, and coordinate validity.
+- The donor request-map response contains verified facility coordinates only. It does not return the requester's private GPS coordinates. Requests without verified facility coordinates remain available in the inbox but are not mapped.
+- The requester map no longer calls the public approximate donor-area feed. It reads request-scoped matched-donor location responses and creates a separate pin only when `shared=true`, request/donor IDs match, and coordinates validate.
+- Requester pins are not clustered or grouped. Each marker opens the shared donor-review component. The map remains mounted behind the review screen.
+- The donor map is a separate role-specific screen with one request pin per eligible request, a synchronized request selector/preview, a saved-location recenter control, refresh, and navigation to the matching highlighted Available Requests card.
+- Exact donor pins are held in ViewModel memory only. They are cleared when the active request changes, donor eligibility changes, a share is revoked, or the next authorization read fails.
+- Donor request-map state is scoped to the signed-in donor identity and stale responses are ignored after a decline.
+
+### Current limitations and verification boundary
+
+- Requester exact donor shares are revalidated periodically while the map is visible. Donor request pins refresh periodically and on manual refresh. This is polling-based; a Supabase Realtime revocation/update channel is not implemented or verified by this map slice.
+- The donor request map uses verified facility coordinates only. It intentionally does not batch-fetch exact requester GPS coordinates.
+- Backend integration tests cover eligible/unauthorized access and separate pins for multiple requests at the same facility.
+- Android debug/release build, Detekt/Spotless, unit tests, and UI APK compilation must be checked against the latest exact `main` SHA before calling this complete.
+- Physical-device GPS/map behavior, live Render deployment, live Supabase policies, and full instrumentation execution are not claimed verified by source changes alone.
