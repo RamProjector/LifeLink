@@ -80,7 +80,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - name: Configure Gradle dependency and build caches
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
@@ -151,7 +152,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: gradle
+      - name: Configure Gradle dependency and build caches
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
