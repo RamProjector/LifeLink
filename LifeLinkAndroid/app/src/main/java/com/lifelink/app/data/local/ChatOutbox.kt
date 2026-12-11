@@ -197,19 +197,18 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
 }
 
 fun ChatOutboxEntity.toChatAttachment(): ChatAttachment? {
-    val id = attachmentId
-    val path = attachmentStoragePath
-    val name = attachmentFileName
-    val mime = attachmentMimeType
-    val size = attachmentSizeBytes
-    val hash = attachmentSha256
-    return if (
-        id != null && path != null && name != null &&
-        mime != null && size != null && hash != null
-    ) {
-        ChatAttachment(id, conversationId, ownerId, path, name, mime, size, hash)
-    } else {
-        null
+    return attachmentId?.let { id ->
+        attachmentStoragePath?.let { path ->
+            attachmentFileName?.let { name ->
+                attachmentMimeType?.let { mime ->
+                    attachmentSizeBytes?.let { size ->
+                        attachmentSha256?.let { hash ->
+                            ChatAttachment(id, conversationId, ownerId, path, name, mime, size, hash)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

@@ -622,7 +622,7 @@ fun ConversationScreen(
                                         onClick = { onAction(PrivacyAction.DownloadAttachment(attachment)) },
                                         enabled = state.downloadingAttachmentId == null,
                                     ) {
-                                        if (state.actions.downloadingAttachmentId == attachment.attachmentId) {
+                                        if (state.downloadingAttachmentId == attachment.attachmentId) {
                                             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                                         } else {
                                             Text("Open")
