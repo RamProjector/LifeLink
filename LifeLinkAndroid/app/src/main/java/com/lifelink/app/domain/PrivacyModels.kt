@@ -42,6 +42,16 @@ data class MatchedDonorLocation(
     val reason: String? = null,
 )
 
+data class MatchedDonorMapPin(
+    val donorId: String,
+    val displayName: String,
+    val bloodType: String,
+    val distanceKm: Double,
+    val latitude: Double,
+    val longitude: Double,
+    val precisionMeters: Int,
+)
+
 data class Conversation(
     val conversationId: String,
     val requestId: String,
