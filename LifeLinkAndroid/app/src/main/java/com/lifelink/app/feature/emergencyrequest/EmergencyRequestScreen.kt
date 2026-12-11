@@ -832,32 +832,60 @@ private fun BottomBar(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (reviewStep) {
-                    TextButton(onClick = onSave, enabled = !submitting) {
-                        Text("Save as draft")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        OutlinedButton(
+                            onClick = onSave,
+                            modifier = Modifier.weight(1f).height(52.dp),
+                            enabled = !submitting,
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Text("Save draft")
+                        }
+                        Button(
+                            onClick = primaryAction,
+                            modifier = Modifier.weight(1.2f).height(52.dp),
+                            enabled = !submitting,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                            ),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            if (submitting) {
+                                CircularProgressIndicator(
+                                    Modifier.size(20.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            } else {
+                                Text("Submit request", fontWeight = FontWeight.SemiBold)
+                            }
+                        }
                     }
-                }
-                Button(
-                    onClick = primaryAction,
-                    modifier = Modifier.fillMaxWidth().height(54.dp),
-                    enabled = !submitting,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                    ),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    if (submitting) {
-                        CircularProgressIndicator(
-                            Modifier.size(22.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text("Submitting…")
-                    } else {
-                        Text(
-                            if (reviewStep) "Submit emergency request" else "Continue →",
-                            fontWeight = FontWeight.SemiBold,
-                        )
+                } else {
+                    Button(
+                        onClick = primaryAction,
+                        modifier = Modifier.fillMaxWidth().height(54.dp),
+                        enabled = !submitting,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                        ),
+                        shape = MaterialTheme.shapes.medium,
+                    ) {
+                        if (submitting) {
+                            CircularProgressIndicator(
+                                Modifier.size(22.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Submitting…")
+                        } else {
+                            Text("Continue", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }
