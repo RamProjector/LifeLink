@@ -68,6 +68,7 @@ class DonorViewModel(
     private val _state = MutableStateFlow(DonorUiState())
     private var requestLocationJob: Job? = null
     private var requestLocationGeneration = 0
+    private var requestMapGeneration = 0
     val state: StateFlow<DonorUiState> = _state.asStateFlow()
 
     init {
@@ -141,10 +142,12 @@ class DonorViewModel(
 
     private fun loadRequestMap() {
         if (_state.value.requestMapLoading) return
+        val generation = ++requestMapGeneration
         viewModelScope.launch {
             _state.value = _state.value.copy(requestMapLoading = true, requestMapError = null)
             repository.getRequestMapPins()
                 .onSuccess { pins ->
+                    if (generation != requestMapGeneration) return@onSuccess
                     // The server's request-map endpoint is the authorization source.
                     // Do not discard valid pins because the local inbox Flow is still
                     // catching up after login or a refresh.
@@ -157,6 +160,7 @@ class DonorViewModel(
                 }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
+                    if (generation != requestMapGeneration) return@onFailure
                     _state.value = _state.value.copy(
                         requestMapLoading = false,
                         requestMapError = userFacingError(error, "Request map could not be loaded. Try again."),
@@ -295,8 +299,10 @@ class DonorViewModel(
             }
             result
                 .onSuccess {
+                    requestMapGeneration++
                     _state.value = _state.value.copy(
                         saving = false,
+                        requestMapLoading = false,
                         requestMapPins = if (response == DonorResponse.DECLINED) {
                             _state.value.requestMapPins.filterNot { it.requestId == requestId }
                         } else {
@@ -305,6 +311,7 @@ class DonorViewModel(
                         message = "Response sent.",
                         messageLevel = LifeLinkFeedbackLevel.Success,
                     )
+                    loadRequestMap()
                 }
                 .onFailure { error ->
                     _state.value = _state.value.copy(
