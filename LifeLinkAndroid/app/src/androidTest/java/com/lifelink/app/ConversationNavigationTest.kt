@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -140,6 +141,20 @@ open class ConversationNavigationTest {
         composeRule.runOnIdle { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
         composeRule.onNodeWithContentDescription("Back to all settings").assertDoesNotExist()
         composeRule.onNodeWithTag("settings-ACCOUNT").assertIsDisplayed()
+
+        val sections = listOf(
+            "NOTIFICATIONS" to "Notifications",
+            "PRIVACY" to "Privacy, Safety & Legal",
+            "THEME" to "Appearance",
+            "HELP" to "Help & FAQ",
+        )
+        sections.forEach { (tag, heading) ->
+            composeRule.onNodeWithTag("settings-$tag").performClick()
+            composeRule.onNodeWithText(heading, substring = false).assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back to all settings").assertIsDisplayed()
+            composeRule.onNodeWithContentDescription("Back to all settings").performClick()
+            composeRule.onNodeWithTag("settings-$tag").assertIsDisplayed()
+        }
     }
 
     /** Checks donor message-button visibility and callback IDs across unanswered, declined, and accepted states. */
