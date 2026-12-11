@@ -49,7 +49,7 @@ import kotlinx.coroutines.delay
  * location share is authorized by the server. No approximate donor areas,
  * clustering, heatmaps, or public donor-directory data are used here.
  */
-@Suppress("LongMethod", "CyclomaticComplexMethod")
+@Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod")
 @Composable
 fun DonorMapScreen(
     state: PrivacyUiState,
