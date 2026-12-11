@@ -147,7 +147,7 @@ private fun MatchedDonorActions(onBack: () -> Unit, onRequestChat: (() -> Unit)?
         }
     }
     OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
-        Text("Back to donors")
+        Text("Back to map")
     }
 }
 
