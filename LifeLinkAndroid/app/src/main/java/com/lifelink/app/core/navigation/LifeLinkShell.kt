@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1918,34 +1919,33 @@ private fun HelpFaqContent() {
             style = MaterialTheme.typography.bodyMedium,
         )
         faqs.forEachIndexed { index, (question, answer) ->
-            Card(
-                Modifier.fillMaxWidth().clickable {
-                    expandedFaq = if (expandedFaq == index) -1 else index
-                },
-                colors = CardDefaults.cardColors(
-                    containerColor = if (expandedFaq == index) {
-                        MaterialTheme.colorScheme.secondaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-                ),
+            if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        role = Role.Button,
+                        onClick = { expandedFaq = if (expandedFaq == index) -1 else index },
+                    )
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 4.dp, vertical = 12.dp)
+                    .semantics { },
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            question,
-                            modifier = Modifier.weight(1f),
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            if (expandedFaq == index) "−" else "+",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
-                    if (expandedFaq == index) {
-                        Text(answer, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(question, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Text(
+                        if (expandedFaq == index) "−" else "+",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+                if (expandedFaq == index) {
+                    Text(
+                        answer,
+                        Modifier.padding(top = 8.dp, end = 28.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             }
         }
@@ -2131,15 +2131,20 @@ private fun PrivacySafetyContent(onRequestPasswordReset: ((String) -> Unit) -> U
 
 @Composable
 private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                Text(status, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-            }
+    ListItem(
+        headlineContent = { Text(title, fontWeight = FontWeight.Medium) },
+        overlineContent = {
+            Text(status, color = MaterialTheme.colorScheme.primary)
+        },
+        supportingContent = {
             Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+        },
+        colors = androidx.compose.material3.ListItemDefaults.colors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    )
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
