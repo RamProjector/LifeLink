@@ -849,12 +849,12 @@ private fun LazyListScope.conversationMessageItems(
                 saveActionEnabled = false,
                 onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
                 downloadingAttachmentId = state.downloadingAttachmentId,
+                onRetry = if (row.status == ChatOutboxStatus.FAILED) {
+                    { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
+                } else {
+                    null
+                },
             ),
-            onRetry = if (row.status == ChatOutboxStatus.FAILED) {
-                { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
-            } else {
-                null
-            },
         )
     }
 }
