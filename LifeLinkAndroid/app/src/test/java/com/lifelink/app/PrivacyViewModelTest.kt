@@ -6,6 +6,7 @@ import com.lifelink.app.domain.ContactShare
 import com.lifelink.app.domain.Conversation
 import com.lifelink.app.domain.DonorMap
 import com.lifelink.app.domain.DonorMapVisibility
+import com.lifelink.app.domain.DiscoveredDonor
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.PrivacyRepository
 import com.lifelink.app.feature.privacy.PrivacyAction
@@ -180,6 +181,67 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.visibility)
         assertFalse(viewModel.state.value.visibilityLoading)
         assertNull(viewModel.state.value.visibilityError)
+    }
+
+
+    @Test
+    fun requester_map_keeps_one_pin_per_donor_only_when_live_share_is_authorized() = runTest {
+        val donors = listOf(
+            DiscoveredDonor("donor-shared", "Shared Donor", "O+", 2.4, 8, 0.9),
+            DiscoveredDonor("donor-hidden", "Hidden Donor", "A+", 3.1, 11, 0.8),
+        )
+        repository.location = { requestId, donorId ->
+            if (donorId == "donor-shared") {
+                Result.success(
+                    MatchedDonorLocation(
+                        requestId = requestId,
+                        donorId = donorId,
+                        shared = true,
+                        latitude = 11.25,
+                        longitude = 125.01,
+                    ),
+                )
+            } else {
+                Result.success(
+                    MatchedDonorLocation(
+                        requestId = requestId,
+                        donorId = donorId,
+                        shared = false,
+                    ),
+                )
+            }
+        }
+
+        viewModel.onAction(PrivacyAction.LoadMatchedDonorPins("request-active", donors))
+
+        assertEquals(listOf("donor-shared"), viewModel.state.value.matchedDonorPins.map { it.donorId })
+        assertEquals(11.25, viewModel.state.value.matchedDonorPins.single().latitude, 0.0)
+        assertFalse(viewModel.state.value.matchedDonorPinsLoading)
+    }
+
+    @Test
+    fun clearing_requester_pins_prevents_a_stale_location_response_from_restoring_them() = runTest {
+        val pending = CompletableDeferred<Result<MatchedDonorLocation>>()
+        repository.location = { _, _ -> pending.await() }
+        val donors = listOf(DiscoveredDonor("donor-1", "Donor One", "B+", 1.2, 5, 0.9))
+
+        viewModel.onAction(PrivacyAction.LoadMatchedDonorPins("request-old", donors))
+        viewModel.onAction(PrivacyAction.ClearMatchedDonorPins)
+        pending.complete(
+            Result.success(
+                MatchedDonorLocation(
+                    requestId = "request-old",
+                    donorId = "donor-1",
+                    shared = true,
+                    latitude = 11.25,
+                    longitude = 125.01,
+                ),
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.matchedDonorPins.isEmpty())
+        assertFalse(viewModel.state.value.matchedDonorPinsLoading)
     }
 
     /** Prevents an older, slower map refresh from overwriting the latest successful result. */
