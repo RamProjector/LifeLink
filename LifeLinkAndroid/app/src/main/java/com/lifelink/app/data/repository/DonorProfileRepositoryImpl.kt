@@ -78,7 +78,7 @@ private fun DonorProfileMe.toRequest() = DonorProfileMeRequest(
     bloodType = bloodType?.label?.replace('\u2212', '-') ?: "UNKNOWN",
     latitude = latitude ?: 0.0,
     longitude = longitude ?: 0.0,
-    locationSource = locationSource ?: "unknown",
+    locationSource = locationSource,
     area = area,
     serviceRadiusKm = serviceRadiusKm.toDouble(),
     availabilityStatus = availability.name.lowercase(),
@@ -96,7 +96,7 @@ private fun DonorProfileMeResponse.toDomain() = DonorProfileMe(
     bloodType = BloodType.values().firstOrNull { it.label.replace('\u2212', '-') == bloodType },
     latitude = latitude,
     longitude = longitude,
-    locationSource = locationSource,
+    locationSource = locationSource ?: "unknown",
     area = area,
     serviceRadiusKm = serviceRadiusKm.toInt(),
     availability = runCatching { DonorAvailability.valueOf(availabilityStatus.uppercase()) }
