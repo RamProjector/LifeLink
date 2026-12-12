@@ -242,11 +242,11 @@ internal object ChatAttachmentImageSupport {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
-// This coordinator owns the durable upload, registration, and outbox transition sequence.
-@Suppress("TooManyFunctions")
 internal class ChatAttachmentAlreadySentException :
     IOException("This image is already attached to a sent message and was kept.")
 
+// This coordinator owns the durable upload, registration, and outbox transition sequence.
+@Suppress("TooManyFunctions")
 internal class ChatAttachmentUploadCoordinator(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
@@ -299,8 +299,12 @@ internal class ChatAttachmentUploadCoordinator(
                         throw cancelled
                     } catch (_: ChatAttachmentAlreadySentException) {
                         // The server confirms this image is already attached to a sent message.
-                    } catch (failure: Exception) {
+                    } catch (failure: IOException) {
                         if (firstFailure == null) firstFailure = failure
+                    } catch (failure: IllegalArgumentException) {
+                        if (firstFailure == null) {
+                            firstFailure = IOException("A pending attachment failed its ownership check.", failure)
+                        }
                     }
                 }
                 firstFailure?.let {
@@ -913,6 +917,13 @@ internal class ChatAttachmentRepositoryImpl(
         }
 
     private suspend fun deleteUnsentNow(attachment: ChatAttachment) {
+        validateUnsentAttachmentOwnership(attachment)
+        val token = requireToken()
+        deleteUnsentAttachmentMetadata(attachment)
+        deleteUnsentAttachmentObject(attachment, token)
+    }
+
+    private fun validateUnsentAttachmentOwnership(attachment: ChatAttachment) {
         val extension = ChatAttachmentImageSupport.extensionFor(attachment.mimeType)
             ?: throw IOException("This image type cannot be removed from chat storage.")
         require(
@@ -922,17 +933,22 @@ internal class ChatAttachmentRepositoryImpl(
         ) {
             "This image does not belong to this account or conversation."
         }
-        val token = requireToken()
-        val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
-        val metadataCode = metadata.code()
-        metadata.errorBody()?.close()
-        if (!metadata.isSuccessful && metadataCode == HTTP_CONFLICT) {
+    }
+
+    private suspend fun deleteUnsentAttachmentMetadata(attachment: ChatAttachment) {
+        val response = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
+        val statusCode = response.code()
+        response.errorBody()?.close()
+        if (!response.isSuccessful && statusCode == HTTP_CONFLICT) {
             throw ChatAttachmentAlreadySentException()
         }
-        if (!metadata.isSuccessful && metadataCode != HTTP_NOT_FOUND) {
-            throw IOException("The unsent image could not be removed from the conversation (HTTP $metadataCode).")
+        if (!response.isSuccessful && statusCode != HTTP_NOT_FOUND) {
+            throw IOException("The unsent image could not be removed from the conversation (HTTP $statusCode).")
         }
-        val stored = storageApi.attachmentFunction(
+    }
+
+    private suspend fun deleteUnsentAttachmentObject(attachment: ChatAttachment, token: String) {
+        val response = storageApi.attachmentFunction(
             "Bearer $token",
             publishableKey,
             ChatStorageFunctionRequest(
@@ -941,10 +957,10 @@ internal class ChatAttachmentRepositoryImpl(
                 storagePath = attachment.storagePath,
             ),
         )
-        val storageCode = stored.code()
-        stored.errorBody()?.close()
-        if (!stored.isSuccessful && storageCode != HTTP_NOT_FOUND) {
-            throw IOException("The unsent image could not be removed from private storage (HTTP $storageCode).")
+        val statusCode = response.code()
+        response.errorBody()?.close()
+        if (!response.isSuccessful && statusCode != HTTP_NOT_FOUND) {
+            throw IOException("The unsent image could not be removed from private storage (HTTP $statusCode).")
         }
     }
 
