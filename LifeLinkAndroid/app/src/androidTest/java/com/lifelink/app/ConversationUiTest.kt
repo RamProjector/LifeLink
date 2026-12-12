@@ -307,6 +307,41 @@ class ConversationUiTest {
 
 
     @Test
+    fun expandedInboxSelectionSurvivesActivityRecreation() {
+        val conversations = listOf(
+            Conversation(
+                conversationId = "chat-expanded",
+                requestId = "request-expanded-1234",
+                donorId = "donor-expanded",
+                requesterId = "requester-1",
+                participantName = "Alex Donor",
+                createdAt = "2026-12-10T09:00:00Z",
+            ),
+        )
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                MessagingScreen(
+                    state = PrivacyUiState(conversations = conversations),
+                    onAction = {},
+                    onOpenConversation = { _, _ -> },
+                    currentUserId = "requester-1",
+                    useListDetailLayout = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("conversation-row-chat-expanded").performClick()
+        composeRule.onNodeWithText("Chat with Alex Donor").assertExists()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("conversation-list-pane").assertExists()
+        composeRule.onNodeWithTag("conversation-detail-pane").assertExists()
+        composeRule.onNodeWithText("Chat with Alex Donor").assertExists()
+    }
+
+    @Test
     fun messageInboxSearchFiltersChatsAndOpensTheSelectedConversation() {
         val openedConversation = mutableStateOf<Pair<String, String>?>(null)
         val conversations = listOf(
