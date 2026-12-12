@@ -83,6 +83,40 @@ class ConversationUiTest {
     }
 
     @Test
+    fun readerScrollPositionSurvivesActivityRecreation() {
+        val messages = (1..16).map { index ->
+            ChatMessage(
+                messageId = "message-$index",
+                conversationId = "conversation-1",
+                senderId = "donor-1",
+                body = "Older message $index",
+                createdAt = "2026-12-09T10:00:00Z",
+            )
+        }
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1", messages = messages),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("conversation-message-list").performScrollToIndex(0)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Older message 1").assertExists()
+
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Older message 1").assertExists()
+    }
+    @Test
     fun messageComposerDisablesSendForBlankDraft() {
         composeRule.activity.runOnUiThread {
             composeRule.activity.setContent {
