@@ -634,6 +634,49 @@ class PrivacyViewModelTest {
         assertEquals(listOf("chat-old", "chat-new"), repository.shareReads)
     }
 
+    /** A refresh that began before a send must be followed by a fresh read, not erase the sent message. */
+    @Test
+    fun stale_history_refresh_is_followed_by_reconciliation_after_send_acknowledgement() = runTest {
+        viewModel.openConversation("request-old", "donor-old")
+        advanceUntilIdle()
+
+        val staleHistory = CompletableDeferred<Result<List<ChatMessage>>>()
+        var historyReads = 0
+        repository.messageRead = {
+            historyReads++
+            if (historyReads == 1) staleHistory.await() else Result.success(repository.loadedMessages)
+        }
+        viewModel.onAction(PrivacyAction.RefreshConversation)
+        runCurrent()
+        assertEquals(1, historyReads)
+
+        val sendGate = CompletableDeferred<Result<ChatMessage>>()
+        repository.sendGate = sendGate
+        viewModel.onAction(PrivacyAction.SendMessage("New after reconnect"))
+        runCurrent()
+        val sent = ChatMessage(
+            messageId = "message-new",
+            conversationId = "chat-old",
+            senderId = "requester",
+            body = "New after reconnect",
+            createdAt = "2026-10-01T12:01:00Z",
+        )
+        repository.loadedMessages = listOf(chatMessage("chat-old"), sent)
+        sendGate.complete(Result.success(sent))
+        runCurrent()
+
+        // The first response represents a server snapshot from before the send.
+        staleHistory.complete(Result.success(listOf(chatMessage("chat-old"))))
+        runCurrent()
+
+        assertTrue(historyReads >= 2)
+        assertEquals(
+            listOf("message-chat-old", "message-new"),
+            viewModel.state.value.messages.map { it.messageId },
+        )
+        assertEquals("message-new", viewModel.state.value.lastSentMessage?.messageId)
+    }
+
     /** Ensures a failed send stops the progress state and exposes a retry-safe error. */
     @Test
     fun failed_send_stops_progress_and_reports_the_failure() = runTest {
