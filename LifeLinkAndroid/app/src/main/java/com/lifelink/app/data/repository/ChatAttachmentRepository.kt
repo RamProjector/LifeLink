@@ -181,14 +181,34 @@ class ChatAttachmentRepositoryImpl(
         val inserted = try {
             runCatchingCancellable { journalDao.insert(entry) }
         } catch (cancelled: CancellationException) {
-            stagedFile.delete()
+            cleanupStagedFileAfterJournalFailure(entry, stagedFile)
             throw cancelled
         }
         if (inserted.isFailure) {
-            stagedFile.delete()
+            cleanupStagedFileAfterJournalFailure(entry, stagedFile)
             inserted.getOrThrow()
         }
         return entry
+    }
+
+    private suspend fun cleanupStagedFileAfterJournalFailure(
+        entry: ChatAttachmentUploadEntity,
+        stagedFile: File,
+    ) {
+        withContext(NonCancellable) {
+            var lookupSucceeded = false
+            val existing = try {
+                journalDao.find(ownerId, entry.attachmentId).also { lookupSucceeded = true }
+            } catch (_: Exception) {
+                null
+            }
+            val stagedFileStillReferenced = !lookupSucceeded || existing?.stagedFilePath == entry.stagedFilePath
+            if (stagedFileStillReferenced) {
+                runCatching { enqueueChatAttachmentRecovery(context, ownerId) }
+            } else {
+                stagedFile.delete()
+            }
+        }
     }
 
     private suspend fun processForegroundUpload(entry: ChatAttachmentUploadEntity): ChatAttachment {
