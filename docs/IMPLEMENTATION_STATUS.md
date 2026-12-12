@@ -2,7 +2,7 @@
 
 **Status date:** 12 December 2026
 **Repository:** `RamProjector/LifeLink`  
-**Source of live-state confirmation:** repository verification plus user confirmation in the project chat.
+**Source of live-state confirmation:** exact-head GitHub Actions results and read-only Supabase/Render/Edge Function checks recorded in the dated sections below.
 
 ## Verified source, CI, and production state — 2026-12-12
 
@@ -27,12 +27,12 @@ This dated section supersedes older statements below where they conflict with th
 - The disposable PostgreSQL migration-rehearsal workflow passed on commit `e09a4d9` after the metadata-only attachment migration and the updated Storage-RLS-preservation assertions.
 - Render API deployment for commit `022b460` is live. Its deployment completed successfully and repeated `GET /health` checks returned HTTP 200. That commit contains the mobile FCM transient-retry worker and the backend signed-URL verification path; later attachment hardening commits changed Android and the Edge Function, not the Render API.
 - Migration 045 adds leased, bounded FCM retry scheduling with exponential backoff and jitter. Retries use the current registration token, skip inbox events already marked read, and stop after six total attempts or a permanent failure. FCM provider acceptance still does not prove that Android displayed the notification or played the chat channel sound; device-level delivery remains unverified.
-- On commit `9b18ba2`, the backend CI job passed, including Python compilation, explicit RLS-decision checks, and backend tests with PostgreSQL integration coverage; backend lint and Dockerfile validation passed. The APK workflow built and verified the debug, instrumentation-test, and fake-backend UI APK artifacts. CodeQL and secret scanning passed. The Android quality gate (lint, Detekt, Spotless, and unit tests) is still running; do not claim that gate passed until its final result is available.
+- At the time of this 2026-12-11 snapshot, the Android quality gate was still running. This historical status is superseded by the 2026-12-12 exact-head result above: all four workflows passed for commit `f05d16598cf12d871543a2f4d19fd3cc36811bed`.
 - No authenticated real-device attachment transfer or notification/ringtone test has been performed. Keep those as explicit validation items after the remaining Chat 6 implementation is complete.
 
 ## Confirmed deployment state
 
-The repository currently contains Supabase SQL migrations 001 through 036. The last documented live Supabase confirmation covers migrations 001–007, applied in order through 007 on 2026-09-29. Migrations 008–036 are **not confirmed applied to the live database** in the available deployment record. Do not infer that a migration is live merely because its SQL file or SQLAlchemy model exists in the repository.
+The repository contains migrations beyond 036. The 2026-12-12 live migration ledger is recorded above and confirms migrations 042, 043, 045, and 044 in addition to the previously confirmed migration set. Do not infer that every migration file between those recorded versions is live: only versions explicitly present in the live ledger are confirmed applied.
 
 The previously confirmed sequence is:
 
