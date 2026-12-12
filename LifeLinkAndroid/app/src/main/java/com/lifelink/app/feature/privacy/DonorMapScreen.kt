@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -86,7 +88,9 @@ fun DonorMapScreen(
     val longitude = if (validCenter) centerLongitude!! else pins.firstOrNull()?.longitude
     val mapStyleJson = LocalMapLibreStyleJson.current
 
-    Box(Modifier.fillMaxSize().testTag("requester-donor-map")) {
+    BoxWithConstraints(Modifier.fillMaxSize().testTag("requester-donor-map")) {
+        val compactHeight = maxHeight < 480.dp
+        val horizontalGutter = if (maxWidth < 360.dp) 12.dp else 16.dp
         if (latitude != null && longitude != null) {
             MapLibrePrivacySafeDonorMap(
                 latitude = latitude,
@@ -117,7 +121,8 @@ fun DonorMapScreen(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .widthIn(max = 1_120.dp)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .statusBarsPadding()
+                .padding(horizontal = horizontalGutter, vertical = if (compactHeight) 6.dp else 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -167,7 +172,7 @@ fun DonorMapScreen(
 
         if (state.matchedDonorPinsLoading) {
             Card(
-                Modifier.align(Alignment.BottomCenter).padding(16.dp),
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = if (compactHeight) 8.dp else 16.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Row(
@@ -181,7 +186,8 @@ fun DonorMapScreen(
             }
         } else if (pins.isEmpty()) {
             Card(
-                Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 420.dp)
+                Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = if (compactHeight) 8.dp else 16.dp).widthIn(max = 420.dp)
                     .testTag("no-authorized-donor-locations"),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
