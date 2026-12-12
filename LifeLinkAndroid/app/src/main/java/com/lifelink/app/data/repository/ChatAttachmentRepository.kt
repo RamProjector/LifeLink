@@ -372,7 +372,7 @@ internal class ChatAttachmentUploadCoordinator(
         if (!stagedFile.isFile) {
             throw IOException("The saved image is missing. Select it again to retry.")
         }
-        val bytes = stagedFile.inputStream().use(::readBounded)
+        val bytes = stagedFile.inputStream().use({ ChatAttachmentImageSupport.readBounded(it) })
         if (bytes.size.toLong() != entry.sizeBytes || ChatAttachmentImageSupport.sha256(bytes) != entry.sha256) {
             throw IOException("The saved image failed its integrity check.")
         }
@@ -523,7 +523,7 @@ internal class ChatAttachmentUploadCoordinator(
         val extension = ChatAttachmentImageSupport.extensionFor(mime)
             ?: return Result.failure(IOException("Choose a JPG, PNG, or WebP image."))
         val source = runCatching {
-            context.contentResolver.openInputStream(uri)?.use(::readBounded)
+            context.contentResolver.openInputStream(uri)?.use({ ChatAttachmentImageSupport.readBounded(it) })
         }.getOrElse { return Result.failure(it) }
             ?: return Result.failure(IOException("The selected image could not be opened."))
         if (source.isEmpty()) return Result.failure(IOException("The selected image is empty."))
@@ -739,7 +739,7 @@ internal class ChatAttachmentRepositoryImpl(
                     response.errorBody()?.close()
                     throw IOException("The private image could not be downloaded (HTTP ${response.code()}).")
                 }
-                val bytes = checkNotNull(response.body()).use { body -> body.byteStream().use(::readBounded) }
+                val bytes = checkNotNull(response.body()).use { body -> body.byteStream().use({ ChatAttachmentImageSupport.readBounded(it) }) }
                 if (bytes.size.toLong() != attachment.sizeBytes || ChatAttachmentImageSupport.sha256(bytes) != attachment.sha256) {
                     throw IOException("The downloaded image failed its integrity check.")
                 }
