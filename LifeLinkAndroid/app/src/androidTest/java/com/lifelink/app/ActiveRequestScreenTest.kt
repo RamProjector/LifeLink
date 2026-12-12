@@ -79,7 +79,7 @@ class ActiveRequestScreenTest {
 
         composeRule.waitForIdle()
         val configuration = composeRule.activity.resources.configuration
-        val expandedWindow = configuration.screenWidthDp >= 840 && configuration.screenHeightDp >= 540
+        val expandedWindow = configuration.screenWidthDp >= 840 && configuration.screenHeightDp >= 600
         if (expandedWindow) {
             composeRule.onNodeWithTag("active-request-expanded-primary").assertIsDisplayed()
             composeRule.onNodeWithTag("active-request-expanded-secondary").assertIsDisplayed()
