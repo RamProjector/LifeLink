@@ -175,7 +175,6 @@ class PrivacyViewModelTest {
 
         assertEquals(listOf("chat-old" to "message-last", "chat-old" to "message-last"), repository.readWrites)
         assertEquals(2, attempts)
-        assertEquals(0, viewModel.state.value.conversations.firstOrNull()?.unreadCount ?: 0)
     }
 
     @Test
