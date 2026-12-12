@@ -68,7 +68,7 @@ fun AccountProfileCompletionScreen(
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                        Text(
+                    Text(
                         "Complete your profile",
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.SemiBold,
@@ -125,7 +125,7 @@ fun AccountProfileCompletionScreen(
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("Sign out")
-                }
+                    }
                 }
             }
         }
