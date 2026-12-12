@@ -66,65 +66,65 @@ fun AccountProfileCompletionScreen(
                     modifier = Modifier
                         .widthIn(max = 520.dp)
                         .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    "Complete your profile",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    "Add your name before continuing. This is the name shown to other LifeLink users.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = displayName,
-                    onValueChange = { displayName = it.take(160) },
-                    enabled = !saving,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Full name") },
-                    placeholder = { Text("Your first and last name") },
-                    singleLine = true,
-                    isError = displayName.isNotBlank() && !valid,
-                    supportingText = if (displayName.isNotBlank() && !valid) {
-                        { Text("Enter at least 2 characters.") }
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Done,
-                    ),
-                )
-                if (!message.isNullOrBlank()) {
-                    Text(
-                        message,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                Button(
-                    onClick = { onSave(displayName.trim()) },
-                    enabled = valid && !saving,
-                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    if (saving) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.padding(end = 8.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onPrimary,
+                        Text(
+                        "Complete your profile",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Text(
+                        "Add your name before continuing. This is the name shown to other LifeLink users.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    OutlinedTextField(
+                        value = displayName,
+                        onValueChange = { displayName = it.take(160) },
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Full name") },
+                        placeholder = { Text("Your first and last name") },
+                        singleLine = true,
+                        isError = displayName.isNotBlank() && !valid,
+                        supportingText = if (displayName.isNotBlank() && !valid) {
+                            { Text("Enter at least 2 characters.") }
+                        } else {
+                            null
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done,
+                        ),
+                    )
+                    if (!message.isNullOrBlank()) {
+                        Text(
+                            message,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    Text("Save and continue")
-                }
-                TextButton(
-                    onClick = onSignOut,
-                    enabled = !saving,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text("Sign out")
+                    Button(
+                        onClick = { onSave(displayName.trim()) },
+                        enabled = valid && !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (saving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.padding(end = 8.dp),
+                                strokeWidth = 2.dp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
+                        Text("Save and continue")
+                    }
+                    TextButton(
+                        onClick = onSignOut,
+                        enabled = !saving,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Sign out")
                 }
                 }
             }

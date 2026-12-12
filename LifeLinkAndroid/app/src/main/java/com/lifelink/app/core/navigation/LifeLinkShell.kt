@@ -2264,13 +2264,11 @@ private fun ThemeModeSetting(
         ThemeMode.SYSTEM -> "Use device setting"
         ThemeMode.LIGHT -> "Light"
         ThemeMode.DARK -> "Dark"
-        ThemeMode.DYNAMIC -> "Wallpaper colors"
     }
     val description = when (mode) {
         ThemeMode.SYSTEM -> "Follow your Android appearance preference."
         ThemeMode.LIGHT -> "Always use a light appearance."
         ThemeMode.DARK -> "Always use a dark appearance."
-        ThemeMode.DYNAMIC -> "Use colors from your wallpaper on Android 12 and later."
     }
     ListItem(
         headlineContent = {

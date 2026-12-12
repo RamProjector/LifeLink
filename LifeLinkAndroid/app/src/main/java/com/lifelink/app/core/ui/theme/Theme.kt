@@ -112,7 +112,7 @@ private val LifeLinkShapes = Shapes(
     large = RoundedCornerShape(20.dp),
 )
 
-enum class ThemeMode { SYSTEM, LIGHT, DARK, DYNAMIC }
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 class ThemeStore(context: Context) {
     private val preferences = context.getSharedPreferences("lifelink_theme", Context.MODE_PRIVATE)
@@ -133,7 +133,7 @@ class ThemeStore(context: Context) {
 @Composable
 fun LifeLinkTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
     val darkTheme = when (themeMode) {
-        ThemeMode.SYSTEM, ThemeMode.DYNAMIC -> isSystemInDarkTheme()
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
