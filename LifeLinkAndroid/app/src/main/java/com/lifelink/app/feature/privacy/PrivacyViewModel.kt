@@ -645,11 +645,16 @@ class PrivacyViewModel(
                     if (pendingReadCursors[conversationId] == null) {
                         pendingReadCursors[conversationId] = targetMessageId
                     }
-                    _state.value = _state.value.copy(
-                        message = result.exceptionOrNull()?.let { error ->
-                            userFacingError(error, "Read status could not be synchronized.")
-                        } ?: "Read status could not be synchronized.",
-                    )
+                    // A request may finish after the user has switched conversations.
+                    // Keep its cursor queued for a later retry, but never surface its error
+                    // inside the conversation that is now active.
+                    if (_state.value.conversationId == conversationId) {
+                        _state.value = _state.value.copy(
+                            message = result.exceptionOrNull()?.let { error ->
+                                userFacingError(error, "Read status could not be synchronized.")
+                            } ?: "Read status could not be synchronized.",
+                        )
+                    }
                     break
                 }
                 val unreadCount = result.getOrNull() ?: 0
