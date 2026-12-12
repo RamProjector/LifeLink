@@ -97,6 +97,38 @@ class PrivacyViewModelTest {
     }
 
     @Test
+    fun inbox_response_started_before_read_ack_cannot_restore_stale_unread_count() = runTest {
+        val staleInbox = CompletableDeferred<Result<List<Conversation>>>()
+        var inboxCalls = 0
+        repository.conversationList = {
+            inboxCalls++
+            if (inboxCalls == 1) {
+                Result.success(listOf(conversation("chat-old", "request-1", "donor-1").copy(unreadCount = 4)))
+            } else {
+                staleInbox.await()
+            }
+        }
+        viewModel.onAction(PrivacyAction.LoadConversations)
+        runCurrent()
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        runCurrent()
+
+        viewModel.onAction(PrivacyAction.LoadConversations)
+        runCurrent()
+        repository.unreadCountAfterRead = 0
+        viewModel.onAction(PrivacyAction.MarkConversationRead("message-last"))
+        runCurrent()
+        assertEquals(0, viewModel.state.value.conversations.single().unreadCount)
+
+        staleInbox.complete(
+            Result.success(listOf(conversation("chat-old", "request-1", "donor-1").copy(unreadCount = 4))),
+        )
+        runCurrent()
+
+        assertEquals(0, viewModel.state.value.conversations.single().unreadCount)
+    }
+
+    @Test
     fun stale_read_failure_does_not_surface_in_the_new_conversation() = runTest {
         val readGate = CompletableDeferred<Result<Int>>()
         repository.markRead = { _, _ -> readGate.await() }
