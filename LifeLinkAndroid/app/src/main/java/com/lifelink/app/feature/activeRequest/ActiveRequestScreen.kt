@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.lifelink.app.feature.activeRequest
 
 import androidx.compose.foundation.layout.Arrangement
