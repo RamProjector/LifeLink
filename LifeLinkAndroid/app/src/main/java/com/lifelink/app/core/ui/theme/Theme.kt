@@ -1,7 +1,6 @@
 package com.lifelink.app.core.ui.theme
 
 import android.content.Context
-import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
@@ -11,14 +10,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -31,10 +27,10 @@ private val LifeLinkLightColors = lightColorScheme(
     onPrimary = Color.White,
     primaryContainer = Color(0xFFF8E8ED),
     onPrimaryContainer = Color(0xFF142033),
-    secondary = Color(0xFF006B5D),
+    secondary = Color(0xFF4655A5),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE5F5F1),
-    onSecondaryContainer = Color(0xFF0B554B),
+    secondaryContainer = Color(0xFFE8EAFB),
+    onSecondaryContainer = Color(0xFF202B68),
     background = Color(0xFFF6F4F2),
     onBackground = Color(0xFF142033),
     surface = Color(0xFFFFFFFF),
@@ -64,10 +60,10 @@ private val LifeLinkDarkColors = darkColorScheme(
     onPrimary = Color(0xFF65001A),
     primaryContainer = Color(0xFF8F1633),
     onPrimaryContainer = Color(0xFFFFD9DE),
-    secondary = Color(0xFF6DD8C3),
-    onSecondary = Color(0xFF00382F),
-    secondaryContainer = Color(0xFF075247),
-    onSecondaryContainer = Color(0xFF8DF5DF),
+    secondary = Color(0xFFB9C3FF),
+    onSecondary = Color(0xFF252E70),
+    secondaryContainer = Color(0xFF343F85),
+    onSecondaryContainer = Color(0xFFDDE1FF),
     background = Color(0xFF121212),
     onBackground = Color(0xFFE8EAED),
     surface = Color(0xFF1C1C1C),
@@ -132,7 +128,7 @@ class ThemeStore(context: Context) {
 
 /**
  * Applies the selected color mode, LifeLink typography and shapes, and matching system bar styles.
- * Dynamic colors use the system palette on Android 12 or later and fall back to LifeLink colors otherwise.
+ * LifeLink brand accents remain consistent in every mode instead of inheriting arbitrary wallpaper hues.
  */
 @Composable
 fun LifeLinkTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {
@@ -141,13 +137,7 @@ fun LifeLinkTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable 
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val colors = if (themeMode == ThemeMode.DYNAMIC && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        if (darkTheme) dynamicDarkColorScheme(LocalContext.current) else dynamicLightColorScheme(LocalContext.current)
-    } else if (darkTheme) {
-        LifeLinkDarkColors
-    } else {
-        LifeLinkLightColors
-    }
+    val colors = if (darkTheme) LifeLinkDarkColors else LifeLinkLightColors
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {

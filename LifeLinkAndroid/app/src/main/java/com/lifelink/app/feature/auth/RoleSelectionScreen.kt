@@ -1,8 +1,8 @@
 package com.lifelink.app.feature.auth
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -32,11 +31,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.lifelink.app.R
 import com.lifelink.app.core.auth.UserRole
 
 /**
@@ -50,23 +50,51 @@ import com.lifelink.app.core.auth.UserRole
 @Composable
 fun RoleSelectionScreen(onRoleSelected: (UserRole) -> Unit) {
     Surface(color = MaterialTheme.colorScheme.background) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            val wideLayout = maxWidth >= 840.dp && maxHeight >= 480.dp
+            val compactHeight = maxHeight < 480.dp
             Column(
-                modifier =
-                Modifier
-                    .widthIn(max = 560.dp)
+                modifier = Modifier
+                    .widthIn(max = if (wideLayout) 1120.dp else 560.dp)
                     .fillMaxSize()
                     .statusBarsPadding()
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                    .padding(
+                        horizontal = if (maxWidth < 360.dp) 16.dp else 24.dp,
+                        vertical = if (compactHeight) 12.dp else 24.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp),
             ) {
-                RoleSelectionHeader()
-                UserRole.entries.forEach { role ->
-                    RoleCard(role = role, onSelect = { onRoleSelected(role) })
+                if (wideLayout) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(28.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(0.9f),
+                            verticalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            RoleSelectionHeader()
+                            SafetyNote()
+                        }
+                        Column(
+                            modifier = Modifier.weight(1.1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            UserRole.entries.forEach { role ->
+                                RoleCard(role = role, onSelect = { onRoleSelected(role) })
+                            }
+                        }
+                    }
+                } else {
+                    RoleSelectionHeader()
+                    UserRole.entries.forEach { role ->
+                        RoleCard(role = role, onSelect = { onRoleSelected(role) })
+                    }
+                    SafetyNote()
                 }
-                SafetyNote()
             }
         }
     }
@@ -107,29 +135,11 @@ private fun SafetyNote() {
 @Composable
 private fun RoleSelectionHeader() {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(
-            modifier =
-            Modifier
-                .size(32.dp)
-                .background(
-                    brush =
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primary,
-                            MaterialTheme.colorScheme.tertiary,
-                        ),
-                    ),
-                    shape = CircleShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Default.Favorite,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimary,
-                modifier = Modifier.size(18.dp),
-            )
-        }
+        Image(
+            painter = painterResource(R.drawable.lifelink_icon),
+            contentDescription = null,
+            modifier = Modifier.size(36.dp),
+        )
         Text(
             "LifeLink",
             style = MaterialTheme.typography.titleMedium,
