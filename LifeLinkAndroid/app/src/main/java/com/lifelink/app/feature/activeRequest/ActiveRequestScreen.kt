@@ -268,7 +268,6 @@ private fun activeRequestUsesTwoColumns(width: Dp, height: Dp): Boolean =
 private fun activeRequestVerticalPadding(height: Dp): Dp =
     if (activeRequestIsCompactHeight(height)) 12.dp else 20.dp
 
-@Composable
 private data class ActiveRequestCompactContent(
     val state: EmergencyRequestUiState,
     val active: ActiveRequestSnapshot,
