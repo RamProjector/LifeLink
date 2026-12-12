@@ -99,9 +99,11 @@ private fun NotificationPermissionDialog(
         text = {
             Text(
                 if (permissionDenied) {
-                    "You can enable notifications in Android settings. Chat and request updates will still be available inside the app."
+                    "You can enable notifications in Android settings. " +
+                        "Chat and request updates will still be available inside the app."
                 } else {
-                    "Allow notifications to hear about new chat messages and important request updates. You can change this anytime in Android settings."
+                    "Allow notifications to hear about new chat messages and important request updates. " +
+                        "You can change this anytime in Android settings."
                 },
             )
         },
