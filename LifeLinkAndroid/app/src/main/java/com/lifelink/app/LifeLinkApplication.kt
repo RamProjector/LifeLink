@@ -30,6 +30,7 @@ import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.enqueueChatAttachmentRecovery
 import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
+import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.remote.SupabaseStorageApiFactory
 import com.lifelink.app.data.repository.ChatAttachmentNetworkDependencies
@@ -277,76 +278,21 @@ class LifeLinkApplication : Application() {
 
     fun accountContainer(ownerId: String): LifeLinkAccountContainer {
         require(ownerId.isNotBlank())
-        val accountSessionIdentity = authRepository.session.value
-            ?.takeIf { it.userId == ownerId }
-            ?.sessionIdentity
-            ?: throw IOException("The signed-in account has changed.")
+        val sessionIdentity = accountSessionIdentity(ownerId)
         val database = LifeLinkDatabase.getInstance(this)
-        val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
         val workManager = WorkManager.getInstance(this)
+        val api = createAccountApi(ownerId, sessionIdentity)
         val chatOutbox = ChatOutboxRepository(ownerId, database.chatOutboxDao(), workManager)
-        // A retained ViewModel or worker must never borrow another account's token.
-        val api = RetrofitProvider.create(
-            tokenProvider = {
-                authRepository.session.value
-                    ?.takeIf { matchesAccountSession(ownerId, accountSessionIdentity, it) }
-                    ?.accessToken
-                    ?: throw IOException("The signed-in account has changed.")
-            },
-            onUnauthorized = {
-                if (matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)) {
-                    authRepository.refreshAccessToken()
-                        ?.takeIf {
-                            matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)
-                        }
-                } else {
-                    null
-                }
-            },
-        )
-        val chatAttachments = ChatAttachmentRepositoryImpl(
-            network = ChatAttachmentNetworkDependencies(
-                context = this,
-                api = api,
-                storageApi = storageApi,
-                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
-                accessTokenProvider = {
-                    authRepository.session.value
-                        ?.takeIf { matchesAccountSession(ownerId, accountSessionIdentity, it) }
-                        ?.accessToken
-                },
-            ),
-            upload = ChatAttachmentUploadDependencies(
-                ownerId = ownerId,
-                journalDao = database.chatAttachmentUploadJournalDao(),
-                chatOutbox = chatOutbox,
-                runAccountWrite = { block ->
-                    var executed = false
-                    accountData.runForOwner(ownerId) {
-                        if (matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)) {
-                            block()
-                            executed = true
-                        }
-                    }
-                    executed
-                },
-            ),
+        val chatAttachments = createChatAttachmentRepository(
+            ownerId,
+            sessionIdentity,
+            database,
+            api,
+            chatOutbox,
         )
         return LifeLinkAccountContainer(
             api = api,
-            emergencyRequestRepository = EmergencyRequestRepositoryImpl(
-                draftDao = database.emergencyRequestDraftDao(),
-                pendingSubmissionDao = database.pendingSubmissionDao(),
-                activeRequestDao = database.activeRequestDao(),
-                api = api,
-                workManager = WorkManager.getInstance(this),
-                requesterIdProvider = { ownerId },
-                networkAvailable = {
-                    val connectivity = getSystemService(ConnectivityManager::class.java)
-                    connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
-                        ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
-                },
-            ),
+            emergencyRequestRepository = createEmergencyRequestRepository(ownerId, database, api, workManager),
             donorRepository = DonorRepositoryImpl(database.donorDao(), api, { ownerId }),
             donorProfileRepository = DonorProfileRepositoryImpl(api),
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
@@ -355,4 +301,94 @@ class LifeLinkApplication : Application() {
             chatAttachmentRepository = chatAttachments,
         )
     }
+
+    private fun accountSessionIdentity(ownerId: String): String =
+        authRepository.session.value
+            ?.takeIf { it.userId == ownerId }
+            ?.sessionIdentity
+            ?: throw IOException("The signed-in account has changed.")
+
+    private fun createAccountApi(ownerId: String, sessionIdentity: String): LifeLinkApi =
+        RetrofitProvider.create(
+            tokenProvider = {
+                authRepository.session.value
+                    ?.takeIf { matchesAccountSession(ownerId, sessionIdentity, it) }
+                    ?.accessToken
+                    ?: throw IOException("The signed-in account has changed.")
+            },
+            onUnauthorized = {
+                if (matchesAccountSession(ownerId, sessionIdentity, authRepository.session.value)) {
+                    authRepository.refreshAccessToken()
+                        ?.takeIf {
+                            matchesAccountSession(ownerId, sessionIdentity, authRepository.session.value)
+                        }
+                } else {
+                    null
+                }
+            },
+        )
+
+    private fun createChatAttachmentRepository(
+        ownerId: String,
+        sessionIdentity: String,
+        database: LifeLinkDatabase,
+        api: LifeLinkApi,
+        chatOutbox: ChatOutboxRepository,
+    ): ChatAttachmentRepositoryImpl {
+        val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
+        return ChatAttachmentRepositoryImpl(
+            network = ChatAttachmentNetworkDependencies(
+                context = this,
+                api = api,
+                storageApi = storageApi,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                accessTokenProvider = {
+                    authRepository.session.value
+                        ?.takeIf { matchesAccountSession(ownerId, sessionIdentity, it) }
+                        ?.accessToken
+                },
+            ),
+            upload = ChatAttachmentUploadDependencies(
+                ownerId = ownerId,
+                journalDao = database.chatAttachmentUploadJournalDao(),
+                chatOutbox = chatOutbox,
+                runAccountWrite = { block -> executeAccountWrite(ownerId, sessionIdentity, block) },
+            ),
+        )
+    }
+
+    private suspend fun executeAccountWrite(
+        ownerId: String,
+        sessionIdentity: String,
+        block: suspend () -> Unit,
+    ): Boolean {
+        var executed = false
+        accountData.runForOwner(ownerId) {
+            if (matchesAccountSession(ownerId, sessionIdentity, authRepository.session.value)) {
+                block()
+                executed = true
+            }
+        }
+        return executed
+    }
+
+    private fun createEmergencyRequestRepository(
+        ownerId: String,
+        database: LifeLinkDatabase,
+        api: LifeLinkApi,
+        workManager: WorkManager,
+    ): EmergencyRequestRepositoryImpl = EmergencyRequestRepositoryImpl(
+        draftDao = database.emergencyRequestDraftDao(),
+        pendingSubmissionDao = database.pendingSubmissionDao(),
+        activeRequestDao = database.activeRequestDao(),
+        api = api,
+        workManager = workManager,
+        requesterIdProvider = { ownerId },
+        networkAvailable = {
+            val connectivity = getSystemService(ConnectivityManager::class.java)
+            connectivity.activeNetwork?.let(connectivity::getNetworkCapabilities)
+                ?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        },
+    )
+
 }
