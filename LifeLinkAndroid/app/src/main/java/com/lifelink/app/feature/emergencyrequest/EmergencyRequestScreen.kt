@@ -629,25 +629,32 @@ private fun LocationStep(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         ) {
-            LocationMapPicker(
-                draft = draft,
-                onLocationSelected = { latitude, longitude ->
-                    if (hasLocationPermission) {
-                        onAction(
-                            EmergencyRequestAction.SetGpsLocation(
-                                latitude,
-                                longitude,
-                                500,
-                                source = RequestLocationSource.MANUAL_PIN,
-                            ),
-                        )
-                    } else {
-                        locationRationaleVisible = true
-                    }
-                },
-                recenterRequest = locationCaptureRequest,
-                modifier = Modifier.height(220.dp).padding(4.dp),
-            )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val mapHeight = when {
+                    maxWidth < 360.dp -> 180.dp
+                    maxWidth < 600.dp -> 210.dp
+                    else -> 240.dp
+                }
+                LocationMapPicker(
+                    draft = draft,
+                    onLocationSelected = { latitude, longitude ->
+                        if (hasLocationPermission) {
+                            onAction(
+                                EmergencyRequestAction.SetGpsLocation(
+                                    latitude,
+                                    longitude,
+                                    500,
+                                    source = RequestLocationSource.MANUAL_PIN,
+                                ),
+                            )
+                        } else {
+                            locationRationaleVisible = true
+                        }
+                    },
+                    recenterRequest = locationCaptureRequest,
+                    modifier = Modifier.fillMaxWidth().height(mapHeight).padding(4.dp),
+                )
+            }
         }
         if (draft.requesterLatitude != null && draft.requesterLongitude != null) {
             Text(
@@ -712,27 +719,27 @@ private fun LocationStep(
                     "Pan and zoom the map, then tap or long-press to move the private marker.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                LocationMapPicker(
-                    draft = draft,
-                    onLocationSelected = {
-                            latitude,
-                            longitude,
-                        ->
-                        if (hasLocationPermission) {
-                            onAction(
-                                EmergencyRequestAction.SetGpsLocation(
-                                    latitude,
-                                    longitude,
-                                    500,
-                                    source = RequestLocationSource.MANUAL_PIN,
-                                ),
-                            )
-                        } else {
-                            locationRationaleVisible = true
-                        }
-                    },
-                    modifier = Modifier.height(520.dp),
-                )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val mapHeight = (maxHeight * 0.55f).coerceIn(180.dp, 480.dp)
+                    LocationMapPicker(
+                        draft = draft,
+                        onLocationSelected = { latitude, longitude ->
+                            if (hasLocationPermission) {
+                                onAction(
+                                    EmergencyRequestAction.SetGpsLocation(
+                                        latitude,
+                                        longitude,
+                                        500,
+                                        source = RequestLocationSource.MANUAL_PIN,
+                                    ),
+                                )
+                            } else {
+                                locationRationaleVisible = true
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(mapHeight),
+                    )
+                }
                 OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { fullMapVisible = false }) { Text("Done") }
             }
         }
