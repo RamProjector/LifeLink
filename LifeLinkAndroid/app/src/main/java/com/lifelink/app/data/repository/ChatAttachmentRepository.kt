@@ -291,8 +291,14 @@ class ChatAttachmentRepositoryImpl(
     override suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                require(attachment.storagePath.startsWith("${attachment.conversationId}/${ownerId}/")) {
-                    "This image does not belong to this account."
+                val extension = extensionFor(attachment.mimeType)
+                    ?: throw IOException("This image type cannot be removed from chat storage.")
+                require(
+                    attachment.uploaderId == ownerId &&
+                        attachment.storagePath ==
+                        "${attachment.conversationId}/${ownerId}/${attachment.attachmentId}.$extension"
+                ) {
+                    "This image does not belong to this account or conversation."
                 }
                 val token = requireToken()
                 val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
