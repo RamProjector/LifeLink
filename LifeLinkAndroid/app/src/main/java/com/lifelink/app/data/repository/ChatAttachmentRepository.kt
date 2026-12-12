@@ -239,7 +239,6 @@ class ChatAttachmentRepositoryImpl(
                     attachmentId = entry.attachmentId,
                     storagePath = entry.storagePath,
                     prepared = prepared,
-                    token = token,
                 ).getOrThrow()
                 check(
                     journalDao.updateState(
@@ -382,7 +381,6 @@ class ChatAttachmentRepositoryImpl(
         attachmentId: String,
         storagePath: String,
         prepared: PreparedChatImage,
-        token: String,
     ): Result<ChatAttachment> {
         val response = try {
             api.registerAttachment(
