@@ -488,6 +488,8 @@ private class ChatAttachmentUploadTransport(
     }
 
 
+    fun hasAccessToken(): Boolean = !accessTokenProvider().isNullOrBlank()
+
     fun requireToken(): String =
         accessTokenProvider()?.takeIf { it.isNotBlank() }
             ?: throw IOException("Sign in again before using chat attachments.")
@@ -679,7 +681,7 @@ internal class ChatAttachmentUploadCoordinator(
             if (journalDao.find(ownerId, entry.attachmentId) == null) {
                 val queued = chatOutbox.findAttachmentOnce(entry.attachmentId)
                 if (queued != null) return queued
-                if (accessTokenProvider() != null) return entry.toChatAttachment()
+                if (uploadTransport.hasAccessToken()) return entry.toChatAttachment()
                 throw IOException(
                     "The upload was cleared before delivery could be confirmed. Check the conversation before retrying.",
                 )
