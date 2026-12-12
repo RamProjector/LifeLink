@@ -31,7 +31,9 @@ import com.lifelink.app.data.remote.DonorPresenceRequest
 import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.remote.SupabaseStorageApiFactory
+import com.lifelink.app.data.repository.ChatAttachmentNetworkDependencies
 import com.lifelink.app.data.repository.ChatAttachmentRepositoryImpl
+import com.lifelink.app.data.repository.ChatAttachmentUploadDependencies
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
 import com.lifelink.app.data.repository.EmergencyRequestRepositoryImpl
@@ -294,16 +296,20 @@ class LifeLinkApplication : Application() {
             },
         )
         val chatAttachments = ChatAttachmentRepositoryImpl(
-            context = this,
-            api = api,
-            storageApi = storageApi,
-            ownerId = ownerId,
-            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
-            accessTokenProvider = {
-                authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
-            },
-            journalDao = database.chatAttachmentUploadJournalDao(),
-            chatOutbox = chatOutbox,
+            network = ChatAttachmentNetworkDependencies(
+                context = this,
+                api = api,
+                storageApi = storageApi,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                accessTokenProvider = {
+                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+                },
+            ),
+            upload = ChatAttachmentUploadDependencies(
+                ownerId = ownerId,
+                journalDao = database.chatAttachmentUploadJournalDao(),
+                chatOutbox = chatOutbox,
+            ),
         )
         return LifeLinkAccountContainer(
             api = api,
