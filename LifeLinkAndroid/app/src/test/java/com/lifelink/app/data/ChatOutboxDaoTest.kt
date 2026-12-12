@@ -7,6 +7,7 @@ import com.lifelink.app.data.local.ChatOutboxEntity
 import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.data.local.toChatAttachment
 import com.lifelink.app.domain.ChatAttachment
+import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.isPermanentChatSendFailure
 import com.lifelink.app.data.local.matchesQueuedChatAcknowledgement
@@ -133,7 +134,7 @@ class ChatOutboxDaoTest {
     @Test
     fun server_acknowledgement_must_match_owner_conversation_body_and_attachment() {
         val queued = message(owner = "alice", id = "local-1")
-        val valid = com.lifelink.app.domain.ChatMessage(
+        val valid = ChatMessage(
             messageId = "server-1",
             conversationId = queued.conversationId,
             senderId = "alice",
@@ -146,7 +147,7 @@ class ChatOutboxDaoTest {
         assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(body = "Different message")))
         assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(conversationId = "other-conversation")))
         assertFalse(matchesQueuedChatAcknowledgement(queued, "bob", valid))
-        assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(attachment = com.lifelink.app.domain.ChatAttachment(
+        val unexpectedAttachment = ChatAttachment(
             attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             conversationId = queued.conversationId,
             uploaderId = "alice",
@@ -155,9 +156,16 @@ class ChatOutboxDaoTest {
             mimeType = "image/jpeg",
             sizeBytes = 128,
             sha256 = "a".repeat(64),
-        )))
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                queued,
+                "alice",
+                valid.copy(attachment = unexpectedAttachment),
+            ),
+        )
 
-        val attachment = com.lifelink.app.domain.ChatAttachment(
+        val attachment = ChatAttachment(
             attachmentId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             conversationId = queued.conversationId,
             uploaderId = "alice",
@@ -168,11 +176,13 @@ class ChatOutboxDaoTest {
             sha256 = "b".repeat(64),
         )
         val attachmentQueued = queued.copy(attachmentId = attachment.attachmentId)
-        assertTrue(matchesQueuedChatAcknowledgement(
-            attachmentQueued,
-            "alice",
-            valid.copy(attachment = attachment),
-        ))
+        assertTrue(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued,
+                "alice",
+                valid.copy(attachment = attachment),
+            ),
+        )
     }
 
     @Test
