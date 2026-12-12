@@ -154,6 +154,44 @@ class DonorRequestReviewUiTest {
         }
     }
     @Test
+    fun donorRequestReviewKeepsItsActionsInTheAdaptiveContentPane() {
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                com.lifelink.app.feature.donor.DonorRequestReviewScreen(
+                    request = request,
+                    onBack = {},
+                    onOpenMap = {},
+                    onShowSharedLocation = {},
+                    onAccept = {},
+                    onDecline = {},
+                    onMessageRequester = {},
+                    saving = false,
+                    locationLoading = false,
+                    canOpenMap = true,
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("donor-request-review").assertIsDisplayed()
+        composeRule.onNodeWithTag("donor-request-review-location").assertIsDisplayed()
+        val widthDp = composeRule.activity.resources.configuration.screenWidthDp
+        val heightDp = composeRule.activity.resources.configuration.screenHeightDp
+        if (widthDp >= 840 && heightDp >= 540) {
+            composeRule.onNodeWithTag("donor-request-review-details-pane").assertIsDisplayed()
+            composeRule.onNodeWithTag("donor-request-review-actions-pane").assertIsDisplayed()
+        } else {
+            assertTrue(
+                composeRule.onAllNodesWithTag("donor-request-review-details-pane")
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+            assertTrue(
+                composeRule.onAllNodesWithTag("donor-request-review-actions-pane")
+                    .fetchSemanticsNodes().isEmpty(),
+            )
+        }
+    }
+
+    @Test
     fun donorHomeShowsUsefulSummaryAndOpensAvailableRequests() {
         var openedRequests = false
         composeRule.activity.setContent {
