@@ -71,40 +71,61 @@ fun RequestNotificationPermissionIfNeeded() {
     }
 
     if (showPrompt && !hasPermission) {
-        AlertDialog(
-            onDismissRequest = { showPrompt = false },
-            title = { Text(if (permissionDenied) "Notifications are still off" else "Stay updated with LifeLink") },
-            text = {
-                Text(
-                    if (permissionDenied) {
-                        "You can enable notifications in Android settings. Chat and request updates will still be available inside the app."
-                    } else {
-                        "Allow notifications to hear about new chat messages and important request updates. You can change this anytime in Android settings."
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (permissionDenied) {
-                            context.startActivity(
-                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                },
-                            )
-                        } else {
-                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                    },
-                ) {
-                    Text(if (permissionDenied) "Open settings" else "Continue")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showPrompt = false }) {
-                    Text("Not now")
-                }
+        NotificationPermissionDialog(
+            context = context,
+            permissionDenied = permissionDenied,
+            onDismiss = { showPrompt = false },
+            onRequestPermission = {
+                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             },
         )
     }
+}
+
+@Composable
+private fun NotificationPermissionDialog(
+    context: android.content.Context,
+    permissionDenied: Boolean,
+    onDismiss: () -> Unit,
+    onRequestPermission: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                if (permissionDenied) "Notifications are still off" else "Stay updated with LifeLink",
+            )
+        },
+        text = {
+            Text(
+                if (permissionDenied) {
+                    "You can enable notifications in Android settings. Chat and request updates will still be available inside the app."
+                } else {
+                    "Allow notifications to hear about new chat messages and important request updates. You can change this anytime in Android settings."
+                },
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    if (permissionDenied) {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            },
+                        )
+                    } else {
+                        onRequestPermission()
+                    }
+                },
+            ) {
+                Text(if (permissionDenied) "Open settings" else "Continue")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Not now")
+            }
+        },
+    )
 }
