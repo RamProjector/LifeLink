@@ -387,6 +387,8 @@ async def _expire_timed_out_requests_forever() -> None:
         await asyncio.sleep(interval)
 
 
+CONVERSATION_VIEW_AUDIT_WINDOW = timedelta(minutes=1)
+
 app = FastAPI(title="LifeLink Matching Service \u2014 PostgreSQL", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
@@ -3262,13 +3264,28 @@ async def list_conversation_messages(
     messages = await store.list_messages(conversation_id)
     read_receipt_ids = await store.read_receipt_message_ids(conversation, principal.subject, messages)
     attachments = await store.attachments_by_ids([m.attachment_id for m in messages if m.attachment_id])
-    await store.record_audit_async(
-        principal.subject,
-        "conversation_messages_viewed",
-        conversation.request_id,
-        conversation.donor_id,
-        {"conversation_id": conversation.id, "message_count": len(messages)},
+    # Android refreshes the active thread periodically while resumed. Coalesce
+    # these reads so an eight-second history poll does not create a new audit row.
+    audit_window_start = datetime.now(timezone.utc) - CONVERSATION_VIEW_AUDIT_WINDOW
+    recent_view_audit = await session.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.actor_id == principal.subject,
+            AuditEvent.action == "conversation_messages_viewed",
+            AuditEvent.request_id == conversation.request_id,
+            AuditEvent.donor_id == conversation.donor_id,
+            AuditEvent.created_at >= audit_window_start,
+        )
+        .limit(1)
     )
+    if recent_view_audit is None:
+        await store.record_audit_async(
+            principal.subject,
+            "conversation_messages_viewed",
+            conversation.request_id,
+            conversation.donor_id,
+            {"conversation_id": conversation.id, "message_count": len(messages)},
+        )
     return [
         MessageOut(
             message_id=message.id,
