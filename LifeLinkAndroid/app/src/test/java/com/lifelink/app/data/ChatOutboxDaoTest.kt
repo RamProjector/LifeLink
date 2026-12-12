@@ -70,6 +70,25 @@ class ChatOutboxDaoTest {
     }
 
     @Test
+    fun attachment_idempotency_key_lookup_is_account_scoped() = runBlocking {
+        val dao = database.chatOutboxDao()
+        val key = "aaaaaaaaaaaa4aaa8aaaaaaaaaaaaaaa"
+        val attachmentMessage = message(owner = "alice", id = "attachment-row").copy(
+            idempotencyKey = key,
+            attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            attachmentStoragePath = "conversation-1/alice/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg",
+            attachmentFileName = "image.jpg",
+            attachmentMimeType = "image/jpeg",
+            attachmentSizeBytes = 1_024,
+            attachmentSha256 = "a".repeat(64),
+        )
+        dao.insert(attachmentMessage)
+
+        assertEquals(attachmentMessage, dao.findByIdempotencyKey("alice", key))
+        assertEquals(null, dao.findByIdempotencyKey("bob", key))
+    }
+
+    @Test
     fun queued_message_is_retained_until_acknowledged_and_confirmed_in_history() = runBlocking {
         val dao = database.chatOutboxDao()
         dao.insert(message(owner = "alice", id = "local-1"))
