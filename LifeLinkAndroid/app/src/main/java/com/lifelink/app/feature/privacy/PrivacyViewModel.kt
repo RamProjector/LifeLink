@@ -23,7 +23,6 @@ import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -32,7 +31,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val MAX_REQUESTER_MAP_DONORS = 100
@@ -889,7 +887,7 @@ class PrivacyViewModel(
         val generation = conversationGeneration
         _state.value = _state.value.copy(uploadingAttachment = true, sending = true, message = null)
         viewModelScope.launch {
-            val result = uploadAndQueueAttachment(conversationId, uri, outbox, attachments)
+            val result = uploadAndQueueAttachment(conversationId, uri, attachments)
             if (generation != conversationGeneration || _state.value.conversationId != conversationId) return@launch
             _state.value = _state.value.copy(
                 uploadingAttachment = false,
@@ -902,37 +900,22 @@ class PrivacyViewModel(
     private suspend fun uploadAndQueueAttachment(
         conversationId: String,
         uri: Uri,
-        outbox: ChatOutboxRepository,
         attachments: ChatAttachmentRepository,
     ): AttachmentSendResult {
+        // ChatAttachmentRepository persists the upload journal and inserts the
+        // attachment outbox row with a stable idempotency key before returning.
         val uploaded = attachments.upload(conversationId, uri)
-        val attachment = uploaded.getOrNull() ?: return AttachmentSendResult(
-            queued = false,
-            message = userFacingError(
-                uploaded.exceptionOrNull() ?: IllegalStateException("The image upload returned no attachment."),
-                "The image could not be uploaded.",
-            ),
-        )
-        // Once the remote upload is registered, finish the durable outbox insert even
-        // if the conversation screen is cleared or its coroutine is cancelled.
-        val queued = withContext(NonCancellable) {
-            runCatchingCancellable {
-                outbox.enqueue(conversationId, "Image attachment", attachment)
-            }
+        return if (uploaded.isSuccess) {
+            AttachmentSendResult(queued = true, message = null)
+        } else {
+            AttachmentSendResult(
+                queued = false,
+                message = userFacingError(
+                    uploaded.exceptionOrNull() ?: IllegalStateException("The image upload returned no attachment."),
+                    "The image could not be uploaded.",
+                ),
+            )
         }
-        val queueFailure = queued.exceptionOrNull()
-            ?: return AttachmentSendResult(queued = true, message = null)
-        // A failed outbox insert must not strand a registered private upload. The
-        // caller may already be cancelled (for example, after leaving the chat),
-        // so attempt metadata and storage cleanup before propagating cancellation.
-        val cleanupFailure = withContext(NonCancellable) {
-            attachments.deleteUnsent(attachment).exceptionOrNull()
-        }
-        val error = userFacingError(queueFailure, "The image could not be queued for sending.")
-        return AttachmentSendResult(
-            queued = false,
-            message = error + if (cleanupFailure != null) " The uploaded image could not be cleaned up." else "",
-        )
     }
 
     private fun downloadAttachment(attachment: ChatAttachment) {
