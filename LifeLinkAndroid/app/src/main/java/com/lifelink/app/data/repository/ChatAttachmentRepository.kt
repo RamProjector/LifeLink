@@ -30,6 +30,8 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
 private const val UPLOAD_PROCESSOR_LEASE_MILLIS = 3 * 60 * 1000L
+private const val UPLOAD_FOREGROUND_RETRY_ATTEMPTS = 240
+private const val UPLOAD_FOREGROUND_RETRY_DELAY_MILLIS = 250L
 private const val MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 private const val MAX_ATTACHMENT_PIXELS = 20_000_000L
 private const val MAX_DECODED_IMAGE_PIXELS = 8_000_000L
@@ -108,16 +110,35 @@ interface ChatAttachmentRepository {
     suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit>
 }
 
+internal data class ChatAttachmentNetworkDependencies(
+    val context: Context,
+    val api: LifeLinkApi,
+    val storageApi: SupabaseStorageApi,
+    val publishableKey: String,
+    val accessTokenProvider: () -> String?,
+)
+
+internal data class ChatAttachmentUploadDependencies(
+    val ownerId: String,
+    val journalDao: ChatAttachmentUploadJournalDao,
+    val chatOutbox: ChatOutboxRepository,
+)
+
+// The repository coordinates the full attachment lifecycle: validation, secure staging,
+// upload, registration, durable outbox enqueue, download, and cleanup.
+@Suppress("TooManyFunctions")
 class ChatAttachmentRepositoryImpl(
-    private val context: Context,
-    private val api: LifeLinkApi,
-    private val storageApi: SupabaseStorageApi,
-    private val ownerId: String,
-    private val publishableKey: String,
-    private val accessTokenProvider: () -> String?,
-    private val journalDao: ChatAttachmentUploadJournalDao,
-    private val chatOutbox: ChatOutboxRepository,
+    network: ChatAttachmentNetworkDependencies,
+    upload: ChatAttachmentUploadDependencies,
 ) : ChatAttachmentRepository {
+    private val context = network.context
+    private val api = network.api
+    private val storageApi = network.storageApi
+    private val publishableKey = network.publishableKey
+    private val accessTokenProvider = network.accessTokenProvider
+    private val ownerId = upload.ownerId
+    private val journalDao = upload.journalDao
+    private val chatOutbox = upload.chatOutbox
     override suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable { uploadImage(conversationId, uri) }
@@ -139,6 +160,14 @@ class ChatAttachmentRepositoryImpl(
     }
 
     private suspend fun uploadImage(conversationId: String, uri: Uri): ChatAttachment {
+        val entry = stageAndJournalImage(conversationId, uri)
+        return processForegroundUpload(entry)
+    }
+
+    private suspend fun stageAndJournalImage(
+        conversationId: String,
+        uri: Uri,
+    ): ChatAttachmentUploadEntity {
         require(conversationId.isNotBlank()) { "Open a conversation before attaching an image." }
         requireToken()
         val prepared = prepareImage(uri).getOrThrow()
@@ -156,34 +185,46 @@ class ChatAttachmentRepositoryImpl(
             sha256 = prepared.sha256,
             stagedFilePath = stagedFile.absolutePath,
         )
-        try {
-            journalDao.insert(entry)
-        } catch (failure: Exception) {
+        val inserted = runCatchingCancellable { journalDao.insert(entry) }
+        if (inserted.isFailure) {
             stagedFile.delete()
-            throw failure
+            inserted.getOrThrow()
         }
+        return entry
+    }
+
+    private suspend fun processForegroundUpload(entry: ChatAttachmentUploadEntity): ChatAttachment {
         val processorId = UUID.randomUUID().toString()
-        try {
-            repeat(240) {
-                val processed = processJournalEntry(entry, processorId)
-                if (processed != null) return processed
-                val pending = journalDao.find(ownerId, attachmentId)
-                if (pending == null) return entry.toChatAttachment()
-                delay(250)
-            }
-            throw IOException("The image is still being recovered. Reopen chat to check its delivery status.")
+        return try {
+            val result = runCatchingCancellable { awaitForegroundUpload(entry, processorId) }
+            if (result.isFailure) deferAttachmentRecovery(entry, processorId)
+            result.getOrThrow()
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                journalDao.release(ownerId, attachmentId, processorId)
-                enqueueChatAttachmentRecovery(context, ownerId)
-            }
+            deferAttachmentRecovery(entry, processorId)
             throw cancelled
-        } catch (failure: Exception) {
-            withContext(NonCancellable) {
-                journalDao.release(ownerId, attachmentId, processorId)
-                enqueueChatAttachmentRecovery(context, ownerId)
-            }
-            throw failure
+        }
+    }
+
+    private suspend fun awaitForegroundUpload(
+        entry: ChatAttachmentUploadEntity,
+        processorId: String,
+    ): ChatAttachment {
+        repeat(UPLOAD_FOREGROUND_RETRY_ATTEMPTS) {
+            val processed = processJournalEntry(entry, processorId)
+            if (processed != null) return processed
+            if (journalDao.find(ownerId, entry.attachmentId) == null) return entry.toChatAttachment()
+            delay(UPLOAD_FOREGROUND_RETRY_DELAY_MILLIS)
+        }
+        throw IOException("The image is still being recovered. Reopen chat to check its delivery status.")
+    }
+
+    private suspend fun deferAttachmentRecovery(
+        entry: ChatAttachmentUploadEntity,
+        processorId: String,
+    ) {
+        withContext(NonCancellable) {
+            journalDao.release(ownerId, entry.attachmentId, processorId)
+            enqueueChatAttachmentRecovery(context, ownerId)
         }
     }
 
@@ -246,83 +287,102 @@ class ChatAttachmentRepositoryImpl(
             nowEpochMillis = now,
         )
         if (claimed != 1) return null
-        try {
-            var entry = journalDao.find(ownerId, initial.attachmentId)
-                ?: throw IOException("The pending image record is no longer available.")
-            val token = requireToken()
-            if (entry.uploadState == ChatAttachmentUploadState.STAGED) {
-                val bytes = readStagedImage(entry)
-                val prepared = PreparedChatImage(
-                    bytes = bytes,
-                    mimeType = entry.mimeType,
-                    extension = extensionFor(entry.mimeType)
-                        ?: throw IOException("The saved image type is no longer supported."),
-                    fileName = entry.fileName,
-                    sha256 = entry.sha256,
-                )
-                uploadToStorage(
-                    prepared = prepared,
-                    storagePath = entry.storagePath,
-                    conversationId = entry.conversationId,
-                    attachmentId = entry.attachmentId,
-                    token = token,
-                ).getOrThrow()
-                check(
-                    journalDao.updateState(
-                        ownerId,
-                        entry.attachmentId,
-                        processorId,
-                        ChatAttachmentUploadState.UPLOADED,
-                    ) == 1,
-                ) { "The image upload progress could not be saved." }
-                entry = journalDao.find(ownerId, entry.attachmentId)
-                    ?: throw IOException("The pending image record was lost after upload.")
-            }
-            if (entry.uploadState == ChatAttachmentUploadState.UPLOADED) {
-                val stagedBytes = readStagedImage(entry)
-                val prepared = PreparedChatImage(
-                    bytes = stagedBytes,
-                    mimeType = entry.mimeType,
-                    extension = extensionFor(entry.mimeType)
-                        ?: throw IOException("The saved image type is no longer supported."),
-                    fileName = entry.fileName,
-                    sha256 = entry.sha256,
-                )
-                registerUploadedAttachment(
-                    conversationId = entry.conversationId,
-                    attachmentId = entry.attachmentId,
-                    storagePath = entry.storagePath,
-                    prepared = prepared,
-                ).getOrThrow()
-                check(
-                    journalDao.updateState(
-                        ownerId,
-                        entry.attachmentId,
-                        processorId,
-                        ChatAttachmentUploadState.REGISTERED,
-                    ) == 1,
-                ) { "The image registration progress could not be saved." }
-                entry = journalDao.find(ownerId, entry.attachmentId)
-                    ?: throw IOException("The pending image record was lost after registration.")
-            }
-            if (entry.uploadState != ChatAttachmentUploadState.REGISTERED) {
-                throw IOException("The image upload has an unsupported recovery state.")
-            }
-            val attachment = entry.toChatAttachment()
-            chatOutbox.enqueueAttachmentOnce(entry.conversationId, attachment)
-            deleteStagedImage(entry)
-            journalDao.delete(ownerId, entry.attachmentId, processorId)
-            return attachment
+
+        val result = try {
+            runCatchingCancellable { processClaimedJournalEntry(initial, processorId) }
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                journalDao.release(ownerId, initial.attachmentId, processorId)
-            }
+            releaseAttachmentProcessor(initial.attachmentId, processorId)
             throw cancelled
-        } catch (failure: Exception) {
-            withContext(NonCancellable) {
-                journalDao.release(ownerId, initial.attachmentId, processorId)
-            }
-            throw failure
+        }
+        if (result.isFailure) releaseAttachmentProcessor(initial.attachmentId, processorId)
+        return result.getOrThrow()
+    }
+
+    private suspend fun processClaimedJournalEntry(
+        initial: ChatAttachmentUploadEntity,
+        processorId: String,
+    ): ChatAttachment {
+        val entry = journalDao.find(ownerId, initial.attachmentId)
+            ?: throw IOException("The pending image record is no longer available.")
+        val token = requireToken()
+        val uploaded = uploadStagedEntryIfNeeded(entry, processorId, token)
+        val registered = registerUploadedEntryIfNeeded(uploaded, processorId)
+        if (registered.uploadState != ChatAttachmentUploadState.REGISTERED) {
+            throw IOException("The image upload has an unsupported recovery state.")
+        }
+        val attachment = registered.toChatAttachment()
+        chatOutbox.enqueueAttachmentOnce(registered.conversationId, attachment)
+        deleteStagedImage(registered)
+        journalDao.delete(ownerId, registered.attachmentId, processorId)
+        return attachment
+    }
+
+    private suspend fun uploadStagedEntryIfNeeded(
+        entry: ChatAttachmentUploadEntity,
+        processorId: String,
+        token: String,
+    ): ChatAttachmentUploadEntity {
+        if (entry.uploadState != ChatAttachmentUploadState.STAGED) return entry
+        val prepared = entry.toPreparedChatImage()
+        uploadToStorage(
+            prepared = prepared,
+            storagePath = entry.storagePath,
+            conversationId = entry.conversationId,
+            attachmentId = entry.attachmentId,
+            token = token,
+        ).getOrThrow()
+        check(
+            journalDao.updateState(
+                ownerId,
+                entry.attachmentId,
+                processorId,
+                ChatAttachmentUploadState.UPLOADED,
+            ) == 1,
+        ) { "The image upload progress could not be saved." }
+        return findJournalEntry(entry.attachmentId)
+    }
+
+    private suspend fun registerUploadedEntryIfNeeded(
+        entry: ChatAttachmentUploadEntity,
+        processorId: String,
+    ): ChatAttachmentUploadEntity {
+        if (entry.uploadState != ChatAttachmentUploadState.UPLOADED) return entry
+        registerUploadedAttachment(
+            conversationId = entry.conversationId,
+            attachmentId = entry.attachmentId,
+            storagePath = entry.storagePath,
+            prepared = entry.toPreparedChatImage(),
+        ).getOrThrow()
+        check(
+            journalDao.updateState(
+                ownerId,
+                entry.attachmentId,
+                processorId,
+                ChatAttachmentUploadState.REGISTERED,
+            ) == 1,
+        ) { "The image registration progress could not be saved." }
+        return findJournalEntry(entry.attachmentId)
+    }
+
+    private fun ChatAttachmentUploadEntity.toPreparedChatImage(): PreparedChatImage {
+        val extension = extensionFor(mimeType)
+            ?: throw IOException("The saved image type is no longer supported.")
+        return PreparedChatImage(
+            bytes = readStagedImage(this),
+            mimeType = mimeType,
+            extension = extension,
+            fileName = fileName,
+            sha256 = sha256,
+        )
+    }
+
+    private suspend fun findJournalEntry(attachmentId: String): ChatAttachmentUploadEntity =
+        journalDao.find(ownerId, attachmentId)
+            ?: throw IOException("The pending image record could not be reloaded.")
+
+    private suspend fun releaseAttachmentProcessor(attachmentId: String, processorId: String) {
+        withContext(NonCancellable) {
+            journalDao.release(ownerId, attachmentId, processorId)
         }
     }
 
