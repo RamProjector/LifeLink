@@ -92,6 +92,21 @@ const config = {
   assert.equal(mfa.assuranceLevel("not-a-jwt"), "unknown");
   assert.equal(mfa.isTotpCode("012345"), true);
   assert.equal(mfa.isTotpCode("12345x"), false);
+
+  const setupUri = "otpauth://totp/LifeLink%3Aadmin?secret=JBSWY3DPEHPK3PXP&issuer=LifeLink";
+  assert.equal(mfa.isTotpEnrollmentUri(setupUri), true);
+  assert.equal(mfa.isTotpEnrollmentUri("https://example.com/setup"), false);
+  assert.equal(mfa.isTotpEnrollmentUri("otpauth://totp/LifeLink"), false);
+  let copiedSetupKey = "";
+  await mfa.copySetupSecret("JBSWY3DPEHPK3PXP", {
+    writeText: async value => { copiedSetupKey = value; }
+  });
+  assert.equal(copiedSetupKey, "JBSWY3DPEHPK3PXP");
+  await assert.rejects(() => mfa.copySetupSecret("", { writeText: async () => {} }));
+  let launchedSetupUri = "";
+  assert.equal(mfa.openAuthenticator(setupUri, value => { launchedSetupUri = value; }), true);
+  assert.equal(launchedSetupUri, setupUri);
+  assert.equal(mfa.openAuthenticator("javascript:alert(1)", () => {}), false);
   assert.equal(mfa.qrImageSource("<svg></svg>").startsWith("data:image/svg+xml;utf-8,"), true);
   assert.equal(mfa.qrImageSource("javascript:alert(1)"), "");
 

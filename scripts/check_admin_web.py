@@ -276,6 +276,17 @@ def main() -> None:
     if mfa_tests.returncode:
         fail("admin MFA transport regression tests failed: " + mfa_tests.stderr.strip())
     mfa_source = MFA_JS_PATH.read_text(encoding="utf-8")
+    if (
+        'id="mfa-copy-secret"' not in html
+        or 'id="mfa-open-authenticator"' not in html
+        or 'id="mfa-setup-feedback"' not in html
+        or "function isTotpEnrollmentUri(" not in mfa_source
+        or "function copySetupSecret(" not in mfa_source
+        or "function openAuthenticator(" not in mfa_source
+        or 'copyButton.addEventListener("click"' not in mfa_source
+        or 'openButton.addEventListener("click"' not in mfa_source
+    ):
+        fail("MFA enrollment must provide private setup-key copying and a validated authenticator-app launch path")
     if "localStorage" in mfa_source or "sessionStorage" in mfa_source:
         fail("admin MFA tokens must remain in memory and never use browser storage")
 

@@ -6,6 +6,8 @@
 
   const normalizeBaseUrl = value => String(value || "").replace(/\/+$/, "");
 
+  let pendingTotpUri = "";
+
   function retryAfterSeconds(headers) {
     const raw = headers && typeof headers.get === "function" ? headers.get("Retry-After") : null;
     if (typeof raw !== "string" || !raw.trim()) return null;
@@ -72,12 +74,14 @@
         typeof result.totp.secret !== "string" || typeof result.totp.qr_code !== "string") {
       throw new Error("Supabase returned an incomplete authenticator enrollment response.");
     }
+    const uri = typeof result.totp.uri === "string" ? result.totp.uri : "";
+    setPendingTotpUri(uri);
     return {
       id: result.id,
       friendlyName: typeof result.friendly_name === "string" ? result.friendly_name : name,
       secret: result.totp.secret,
       qrCode: result.totp.qr_code,
-      uri: typeof result.totp.uri === "string" ? result.totp.uri : ""
+      uri
     };
   }
 
@@ -169,6 +173,99 @@
     return "data:image/svg+xml;utf-8," + encodeURIComponent(value);
   }
 
+  function isTotpEnrollmentUri(value) {
+    try {
+      const uri = new URL(String(value || ""));
+      return uri.protocol === "otpauth:" &&
+        uri.hostname === "totp" &&
+        uri.pathname.length > 1 &&
+        Boolean(uri.searchParams.get("secret")) &&
+        !uri.username && !uri.password && !uri.port && !uri.hash;
+    } catch {
+      return false;
+    }
+  }
+
+  async function copySetupSecret(secret, clipboard = typeof navigator !== "undefined" ? navigator.clipboard : null) {
+    const value = String(secret || "").trim();
+    if (!value || value.length > 512 || /\s/.test(value)) {
+      throw new Error("The authenticator setup key is unavailable.");
+    }
+    if (!clipboard || typeof clipboard.writeText !== "function") {
+      throw new Error("Clipboard access is unavailable.");
+    }
+    await clipboard.writeText(value);
+    return true;
+  }
+
+  function openAuthenticator(uri, launch) {
+    const target = String(uri || "");
+    if (!isTotpEnrollmentUri(target)) return false;
+    if (typeof launch !== "function" && typeof document === "undefined") return false;
+    const open = typeof launch === "function" ? launch : value => {
+      const link = document.createElement("a");
+      link.href = value;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.hidden = true;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    };
+    open(target);
+    return true;
+  }
+
+  function setPendingTotpUri(uri) {
+    pendingTotpUri = isTotpEnrollmentUri(uri) ? String(uri) : "";
+    if (typeof document !== "undefined") {
+      const button = document.getElementById("mfa-open-authenticator");
+      if (button) button.disabled = !pendingTotpUri;
+    }
+  }
+
+  function bindEnrollmentControls() {
+    const copyButton = document.getElementById("mfa-copy-secret");
+    const openButton = document.getElementById("mfa-open-authenticator");
+    const secret = document.getElementById("mfa-secret");
+    const feedback = document.getElementById("mfa-setup-feedback");
+    if (!copyButton || !openButton || !secret || !feedback) return;
+
+    copyButton.disabled = !secret.textContent.trim();
+    copyButton.addEventListener("click", async () => {
+      copyButton.disabled = true;
+      try {
+        await copySetupSecret(secret.textContent);
+        feedback.textContent = "Setup key copied. Paste it only into an authenticator app you trust.";
+      } catch {
+        feedback.textContent = "Clipboard access was blocked. Select the setup key and copy it manually.";
+      } finally {
+        copyButton.disabled = !secret.textContent.trim();
+      }
+    });
+
+    openButton.addEventListener("click", () => {
+      if (!openAuthenticator(pendingTotpUri)) {
+        feedback.textContent = "No compatible setup link is available. Scan the QR code or enter the setup key manually.";
+        return;
+      }
+      feedback.textContent = "An app launch was requested. If no authenticator opens, scan the QR code or enter the setup key manually.";
+    });
+
+    if (typeof MutationObserver === "function") {
+      new MutationObserver(() => {
+        const hasSecret = Boolean(secret.textContent.trim());
+        copyButton.disabled = !hasSecret;
+        if (!hasSecret) {
+          setPendingTotpUri("");
+          feedback.textContent = "";
+        }
+      }).observe(secret, { childList: true, characterData: true, subtree: true });
+    }
+  }
+
+  if (typeof document !== "undefined") bindEnrollmentControls();
+
   async function signOut(config) {
     return authRequest({ ...config, path: "logout", method: "POST" });
   }
@@ -189,6 +286,9 @@
     refreshSession,
     assuranceLevel,
     qrImageSource,
+    isTotpEnrollmentUri,
+    copySetupSecret,
+    openAuthenticator,
     signOut,
     isTotpCode
   });
