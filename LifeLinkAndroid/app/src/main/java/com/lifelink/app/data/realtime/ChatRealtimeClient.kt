@@ -11,12 +11,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.channels.ProducerScope
-import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -66,6 +64,7 @@ internal class ChatRealtimeClient(
     }
     private val channelMutex = Mutex()
 
+    @Suppress("TooGenericExceptionCaught") // The external Realtime transport may report protocol, socket, or decoding failures.
     fun observeConversation(conversationId: String): Flow<Unit> = channelFlow {
         if (conversationId.isBlank()) return@channelFlow
         val initialSession = sessionFlow.value ?: return@channelFlow
@@ -77,7 +76,7 @@ internal class ChatRealtimeClient(
             val channel = client.channel(conversationRealtimeTopic(conversationId)) {
                 isPrivate = true
             }
-            val subscriptionJob = currentCoroutineContext()[Job]
+            val subscriptionJob = checkNotNull(currentCoroutineContext()[Job])
             var latestAccessToken = currentSession.accessToken
 
             val eventJob = launch {
@@ -98,7 +97,7 @@ internal class ChatRealtimeClient(
                 sessionFlow.collect { session ->
                     when {
                         session == null || session.sessionIdentity != initialSession.sessionIdentity -> {
-                            subscriptionJob?.cancel(
+                            subscriptionJob.cancel(
                                 CancellationException("The authenticated LifeLink session changed."),
                             )
                         }
@@ -110,7 +109,7 @@ internal class ChatRealtimeClient(
                                 throw cancelled
                             } catch (failure: Exception) {
                                 Log.w(CHAT_REALTIME_TAG, "The private channel token could not be refreshed.", failure)
-                                subscriptionJob?.cancel(
+                                subscriptionJob.cancel(
                                     CancellationException("The Realtime channel could not refresh its session token."),
                                 )
                             }
@@ -131,8 +130,8 @@ internal class ChatRealtimeClient(
                 Log.w(CHAT_REALTIME_TAG, "Private conversation events are unavailable; using history refresh.", failure)
             } finally {
                 withContext(NonCancellable) {
-                    eventJob.cancel()
-                    sessionJob.cancel()
+                    eventJob.cancelAndJoin()
+                    sessionJob.cancelAndJoin()
                     runCatching { client.realtime.removeChannel(channel) }
                         .onFailure { Log.w(CHAT_REALTIME_TAG, "The private conversation channel could not be removed cleanly.", it) }
                 }
