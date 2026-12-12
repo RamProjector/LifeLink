@@ -4,8 +4,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Inbox
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsHeading
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -34,7 +36,9 @@ class LifeLinkEmptyStateTest {
             }
         }
 
-        composeRule.onNodeWithText("No requests yet").assertIsDisplayed().assertIsHeading()
+        composeRule.onNodeWithText("No requests yet")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Heading, Unit))
         composeRule.onNodeWithText("New requests will appear here.").assertIsDisplayed()
     }
 }
