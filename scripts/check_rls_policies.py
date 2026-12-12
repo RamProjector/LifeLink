@@ -128,15 +128,23 @@ def main() -> int:
     """
     sql = _read_sql()
 
-    non_public_qualified = sorted({
-        schema.lower()
-        for schema, _table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
+    # Supabase owns both Storage and Realtime schemas. LifeLink migrations
+    # may refer to Storage-managed tables without inventorying them as app
+    # tables, and migration 046 attaches one narrowly scoped policy to the
+    # pre-existing Realtime Broadcast queue. No other Realtime or non-public
+    # application DDL is accepted here.
+    unsupported_qualified = sorted({
+        (schema.lower(), table.lower())
+        for schema, table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
         if schema.lower() not in {"public", "storage"}
+        and (schema.lower(), table.lower()) != ("realtime", "messages")
     })
-    if non_public_qualified:
+    if unsupported_qualified:
+        formatted = ", ".join(f"{schema}.{table}" for schema, table in unsupported_qualified)
         print(
-            "FAIL: this checker supports the public application schema only; "
-            "found unsupported qualified DDL in: " + ", ".join(non_public_qualified)
+            "FAIL: this checker supports the public application schema plus "
+            "the existing Supabase-managed realtime.messages queue only; "
+            "found unsupported qualified DDL in: " + formatted
         )
         return 1
 
