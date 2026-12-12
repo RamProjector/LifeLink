@@ -704,7 +704,12 @@ private fun RequestsContent(
     onCreate: () -> Unit,
     onActive: () -> Unit,
 ) {
-    var selectedRequest by remember { mutableStateOf<RequestHistoryItem?>(null) }
+    // Persist only the stable identity; resolve details from the latest repository-backed
+    // history so activity recreation and background refreshes cannot leave a stale snapshot.
+    var selectedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
+    val selectedRequest = selectedRequestId?.let { requestId ->
+        state.requestHistory.firstOrNull { it.requestId == requestId }
+    }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var historyFilter by rememberSaveable { mutableStateOf("All") }
     val terminalStatuses = remember {
@@ -733,12 +738,12 @@ private fun RequestsContent(
         matchesQuery && matchesFilter
     }
     selectedRequest?.let { request ->
-        BackHandler { selectedRequest = null }
+        BackHandler { selectedRequestId = null }
         RequestHistoryDetailScreen(
             request = request,
-            onBack = { selectedRequest = null },
+            onBack = { selectedRequestId = null },
             onOpenStatus = {
-                selectedRequest = null
+                selectedRequestId = null
                 onAction(EmergencyRequestAction.OpenRequest(request.requestId))
             },
         )
@@ -973,7 +978,7 @@ private fun RequestsContent(
             items(visibleHistory, key = { it.requestId }) { request ->
                 RequestHistoryCard(
                     request = request,
-                    onOpen = { selectedRequest = request },
+                    onOpen = { selectedRequestId = request.requestId },
                     onRepost = {
                         onAction(EmergencyRequestAction.RepostRequest(request.requestId))
                     },
