@@ -50,14 +50,7 @@ CREATE POLICY lifelink_participants_receive_private_conversation_message_hints
         AND topic = realtime.topic()
         AND topic LIKE 'conversation:%'
         AND public.lifelink_can_access_conversation(
-            NULLIF(substring(topic FROM '^conversation:(.+)
-    );
-
-COMMENT ON FUNCTION lifelink_private.broadcast_conversation_message_created() IS
-    'Broadcasts only conversation_id and message_id to a private participant-authorized channel after a message insert.';
-
-COMMIT;
-), '')
+            NULLIF(substring(topic FROM '^conversation:(.+)$'), '')
         )
     );
 
