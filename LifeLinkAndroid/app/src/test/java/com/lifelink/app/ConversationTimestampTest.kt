@@ -2,6 +2,8 @@ package com.lifelink.app
 
 import com.lifelink.app.feature.privacy.formatConversationTimestamp
 import com.lifelink.app.feature.privacy.formatOutboxTimestamp
+import com.lifelink.app.domain.ChatMessage
+import com.lifelink.app.feature.privacy.chatMessageDeliveryStatus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +49,34 @@ class ConversationTimestampTest {
             "1970-01-01T00:00:00.000Z",
             formatOutboxTimestamp(0L),
         )
+    }
+
+    @Test
+    fun outgoing_server_message_keeps_sent_status_after_refresh() {
+        val message = ChatMessage(
+            messageId = "server-message",
+            conversationId = "conversation",
+            senderId = "current-user",
+            body = "Hello",
+            createdAt = "2026-12-12T00:00:00Z",
+        )
+
+        assertEquals("Sent", chatMessageDeliveryStatus(message, mine = true))
+        assertEquals(null, chatMessageDeliveryStatus(message, mine = false))
+    }
+
+    @Test
+    fun outgoing_server_message_changes_to_read_only_when_recipient_read_it() {
+        val message = ChatMessage(
+            messageId = "server-message",
+            conversationId = "conversation",
+            senderId = "current-user",
+            body = "Hello",
+            createdAt = "2026-12-12T00:00:00Z",
+            isReadByRecipient = true,
+        )
+
+        assertEquals("Read", chatMessageDeliveryStatus(message, mine = true))
     }
 
     @Test
