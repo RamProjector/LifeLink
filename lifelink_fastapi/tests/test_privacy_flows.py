@@ -1185,6 +1185,16 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
         )
         assert key_conflict.status_code == 400, key_conflict.text
 
+        attachment_conflict = await client.post(
+            f"/v1/conversations/{conversation_id}/messages",
+            json={
+                "body": "Hello, are you available to donate?",
+                "idempotency_key": idempotency_key,
+                "attachment_id": None,
+            },
+        )
+        assert attachment_conflict.status_code == 400, attachment_conflict.text
+
         # Typing is a participant-only, expiring server lease rather than a
         # client-side guess. The other participant sees it until it is cleared
         # or its lease expires.
