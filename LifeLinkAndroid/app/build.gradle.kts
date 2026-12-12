@@ -302,7 +302,7 @@ spotless {
 
 dependencies {
     implementation("io.github.jan-tennert.supabase:realtime-kt:3.2.0")
-    implementation("io.ktor:ktor-client-cio:3.2.0")
+    implementation("io.ktor:ktor-client-cio:3.2.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     val composeBom = platform("androidx.compose:compose-bom:2026.09.00")
