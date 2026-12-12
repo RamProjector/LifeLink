@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042-044.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042-047.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -89,9 +89,22 @@ SELECT
     FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND NOT t.tgisinternal AND t.tgenabled IN ('O','A')), ARRAY[]::text[]) AS triggers,
-  COALESCE((SELECT array_agg(p.proname::text ORDER BY p.proname)
+  COALESCE((SELECT array_agg(
+      CASE WHEN n.nspname = 'public' THEN p.proname::text
+           ELSE n.nspname || '.' || p.proname END
+      ORDER BY n.nspname, p.proname)
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-    WHERE n.nspname = 'public'), ARRAY[]::text[]) AS functions,
+    WHERE n.nspname = 'public'
+       OR (n.nspname = 'lifelink_private' AND p.proname = 'can_access_conversation')),
+    ARRAY[]::text[]) AS functions,
+  COALESCE((SELECT array_agg(
+      schemaname || '.' || tablename || '.' || policyname
+      ORDER BY schemaname, tablename, policyname)
+    FROM pg_policies
+    WHERE schemaname = 'realtime'
+      AND tablename = 'messages'
+      AND policyname = 'lifelink_participants_receive_private_conversation_message_hints'),
+    ARRAY[]::text[]) AS policies,
   COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
   COALESCE((SELECT array_agg(rolname::text ORDER BY rolname) FROM pg_roles), ARRAY[]::text[]) AS roles,
@@ -442,12 +455,15 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "constraint:conversation_attachments_sha256_check",
         "rls:conversation_attachments",
         "storage_objects_rls:enabled",
-        "function:lifelink_can_access_conversation",
         "attachment_client_grants:zero",
         "service_role_table:conversation_attachments.SELECT",
         "service_role_table:conversation_attachments.INSERT",
         "service_role_table:conversation_attachments.UPDATE",
         "service_role_table:conversation_attachments.DELETE",
+    ),
+    "047": (
+        "function:lifelink_private.can_access_conversation",
+        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints",
     ),
 }
 
@@ -460,6 +476,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
     column_types = set(snapshot.get("column_types", []))
     triggers = set(snapshot["triggers"])
     functions = set(snapshot["functions"])
+    policies = set(snapshot["policies"])
     constraints = set(snapshot["constraints"])
     rls = set(snapshot["rls_tables"])
     found_storage_objects_rls = snapshot.get("storage_objects_rls", False)
@@ -478,6 +495,7 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         **{f"valid_index:{name}": name in valid_ready_indexes for name in indexes},
         **{f"trigger:{name}": name in triggers for name in triggers},
         **{f"function:{name}": name in functions for name in functions},
+        **{f"policy:{name}": name in policies for name in policies},
         **{f"constraint:{name}": name in constraints for name in constraints},
         **{f"rls:{name}": name in rls for name in rls},
     }
