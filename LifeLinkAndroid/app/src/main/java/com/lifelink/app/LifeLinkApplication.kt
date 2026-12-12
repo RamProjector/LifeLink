@@ -273,31 +273,6 @@ class LifeLinkApplication : Application() {
         val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
         val workManager = WorkManager.getInstance(this)
         val chatOutbox = ChatOutboxRepository(ownerId, database.chatOutboxDao(), workManager)
-        val chatAttachments = ChatAttachmentRepositoryImpl(
-            context = this,
-            api = RetrofitProvider.create(
-                tokenProvider = {
-                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
-                        ?: throw IOException("The signed-in account has changed.")
-                },
-                onUnauthorized = {
-                    if (authRepository.session.value?.userId == ownerId) {
-                        authRepository.refreshAccessToken()
-                            ?.takeIf { authRepository.session.value?.userId == ownerId }
-                    } else {
-                        null
-                    }
-                },
-            ),
-            storageApi = storageApi,
-            ownerId = ownerId,
-            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
-            accessTokenProvider = {
-                authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
-            },
-            journalDao = database.chatAttachmentUploadJournalDao(),
-            chatOutbox = chatOutbox,
-        )
         // A retained ViewModel or worker must never borrow another account's token.
         val api = RetrofitProvider.create(
             tokenProvider = {
@@ -312,6 +287,18 @@ class LifeLinkApplication : Application() {
                     null
                 }
             },
+        )
+        val chatAttachments = ChatAttachmentRepositoryImpl(
+            context = this,
+            api = api,
+            storageApi = storageApi,
+            ownerId = ownerId,
+            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+            accessTokenProvider = {
+                authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+            },
+            journalDao = database.chatAttachmentUploadJournalDao(),
+            chatOutbox = chatOutbox,
         )
         return LifeLinkAccountContainer(
             api = api,
