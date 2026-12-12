@@ -82,15 +82,29 @@ export default {
       segments.some((part: string) => !part || part === "." || part === ".." || part.includes("\\"))
     ) return json(400, { error: "invalid_attachment_reference" });
 
-    const { data: participant, error: participantError } = await ctx.supabase.rpc(
-      "lifelink_can_access_conversation",
-      { target_conversation_id: conversationId },
-    );
-    if (participantError || participant !== true) return json(403, { error: "not_a_conversation_participant" });
-
     const admin = ctx.supabaseAdmin;
     const storageBase = `${Deno.env.get("SUPABASE_URL")}/storage/v1/`;
     try {
+      const { data: conversation, error: conversationError } = await admin
+        .from("conversations")
+        .select("id, requester_id, donor_id")
+        .eq("id", conversationId)
+        .maybeSingle();
+      if (conversationError) throw new Error("Conversation authorization could not be checked.");
+      if (!conversation) return json(403, { error: "not_a_conversation_participant" });
+
+      let isParticipant = conversation.requester_id === userId;
+      if (!isParticipant) {
+        const { data: donor, error: donorError } = await admin
+          .from("donors")
+          .select("id, user_id")
+          .eq("id", conversation.donor_id)
+          .maybeSingle();
+        if (donorError) throw new Error("Donor authorization could not be checked.");
+        isParticipant = Boolean(donor && (donor.user_id ?? donor.id) === userId);
+      }
+      if (!isParticipant) return json(403, { error: "not_a_conversation_participant" });
+
       await ensurePrivateBucket(admin);
 
       if (action === "create-upload") {
