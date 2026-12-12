@@ -172,7 +172,12 @@ fun DonorMapScreen(
 
         if (state.matchedDonorPinsLoading) {
             Card(
-                Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(horizontal = 16.dp, vertical = if (compactHeight) 8.dp else 16.dp),
+                Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(
+                        horizontal = 16.dp,
+                        vertical = if (compactHeight) 8.dp else 16.dp,
+                    ),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Row(
