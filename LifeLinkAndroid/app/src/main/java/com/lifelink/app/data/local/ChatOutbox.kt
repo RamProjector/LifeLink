@@ -27,6 +27,7 @@ import androidx.work.ListenableWorker.Result as WorkResult
 
 private const val MAX_CHAT_MESSAGE_LENGTH = 2_000
 private const val CHAT_OUTBOX_INITIAL_BACKOFF_SECONDS = 30L
+private const val ATTACHMENT_IDEMPOTENCY_KEY_LENGTH = 32
 
 private val PERMANENT_CHAT_SEND_HTTP_ERRORS = setOf(400, 401, 403, 404, 409, 410, 413, 415, 422)
 
@@ -203,7 +204,10 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
     suspend fun enqueueAttachmentOnce(conversationId: String, attachment: ChatAttachment): ChatOutboxEntity {
         require(attachment.uploaderId == ownerId && attachment.conversationId == conversationId)
         val idempotencyKey = attachment.attachmentId.replace("-", "").lowercase()
-        require(idempotencyKey.length == 32 && idempotencyKey.all { it in "0123456789abcdef" })
+        require(
+            idempotencyKey.length == ATTACHMENT_IDEMPOTENCY_KEY_LENGTH &&
+                idempotencyKey.all { it in "0123456789abcdef" },
+        )
         val existing = dao.findByIdempotencyKey(ownerId, idempotencyKey)
         if (existing != null) {
             check(existing.conversationId == conversationId &&
