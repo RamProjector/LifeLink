@@ -7,9 +7,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.feature.auth.AuthScreen
@@ -52,7 +52,6 @@ class AuthScreenVisualTest {
         composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
         composeRule.onNodeWithText("Verify phone").assertIsDisplayed()
     }
-
 
     @Test
     fun changingPhoneNumberInvalidatesPreviousSmsChallenge() {
