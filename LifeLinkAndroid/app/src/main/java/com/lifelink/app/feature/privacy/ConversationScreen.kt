@@ -911,6 +911,7 @@ internal fun conversationTimeline(
 }
 
 private fun conversationTimestampMillis(value: String): Long {
+    val normalized = normalizeConversationTimestampFraction(value)
     val formats = listOf(
         "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
         "yyyy-MM-dd'T'HH:mm:ssXXX",
@@ -928,9 +929,15 @@ private fun conversationTimestampMillis(value: String): Long {
                 isLenient = false
             }
             val position = java.text.ParsePosition(0)
-            parser.parse(value, position)?.takeIf { position.index == value.length }?.time
+            parser.parse(normalized, position)?.takeIf { position.index == normalized.length }?.time
         }.getOrNull()
     } ?: 0L
+}
+
+private fun normalizeConversationTimestampFraction(value: String): String {
+    val match = Regex("""\.(\d+)(?=Z|[+-]\d{2}:?\d{2}$)""").find(value) ?: return value
+    val milliseconds = match.groupValues[1].padEnd(3, '0').take(3)
+    return value.replaceRange(match.range, ".$milliseconds")
 }
 
 private fun LazyListScope.conversationMessageItems(
