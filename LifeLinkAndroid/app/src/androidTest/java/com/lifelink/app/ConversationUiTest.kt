@@ -86,10 +86,10 @@ class ConversationUiTest {
 
     @Test
     fun queuedMessagesAreChronologicallyInterleavedWithServerHistory() {
-        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
         }
-        val queuedAt = timestamp.parse("2026-12-09T10:01:00Z")!!.time
+        val queuedAt = timestamp.parse("2026-12-09T10:01:00.500Z")!!.time
         composeRule.activity.setContent {
             LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
                 ConversationScreen(
@@ -101,14 +101,14 @@ class ConversationUiTest {
                                 conversationId = "conversation-1",
                                 senderId = "requester-1",
                                 body = "Earlier server message",
-                                createdAt = "2026-12-09T10:00:00Z",
+                                createdAt = "2026-12-09T10:01:00.100Z",
                             ),
                             ChatMessage(
                                 messageId = "server-newer",
                                 conversationId = "conversation-1",
                                 senderId = "requester-1",
                                 body = "Later server message",
-                                createdAt = "2026-12-09T10:02:00Z",
+                                createdAt = "2026-12-09T10:01:00.900Z",
                             ),
                         ),
                         outboxMessages = listOf(
