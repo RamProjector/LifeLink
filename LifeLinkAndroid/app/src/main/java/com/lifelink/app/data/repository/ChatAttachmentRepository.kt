@@ -739,7 +739,11 @@ internal class ChatAttachmentRepositoryImpl(
                     response.errorBody()?.close()
                     throw IOException("The private image could not be downloaded (HTTP ${response.code()}).")
                 }
-                val bytes = checkNotNull(response.body()).use { body -> body.byteStream().use({ ChatAttachmentImageSupport.readBounded(it) }) }
+                val bytes = checkNotNull(response.body()).use { body ->
+                    body.byteStream().use { stream ->
+                        ChatAttachmentImageSupport.readBounded(stream)
+                    }
+                }
                 if (bytes.size.toLong() != attachment.sizeBytes || ChatAttachmentImageSupport.sha256(bytes) != attachment.sha256) {
                     throw IOException("The downloaded image failed its integrity check.")
                 }
