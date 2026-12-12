@@ -86,12 +86,15 @@ internal fun resolveChatAttachmentStagedFile(
         entry.storagePath ==
             "${entry.conversationId}/$ownerId/${entry.attachmentId}.$extension",
     )
-    val expected = File(directory.canonicalFile, "${entry.attachmentId}.$extension").absoluteFile.normalize()
+    val expectedPath = directory.canonicalFile.toPath()
+        .resolve("${entry.attachmentId}.$extension")
+        .normalize()
+    val expected = expectedPath.toFile()
     val stored = File(entry.stagedFilePath)
     require(
         stored.isAbsolute &&
-            stored.absoluteFile.normalize() == expected &&
-            stored.canonicalFile == expected,
+            stored.absoluteFile.toPath().normalize() == expectedPath &&
+            stored.canonicalFile.toPath() == expectedPath,
     ) {
         "The staged image path does not belong to this account."
     }
