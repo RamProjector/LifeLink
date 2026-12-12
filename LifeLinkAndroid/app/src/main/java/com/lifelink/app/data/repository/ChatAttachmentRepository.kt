@@ -117,9 +117,6 @@ internal data class ChatAttachmentUploadDependencies(
     val chatOutbox: ChatOutboxRepository,
 )
 
-// The repository coordinates the full attachment lifecycle: validation, secure staging,
-// upload, registration, durable outbox enqueue, download, and cleanup.
-@Suppress("TooManyFunctions")
 internal object ChatAttachmentImageSupport {
     fun readBounded(input: java.io.InputStream): ByteArray {
         val output = ByteArrayOutputStream()
@@ -216,6 +213,8 @@ internal object ChatAttachmentImageSupport {
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
+// This coordinator owns the durable upload, registration, and outbox transition sequence.
+@Suppress("TooManyFunctions")
 internal class ChatAttachmentUploadCoordinator(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
@@ -533,7 +532,7 @@ internal class ChatAttachmentUploadCoordinator(
         if (normalized.size > MAX_ATTACHMENT_BYTES) {
             return Result.failure(IOException("The optimized image must be 10 MB or smaller."))
         }
-        val fileName = runCatching { ChatAttachmentImageSupport.safeDisplayName(uri, extension) }.getOrDefault("image.$extension")
+        val fileName = runCatching { ChatAttachmentImageSupport.safeDisplayName(context, uri, extension) }.getOrDefault("image.$extension")
         return Result.success(
             PreparedChatImage(
                 bytes = normalized,
@@ -694,6 +693,7 @@ internal class ChatAttachmentUploadCoordinator(
 
 }
 
+// The repository exposes attachment upload, retrieval, and safe deletion to chat screens.
 internal class ChatAttachmentRepositoryImpl(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
