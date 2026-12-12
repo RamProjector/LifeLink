@@ -97,6 +97,28 @@ class PrivacyViewModelTest {
     }
 
     @Test
+    fun stale_read_failure_does_not_surface_in_the_new_conversation() = runTest {
+        val readGate = CompletableDeferred<Result<Int>>()
+        repository.markRead = { _, _ -> readGate.await() }
+        viewModel.onAction(PrivacyAction.OpenConversation("request-old", "donor-old"))
+        viewModel.onAction(PrivacyAction.MarkConversationRead("old-last-message"))
+        runCurrent()
+
+        repository.open = { requestId, donorId ->
+            Result.success(conversation("chat-new", requestId, donorId))
+        }
+        viewModel.onAction(PrivacyAction.OpenConversation("request-new", "donor-new"))
+        runCurrent()
+        assertEquals("chat-new", viewModel.state.value.conversationId)
+
+        readGate.complete(Result.failure(IllegalStateException("Old conversation unavailable")))
+        runCurrent()
+
+        assertEquals("chat-new", viewModel.state.value.conversationId)
+        assertNull(viewModel.state.value.message)
+    }
+
+    @Test
     fun typing_indicator_uses_server_presence_and_clears_own_lease() = runTest {
         viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
         repository.otherTyping = true
@@ -802,6 +824,7 @@ private class ConversationRepositoryFake : PrivacyRepository {
     val typingWrites = mutableListOf<Pair<String, Boolean>>()
     var otherTyping = false
     var unreadCountAfterRead = 0
+    var markRead: suspend (String, String) -> Result<Int> = { _, _ -> Result.success(unreadCountAfterRead) }
     val sendKeys = mutableListOf<String>()
     val shares = mutableListOf<Triple<String, String, String>>()
     var map: suspend () -> Result<DonorMap> = { error("Unexpected map request") }
@@ -847,7 +870,7 @@ private class ConversationRepositoryFake : PrivacyRepository {
 
     override suspend fun markConversationRead(conversationId: String, throughMessageId: String): Result<Int> {
         readWrites += conversationId to throughMessageId
-        return Result.success(unreadCountAfterRead)
+        return markRead(conversationId, throughMessageId)
     }
 
     override suspend fun setConversationTyping(conversationId: String, isTyping: Boolean): Result<Unit> {
