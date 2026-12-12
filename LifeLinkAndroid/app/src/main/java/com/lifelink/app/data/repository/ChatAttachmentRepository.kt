@@ -178,7 +178,12 @@ class ChatAttachmentRepositoryImpl(
             sha256 = prepared.sha256,
             stagedFilePath = stagedFile.absolutePath,
         )
-        val inserted = runCatchingCancellable { journalDao.insert(entry) }
+        val inserted = try {
+            runCatchingCancellable { journalDao.insert(entry) }
+        } catch (cancelled: CancellationException) {
+            stagedFile.delete()
+            throw cancelled
+        }
         if (inserted.isFailure) {
             stagedFile.delete()
             inserted.getOrThrow()
