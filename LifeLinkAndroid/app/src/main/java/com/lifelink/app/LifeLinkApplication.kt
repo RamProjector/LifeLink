@@ -92,9 +92,6 @@ class LifeLinkApplication : Application() {
         }
     }
 
-    fun isConversationVisible(ownerId: String, conversationId: String?): Boolean =
-        conversationId?.let { ForegroundConversationTracker.isViewing(ownerId, it) } == true
-
     internal fun enqueuePushTokenRegistration(ownerId: String, token: String) {
         if (ownerId.isBlank() || token.isBlank()) return
         val work = OneTimeWorkRequestBuilder<PushTokenRegistrationWorker>()
