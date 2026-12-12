@@ -201,8 +201,7 @@ internal fun isConversationSessionCurrent(
     initialSessionIdentity: String,
     currentSession: AuthSession?,
 ): Boolean =
-    currentSession?.userId == ownerId &&
-        currentSession.sessionIdentity == initialSessionIdentity
+    currentSession?.let { it.userId == ownerId && it.sessionIdentity == initialSessionIdentity } == true
 
 internal fun parseConversationRealtimeEvent(
     event: String,
