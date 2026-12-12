@@ -32,6 +32,8 @@ import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.remote.SupabaseStorageApiFactory
 import com.lifelink.app.data.repository.ChatAttachmentRepositoryImpl
 import com.lifelink.app.data.repository.chatAttachmentCacheDirectory
+import com.lifelink.app.data.repository.chatAttachmentStagingDirectory
+import com.lifelink.app.data.local.enqueueChatAttachmentRecovery
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
 import com.lifelink.app.data.repository.EmergencyRequestRepositoryImpl
@@ -47,6 +49,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -207,6 +210,7 @@ class LifeLinkApplication : Application() {
         LifeLinkNotifications.cancelForAccount(this, ownerId)
         LifeLinkDatabase.getInstance(this).clearLocalAccountData(ownerId)
         chatAttachmentCacheDirectory(this, ownerId).deleteRecursively()
+        chatAttachmentStagingDirectory(this, ownerId).deleteRecursively()
     }
 
     override fun onCreate() {
@@ -234,6 +238,12 @@ class LifeLinkApplication : Application() {
                 }
             },
         )
+        applicationScope.launch {
+            // Resume staged attachment uploads after the account session is restored.
+            authRepository.session.collect { session ->
+                session?.userId?.let { enqueueChatAttachmentRecovery(this@LifeLinkApplication, it) }
+            }
+        }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedActivityCount += 1
@@ -261,6 +271,33 @@ class LifeLinkApplication : Application() {
         require(ownerId.isNotBlank())
         val database = LifeLinkDatabase.getInstance(this)
         val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
+        val workManager = WorkManager.getInstance(this)
+        val chatOutbox = ChatOutboxRepository(ownerId, database.chatOutboxDao(), workManager)
+        val chatAttachments = ChatAttachmentRepositoryImpl(
+            context = this,
+            api = RetrofitProvider.create(
+                tokenProvider = {
+                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+                        ?: throw IOException("The signed-in account has changed.")
+                },
+                onUnauthorized = {
+                    if (authRepository.session.value?.userId == ownerId) {
+                        authRepository.refreshAccessToken()
+                            ?.takeIf { authRepository.session.value?.userId == ownerId }
+                    } else {
+                        null
+                    }
+                },
+            ),
+            storageApi = storageApi,
+            ownerId = ownerId,
+            publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+            accessTokenProvider = {
+                authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+            },
+            journalDao = database.chatAttachmentUploadJournalDao(),
+            chatOutbox = chatOutbox,
+        )
         // A retained ViewModel or worker must never borrow another account's token.
         val api = RetrofitProvider.create(
             tokenProvider = {
@@ -295,17 +332,8 @@ class LifeLinkApplication : Application() {
             donorProfileRepository = DonorProfileRepositoryImpl(api),
             updatesRepository = UpdatesRepository(database.updateDao(), ownerId, api),
             privacyRepository = PrivacyRepositoryImpl(api, { ownerId }),
-            chatOutboxRepository = ChatOutboxRepository(ownerId, database.chatOutboxDao(), WorkManager.getInstance(this)),
-            chatAttachmentRepository = ChatAttachmentRepositoryImpl(
-                context = this,
-                api = api,
-                storageApi = storageApi,
-                ownerId = ownerId,
-                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
-                accessTokenProvider = {
-                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
-                },
-            ),
+            chatOutboxRepository = chatOutbox,
+            chatAttachmentRepository = chatAttachments,
         )
     }
 }
