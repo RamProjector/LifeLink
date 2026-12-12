@@ -315,7 +315,7 @@ private fun ConversationAutoScrollEffect(
     outboxMessages: List<com.lifelink.app.data.local.ChatOutboxEntity>,
     listState: LazyListState,
 ) {
-    var didInitialScroll by remember(conversationId) { mutableStateOf(false) }
+    var didInitialScroll by rememberSaveable(conversationId) { mutableStateOf(false) }
     val visibleOutboxCount = outboxMessages.count { row ->
         row.serverMessageId == null || messages.none { it.messageId == row.serverMessageId }
     }
