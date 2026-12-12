@@ -4,6 +4,7 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -53,21 +55,29 @@ fun UpdatesScreen(
     onRetry: () -> Unit = {},
 ) {
     val unread = updates.count { !it.isRead }
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 24.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { UpdatesHeader(unread, state.actionInProgress, onBack, onMarkAllRead) }
-        if (state.errorMessage != null) {
-            item { ActivitySyncFeedback(state, onRetry) }
-        } else if (state.isRefreshing && updates.isEmpty()) {
-            item { ActivityLoadingState() }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val horizontalGutter = when {
+            maxWidth < 360.dp -> 12.dp
+            maxWidth < 600.dp -> 16.dp
+            else -> 24.dp
         }
-        if (updates.isEmpty() && state.errorMessage == null && !state.isRefreshing) {
-            item { ActivityEmptyState() }
-        } else {
-            items(updates, key = { it.id }) { update -> UpdateRow(update, onOpen) }
+        LazyColumn(
+            modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 760.dp)
+                .fillMaxSize().statusBarsPadding().padding(horizontal = horizontalGutter),
+            contentPadding = PaddingValues(top = 20.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { UpdatesHeader(unread, state.actionInProgress, onBack, onMarkAllRead) }
+            if (state.errorMessage != null) {
+                item { ActivitySyncFeedback(state, onRetry) }
+            } else if (state.isRefreshing && updates.isEmpty()) {
+                item { ActivityLoadingState() }
+            }
+            if (updates.isEmpty() && state.errorMessage == null && !state.isRefreshing) {
+                item { ActivityEmptyState() }
+            } else {
+                items(updates, key = { it.id }) { update -> UpdateRow(update, onOpen) }
+            }
         }
     }
 }
