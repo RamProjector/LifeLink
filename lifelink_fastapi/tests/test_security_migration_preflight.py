@@ -465,3 +465,13 @@ def test_044_flags_client_access_to_private_attachment_metadata():
 
     assert report["migrations"]["044"]["status"] == "PARTIAL"
     assert "attachment_client_grants:zero" in report["migrations"]["044"]["missing"]
+
+
+def test_044_ignores_client_grants_on_unrelated_tables():
+    data = snapshot()
+    data["client_table_privileges"] = ["authenticated.profiles.SELECT"]
+
+    report = classify(data)
+
+    assert report["migrations"]["044"]["status"] == "PRESENT"
+    assert report["migrations"]["044"]["missing"] == []
