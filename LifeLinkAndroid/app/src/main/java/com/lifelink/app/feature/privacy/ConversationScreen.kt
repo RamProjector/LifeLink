@@ -818,6 +818,13 @@ private fun ConversationInlineEmptyState(title: String, body: String) {
 }
 
 @Suppress("CyclomaticComplexMethod")
+internal fun chatMessageDeliveryStatus(message: ChatMessage, mine: Boolean): String? =
+    when {
+        !mine -> null
+        message.isReadByRecipient -> "Read"
+        else -> "Sent"
+    }
+
 private fun LazyListScope.conversationMessageItems(
     state: PrivacyUiState,
     currentUserId: String,
@@ -830,11 +837,7 @@ private fun LazyListScope.conversationMessageItems(
             MessageBubble(
                 message = message,
                 mine = mine,
-                deliveryStatus = when {
-                    mine && message.isReadByRecipient -> "Read"
-                    mine && state.lastSentMessage?.messageId == message.messageId -> "Sent"
-                    else -> null
-                },
+                deliveryStatus = chatMessageDeliveryStatus(message, mine),
                 actions = MessageBubbleActions(
                     onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
                     saveActionEnabled = chatReady,
