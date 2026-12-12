@@ -900,13 +900,22 @@ internal fun conversationTimeline(
     )
 }
 
-private fun conversationTimestampMillis(value: String): Long =
-    runCatching {
-        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
-            timeZone = java.util.TimeZone.getTimeZone("UTC")
-            isLenient = false
-        }.parse(value)?.time
-    }.getOrNull() ?: 0L
+private fun conversationTimestampMillis(value: String): Long {
+    val formats = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSX",
+        "yyyy-MM-dd'T'HH:mm:ssX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
+    )
+    return formats.firstNotNullOfOrNull { pattern ->
+        runCatching {
+            java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+                timeZone = java.util.TimeZone.getTimeZone("UTC")
+                isLenient = false
+            }.parse(value)?.time
+        }.getOrNull()
+    } ?: 0L
+}
 
 private fun LazyListScope.conversationMessageItems(
     state: PrivacyUiState,
