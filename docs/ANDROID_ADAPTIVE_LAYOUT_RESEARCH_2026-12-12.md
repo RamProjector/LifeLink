@@ -120,3 +120,27 @@ Pass criteria: no lost draft text/selections, no reset to the first wizard step,
 ### Request wizard implementation
 
 The emergency-request wizard now reads available content height and tightens only its vertical list padding and section spacing below 480dp. Its LazyColumn remains scrollable and the existing ViewModel-owned draft continues to be the source of truth. This keeps short landscape and split windows usable without introducing a separate fixed-layout version of the form.
+
+
+## Donor request review and map: transformable layouts
+
+The donor review now has two intentional compositions. On expanded windows with sufficient height, request identity/details and response/location actions occupy separate columns with a bounded overall width. On compact/medium windows—or any window below 480dp tall—the same content returns to one scrollable column. The selected request and response state remain inputs to the screen, not local layout state.
+
+The donor request map remains map-first. Its selected-request preview becomes a compact horizontal summary in short windows so it does not consume a large fraction of the map viewport. The no-results overlay also removes secondary explanatory copy at short heights while preserving the route to Available Requests. The map itself continues to use the remaining flexible window space.
+
+### Review-specific invariants
+
+- The selected request ID remains the same when moving between map, request review, and the available-request list.
+- Accept/decline and requester messaging remain on the review destination; the map preview only navigates to review.
+- Compact height never hides the review action or changes request response state.
+- Expanded columns are a presentation change only; they do not create a second review workflow.
+- On narrow widths, response actions remain vertically stacked below the existing 380dp breakpoint.
+
+### Map-specific invariants
+
+- The map keeps the largest available flexible region; overlays must not become full-height content.
+- The selected pin preview remains attached to the selected request and keeps the explicit review action.
+- Short-height preview compression must retain blood type, units, urgency, facility, area/distance, and the review route.
+- The mapped-request drawer remains independently scrollable and capped in height so it cannot cover the entire app window.
+
+These implementations align with Android's canonical list-detail/supporting-pane guidance: use additional panes when the app window supports them, and return to one destination pane when it does not. State continuity during rotation, fold/unfold, and resizing remains a separate test requirement, not something proven by layout code alone.
