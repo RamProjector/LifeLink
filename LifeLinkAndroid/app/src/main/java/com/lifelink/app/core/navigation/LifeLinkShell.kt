@@ -552,7 +552,8 @@ fun LifeLinkShell(
                                         )
                                     } else {
                                         RequestsContent(
-                                            state,
+                                            state = state,
+                                            accountUserId = accountUserId,
                                             onAction = onAction,
                                             onCreate = { showRequest = true },
                                             onActive = { showActive = true },
@@ -700,18 +701,19 @@ private fun ShellNavigationIcon(
 @Composable
 private fun RequestsContent(
     state: EmergencyRequestUiState,
+    accountUserId: String,
     onAction: (EmergencyRequestAction) -> Unit,
     onCreate: () -> Unit,
     onActive: () -> Unit,
 ) {
     // Persist only the stable identity; resolve details from the latest repository-backed
     // history so activity recreation and background refreshes cannot leave a stale snapshot.
-    var selectedRequestId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedRequestId by rememberSaveable(accountUserId) { mutableStateOf<String?>(null) }
     val selectedRequest = selectedRequestId?.let { requestId ->
         state.requestHistory.firstOrNull { it.requestId == requestId }
     }
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    var historyFilter by rememberSaveable { mutableStateOf("All") }
+    var searchQuery by rememberSaveable(accountUserId) { mutableStateOf("") }
+    var historyFilter by rememberSaveable(accountUserId) { mutableStateOf("All") }
     val terminalStatuses = remember {
         setOf(
             com.lifelink.app.domain.ActiveRequestStatus.FULFILLED,
