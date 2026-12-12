@@ -452,7 +452,10 @@ fun ConversationScreen(
     val conversationKey = "$requestId:$donorId"
     val context = LocalContext.current
     val realtimeClient = (context.applicationContext as? LifeLinkApplication)?.chatRealtimeClient
-    ActiveConversationNotificationEffect(currentUserId, state.conversationId)
+    ActiveConversationNotificationEffect(
+        currentUserId,
+        state.conversationId.takeIf { initializedConversationKey == conversationKey },
+    )
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
     }
