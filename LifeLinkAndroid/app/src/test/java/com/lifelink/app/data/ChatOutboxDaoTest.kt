@@ -81,6 +81,11 @@ class ChatOutboxDaoTest {
         assertEquals("server-1", acknowledged.serverMessageId)
         assertEquals(1, dao.countForOwner("alice"))
 
+        // A different account or server message must never clear this local delivery record.
+        dao.deleteAfterServerConfirmation("bob", "local-1", "server-1")
+        dao.deleteAfterServerConfirmation("alice", "local-1", "different-server-message")
+        assertEquals(1, dao.countForOwner("alice"))
+
         dao.deleteAfterServerConfirmation("alice", "local-1", "server-1")
         assertEquals(0, dao.countForOwner("alice"))
     }
