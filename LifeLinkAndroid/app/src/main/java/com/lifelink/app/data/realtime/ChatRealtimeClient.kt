@@ -34,6 +34,7 @@ private const val CHAT_REALTIME_TAG = "LifeLinkChatRealtime"
 private const val CHAT_MESSAGE_CREATED_EVENT = "message_created"
 private const val CHAT_REALTIME_INITIAL_RETRY_DELAY_MILLIS = 2_000L
 private const val CHAT_REALTIME_MAX_RETRY_DELAY_MILLIS = 30_000L
+private const val CHAT_REALTIME_MAX_BACKOFF_EXPONENT = 4L
 private const val CHAT_REALTIME_MAX_RETRY_EXPONENT = 4L
 
 internal fun chatRealtimeRetryDelayMillis(attempt: Long): Long {
