@@ -1350,6 +1350,10 @@ private fun RequestHistoryStatusCard(state: EmergencyRequestUiState, onRefreshHi
                 } else {
                     "No active request"
                 },
+                modifier = Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Polite
+                },
                 style = MaterialTheme.typography.titleSmall,
             )
             Text(
