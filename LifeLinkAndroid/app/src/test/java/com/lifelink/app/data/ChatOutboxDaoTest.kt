@@ -199,6 +199,26 @@ class ChatOutboxDaoTest {
         assertFalse(isPermanentChatSendFailure(IllegalStateException("network unavailable")))
     }
 
+    @Test
+    fun incomplete_attachment_metadata_is_never_reconstructed_for_display_or_retry() {
+        val complete = message(owner = "alice", id = "image-message").copy(
+            attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            attachmentStoragePath = "conversation-1/alice/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa.jpg",
+            attachmentFileName = "donor-photo.jpg",
+            attachmentMimeType = "image/jpeg",
+            attachmentSizeBytes = 2048,
+            attachmentSha256 = "c".repeat(64),
+        )
+
+        assertTrue(complete.toChatAttachment() != null)
+        assertEquals(null, complete.copy(attachmentId = null).toChatAttachment())
+        assertEquals(null, complete.copy(attachmentStoragePath = null).toChatAttachment())
+        assertEquals(null, complete.copy(attachmentFileName = null).toChatAttachment())
+        assertEquals(null, complete.copy(attachmentMimeType = null).toChatAttachment())
+        assertEquals(null, complete.copy(attachmentSizeBytes = null).toChatAttachment())
+        assertEquals(null, complete.copy(attachmentSha256 = null).toChatAttachment())
+    }
+
     private fun message(owner: String, id: String, createdAt: Long = 1) = ChatOutboxEntity(
         ownerId = owner,
         localId = id,
