@@ -19,6 +19,7 @@ import com.lifelink.app.domain.DonorMapVisibility
 import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -193,6 +194,7 @@ class PrivacyViewModel(private val repository: PrivacyRepository, private val ch
         }
     }
 
+    @Suppress("CyclomaticComplexMethod") // Exhaustive action routing stays centralized.
     private fun handleConversationAction(action: PrivacyAction) {
         when (action) {
             is PrivacyAction.OpenConversation -> openConversation(action.requestId, action.donorId)
