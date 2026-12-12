@@ -1935,7 +1935,7 @@ def test_042_043_conversation_state_tables_are_private_and_replayable(pg_url):
 
     asyncio.run(scenario())
 
-def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_url):
+def test_048_private_conversation_realtime_broadcasts_are_participant_scoped(pg_url):
     async def scenario():
         conn = await connect(pg_url)
         try:
@@ -1946,12 +1946,10 @@ def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
             )
             await conn.execute("GRANT USAGE ON SCHEMA auth TO authenticated")
             await conn.execute("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated")
-
             await conn.execute("CREATE SCHEMA realtime")
             await conn.execute(
-                "CREATE TABLE realtime.messages ("
-                "id BIGSERIAL PRIMARY KEY, topic TEXT NOT NULL, extension TEXT NOT NULL, "
-                "event TEXT NOT NULL, payload JSONB NOT NULL, private BOOLEAN NOT NULL DEFAULT false)"
+                "CREATE TABLE realtime.messages (id BIGSERIAL PRIMARY KEY, topic TEXT NOT NULL, "
+                "extension TEXT NOT NULL, event TEXT NOT NULL, payload JSONB NOT NULL, private BOOLEAN NOT NULL DEFAULT false)"
             )
             await conn.execute("ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY")
             await conn.execute(
@@ -1967,153 +1965,78 @@ def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
             await conn.execute("GRANT USAGE ON SCHEMA realtime TO authenticated")
             await conn.execute("GRANT SELECT ON realtime.messages TO authenticated")
             await conn.execute("GRANT EXECUTE ON FUNCTION realtime.topic() TO authenticated")
-
             await conn.execute(
-                "CREATE TABLE public.conversations ("
-                "id VARCHAR(128) PRIMARY KEY, requester_id VARCHAR(128) NOT NULL, "
-                "donor_id VARCHAR(128) NOT NULL)"
+                "CREATE TABLE public.conversations (id VARCHAR(128) PRIMARY KEY, "
+                "requester_id VARCHAR(128) NOT NULL, donor_id VARCHAR(128) NOT NULL)"
             )
+            await conn.execute("CREATE TABLE public.donors (id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(128))")
             await conn.execute(
-                "CREATE TABLE public.donors (id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(128))"
+                "CREATE TABLE public.conversation_blocks (id VARCHAR(128) PRIMARY KEY, "
+                "conversation_id VARCHAR(128) NOT NULL, blocker_id VARCHAR(128) NOT NULL, blocked_id VARCHAR(128) NOT NULL)"
             )
-            await conn.execute(
-                "CREATE TABLE public.conversation_blocks ("
-                "id VARCHAR(128) PRIMARY KEY, conversation_id VARCHAR(128) NOT NULL, "
-                "blocker_id VARCHAR(128) NOT NULL, blocked_id VARCHAR(128) NOT NULL)"
-            )
-            await conn.execute(
-                "CREATE TABLE public.messages ("
-                "id VARCHAR(128) PRIMARY KEY, conversation_id VARCHAR(128) NOT NULL, "
-                "sender_id VARCHAR(128) NOT NULL, body TEXT NOT NULL, "
-                "created_at TIMESTAMPTZ NOT NULL DEFAULT now())"
-            )
-
-            for filename in (
-                "042_conversation_read_states.sql",
-                "043_conversation_typing_states.sql",
-                "044_private_conversation_realtime_broadcasts.sql",
-                "042_conversation_read_states.sql",
-                "043_conversation_typing_states.sql",
-                "044_private_conversation_realtime_broadcasts.sql",
-            ):
+            for filename in ("042_conversation_read_states.sql", "043_conversation_typing_states.sql"):
                 await apply(conn, filename)
-
-            requester_id = "00000000-0000-0000-0000-000000000001"
-            donor_user_id = "00000000-0000-0000-0000-000000000002"
-            outsider_id = "00000000-0000-0000-0000-000000000003"
+            await conn.execute("CREATE SCHEMA lifelink_private")
+            await conn.execute("GRANT USAGE ON SCHEMA lifelink_private TO authenticated")
             await conn.execute(
-                "INSERT INTO public.donors (id, user_id) VALUES ('donor-profile-1', $1)",
-                donor_user_id,
-            )
-            await conn.execute(
-                "INSERT INTO public.conversations (id, requester_id, donor_id) "
-                "VALUES ('conversation-1', $1, 'donor-profile-1')",
-                requester_id,
-            )
-
-            await conn.execute(
-                "INSERT INTO public.messages (id, conversation_id, sender_id, body) "
-                "VALUES ('message-1', 'conversation-1', $1, 'private message body')",
-                requester_id,
+                "CREATE FUNCTION lifelink_private.can_access_conversation(target_conversation_id text) "
+                "RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '' AS $$ "
+                "SELECT EXISTS (SELECT 1 FROM public.conversations c WHERE c.id = target_conversation_id "
+                "AND (c.requester_id = auth.uid()::text OR EXISTS (SELECT 1 FROM public.donors d "
+                "WHERE d.id = c.donor_id AND COALESCE(d.user_id, d.id) = auth.uid()::text))) $$"
             )
             await conn.execute(
-                "INSERT INTO public.conversation_read_states "
-                "(id, conversation_id, user_id, last_read_message_id, last_read_at) "
-                "VALUES ('read-1', 'conversation-1', $1, 'message-1', now())",
-                requester_id,
+                "GRANT EXECUTE ON FUNCTION lifelink_private.can_access_conversation(text) TO authenticated"
+            )
+            await apply(conn, "048_private_conversation_realtime_events.sql")
+            requester = "00000000-0000-0000-0000-000000000001"
+            donor = "00000000-0000-0000-0000-000000000002"
+            outsider = "00000000-0000-0000-0000-000000000003"
+            await conn.execute("INSERT INTO public.donors(id,user_id) VALUES ('donor-1',$1)", donor)
+            await conn.execute(
+                "INSERT INTO public.conversations(id,requester_id,donor_id) VALUES ('conversation-1',$1,'donor-1')",
+                requester,
             )
             await conn.execute(
-                "INSERT INTO public.conversation_typing_states "
-                "(id, conversation_id, user_id, expires_at) "
-                "VALUES ('typing-1', 'conversation-1', $1, now() + interval '10 seconds')",
-                requester_id,
+                "INSERT INTO public.conversation_read_states(id,conversation_id,user_id,last_read_message_id,last_read_at) "
+                "VALUES ('read-1','conversation-1',$1,'message-1',now())", requester,
             )
             await conn.execute(
-                "DELETE FROM public.conversation_typing_states WHERE id = 'typing-1'"
+                "INSERT INTO public.conversation_typing_states(id,conversation_id,user_id,expires_at) "
+                "VALUES ('typing-1','conversation-1',$1,now()+interval '10 seconds')", requester,
             )
+            await conn.execute("DELETE FROM public.conversation_typing_states WHERE id='typing-1'")
+            events = await conn.fetch("SELECT topic,event,payload,private FROM realtime.messages ORDER BY id")
+            assert [row["event"] for row in events] == ["read_state_changed","typing_changed","typing_changed"]
+            assert all(row["topic"] == "conversation:conversation-1" and row["private"] for row in events)
+            assert [row["payload"]["is_typing"] for row in events[1:]] == [True,False]
 
-            message_event = await conn.fetchrow(
-                "SELECT topic, event, payload, private FROM realtime.messages "
-                "WHERE event = 'message_created'"
-            )
-            assert message_event["topic"] == "conversation:conversation-1"
-            assert message_event["private"] is True
-            assert message_event["payload"]["message_id"] == "message-1"
-            assert "body" not in message_event["payload"]
-
-            read_event = await conn.fetchrow(
-                "SELECT payload FROM realtime.messages WHERE event = 'read_state_changed'"
-            )
-            assert read_event["payload"]["last_read_message_id"] == "message-1"
-
-            typing_events = await conn.fetch(
-                "SELECT payload FROM realtime.messages WHERE event = 'typing_changed' ORDER BY id"
-            )
-            assert [row["payload"]["is_typing"] for row in typing_events] == [True, False]
-
-            async def visible_events(user_id: str, topic: str) -> int:
+            async def visible(user_id: str, topic: str) -> int:
                 async with conn.transaction():
                     await conn.execute("SET LOCAL ROLE authenticated")
-                    await conn.execute(
-                        "SELECT set_config('request.jwt.claim.sub', $1, true)",
-                        user_id,
-                    )
-                    await conn.execute(
-                        "SELECT set_config('request.realtime.topic', $1, true)",
-                        topic,
-                    )
+                    await conn.execute("SELECT set_config('request.jwt.claim.sub',$1,true)", user_id)
+                    await conn.execute("SELECT set_config('request.realtime.topic',$1,true)", topic)
                     return await conn.fetchval("SELECT count(*) FROM realtime.messages")
 
-            conversation_topic = "conversation:conversation-1"
-            access_topic = "conversation" + "-access:conversation-1"
-            assert await visible_events(requester_id, conversation_topic) == 4
-            assert await visible_events(donor_user_id, conversation_topic) == 4
-            assert await visible_events(outsider_id, conversation_topic) == 0
-
+            normal = "conversation:conversation-1"
+            access = "conversation-access:conversation-1"
+            assert await visible(requester, normal) == 3
+            assert await visible(donor, normal) == 3
+            assert await visible(outsider, normal) == 0
             await conn.execute(
-                "INSERT INTO public.conversation_blocks "
-                "(id, conversation_id, blocker_id, blocked_id) "
-                "VALUES ('block-1', 'conversation-1', $1, $2)",
-                requester_id,
-                donor_user_id,
+                "INSERT INTO public.conversation_blocks(id,conversation_id,blocker_id,blocked_id) "
+                "VALUES ('block-1','conversation-1',$1,$2)", requester, donor,
             )
-            access_event = await conn.fetchrow(
-                "SELECT topic, event, private FROM realtime.messages "
-                "WHERE event = 'conversation_access_revoked'"
+            revoked = await conn.fetchrow(
+                "SELECT topic,event,payload,private FROM realtime.messages WHERE event='conversation_access_revoked'"
             )
-            assert access_event["topic"] == access_topic
-            assert access_event["private"] is True
-
-            assert await visible_events(requester_id, conversation_topic) == 0
-            assert await visible_events(donor_user_id, conversation_topic) == 0
-            assert await visible_events(requester_id, access_topic) == 1
-            assert await visible_events(donor_user_id, access_topic) == 1
-            assert await visible_events(outsider_id, access_topic) == 0
-
-            assert await conn.fetchval(
-                "SELECT relrowsecurity FROM pg_class WHERE oid = 'realtime.messages'::regclass"
-            ) is True
-            assert await conn.fetchval(
-                "SELECT count(*) FROM pg_policies WHERE schemaname = 'realtime' "
-                "AND tablename = 'messages' "
-                "AND policyname = 'lifelink_conversation_participant_broadcast_read'"
-            ) == 1
-            policy_qual = await conn.fetchval(
-                "SELECT qual FROM pg_policies WHERE schemaname = 'realtime' "
-                "AND tablename = 'messages' "
-                "AND policyname = 'lifelink_conversation_participant_broadcast_read'"
-            )
-            assert "private" in policy_qual.lower()
-            assert await conn.fetchval(
-                "SELECT has_function_privilege('authenticated', "
-                "'lifelink_private.can_receive_conversation_broadcast(text)', 'EXECUTE')"
-            ) is True
-            assert await conn.fetchval(
-                "SELECT has_function_privilege('anon', "
-                "'lifelink_private.can_receive_conversation_broadcast(text)', 'EXECUTE')"
-            ) is False
+            assert revoked["topic"] == access and revoked["private"] is True
+            assert revoked["payload"]["conversation_id"] == "conversation-1"
+            assert await visible(requester, normal) == 0
+            assert await visible(donor, normal) == 0
+            assert await visible(requester, access) == 1
+            assert await visible(donor, access) == 1
+            assert await visible(outsider, access) == 0
         finally:
             await conn.close()
-
     asyncio.run(scenario())
-

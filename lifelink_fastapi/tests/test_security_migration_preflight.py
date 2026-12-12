@@ -233,20 +233,20 @@ def test_042_requires_private_conversation_read_cursor_table_and_grants():
         "service_role_table:conversation_read_states.UPDATE",
     ]
 
-def test_044_requires_private_realtime_authorization_and_broadcast_triggers():
+def test_048_requires_private_realtime_authorization_and_broadcast_triggers():
     report = classify(snapshot(missing={
         "realtime_send_function:available",
         "realtime_rls:messages",
-        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "realtime_policy:lifelink_participants_receive_private_conversation_message_hints",
         "private_function:can_receive_conversation_broadcast",
         "trigger:trg_lifelink_conversation_access_revoked_broadcast",
     }))
 
-    assert report["migrations"]["044"]["status"] == "PARTIAL"
-    assert report["migrations"]["044"]["missing"] == [
+    assert report["migrations"]["048"]["status"] == "PARTIAL"
+    assert report["migrations"]["048"]["missing"] == [
         "realtime_send_function:available",
         "realtime_rls:messages",
-        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "realtime_policy:lifelink_participants_receive_private_conversation_message_hints",
         "private_function:can_receive_conversation_broadcast",
         "trigger:trg_lifelink_conversation_access_revoked_broadcast",
     ]

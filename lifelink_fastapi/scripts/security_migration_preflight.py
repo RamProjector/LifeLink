@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042-044.
+"""Read-only preflight for LifeLink security migrations 021-034, 042-043, and 048.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -421,13 +421,12 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "service_role_table:conversation_typing_states.UPDATE",
         "service_role_table:conversation_typing_states.DELETE",
     ),
-    "044": (
+    "048": (
         "realtime_send_function:available",
         "realtime_rls:messages",
-        "realtime_policy:lifelink_conversation_participant_broadcast_read",
+        "realtime_policy:lifelink_participants_receive_private_conversation_message_hints",
         "private_function:can_receive_conversation_broadcast",
         "private_function:can_receive_conversation_access_event",
-        "trigger:trg_lifelink_conversation_message_broadcast",
         "trigger:trg_lifelink_conversation_read_state_broadcast",
         "trigger:trg_lifelink_conversation_typing_state_broadcast",
         "trigger:trg_lifelink_conversation_access_revoked_broadcast",
