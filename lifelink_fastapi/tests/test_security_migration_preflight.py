@@ -449,15 +449,16 @@ def test_044_requires_the_schema_objects_created_by_the_attachment_migration():
 
 
 def test_047_requires_a_private_realtime_authorization_helper_and_policy():
-    report = classify(snapshot(missing={
-        "function:lifelink_private.can_access_conversation",
-        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints",
-    }))
+    missing_helper = classify(snapshot(missing={"function:lifelink_private.can_access_conversation"}))
+    assert missing_helper["migrations"]["047"]["status"] == "PARTIAL"
+    assert "function:lifelink_private.can_access_conversation" in missing_helper["migrations"]["047"]["missing"]
 
-    assert report["migrations"]["047"]["status"] == "PARTIAL"
-    assert "function:lifelink_private.can_access_conversation" in report["migrations"]["047"]["missing"]
+    missing_policy = classify(snapshot(missing={
+        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints"
+    }))
+    assert missing_policy["migrations"]["047"]["status"] == "PARTIAL"
     assert "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints" in (
-        report["migrations"]["047"]["missing"]
+        missing_policy["migrations"]["047"]["missing"]
     )
 
 
