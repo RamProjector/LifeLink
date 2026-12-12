@@ -2,11 +2,13 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.auth.UserRole
@@ -35,12 +37,10 @@ class RequesterRequestDetailsTest {
             .edit()
             .putBoolean("seen_requester-details-account", true)
             .commit()
-        composeRule.activity.setContent {
-            LifeLinkTheme {
-                LifeLinkShell(
-                    state = EmergencyRequestUiState(
-                        requestHistory = listOf(
-                            RequestHistoryItem(
+        val requestState = mutableStateOf(
+            EmergencyRequestUiState(
+                requestHistory = listOf(
+                    RequestHistoryItem(
                                 requestId = "request-details-1",
                                 status = ActiveRequestStatus.FULFILLED,
                                 createdAt = "2026-11-05T08:00:00Z",
@@ -52,9 +52,14 @@ class RequesterRequestDetailsTest {
                                 area = "Quezon City",
                                 notificationsCreated = 4,
                                 matchesResponded = 2,
-                            ),
-                        ),
                     ),
+                ),
+            ),
+        )
+        composeRule.activity.setContent {
+            LifeLinkTheme {
+                LifeLinkShell(
+                    state = requestState.value,
                     onAction = {},
                     donorState = DonorUiState(),
                     onDonorAction = {},
@@ -89,6 +94,18 @@ class RequesterRequestDetailsTest {
         composeRule.onNodeWithText("O+").assertIsDisplayed()
         composeRule.onNodeWithText("Manila General Hospital").assertIsDisplayed()
         composeRule.onNodeWithText("Quezon City").assertIsDisplayed()
+
+        // A background history refresh must update the open detail view instead of
+        // leaving it bound to the object snapshot that was clicked earlier.
+        requestState.value = requestState.value.copy(
+            requestHistory = requestState.value.requestHistory.map {
+                it.copy(facilityName = "Updated General Hospital")
+            },
+        )
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Updated General Hospital").assertIsDisplayed()
+        composeRule.onNodeWithText("Manila General Hospital").assertDoesNotExist()
+
         composeRule.onNodeWithText("Done").performClick()
         composeRule.onNodeWithTag("request-history-request-details-1").assertIsDisplayed()
     }
