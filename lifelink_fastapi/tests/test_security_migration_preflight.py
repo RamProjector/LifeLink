@@ -454,10 +454,10 @@ def test_047_requires_a_private_realtime_authorization_helper_and_policy():
     assert "function:lifelink_private.can_access_conversation" in missing_helper["migrations"]["047"]["missing"]
 
     missing_policy = classify(snapshot(missing={
-        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints"
+        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hint"
     }))
     assert missing_policy["migrations"]["047"]["status"] == "PARTIAL"
-    assert "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints" in (
+    assert "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hint" in (
         missing_policy["migrations"]["047"]["missing"]
     )
 
