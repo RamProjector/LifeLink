@@ -464,7 +464,7 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
     ),
     "047": (
         "function:lifelink_private.can_access_conversation",
-        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints",
+        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hint",
     ),
 }
 
