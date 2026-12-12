@@ -53,8 +53,9 @@ interface EmergencyRequestDraftDao {
         DonorRequestEntity::class,
         UpdateEntity::class,
         ChatOutboxEntity::class,
+        ChatAttachmentUploadEntity::class,
     ],
-    version = 14,
+    version = 15,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -64,6 +65,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
     abstract fun donorDao(): DonorDao
     abstract fun updateDao(): UpdateDao
     abstract fun chatOutboxDao(): ChatOutboxDao
+    abstract fun chatAttachmentUploadJournalDao(): ChatAttachmentUploadJournalDao
 
     suspend fun clearLocalAccountData(ownerId: String) = withTransaction {
         emergencyRequestDraftDao().clearAll(ownerId)
@@ -72,6 +74,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
         donorDao().clearAll(ownerId)
         updateDao().clearAll(ownerId)
         chatOutboxDao().clearAll(ownerId)
+        chatAttachmentUploadJournalDao().clearAll(ownerId)
     }
 
     companion object {
@@ -92,6 +95,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration11To12,
                     migration12To13,
                     migration13To14,
+                    migration14To15,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -245,6 +249,37 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentMimeType TEXT")
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSizeBytes INTEGER")
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSha256 TEXT")
+            }
+        }
+
+        internal val migration14To15 = object : Migration(14, 15) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Preserve staged bytes and their remote-progress marker so attachment sends
+                // can resume after process death without depending on picker URI permissions.
+                database.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS chat_attachment_upload_journal (
+                        ownerId TEXT NOT NULL,
+                        attachmentId TEXT NOT NULL,
+                        conversationId TEXT NOT NULL,
+                        storagePath TEXT NOT NULL,
+                        fileName TEXT NOT NULL,
+                        mimeType TEXT NOT NULL,
+                        sizeBytes INTEGER NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        stagedFilePath TEXT NOT NULL,
+                        uploadState TEXT NOT NULL,
+                        processorId TEXT,
+                        leaseUntilEpochMillis INTEGER NOT NULL,
+                        createdAtEpochMillis INTEGER NOT NULL,
+                        PRIMARY KEY(ownerId, attachmentId)
+                    )
+                    """.trimIndent(),
+                )
+                database.execSQL(
+                    "CREATE INDEX IF NOT EXISTS index_chat_attachment_upload_journal_ownerId_createdAtEpochMillis " +
+                        "ON chat_attachment_upload_journal(ownerId, createdAtEpochMillis)",
+                )
             }
         }
 
