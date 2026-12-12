@@ -120,7 +120,7 @@ internal data class ChatAttachmentUploadDependencies(
 // The repository coordinates the full attachment lifecycle: validation, secure staging,
 // upload, registration, durable outbox enqueue, download, and cleanup.
 @Suppress("TooManyFunctions")
-class ChatAttachmentRepositoryImpl(
+internal class ChatAttachmentRepositoryImpl(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
 ) : ChatAttachmentRepository {
