@@ -444,6 +444,7 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "storage_objects_rls:enabled",
         "function:lifelink_can_access_conversation",
         "client_grants:zero",
+        "attachment_client_grants:zero",
         "service_role_table:conversation_attachments.SELECT",
         "service_role_table:conversation_attachments.INSERT",
         "service_role_table:conversation_attachments.UPDATE",
@@ -505,6 +506,10 @@ def classify(snapshot: dict[str, Any]) -> dict[str, Any]:
         {"lifelink_user_sessions", "lifelink_security_alerts", "lifelink_roles",
          "lifelink_permissions", "lifelink_user_roles", "lifelink_role_permissions"}.issubset(tables)
         and not client_table_privileges
+    )
+    found["attachment_client_grants:zero"] = not any(
+        ".conversation_attachments." in f".{item}."
+        for item in client_table_privileges
     )
     found["client_sequence_grants:zero"] = (
         "lifelink_push_delivery_outcomes_delivery_id_seq" in set(snapshot.get("sequences", []))
