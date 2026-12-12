@@ -63,6 +63,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -192,11 +193,14 @@ private data class ConversationDialogActions(
 private fun ConversationOpenEffect(
     requestId: String,
     donorId: String,
+    shouldReset: Boolean,
     onReset: () -> Unit,
+    onOpened: () -> Unit,
     onAction: (PrivacyAction) -> Unit,
 ) {
     LaunchedEffect(requestId, donorId) {
-        onReset()
+        if (shouldReset) onReset()
+        onOpened()
         onAction(PrivacyAction.OpenConversation(requestId, donorId))
     }
 }
@@ -352,23 +356,29 @@ fun ConversationScreen(
     onAction: (PrivacyAction) -> Unit,
     onBack: () -> Unit,
 ) {
-    var draft by remember { mutableStateOf("") }
+    var draft by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf("") }
+    var initializedConversationKey by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
+    val conversationKey = "$requestId:$donorId"
     val context = LocalContext.current
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
     }
     var isTypingLocally by remember { mutableStateOf(false) }
-    var draftRevision by remember { mutableStateOf(0) }
-    var submittedDraftRevision by remember { mutableStateOf<Int?>(null) }
+    var draftRevision by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(0) }
+    var submittedDraftRevision by rememberSaveable(requestId, donorId, currentUserId) {
+        mutableStateOf<Int?>(null)
+    }
     ConversationOpenEffect(
         requestId = requestId,
         donorId = donorId,
+        shouldReset = initializedConversationKey != conversationKey,
         onReset = {
             draft = ""
             isTypingLocally = false
             draftRevision += 1
             submittedDraftRevision = null
         },
+        onOpened = { initializedConversationKey = conversationKey },
         onAction = onAction,
     )
     ConversationRefreshEffect(state.conversationId, onAction)
@@ -409,8 +419,8 @@ fun ConversationScreen(
             onClearSubmittedRevision = { submittedDraftRevision = null },
         ),
     )
-    var contactField by remember { mutableStateOf("phone") }
-    var contactValue by remember { mutableStateOf("") }
+    var contactField by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf("phone") }
+    var contactValue by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf("") }
     ConversationContactShareEffect(
         lastSharedContact = state.lastSharedContact,
         currentUserId = currentUserId,
@@ -418,13 +428,13 @@ fun ConversationScreen(
         contactValue = contactValue,
         onClearValue = { contactValue = "" },
     )
-    var showReport by remember { mutableStateOf(false) }
-    var reportReason by remember { mutableStateOf("") }
-    var showBlockConfirm by remember { mutableStateOf(false) }
-    var showConversationOptions by remember { mutableStateOf(false) }
-    var showSavedMessages by remember { mutableStateOf(false) }
-    var showSharedContacts by remember { mutableStateOf(false) }
-    var showShareContact by remember { mutableStateOf(false) }
+    var showReport by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
+    var reportReason by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf("") }
+    var showBlockConfirm by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
+    var showConversationOptions by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
+    var showSavedMessages by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
+    var showSharedContacts by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
+    var showShareContact by rememberSaveable(requestId, donorId, currentUserId) { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
