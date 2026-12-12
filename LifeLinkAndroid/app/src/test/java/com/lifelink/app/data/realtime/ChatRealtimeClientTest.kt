@@ -9,6 +9,17 @@ import org.junit.Test
 
 class ChatRealtimeClientTest {
     @Test
+    fun reconnectDelayUsesBoundedExponentialBackoff() {
+        assertEquals(2_000L, chatRealtimeRetryDelayMillis(0))
+        assertEquals(4_000L, chatRealtimeRetryDelayMillis(1))
+        assertEquals(8_000L, chatRealtimeRetryDelayMillis(2))
+        assertEquals(16_000L, chatRealtimeRetryDelayMillis(3))
+        assertEquals(30_000L, chatRealtimeRetryDelayMillis(4))
+        assertEquals(30_000L, chatRealtimeRetryDelayMillis(20))
+        assertEquals(2_000L, chatRealtimeRetryDelayMillis(-1))
+    }
+
+    @Test
     fun conversationChannelTopicIsScopedAndRejectsBlankIds() {
         assertEquals("conversation:conversation-123", conversationRealtimeTopic("conversation-123"))
         assertTrue(runCatching { conversationRealtimeTopic(" ") }.isFailure)
