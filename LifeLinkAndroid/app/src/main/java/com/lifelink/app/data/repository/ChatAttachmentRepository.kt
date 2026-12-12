@@ -120,10 +120,106 @@ internal data class ChatAttachmentUploadDependencies(
 // The repository coordinates the full attachment lifecycle: validation, secure staging,
 // upload, registration, durable outbox enqueue, download, and cleanup.
 @Suppress("TooManyFunctions")
-internal class ChatAttachmentRepositoryImpl(
+internal object ChatAttachmentImageSupport {
+    fun readBounded(input: java.io.InputStream): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(STREAM_BUFFER_SIZE_BYTES)
+        var total = 0
+        while (true) {
+            val read = input.read(buffer)
+            if (read < 0) break
+            total += read
+            if (total > MAX_ATTACHMENT_BYTES) throw IOException("Images must be 10 MB or smaller.")
+            output.write(buffer, 0, read)
+        }
+        return output.toByteArray()
+    }
+
+    fun normalizeImage(bytes: ByteArray, mime: String): ByteArray {
+        val bitmap = decodeSupportedImage(bytes, "This image")
+        return try {
+            val output = ByteArrayOutputStream()
+            val format = compressionFormatFor(mime)
+            val quality = if (mime == "image/png") PNG_QUALITY else JPEG_QUALITY
+            if (!bitmap.compress(format, quality, output)) {
+                throw IOException("The image could not be safely optimized.")
+            }
+            output.toByteArray()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    private fun compressionFormatFor(mime: String): Bitmap.CompressFormat = when (mime) {
+        "image/jpeg" -> Bitmap.CompressFormat.JPEG
+        "image/png" -> Bitmap.CompressFormat.PNG
+        "image/webp" -> Bitmap.CompressFormat.WEBP
+        else -> throw IOException("Choose a JPG, PNG, or WebP image.")
+    }
+
+    fun verifyImage(bytes: ByteArray, mime: String) {
+        val bitmap = decodeSupportedImage(bytes, "The downloaded image")
+        bitmap.recycle()
+        if (!matchesImageSignature(bytes, mime)) {
+            throw IOException("The downloaded image type does not match its metadata.")
+        }
+    }
+
+    private fun decodeSupportedImage(bytes: ByteArray, subject: String): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || pixels > MAX_ATTACHMENT_PIXELS) {
+            throw IOException("$subject has unsupported dimensions.")
+        }
+        val sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight)
+        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+            ?: throw IOException("$subject could not be decoded.")
+    }
+
+    private fun calculateSampleSize(width: Int, height: Int): Int {
+        var sampleSize = 1
+        while ((width / sampleSize).toLong() * (height / sampleSize) > MAX_DECODED_IMAGE_PIXELS) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+
+    private fun matchesImageSignature(bytes: ByteArray, mime: String): Boolean = when (mime) {
+        "image/jpeg" -> bytes.size >= JPEG_SIGNATURE_LENGTH &&
+            bytes.take(JPEG_SIGNATURE_LENGTH).joinToString("") { "%02X".format(it) } == "FFD8FF"
+        "image/png" -> bytes.size >= PNG_SIGNATURE_LENGTH &&
+            bytes.copyOfRange(0, PNG_SIGNATURE_LENGTH).contentEquals(PNG_SIGNATURE)
+        "image/webp" -> bytes.size >= WEBP_HEADER_LENGTH &&
+            bytes.copyOfRange(0, WEBP_FORMAT_OFFSET).decodeToString().startsWith("RIFF") &&
+            bytes.copyOfRange(WEBP_FORMAT_OFFSET, WEBP_HEADER_LENGTH).decodeToString() == "WEBP"
+        else -> false
+    }
+
+    fun safeDisplayName(context: Context, uri: Uri, extension: String): String {
+        val original = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
+        val base = original?.substringBeforeLast('.', original)?.replace(Regex("[^A-Za-z0-9_-]"), "_")
+            ?.take(DISPLAY_NAME_MAX_LENGTH)?.trim('_')?.takeIf { it.isNotBlank() } ?: "image"
+        return "$base.$extension"
+    }
+
+    fun extensionFor(mime: String): String? = when (mime) {
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        else -> null
+    }
+
+    fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
+
+internal class ChatAttachmentUploadCoordinator(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
-) : ChatAttachmentRepository {
+) {
     private val context = network.context
     private val api = network.api
     private val storageApi = network.storageApi
@@ -132,12 +228,13 @@ internal class ChatAttachmentRepositoryImpl(
     private val ownerId = upload.ownerId
     private val journalDao = upload.journalDao
     private val chatOutbox = upload.chatOutbox
-    override suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
+
+    suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable { uploadImage(conversationId, uri) }
         }
 
-    override suspend fun recoverPendingUploads(): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun recoverPendingUploads(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
             journalDao.pendingForOwner(ownerId).forEach { entry ->
                 val processed = processJournalEntry(entry, UUID.randomUUID().toString())
@@ -277,10 +374,10 @@ internal class ChatAttachmentRepositoryImpl(
             throw IOException("The saved image is missing. Select it again to retry.")
         }
         val bytes = stagedFile.inputStream().use(::readBounded)
-        if (bytes.size.toLong() != entry.sizeBytes || sha256(bytes) != entry.sha256) {
+        if (bytes.size.toLong() != entry.sizeBytes || ChatAttachmentImageSupport.sha256(bytes) != entry.sha256) {
             throw IOException("The saved image failed its integrity check.")
         }
-        verifyImage(bytes, entry.mimeType)
+        ChatAttachmentImageSupport.verifyImage(bytes, entry.mimeType)
         return bytes
     }
 
@@ -386,7 +483,7 @@ internal class ChatAttachmentRepositoryImpl(
     }
 
     private fun ChatAttachmentUploadEntity.toPreparedChatImage(): PreparedChatImage {
-        val extension = extensionFor(mimeType)
+        val extension = ChatAttachmentImageSupport.extensionFor(mimeType)
             ?: throw IOException("The saved image type is no longer supported.")
         return PreparedChatImage(
             bytes = readStagedImage(this),
@@ -424,26 +521,26 @@ internal class ChatAttachmentRepositoryImpl(
             context.contentResolver.getType(uri)?.substringBefore(';')?.lowercase()
         }.getOrNull() ?: return Result.failure(IOException("The selected file type could not be identified."))
         val mime = if (sourceMime == "image/jpg") "image/jpeg" else sourceMime
-        val extension = extensionFor(mime)
+        val extension = ChatAttachmentImageSupport.extensionFor(mime)
             ?: return Result.failure(IOException("Choose a JPG, PNG, or WebP image."))
         val source = runCatching {
             context.contentResolver.openInputStream(uri)?.use(::readBounded)
         }.getOrElse { return Result.failure(it) }
             ?: return Result.failure(IOException("The selected image could not be opened."))
         if (source.isEmpty()) return Result.failure(IOException("The selected image is empty."))
-        val normalized = runCatching { normalizeImage(source, mime) }
+        val normalized = runCatching { ChatAttachmentImageSupport.normalizeImage(source, mime) }
             .getOrElse { return Result.failure(it) }
         if (normalized.size > MAX_ATTACHMENT_BYTES) {
             return Result.failure(IOException("The optimized image must be 10 MB or smaller."))
         }
-        val fileName = runCatching { safeDisplayName(uri, extension) }.getOrDefault("image.$extension")
+        val fileName = runCatching { ChatAttachmentImageSupport.safeDisplayName(uri, extension) }.getOrDefault("image.$extension")
         return Result.success(
             PreparedChatImage(
                 bytes = normalized,
                 mimeType = mime,
                 extension = extension,
                 fileName = fileName,
-                sha256 = sha256(normalized),
+                sha256 = ChatAttachmentImageSupport.sha256(normalized),
             ),
         )
     }
@@ -561,89 +658,6 @@ internal class ChatAttachmentRepositoryImpl(
         )
     }
 
-    override suspend fun downloadToCache(attachment: ChatAttachment): Result<File> =
-        withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                require(attachment.storagePath.startsWith("${attachment.conversationId}/")) {
-                    "This attachment does not belong to the current conversation."
-                }
-                val token = requireToken()
-                val signed = storageApi.attachmentFunction(
-                    "Bearer $token",
-                    publishableKey,
-                    ChatStorageFunctionRequest(
-                        action = "signed-download",
-                        conversationId = attachment.conversationId,
-                        storagePath = attachment.storagePath,
-                    ),
-                )
-                if (!signed.isSuccessful) {
-                    signed.errorBody()?.close()
-                    throw IOException("A secure download URL could not be created.")
-                }
-                val signedUrl = signed.body()?.signedUrl
-                    ?: throw IOException("The secure download URL was missing.")
-                val response = storageApi.downloadSigned(signedUrl)
-                if (!response.isSuccessful) {
-                    response.errorBody()?.close()
-                    throw IOException("The private image could not be downloaded (HTTP ${response.code()}).")
-                }
-                val bytes = checkNotNull(response.body()).use { body -> body.byteStream().use(::readBounded) }
-                if (bytes.size.toLong() != attachment.sizeBytes || sha256(bytes) != attachment.sha256) {
-                    throw IOException("The downloaded image failed its integrity check.")
-                }
-                verifyImage(bytes, attachment.mimeType)
-                val directory = chatAttachmentCacheDirectory(context, ownerId).apply { mkdirs() }
-                val extension = extensionFor(attachment.mimeType)
-                val destination = File(directory, "${attachment.attachmentId}.$extension")
-                val temporary = File(directory, "${attachment.attachmentId}.tmp")
-                if (destination.exists()) destination.delete()
-                temporary.writeBytes(bytes)
-                if (!temporary.renameTo(destination)) {
-                    temporary.delete()
-                    throw IOException("The downloaded image could not be saved safely.")
-                }
-                destination
-            }
-        }
-
-    override suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit> =
-        withContext(Dispatchers.IO) {
-            runCatchingCancellable {
-                val extension = extensionFor(attachment.mimeType)
-                    ?: throw IOException("This image type cannot be removed from chat storage.")
-                require(
-                    attachment.uploaderId == ownerId &&
-                        attachment.storagePath ==
-                        "${attachment.conversationId}/${ownerId}/${attachment.attachmentId}.$extension"
-                ) {
-                    "This image does not belong to this account or conversation."
-                }
-                val token = requireToken()
-                val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
-                if (!metadata.isSuccessful && metadata.code() != HTTP_NOT_FOUND) {
-                    metadata.errorBody()?.close()
-                    throw IOException("The unsent image could not be removed from the conversation.")
-                }
-                metadata.errorBody()?.close()
-                val stored = storageApi.attachmentFunction(
-                    "Bearer $token",
-                    publishableKey,
-                    ChatStorageFunctionRequest(
-                        action = "delete-unregistered",
-                        conversationId = attachment.conversationId,
-                        storagePath = attachment.storagePath,
-                    ),
-                )
-                if (!stored.isSuccessful && stored.code() != HTTP_NOT_FOUND) {
-                    stored.errorBody()?.close()
-                    throw IOException("The unsent image could not be removed from private storage.")
-                }
-                stored.errorBody()?.close()
-                Unit
-            }
-        }
-
     private suspend fun cleanupUploadedObject(
         conversationId: String,
         attachmentId: String,
@@ -678,97 +692,110 @@ internal class ChatAttachmentRepositoryImpl(
         accessTokenProvider()?.takeIf { it.isNotBlank() }
             ?: throw IOException("Sign in again before using chat attachments.")
 
-    private fun readBounded(input: java.io.InputStream): ByteArray {
-        val output = ByteArrayOutputStream()
-        val buffer = ByteArray(STREAM_BUFFER_SIZE_BYTES)
-        var total = 0
-        while (true) {
-            val read = input.read(buffer)
-            if (read < 0) break
-            total += read
-            if (total > MAX_ATTACHMENT_BYTES) throw IOException("Images must be 10 MB or smaller.")
-            output.write(buffer, 0, read)
-        }
-        return output.toByteArray()
-    }
+}
 
-    private fun normalizeImage(bytes: ByteArray, mime: String): ByteArray {
-        val bitmap = decodeSupportedImage(bytes, "This image")
-        return try {
-            val output = ByteArrayOutputStream()
-            val format = compressionFormatFor(mime)
-            val quality = if (mime == "image/png") PNG_QUALITY else JPEG_QUALITY
-            if (!bitmap.compress(format, quality, output)) {
-                throw IOException("The image could not be safely optimized.")
+internal class ChatAttachmentRepositoryImpl(
+    network: ChatAttachmentNetworkDependencies,
+    upload: ChatAttachmentUploadDependencies,
+) : ChatAttachmentRepository {
+    private val context = network.context
+    private val api = network.api
+    private val storageApi = network.storageApi
+    private val publishableKey = network.publishableKey
+    private val accessTokenProvider = network.accessTokenProvider
+    private val ownerId = upload.ownerId
+    private val uploadCoordinator = ChatAttachmentUploadCoordinator(network, upload)
+
+    override suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
+        uploadCoordinator.upload(conversationId, uri)
+
+    override suspend fun recoverPendingUploads(): Result<Unit> =
+        uploadCoordinator.recoverPendingUploads()
+
+    override suspend fun downloadToCache(attachment: ChatAttachment): Result<File> =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                require(attachment.storagePath.startsWith("${attachment.conversationId}/")) {
+                    "This attachment does not belong to the current conversation."
+                }
+                val token = requireToken()
+                val signed = storageApi.attachmentFunction(
+                    "Bearer $token",
+                    publishableKey,
+                    ChatStorageFunctionRequest(
+                        action = "signed-download",
+                        conversationId = attachment.conversationId,
+                        storagePath = attachment.storagePath,
+                    ),
+                )
+                if (!signed.isSuccessful) {
+                    signed.errorBody()?.close()
+                    throw IOException("A secure download URL could not be created.")
+                }
+                val signedUrl = signed.body()?.signedUrl
+                    ?: throw IOException("The secure download URL was missing.")
+                val response = storageApi.downloadSigned(signedUrl)
+                if (!response.isSuccessful) {
+                    response.errorBody()?.close()
+                    throw IOException("The private image could not be downloaded (HTTP ${response.code()}).")
+                }
+                val bytes = checkNotNull(response.body()).use { body -> body.byteStream().use(::readBounded) }
+                if (bytes.size.toLong() != attachment.sizeBytes || ChatAttachmentImageSupport.sha256(bytes) != attachment.sha256) {
+                    throw IOException("The downloaded image failed its integrity check.")
+                }
+                ChatAttachmentImageSupport.verifyImage(bytes, attachment.mimeType)
+                val directory = chatAttachmentCacheDirectory(context, ownerId).apply { mkdirs() }
+                val extension = ChatAttachmentImageSupport.extensionFor(attachment.mimeType)
+                val destination = File(directory, "${attachment.attachmentId}.$extension")
+                val temporary = File(directory, "${attachment.attachmentId}.tmp")
+                if (destination.exists()) destination.delete()
+                temporary.writeBytes(bytes)
+                if (!temporary.renameTo(destination)) {
+                    temporary.delete()
+                    throw IOException("The downloaded image could not be saved safely.")
+                }
+                destination
             }
-            output.toByteArray()
-        } finally {
-            bitmap.recycle()
         }
-    }
 
-    private fun compressionFormatFor(mime: String): Bitmap.CompressFormat = when (mime) {
-        "image/jpeg" -> Bitmap.CompressFormat.JPEG
-        "image/png" -> Bitmap.CompressFormat.PNG
-        "image/webp" -> Bitmap.CompressFormat.WEBP
-        else -> throw IOException("Choose a JPG, PNG, or WebP image.")
-    }
-
-    private fun verifyImage(bytes: ByteArray, mime: String) {
-        val bitmap = decodeSupportedImage(bytes, "The downloaded image")
-        bitmap.recycle()
-        if (!matchesImageSignature(bytes, mime)) {
-            throw IOException("The downloaded image type does not match its metadata.")
+    override suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
+                val extension = ChatAttachmentImageSupport.extensionFor(attachment.mimeType)
+                    ?: throw IOException("This image type cannot be removed from chat storage.")
+                require(
+                    attachment.uploaderId == ownerId &&
+                        attachment.storagePath ==
+                        "${attachment.conversationId}/${ownerId}/${attachment.attachmentId}.$extension"
+                ) {
+                    "This image does not belong to this account or conversation."
+                }
+                val token = requireToken()
+                val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
+                if (!metadata.isSuccessful && metadata.code() != HTTP_NOT_FOUND) {
+                    metadata.errorBody()?.close()
+                    throw IOException("The unsent image could not be removed from the conversation.")
+                }
+                metadata.errorBody()?.close()
+                val stored = storageApi.attachmentFunction(
+                    "Bearer $token",
+                    publishableKey,
+                    ChatStorageFunctionRequest(
+                        action = "delete-unregistered",
+                        conversationId = attachment.conversationId,
+                        storagePath = attachment.storagePath,
+                    ),
+                )
+                if (!stored.isSuccessful && stored.code() != HTTP_NOT_FOUND) {
+                    stored.errorBody()?.close()
+                    throw IOException("The unsent image could not be removed from private storage.")
+                }
+                stored.errorBody()?.close()
+                Unit
+            }
         }
-    }
 
-    private fun decodeSupportedImage(bytes: ByteArray, subject: String): Bitmap {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        val pixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || pixels > MAX_ATTACHMENT_PIXELS) {
-            throw IOException("$subject has unsupported dimensions.")
-        }
-        val sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight)
-        val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-            ?: throw IOException("$subject could not be decoded.")
-    }
-
-    private fun calculateSampleSize(width: Int, height: Int): Int {
-        var sampleSize = 1
-        while ((width / sampleSize).toLong() * (height / sampleSize) > MAX_DECODED_IMAGE_PIXELS) {
-            sampleSize *= 2
-        }
-        return sampleSize
-    }
-
-    private fun matchesImageSignature(bytes: ByteArray, mime: String): Boolean = when (mime) {
-        "image/jpeg" -> bytes.size >= JPEG_SIGNATURE_LENGTH &&
-            bytes.take(JPEG_SIGNATURE_LENGTH).joinToString("") { "%02X".format(it) } == "FFD8FF"
-        "image/png" -> bytes.size >= PNG_SIGNATURE_LENGTH &&
-            bytes.copyOfRange(0, PNG_SIGNATURE_LENGTH).contentEquals(PNG_SIGNATURE)
-        "image/webp" -> bytes.size >= WEBP_HEADER_LENGTH &&
-            bytes.copyOfRange(0, WEBP_FORMAT_OFFSET).decodeToString().startsWith("RIFF") &&
-            bytes.copyOfRange(WEBP_FORMAT_OFFSET, WEBP_HEADER_LENGTH).decodeToString() == "WEBP"
-        else -> false
-    }
-
-    private fun safeDisplayName(uri: Uri, extension: String): String {
-        val original = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getString(0) else null }
-        val base = original?.substringBeforeLast('.', original)?.replace(Regex("[^A-Za-z0-9_-]"), "_")
-            ?.take(DISPLAY_NAME_MAX_LENGTH)?.trim('_')?.takeIf { it.isNotBlank() } ?: "image"
-        return "$base.$extension"
-    }
-
-    private fun extensionFor(mime: String): String? = when (mime) {
-        "image/jpeg" -> "jpg"
-        "image/png" -> "png"
-        "image/webp" -> "webp"
-        else -> null
-    }
-
-    private fun sha256(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    private fun requireToken(): String =
+        accessTokenProvider()?.takeIf { it.isNotBlank() }
+            ?: throw IOException("Sign in again before using chat attachments.")
 }
