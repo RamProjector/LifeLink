@@ -102,6 +102,7 @@ object LifeLinkNotifications {
         createChannels(context)
         val data = message.data
         val requestId = data["request_id"]
+        val conversationId = data["conversation_id"]?.takeIf { it.isNotBlank() }
         val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId?.takeIf { it.isNotBlank() }
             ?: fallbackNotificationEventId(data, message.sentTime)
@@ -133,6 +134,9 @@ object LifeLinkNotifications {
             // FCM may redeliver an event after a reconnect or process restart.
             // The local insert is the atomic deduplication gate for both inbox and sound.
             if (!inserted || !canPostNotification) return@launchAccountWrite
+            if (shouldSuppressForegroundChatNotification(ownerId, updateType, conversationId)) {
+                return@launchAccountWrite
+            }
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
             postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
         }
