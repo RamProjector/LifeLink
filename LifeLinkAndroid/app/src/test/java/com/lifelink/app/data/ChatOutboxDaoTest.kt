@@ -156,7 +156,7 @@ class ChatOutboxDaoTest {
     }
 
     @Test
-    fun server_acknowledgement_must_match_owner_conversation_body_and_attachment() {
+    fun server_acknowledgement_must_match_owner_conversation_and_rejects_unexpected_attachment() {
         val queued = message(owner = "alice", id = "local-1")
         val valid = ChatMessage(
             messageId = "server-1",
@@ -171,6 +171,7 @@ class ChatOutboxDaoTest {
         assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(body = "Different message")))
         assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(conversationId = "other-conversation")))
         assertFalse(matchesQueuedChatAcknowledgement(queued, "bob", valid))
+
         val unexpectedAttachment = ChatAttachment(
             attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
             conversationId = queued.conversationId,
@@ -188,7 +189,11 @@ class ChatOutboxDaoTest {
                 valid.copy(attachment = unexpectedAttachment),
             ),
         )
+    }
 
+    @Test
+    fun attachment_acknowledgement_must_match_all_persisted_metadata() {
+        val queued = message(owner = "alice", id = "image-message")
         val attachment = ChatAttachment(
             attachmentId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
             conversationId = queued.conversationId,
@@ -208,12 +213,15 @@ class ChatOutboxDaoTest {
             attachmentSha256 = attachment.sha256,
         )
         val attachmentMessage = valid.copy(attachment = attachment)
+
         assertTrue(matchesQueuedChatAcknowledgement(attachmentQueued, "alice", attachmentMessage))
         assertFalse(
             matchesQueuedChatAcknowledgement(
                 attachmentQueued,
                 "alice",
-                attachmentMessage.copy(attachment = attachment.copy(storagePath = "conversation-1/alice/tampered.jpg")),
+                attachmentMessage.copy(
+                    attachment = attachment.copy(storagePath = "conversation-1/alice/tampered.jpg"),
+                ),
             ),
         )
         assertFalse(

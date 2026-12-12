@@ -66,6 +66,38 @@ internal fun chatAttachmentStagingDirectory(context: Context, ownerId: String): 
     return File(context.noBackupFilesDir, "chat-attachment-uploads/$key")
 }
 
+internal fun resolveChatAttachmentStagedFile(
+    directory: File,
+    ownerId: String,
+    entry: ChatAttachmentUploadEntity,
+): File {
+    require(ownerId.isNotBlank() && entry.ownerId == ownerId)
+    require(entry.conversationId.isNotBlank())
+    require(entry.sizeBytes in 1L..MAX_ATTACHMENT_BYTES.toLong())
+    require(entry.sha256.matches(Regex("^[0-9a-f]{64}$")))
+    val extension = when (entry.mimeType) {
+        "image/jpeg" -> "jpg"
+        "image/png" -> "png"
+        "image/webp" -> "webp"
+        else -> throw IllegalArgumentException("Unsupported staged attachment type.")
+    }
+    require(entry.attachmentId == runCatching { UUID.fromString(entry.attachmentId).toString() }.getOrNull())
+    require(
+        entry.storagePath ==
+            "${entry.conversationId}/$ownerId/${entry.attachmentId}.$extension",
+    )
+    val expected = File(directory.canonicalFile, "${entry.attachmentId}.$extension").absoluteFile.normalize()
+    val stored = File(entry.stagedFilePath)
+    require(
+        stored.isAbsolute &&
+            stored.absoluteFile.normalize() == expected &&
+            stored.canonicalFile == expected,
+    ) {
+        "The staged image path does not belong to this account."
+    }
+    return expected
+}
+
 interface ChatAttachmentRepository {
     suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment>
     suspend fun recoverPendingUploads(): Result<Unit>
@@ -170,6 +202,34 @@ class ChatAttachmentRepositoryImpl(
         return destination
     }
 
+    private fun readStagedImage(entry: ChatAttachmentUploadEntity): ByteArray {
+        val stagedFile = resolveChatAttachmentStagedFile(
+            chatAttachmentStagingDirectory(context, ownerId),
+            ownerId,
+            entry,
+        )
+        if (!stagedFile.isFile) {
+            throw IOException("The saved image is missing. Select it again to retry.")
+        }
+        val bytes = stagedFile.inputStream().use(::readBounded)
+        if (bytes.size.toLong() != entry.sizeBytes || sha256(bytes) != entry.sha256) {
+            throw IOException("The saved image failed its integrity check.")
+        }
+        verifyImage(bytes, entry.mimeType)
+        return bytes
+    }
+
+    private fun deleteStagedImage(entry: ChatAttachmentUploadEntity) {
+        val stagedFile = resolveChatAttachmentStagedFile(
+            chatAttachmentStagingDirectory(context, ownerId),
+            ownerId,
+            entry,
+        )
+        if (stagedFile.exists() && !stagedFile.delete()) {
+            throw IOException("The staged image could not be removed safely.")
+        }
+    }
+
     private suspend fun processJournalEntry(
         initial: ChatAttachmentUploadEntity,
         processorId: String,
@@ -188,13 +248,7 @@ class ChatAttachmentRepositoryImpl(
                 ?: throw IOException("The pending image record is no longer available.")
             val token = requireToken()
             if (entry.uploadState == ChatAttachmentUploadState.STAGED) {
-                val stagedFile = File(entry.stagedFilePath)
-                if (!stagedFile.isFile) throw IOException("The saved image is missing. Select it again to retry.")
-                val bytes = stagedFile.inputStream().use(::readBounded)
-                if (bytes.size.toLong() != entry.sizeBytes || sha256(bytes) != entry.sha256) {
-                    throw IOException("The saved image failed its integrity check.")
-                }
-                verifyImage(bytes, entry.mimeType)
+                val bytes = readStagedImage(entry)
                 val prepared = PreparedChatImage(
                     bytes = bytes,
                     mimeType = entry.mimeType,
@@ -222,10 +276,7 @@ class ChatAttachmentRepositoryImpl(
                     ?: throw IOException("The pending image record was lost after upload.")
             }
             if (entry.uploadState == ChatAttachmentUploadState.UPLOADED) {
-                val stagedBytes = File(entry.stagedFilePath).inputStream().use(::readBounded)
-                if (stagedBytes.size.toLong() != entry.sizeBytes || sha256(stagedBytes) != entry.sha256) {
-                    throw IOException("The saved image failed its integrity check.")
-                }
+                val stagedBytes = readStagedImage(entry)
                 val prepared = PreparedChatImage(
                     bytes = stagedBytes,
                     mimeType = entry.mimeType,
@@ -256,7 +307,7 @@ class ChatAttachmentRepositoryImpl(
             }
             val attachment = entry.toChatAttachment()
             chatOutbox.enqueueAttachmentOnce(entry.conversationId, attachment)
-            File(entry.stagedFilePath).delete()
+            deleteStagedImage(entry)
             journalDao.delete(ownerId, entry.attachmentId, processorId)
             return attachment
         } catch (cancelled: CancellationException) {
