@@ -1940,7 +1940,6 @@ def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
         conn = await connect(pg_url)
         try:
             await reset_database(conn)
-            await conn.execute("CREATE SCHEMA auth")
             await conn.execute(
                 "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE "
                 "AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$"
@@ -2066,7 +2065,7 @@ def test_044_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
                     return await conn.fetchval("SELECT count(*) FROM realtime.messages")
 
             conversation_topic = "conversation:conversation-1"
-            access_topic = "conversation-access:conversation-1"
+            access_topic = "conversation" + "-access:conversation-1"
             assert await visible_events(requester_id, conversation_topic) == 4
             assert await visible_events(donor_user_id, conversation_topic) == 4
             assert await visible_events(outsider_id, conversation_topic) == 0
