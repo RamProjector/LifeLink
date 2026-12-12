@@ -172,8 +172,11 @@ async def verify_production_schema() -> None:
         ("conversation_blocks", "trg_lifelink_conversation_access_revoked_broadcast"),
     }
     required_private_functions = {
+        "can_access_conversation",
         "can_receive_conversation_broadcast",
         "can_receive_conversation_access_event",
+    }
+    required_private_trigger_functions = {
         "broadcast_conversation_read_state",
         "broadcast_conversation_typing_state",
         "broadcast_conversation_access_revoked",
@@ -434,6 +437,18 @@ async def verify_production_schema() -> None:
         missing.extend(
             f"private_function:{row[0]}" for row in missing_private_functions.fetchall()
         )
+        missing_private_trigger_functions = await connection.execute(
+            text(
+                "SELECT required.function_name FROM unnest(CAST(:function_names AS text[])) "
+                "AS required(function_name) "
+                "WHERE to_regprocedure('lifelink_private.' || required.function_name || '()') IS NULL "
+                "ORDER BY required.function_name"
+            ),
+            {"function_names": sorted(required_private_trigger_functions)},
+        )
+        missing.extend(
+            f"private_function:{row[0]}" for row in missing_private_trigger_functions.fetchall()
+        )
 
         realtime_send_available = await connection.scalar(text(
             "SELECT to_regprocedure('realtime.send(jsonb,text,text,boolean)') IS NOT NULL"
@@ -453,7 +468,7 @@ async def verify_production_schema() -> None:
             "AND cmd = 'SELECT' AND roles @> ARRAY['authenticated']::name[])"
         ))
         if not realtime_policy_exists:
-            missing.append("realtime_policy:lifelink_conversation_participant_broadcast_read")
+            missing.append("realtime_policy:lifelink_participants_receive_private_conversation_message_hints")
         realtime_authorization_grants = await connection.scalar(text(
             "SELECT "
             "COALESCE(has_table_privilege('authenticated', to_regclass('realtime.messages'), 'SELECT'), false) "

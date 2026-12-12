@@ -60,8 +60,11 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
 
     required_tables = {"conversation_read_states", "conversation_typing_states"}
     required_private_functions = {
+        "can_access_conversation",
         "can_receive_conversation_broadcast",
         "can_receive_conversation_access_event",
+    }
+    required_private_trigger_functions = {
         "broadcast_conversation_read_state",
         "broadcast_conversation_typing_state",
         "broadcast_conversation_access_revoked",
@@ -103,6 +106,8 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
             params = params or {}
             if "to_regclass" in sql or "relation.relrowsecurity" in sql:
                 return FakeResult((name,) for name in sorted(required_tables))
+            if "required.function_name" in sql and "()" in sql:
+                return FakeResult((name,) for name in sorted(required_private_trigger_functions))
             if "required.function_name" in sql:
                 return FakeResult((name,) for name in sorted(required_private_functions))
             if "required.index_name" in sql:
@@ -154,6 +159,7 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
     assert "column:conversation_typing_states.expires_at" in message
     assert "private_function:can_receive_conversation_broadcast" in message
     assert "private_function:can_receive_conversation_access_event" in message
+    assert "private_function:broadcast_conversation_read_state" in message
     assert "realtime_function:realtime.send" in message
     assert "realtime_rls:messages" in message
     assert "realtime_policy:lifelink_participants_receive_private_conversation_message_hints" in message
