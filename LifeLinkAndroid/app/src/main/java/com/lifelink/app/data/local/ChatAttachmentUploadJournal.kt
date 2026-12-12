@@ -129,11 +129,11 @@ internal fun enqueueChatAttachmentRecovery(context: Context, ownerId: String) {
 
 class ChatAttachmentUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): WorkResult {
-        val application = applicationContext as? LifeLinkApplication ?: return WorkResult.failure()
-        val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()
-        if (application.authRepository.session.value?.userId != ownerId) return WorkResult.failure()
+        val application = applicationContext as? LifeLinkApplication ?: return WorkWorkResult.failure()
+        val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return WorkWorkResult.failure()
+        if (application.authRepository.session.value?.userId != ownerId) return WorkWorkResult.failure()
         val recovery = application.accountContainer(ownerId).chatAttachmentRepository.recoverPendingUploads()
-        return if (recovery.isSuccess) WorkResult.success() else WorkResult.retry()
+        return if (recovery.isSuccess) WorkWorkResult.success() else WorkWorkResult.retry()
     }
 
     companion object {
