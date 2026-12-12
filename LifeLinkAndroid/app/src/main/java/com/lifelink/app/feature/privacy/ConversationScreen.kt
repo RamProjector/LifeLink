@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions")
+
 package com.lifelink.app.feature.privacy
 import android.content.ActivityNotFoundException
 import android.content.Intent
