@@ -1971,6 +1971,13 @@ def test_048_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
             )
             await conn.execute("CREATE TABLE public.donors (id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(128))")
             await conn.execute(
+                "CREATE TABLE public.conversations (id VARCHAR(128) PRIMARY KEY, "
+                "requester_id VARCHAR(128) NOT NULL, donor_id VARCHAR(128) NOT NULL)"
+            )
+            await conn.execute(
+                "CREATE TABLE public.donors (id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(128))"
+            )
+            await conn.execute(
                 "CREATE TABLE public.conversation_blocks (id VARCHAR(128) PRIMARY KEY, "
                 "conversation_id VARCHAR(128) NOT NULL, blocker_id VARCHAR(128) NOT NULL, blocked_id VARCHAR(128) NOT NULL)"
             )
