@@ -7,6 +7,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
@@ -49,6 +51,42 @@ class AuthScreenVisualTest {
         composeRule.onNodeWithText("Mobile number").assertIsDisplayed()
         composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
         composeRule.onNodeWithText("Verify phone").assertIsDisplayed()
+    }
+
+
+    @Test
+    fun changingPhoneNumberInvalidatesPreviousSmsChallenge() {
+        composeRule.activity.runOnUiThread {
+            composeRule.activity.setContent {
+                LifeLinkTheme {
+                    AuthScreen(
+                        state = AuthState.PhoneVerificationRequired(
+                            phone = "+639171234567",
+                            displayName = "Test User",
+                            codeSent = true,
+                        ),
+                        onSignIn = { _, _ -> },
+                        onSignUp = { _, _, _, _ -> },
+                        onPasswordReset = { },
+                        onResendConfirmation = { },
+                        onStartPhoneVerification = { },
+                        onVerifyPhone = { _, _ -> },
+                        onSignOut = { },
+                        onUpdatePassword = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("SMS verification code").assertIsDisplayed()
+        composeRule.onNodeWithText("Mobile number").performTextClearance()
+        composeRule.onNodeWithText("Mobile number").performTextInput("+639181112222")
+
+        composeRule.onNodeWithText("SMS verification code").assertDoesNotExist()
+        composeRule.onNodeWithText("Verify phone").assertDoesNotExist()
+        composeRule.onNodeWithText("Send SMS code").assertIsDisplayed()
+        composeRule.onNodeWithText("Resend SMS code").assertDoesNotExist()
     }
 
     @Test
