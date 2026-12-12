@@ -222,8 +222,12 @@ class ChatAttachmentRepositoryImpl(
                     ?: throw IOException("The pending image record was lost after upload.")
             }
             if (entry.uploadState == ChatAttachmentUploadState.UPLOADED) {
+                val stagedBytes = File(entry.stagedFilePath).inputStream().use(::readBounded)
+                if (stagedBytes.size.toLong() != entry.sizeBytes || sha256(stagedBytes) != entry.sha256) {
+                    throw IOException("The saved image failed its integrity check.")
+                }
                 val prepared = PreparedChatImage(
-                    bytes = ByteArray(0),
+                    bytes = stagedBytes,
                     mimeType = entry.mimeType,
                     extension = extensionFor(entry.mimeType)
                         ?: throw IOException("The saved image type is no longer supported."),
@@ -234,7 +238,7 @@ class ChatAttachmentRepositoryImpl(
                     conversationId = entry.conversationId,
                     attachmentId = entry.attachmentId,
                     storagePath = entry.storagePath,
-                    prepared = prepared.copy(bytes = File(entry.stagedFilePath).readBytes()),
+                    prepared = prepared,
                     token = token,
                 ).getOrThrow()
                 check(
