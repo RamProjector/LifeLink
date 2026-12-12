@@ -425,15 +425,14 @@ def test_026_blocks_duplicate_audit_ids_and_invalid_legacy_contract_values():
     assert "audit_data_guard:clean" in invalid_report["migrations"]["026"]["missing"]
 
 
-def test_044_requires_private_conversation_attachment_storage_and_metadata_contract():
+def test_044_requires_the_schema_objects_created_by_the_attachment_migration():
     report = classify(snapshot(missing={
         "table:conversation_attachments",
         "column:messages.attachment_id",
         "rls:conversation_attachments",
         "storage_objects_rls:enabled",
         "function:lifelink_can_access_conversation",
-        "private_chat_bucket:present",
-        "chat_storage_policy:lifelink_chat_attachments_insert",
+        "constraint:conversation_attachments_size_bytes_check",
         "service_role_table:conversation_attachments.INSERT",
     }))
 
@@ -441,13 +440,15 @@ def test_044_requires_private_conversation_attachment_storage_and_metadata_contr
     missing = report["migrations"]["044"]["missing"]
     assert "table:conversation_attachments" in missing
     assert "column:messages.attachment_id" in missing
-    assert "private_chat_bucket:present" in missing
+    assert "constraint:conversation_attachments_size_bytes_check" in missing
     assert "storage_objects_rls:enabled" in missing
-    assert "chat_storage_policy:lifelink_chat_attachments_insert" in missing
     assert "service_role_table:conversation_attachments.INSERT" in missing
 
 
-def test_044_is_present_only_when_every_storage_and_metadata_guard_exists():
+def test_044_does_not_require_storage_bucket_or_policies_owned_by_the_edge_function():
     report = classify(snapshot())
+
+    # Migration 044 deliberately leaves Supabase Storage configuration to the
+    # authenticated Edge Function, which creates/validates the private bucket.
     assert report["migrations"]["044"]["status"] == "PRESENT"
     assert report["migrations"]["044"]["missing"] == []
