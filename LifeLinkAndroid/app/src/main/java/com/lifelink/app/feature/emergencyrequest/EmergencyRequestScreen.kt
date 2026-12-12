@@ -441,7 +441,7 @@ private fun LocationStep(
     val hasLocationPermission = hasPreciseLocationPermission || hasApproximateLocationPermission
     var locationRationaleVisible by rememberSaveable { mutableStateOf(false) }
     val locationSource = locationSourceLabel(draft.locationSource)
-    var fullMapVisible by remember { mutableStateOf(false) }
+    var fullMapVisible by rememberSaveable(draft.id) { mutableStateOf(false) }
     val settingsResolutionLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.StartIntentSenderForResult(),
