@@ -3264,8 +3264,16 @@ async def list_conversation_messages(
     messages = await store.list_messages(conversation_id)
     read_receipt_ids = await store.read_receipt_message_ids(conversation, principal.subject, messages)
     attachments = await store.attachments_by_ids([m.attachment_id for m in messages if m.attachment_id])
-    # Android refreshes the active thread periodically while resumed. Coalesce
-    # these reads so an eight-second history poll does not create a new audit row.
+    # Serialize the check-and-insert across API workers. The transaction-scoped
+    # lock releases when the audit row commits, so concurrent device polls cannot
+    # both observe an empty one-minute window and write duplicate view events.
+    audit_lock_key = f"lifelink:conversation-view-audit:{principal.subject}:{conversation.id}"
+    await session.execute(
+        text("SELECT pg_advisory_xact_lock(hashtextextended(:lock_key, 0))"),
+        {"lock_key": audit_lock_key},
+    )
+    # Calculate the cutoff only after waiting for the lock, using the latest
+    # committed audit record rather than a timestamp captured before the wait.
     audit_window_start = datetime.now(timezone.utc) - CONVERSATION_VIEW_AUDIT_WINDOW
     recent_view_audit = await session.scalar(
         select(AuditEvent.id)
@@ -3274,6 +3282,7 @@ async def list_conversation_messages(
             AuditEvent.action == "conversation_messages_viewed",
             AuditEvent.request_id == conversation.request_id,
             AuditEvent.donor_id == conversation.donor_id,
+            AuditEvent.event_metadata["conversation_id"].as_string() == conversation.id,
             AuditEvent.created_at >= audit_window_start,
         )
         .limit(1)

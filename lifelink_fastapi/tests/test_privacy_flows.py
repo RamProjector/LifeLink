@@ -1352,8 +1352,11 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
             f"AND actor_id = '{donor}' AND request_id = '{created['request_id']}' "
             f"AND donor_id = '{donor}'"
         )
-        later_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
-        assert later_view.status_code == 200, later_view.text
+        concurrent_views = await asyncio.gather(*(
+            client.get(f"/v1/conversations/{conversation_id}/messages")
+            for _ in range(8)
+        ))
+        assert all(response.status_code == 200 for response in concurrent_views)
         refreshed_view_audits = await run_sql(
             "SELECT actor_id, count(*) FROM audit_events "
             "WHERE action = 'conversation_messages_viewed' "
