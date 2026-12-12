@@ -874,7 +874,7 @@ class PrivacyViewModel(
 
     private fun sendAttachment(uri: Uri) {
         val conversationId = _state.value.conversationId ?: return
-        val outbox = chatOutbox ?: run {
+        if (chatOutbox == null) {
             _state.value = _state.value.copy(message = "Offline message storage is unavailable.")
             return
         }
