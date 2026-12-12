@@ -107,6 +107,15 @@ QUALIFIED_TABLE_SCHEMA_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Supabase owns this relation; application migrations may attach an RLS policy
+# to it, but must never create or replace the managed Realtime table.
+ALLOWED_EXTERNAL_DDL = {("realtime", "messages")}
+EXTERNAL_CREATE_TABLE_RE = re.compile(
+    r"CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
+    r"([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\.\\s*([a-zA-Z_][a-zA-Z0-9_]*)",
+    re.IGNORECASE,
+)
+
 
 def _read_sql() -> str:
     """Read every migration, with SQL comments stripped.
@@ -127,15 +136,31 @@ def main() -> int:
     """
     sql = _read_sql()
 
-    non_public_qualified = sorted({
-        schema.lower()
-        for schema, _table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
+    qualified_relations = {
+        (schema.lower(), table.lower())
+        for schema, table in QUALIFIED_TABLE_SCHEMA_RE.findall(sql)
+    }
+    unsupported_relations = sorted(
+        f"{schema}.{table}"
+        for schema, table in qualified_relations
+        if schema != "public" and (schema, table) not in ALLOWED_EXTERNAL_DDL
+    )
+    if unsupported_relations:
+        print(
+            "FAIL: unsupported qualified DDL outside the public application schema: "
+            + ", ".join(unsupported_relations)
+        )
+        return 1
+
+    externally_created_tables = sorted({
+        f"{schema.lower()}.{table.lower()}"
+        for schema, table in EXTERNAL_CREATE_TABLE_RE.findall(sql)
         if schema.lower() != "public"
     })
-    if non_public_qualified:
+    if externally_created_tables:
         print(
-            "FAIL: this checker supports the public application schema only; "
-            "found qualified DDL in: " + ", ".join(non_public_qualified)
+            "FAIL: migrations must not create tables in externally managed schemas: "
+            + ", ".join(externally_created_tables)
         )
         return 1
 
