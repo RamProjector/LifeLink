@@ -5,6 +5,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -176,7 +177,7 @@ class DonorRequestReviewUiTest {
         composeRule.onNodeWithTag("donor-request-review-location").assertIsDisplayed()
         val widthDp = composeRule.activity.resources.configuration.screenWidthDp
         val heightDp = composeRule.activity.resources.configuration.screenHeightDp
-        if (widthDp >= 840 && heightDp >= 540) {
+        if (widthDp >= 840 && heightDp >= 600) {
             composeRule.onNodeWithTag("donor-request-review-details-pane").assertIsDisplayed()
             composeRule.onNodeWithTag("donor-request-review-actions-pane").assertIsDisplayed()
         } else {
