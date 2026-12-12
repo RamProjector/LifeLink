@@ -791,6 +791,15 @@ class PrivacyViewModel(
                 null
             },
         )
+        // A successful history refresh is also a connectivity recovery signal.
+        // Retry a cursor retained after a transient read-acknowledgement failure.
+        if (reads.messages.isSuccess) retryPendingReadCursor(latest.conversationId.orEmpty())
+    }
+
+    private fun retryPendingReadCursor(conversationId: String) {
+        if (conversationId.isBlank() || _state.value.conversationId != conversationId) return
+        if (readCursorJobs[conversationId]?.isActive == true) return
+        pendingReadCursors[conversationId]?.let(::markConversationRead)
     }
 
     private fun toggleSavedMessage(messageId: String) {
