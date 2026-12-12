@@ -325,19 +325,17 @@ private fun ConversationReadCursorEffect(
     }
 }
 
+private fun hasConversationStatusRow(state: PrivacyUiState): Boolean =
+    state.chatLoading ||
+        state.conversationId == null ||
+        (state.messages.isEmpty() && state.outboxMessages.isEmpty())
+
 internal fun conversationLastMessageListIndex(
     state: PrivacyUiState,
     currentUserId: String,
 ): Int {
     val timelineSize = conversationTimeline(state, currentUserId).size
-    val statusItemCount = if (
-        state.chatLoading || state.conversationId == null ||
-        (state.messages.isEmpty() && state.outboxMessages.isEmpty())
-    ) {
-        1
-    } else {
-        0
-    }
+    val statusItemCount = if (hasConversationStatusRow(state)) 1 else 0
     return statusItemCount + timelineSize - 1
 }
 
