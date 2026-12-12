@@ -55,6 +55,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
 import com.lifelink.app.core.ui.LifeLinkEmptyState
@@ -219,23 +220,19 @@ private fun ActiveRequestBody(
         else -> 0
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val horizontalGutter = when {
-            maxWidth < 360.dp -> 12.dp
-            maxWidth < 600.dp -> 16.dp
-            else -> 24.dp
-        }
-        // Android's compact-height window class is below 480dp. On short,
-        // wide landscape windows, keep the request flow in one scrollable column.
-        val compactHeight = maxHeight < 480.dp
-        val useTwoColumns = maxWidth >= 840.dp && !compactHeight
-        val sectionSpacing = if (compactHeight) 12.dp else 16.dp
+        // Classify the live app window, not the physical device model. Short
+        // landscape/split windows stay in one scrollable column.
+        val compactHeight = activeRequestIsCompactHeight(maxHeight)
         val pageModifier = Modifier
             .align(Alignment.TopCenter)
             .widthIn(max = 1_120.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = horizontalGutter, vertical = if (compactHeight) 12.dp else 20.dp)
-        if (useTwoColumns) {
+            .padding(
+                horizontal = activeRequestHorizontalGutter(maxWidth),
+                vertical = activeRequestVerticalPadding(maxHeight),
+            )
+        if (activeRequestUsesTwoColumns(maxWidth, maxHeight)) {
             ActiveRequestExpandedColumns(
                 modifier = pageModifier,
                 state = state,
@@ -246,20 +243,57 @@ private fun ActiveRequestBody(
                 onReviewContacts = onReviewContacts,
             )
         } else {
-            Column(
-                pageModifier.testTag("active-request-compact-layout"),
-                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
-            ) {
-                StatusCard(active)
-                requestDetails?.let { RequestDetailsCard(it) }
-                ProgressCard(active, contactedDonors)
-                ContactActivityCard(state, active, onAction, onReviewContacts)
-                PendingRequestEditControls(state, active, onAction)
-                if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
-                if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
-                RequestUpdateFootnote(active)
-            }
+            ActiveRequestCompactColumn(
+                modifier = pageModifier,
+                state = state,
+                active = active,
+                requestDetails = requestDetails,
+                contactedDonors = contactedDonors,
+                onAction = onAction,
+                onReviewContacts = onReviewContacts,
+                compactHeight = compactHeight,
+            )
         }
+    }
+}
+
+private fun activeRequestHorizontalGutter(width: Dp): Dp = when {
+    width < 360.dp -> 12.dp
+    width < 600.dp -> 16.dp
+    else -> 24.dp
+}
+
+private fun activeRequestIsCompactHeight(height: Dp): Boolean = height < 480.dp
+
+private fun activeRequestUsesTwoColumns(width: Dp, height: Dp): Boolean =
+    width >= 840.dp && !activeRequestIsCompactHeight(height)
+
+private fun activeRequestVerticalPadding(height: Dp): Dp =
+    if (activeRequestIsCompactHeight(height)) 12.dp else 20.dp
+
+@Composable
+private fun ActiveRequestCompactColumn(
+    modifier: Modifier,
+    state: EmergencyRequestUiState,
+    active: ActiveRequestSnapshot,
+    requestDetails: RequestHistoryItem?,
+    contactedDonors: Int?,
+    onAction: (EmergencyRequestAction) -> Unit,
+    onReviewContacts: () -> Unit,
+    compactHeight: Boolean,
+) {
+    Column(
+        modifier.testTag("active-request-compact-layout"),
+        verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
+    ) {
+        StatusCard(active)
+        requestDetails?.let { RequestDetailsCard(it) }
+        ProgressCard(active, contactedDonors)
+        ContactActivityCard(state, active, onAction, onReviewContacts)
+        PendingRequestEditControls(state, active, onAction)
+        if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
+        if (!active.isTerminal) ActiveRequestActions(state = state, onAction = onAction)
+        RequestUpdateFootnote(active)
     }
 }
 
