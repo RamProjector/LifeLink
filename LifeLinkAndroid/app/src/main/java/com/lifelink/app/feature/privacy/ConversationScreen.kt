@@ -524,7 +524,13 @@ fun ConversationScreen(
                 if (state.otherTyping) {
                     Text(
                         "Typing…",
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .semantics {
+                                contentDescription = "The other participant is typing"
+                                liveRegion = LiveRegionMode.Polite
+                            },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
