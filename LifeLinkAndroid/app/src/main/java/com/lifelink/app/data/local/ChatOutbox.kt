@@ -101,6 +101,9 @@ interface ChatOutboxDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(entity: ChatOutboxEntity): Long
 
+    @Query("SELECT * FROM chat_outbox WHERE ownerId = :ownerId AND idempotencyKey = :idempotencyKey LIMIT 1")
+    suspend fun findByIdempotencyKey(ownerId: String, idempotencyKey: String): ChatOutboxEntity?
+
     @Query("UPDATE chat_outbox SET status = 'QUEUED' WHERE ownerId = :ownerId AND status = 'SENDING'")
     suspend fun recoverInterrupted(ownerId: String)
 
@@ -191,6 +194,47 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
         val changed = dao.retryFailed(ownerId, localId) == 1
         if (changed) schedule()
         return changed
+    }
+
+    /**
+     * Inserts an attachment message with an idempotency key derived from its stable attachment ID.
+     * Re-running upload recovery therefore reuses the same local outbox row instead of sending a duplicate.
+     */
+    suspend fun enqueueAttachmentOnce(conversationId: String, attachment: ChatAttachment): ChatOutboxEntity {
+        require(attachment.uploaderId == ownerId && attachment.conversationId == conversationId)
+        val idempotencyKey = attachment.attachmentId.replace("-", "").lowercase()
+        require(idempotencyKey.length == 32 && idempotencyKey.all { it in "0123456789abcdef" })
+        val existing = dao.findByIdempotencyKey(ownerId, idempotencyKey)
+        if (existing != null) {
+            check(existing.conversationId == conversationId &&
+                existing.body == "Image attachment" &&
+                existing.toChatAttachment() == attachment
+            ) { "This attachment is already queued with different message details." }
+            if (existing.status == ChatOutboxStatus.QUEUED) schedule()
+            return existing
+        }
+        val entity = ChatOutboxEntity(
+            ownerId = ownerId,
+            localId = attachment.attachmentId,
+            conversationId = conversationId,
+            body = "Image attachment",
+            idempotencyKey = idempotencyKey,
+            attachmentId = attachment.attachmentId,
+            attachmentStoragePath = attachment.storagePath,
+            attachmentFileName = attachment.fileName,
+            attachmentMimeType = attachment.mimeType,
+            attachmentSizeBytes = attachment.sizeBytes,
+            attachmentSha256 = attachment.sha256,
+        )
+        val inserted = dao.insert(entity)
+        val saved = if (inserted != -1L) entity else dao.findByIdempotencyKey(ownerId, idempotencyKey)
+        check(saved != null &&
+            saved.conversationId == conversationId &&
+            saved.body == entity.body &&
+            saved.toChatAttachment() == attachment
+        ) { "This attachment message could not be queued safely." }
+        if (saved.status == ChatOutboxStatus.QUEUED) schedule()
+        return saved
     }
 
     suspend fun confirmRemoteMessage(localId: String, serverMessageId: String) {
