@@ -103,8 +103,10 @@ export default {
           storagePath !== `${conversationId}/${userId}/${attachmentId}.${extension}`
         ) return json(400, { error: "invalid_upload_path_or_type" });
 
+        // The path contains the conversation, authenticated uploader, and stable UUID.
+        // Allow an exact-path retry so a process restart can safely replay the same staged bytes.
         const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(storagePath, {
-          upsert: false,
+          upsert: true,
         });
         if (error || !data?.signedUrl) throw new Error("A signed upload URL could not be created.");
         return json(200, {
