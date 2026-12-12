@@ -62,7 +62,7 @@ fun RoleSelectionScreen(onRoleSelected: (UserRole) -> Unit) {
                     .verticalScroll(rememberScrollState())
                     .navigationBarsPadding()
                     .padding(
-                        horizontal = if (maxWidth < 360.dp) 16.dp else 24.dp,
+                        horizontal = if (maxWidth < 360.dp) 12.dp else 24.dp,
                         vertical = if (compactHeight) 12.dp else 24.dp,
                     ),
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp),

@@ -412,7 +412,7 @@ fun LifeLinkShell(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val windowSize = WindowSizeClass.calculateFromSize(DpSize(maxWidth, maxHeight))
-        val useRail = windowSize.widthSizeClass != WindowWidthSizeClass.Compact
+        // Keep phone and unfolded-phone windows on bottom navigation; reserve the rail for expanded layouts.\n        val useRail = maxWidth >= 840.dp
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {

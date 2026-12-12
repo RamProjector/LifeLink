@@ -56,7 +56,7 @@ fun AccountProfileCompletionScreen(
                     .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(
-                        horizontal = if (maxWidth < 360.dp) 16.dp else 24.dp,
+                        horizontal = if (maxWidth < 360.dp) 12.dp else 24.dp,
                         vertical = if (compactHeight) 12.dp else 24.dp,
                     ),
                 verticalArrangement = if (compactHeight) Arrangement.Top else Arrangement.Center,

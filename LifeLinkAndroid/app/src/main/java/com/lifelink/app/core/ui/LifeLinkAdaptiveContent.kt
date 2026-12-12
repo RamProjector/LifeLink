@@ -10,8 +10,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
 /**
- * Centers readable screen content while keeping compact layouts edge-to-edge enough
- * for phones and limiting line length on tablets, foldables, and desktop windows.
+ * Keeps phone windows phone-first through 839dp, including narrow, tall, and unfolded-phone
+ * windows. Wider windows gain more breathing room and a larger readable content measure.
  */
 @Composable
 fun LifeLinkAdaptiveContent(
@@ -24,10 +24,10 @@ fun LifeLinkAdaptiveContent(
         val horizontalPadding = when {
             maxWidth < 360.dp -> 12.dp
             maxWidth < 600.dp -> 16.dp
-            maxWidth < 840.dp -> 24.dp
-            else -> 32.dp
+            maxWidth < 840.dp -> 20.dp
+            else -> 24.dp
         }
-        val contentMaxWidth = if (maxWidth < 600.dp) compactMaxWidth else expandedMaxWidth
+        val contentMaxWidth = if (maxWidth < 840.dp) compactMaxWidth else expandedMaxWidth
         val contentModifier = Modifier
             .align(Alignment.TopCenter)
             .widthIn(max = contentMaxWidth)
