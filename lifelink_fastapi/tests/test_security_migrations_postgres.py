@@ -2158,6 +2158,9 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
             migration = "046_private_conversation_message_broadcast.sql"
             await apply(conn, migration)
             await apply(conn, migration)
+            authorization_migration = "047_private_conversation_authorization_helper.sql"
+            await apply(conn, authorization_migration)
+            await apply(conn, authorization_migration)
 
             await conn.executemany(
                 """
@@ -2193,10 +2196,37 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
             """) is True
             assert await conn.fetchval("""
                 SELECT has_schema_privilege('authenticated', 'lifelink_private', 'USAGE')
+            """) is True
+            assert await conn.fetchval("""
+                SELECT has_schema_privilege('anon', 'lifelink_private', 'USAGE')
             """) is False
             assert await conn.fetchval("""
                 SELECT has_function_privilege(
                     'authenticated',
+                    'lifelink_private.can_access_conversation(text)',
+                    'EXECUTE'
+                )
+            """) is True
+            assert await conn.fetchval("""
+                SELECT has_function_privilege(
+                    'anon',
+                    'lifelink_private.can_access_conversation(text)',
+                    'EXECUTE'
+                )
+            """) is False
+            assert await conn.fetchval("""
+                SELECT to_regprocedure('public.lifelink_can_access_conversation(text)') IS NULL
+            """) is True
+            assert await conn.fetchval("""
+                SELECT has_function_privilege(
+                    'authenticated',
+                    'lifelink_private.broadcast_conversation_message_created()',
+                    'EXECUTE'
+                )
+            """) is False
+            assert await conn.fetchval("""
+                SELECT has_function_privilege(
+                    'anon',
                     'lifelink_private.broadcast_conversation_message_created()',
                     'EXECUTE'
                 )
