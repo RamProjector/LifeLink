@@ -827,9 +827,11 @@ private fun BottomBar(
         shadowElevation = 8.dp,
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val availableWidth = maxWidth
+            val availableHeight = maxHeight
             val gutter = when {
-                maxWidth < 360.dp -> 12.dp
-                maxWidth < 600.dp -> 16.dp
+                availableWidth < 360.dp -> 12.dp
+                availableWidth < 600.dp -> 16.dp
                 else -> 24.dp
             }
             Column(
@@ -839,12 +841,12 @@ private fun BottomBar(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = gutter, vertical = if (maxHeight < 480.dp) 8.dp else 12.dp)
+                    .padding(horizontal = gutter, vertical = if (availableHeight < 480.dp) 8.dp else 12.dp)
                     .testTag("emergency-request-bottom-actions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (reviewStep) {
-                    ReviewBottomActions(submitting, onSave, onSubmit, stacked = maxWidth < 380.dp)
+                    ReviewBottomActions(submitting, onSave, onSubmit, stacked = availableWidth < 380.dp)
                 } else {
                     ContinueBottomAction(submitting, onContinue)
                 }

@@ -68,7 +68,8 @@ fun DonorRequestReviewScreen(
         },
     ) { padding ->
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
-            val horizontalGutter = donorReviewHorizontalGutter(maxWidth)
+            val availableWidth = maxWidth
+            val horizontalGutter = donorReviewHorizontalGutter(availableWidth)
             Column(
                 Modifier.align(androidx.compose.ui.Alignment.TopCenter)
                     .widthIn(max = 680.dp)
@@ -128,7 +129,7 @@ fun DonorRequestReviewScreen(
             }
             DonorRequestResponseActions(
                 response = request.response,
-                width = maxWidth,
+                width = availableWidth,
                 saving = saving,
                 onAccept = onAccept,
                 onDecline = onDecline,
