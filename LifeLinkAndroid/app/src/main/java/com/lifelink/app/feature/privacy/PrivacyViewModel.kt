@@ -23,6 +23,7 @@ import com.lifelink.app.domain.MatchedDonorLocation
 import com.lifelink.app.domain.MatchedDonorMapPin
 import com.lifelink.app.domain.PrivacyRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -31,6 +32,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val MAX_REQUESTER_MAP_DONORS = 100
@@ -911,8 +913,12 @@ class PrivacyViewModel(
                 "The image could not be uploaded.",
             ),
         )
-        val queued = runCatchingCancellable {
-            outbox.enqueue(conversationId, "Image attachment", attachment)
+        // Once the remote upload is registered, finish the durable outbox insert even
+        // if the conversation screen is cleared or its coroutine is cancelled.
+        val queued = withContext(NonCancellable) {
+            runCatchingCancellable {
+                outbox.enqueue(conversationId, "Image attachment", attachment)
+            }
         }
         val queueFailure = queued.exceptionOrNull()
             ?: return AttachmentSendResult(queued = true, message = null)
