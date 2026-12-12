@@ -397,14 +397,8 @@ class ChatAttachmentRepositoryImpl(
                 ),
             )
         } catch (cancelled: CancellationException) {
-            withContext(NonCancellable) {
-                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-            }
             throw cancelled
         } catch (failure: IOException) {
-            withContext(NonCancellable) {
-                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-            }
             return Result.failure(
                 IOException("The image upload could not be registered with this conversation.", failure),
             )
@@ -412,18 +406,12 @@ class ChatAttachmentRepositoryImpl(
         if (!response.isSuccessful) {
             val statusCode = response.code()
             response.errorBody()?.close()
-            withContext(NonCancellable) {
-                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-            }
             return Result.failure(
                 IOException("The image upload could not be registered with this conversation (HTTP $statusCode)."),
             )
         }
         val saved = response.body()
         if (saved == null) {
-            withContext(NonCancellable) {
-                cleanupUploadedObject(conversationId, attachmentId, storagePath, token)
-            }
             return Result.failure(IOException("The server returned no attachment metadata."))
         }
         return Result.success(
