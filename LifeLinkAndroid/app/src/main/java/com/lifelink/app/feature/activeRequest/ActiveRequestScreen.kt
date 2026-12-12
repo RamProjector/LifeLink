@@ -245,10 +245,7 @@ private fun ActiveRequestBody(
         } else {
             ActiveRequestCompactColumn(
                 modifier = pageModifier,
-                state = state,
-                active = active,
-                requestDetails = requestDetails,
-                contactedDonors = contactedDonors,
+                content = ActiveRequestCompactContent(state, active, requestDetails, contactedDonors),
                 onAction = onAction,
                 onReviewContacts = onReviewContacts,
                 compactHeight = compactHeight,
@@ -272,23 +269,30 @@ private fun activeRequestVerticalPadding(height: Dp): Dp =
     if (activeRequestIsCompactHeight(height)) 12.dp else 20.dp
 
 @Composable
+private data class ActiveRequestCompactContent(
+    val state: EmergencyRequestUiState,
+    val active: ActiveRequestSnapshot,
+    val requestDetails: RequestHistoryItem?,
+    val contactedDonors: Int?,
+)
+
+@Composable
 private fun ActiveRequestCompactColumn(
     modifier: Modifier,
-    state: EmergencyRequestUiState,
-    active: ActiveRequestSnapshot,
-    requestDetails: RequestHistoryItem?,
-    contactedDonors: Int?,
+    content: ActiveRequestCompactContent,
     onAction: (EmergencyRequestAction) -> Unit,
     onReviewContacts: () -> Unit,
     compactHeight: Boolean,
 ) {
+    val state = content.state
+    val active = content.active
     Column(
         modifier.testTag("active-request-compact-layout"),
         verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
     ) {
         StatusCard(active)
-        requestDetails?.let { RequestDetailsCard(it) }
-        ProgressCard(active, contactedDonors)
+        content.requestDetails?.let { RequestDetailsCard(it) }
+        ProgressCard(active, content.contactedDonors)
         ContactActivityCard(state, active, onAction, onReviewContacts)
         PendingRequestEditControls(state, active, onAction)
         if (active.status == ActiveRequestStatus.MANUAL_BROADCAST) ManualReviewPendingCard()
