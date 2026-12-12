@@ -178,6 +178,8 @@ class PrivacyViewModel(
     private val pendingReadCursors = mutableMapOf<String, String>()
     private val readCursorJobs = mutableMapOf<String, Job>()
     private val lastReadCursorByConversation = mutableMapOf<String, String>()
+    private var readCountRevision = 0L
+    private val confirmedUnreadCounts = mutableMapOf<String, Pair<Long, Int>>()
     private val typingUpdateJobs = mutableMapOf<String, Job>()
     private val pendingTypingStates = mutableMapOf<String, Boolean>()
     private val typingPollJobs = mutableMapOf<String, Job>()
@@ -313,6 +315,8 @@ class PrivacyViewModel(
     private fun loadConversations() {
         // Ignore stale results when a retry or screen re-entry starts a newer load.
         val generation = ++conversationsGeneration
+        // A list request started before a read acknowledgement must not restore its stale count.
+        val readRevisionAtStart = readCountRevision
         conversationsLoadJob?.cancel()
         conversationsLoadJob = viewModelScope.launch {
             val current = _state.value
@@ -324,7 +328,15 @@ class PrivacyViewModel(
                 .conversations()
                 .onSuccess { conversations ->
                     if (generation != conversationsGeneration) return@onSuccess
-                    _state.value = _state.value.copy(conversations = conversations, conversationsLoading = false)
+                    val reconciled = conversations.map { conversation ->
+                        val confirmed = confirmedUnreadCounts[conversation.conversationId]
+                        if (confirmed != null && confirmed.first > readRevisionAtStart) {
+                            conversation.copy(unreadCount = confirmed.second)
+                        } else {
+                            conversation
+                        }
+                    }
+                    _state.value = _state.value.copy(conversations = reconciled, conversationsLoading = false)
                 }
                 .onFailure { error ->
                     if (generation != conversationsGeneration) return@onFailure
@@ -659,6 +671,7 @@ class PrivacyViewModel(
                 }
                 val unreadCount = result.getOrNull() ?: 0
                 lastReadCursorByConversation[conversationId] = targetMessageId
+                confirmedUnreadCounts[conversationId] = (++readCountRevision) to unreadCount
                 _state.value = _state.value.copy(
                     conversations = _state.value.conversations.map { conversation ->
                         if (conversation.conversationId == conversationId) {
