@@ -2118,7 +2118,7 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
                 RETURNS boolean
                 LANGUAGE plpgsql STABLE SECURITY DEFINER
                 SET search_path = pg_catalog, public, auth
-                AS $
+                AS $lifelink$
                 BEGIN
                     RETURN EXISTS (
                         SELECT 1
@@ -2134,7 +2134,7 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
                           )
                     );
                 END;
-                $
+                $lifelink$
             """)
             await conn.execute(
                 "GRANT EXECUTE ON FUNCTION public.lifelink_can_access_conversation(text) TO authenticated"
