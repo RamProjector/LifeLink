@@ -224,6 +224,18 @@ class LifeLinkApplication : Application() {
         chatAttachmentStagingDirectory(this, ownerId).deleteRecursively()
     }
 
+    private fun initializeChatRealtimeClient() {
+        chatRealtimeClient = if (BuildConfig.LIFELINK_FAKE_BACKEND) {
+            null
+        } else {
+            ChatRealtimeClient(
+                supabaseUrl = BuildConfig.SUPABASE_URL,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                sessionFlow = authRepository.session,
+            )
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
         DemoBackendRuntime.startIfEnabled(this)
@@ -265,15 +277,7 @@ class LifeLinkApplication : Application() {
                 }
             },
         )
-        chatRealtimeClient = if (BuildConfig.LIFELINK_FAKE_BACKEND) {
-            null
-        } else {
-            ChatRealtimeClient(
-                supabaseUrl = BuildConfig.SUPABASE_URL,
-                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
-                sessionFlow = authRepository.session,
-            )
-        }
+        initializeChatRealtimeClient()
         applicationScope.launch {
             // Resume staged attachment uploads after the account session is restored.
             authRepository.session
