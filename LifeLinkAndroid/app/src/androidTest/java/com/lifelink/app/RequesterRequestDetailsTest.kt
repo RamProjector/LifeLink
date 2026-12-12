@@ -3,9 +3,9 @@ package com.lifelink.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,6 +20,7 @@ import com.lifelink.app.feature.donor.BecomeDonorUiState
 import com.lifelink.app.feature.donor.DonorUiState
 import com.lifelink.app.feature.emergencyrequest.EmergencyRequestUiState
 import com.lifelink.app.feature.privacy.PrivacyUiState
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,7 +105,7 @@ class RequesterRequestDetailsTest {
         )
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Updated General Hospital").assertIsDisplayed()
-        composeRule.onNodeWithText("Manila General Hospital").assertDoesNotExist()
+        assertTrue(composeRule.onAllNodesWithText("Manila General Hospital").fetchSemanticsNodes().isEmpty())
 
         composeRule.onNodeWithText("Done").performClick()
         composeRule.onNodeWithTag("request-history-request-details-1").assertIsDisplayed()
