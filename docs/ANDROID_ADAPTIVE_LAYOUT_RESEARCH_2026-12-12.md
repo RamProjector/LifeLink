@@ -56,3 +56,33 @@ Also exercise font scale 1.0, 1.3, and 2.0; IME open/closed; portrait-to-landsca
 ## Coverage status
 
 This matrix is a design and automated-test target, not proof that every handset has been physically tested. Emulator/device screenshot coverage still needs to run across representative windows, font scales, and IME states. Continue auditing individual screens for hard-coded widths, heights, and portrait-only assumptions.
+
+## Follow-up research and requester-flow application
+
+The current Android adaptive guidance reinforces three implementation rules:
+1. Classify the **app window** independently by width and height. Window classes can change while the app is running because of rotation, split-screen resizing, and fold/unfold transitions.
+2. Use width classes for major navigation and pane decisions; use compact height as a constraint on vertical composition. A wide landscape window is not automatically suitable for a two-pane layout when its height is compact.
+3. Validate more than phones. Android's adaptive quality checklist includes square and 4:3 foldable inner displays, 8-inch and 10.5-inch tablets, and Chromebook/desktop-sized windows.
+
+Additional official references:
+- [Adaptive app quality guidelines](https://developer.android.com/develop/adaptive-apps/quality-guidelines/adaptive-app-quality)
+- [Adapt layouts for mobile and different form factors](https://developer.android.com/design/ui/mobile/guides/layout-and-content/adapt-layout)
+- [Compose accessibility API defaults and minimum touch targets](https://developer.android.com/develop/ui/compose/accessibility/api-defaults)
+
+### Active Request screen rules
+
+- Keep the two-column request summary for expanded-width windows only when available height is at least 480dp.
+- For compact-height windows below 480dp, use one scrollable column even when the window is wide; reduce vertical padding and section spacing rather than shrinking interactive controls.
+- Preserve the existing 12/16/24dp horizontal gutter progression and the 1,120dp content-width cap.
+- Keep request lifecycle actions grouped in the scroll flow and preserve confirmation dialogs for fulfil/cancel actions.
+
+### Accessibility and interaction checks
+
+- Interactive targets should meet at least 48dp touch dimensions; do not solve cramped layouts by reducing hit areas.
+- Reflow text and controls at larger font scales instead of clipping or truncating essential request status, facility, urgency, and action labels.
+- Check TalkBack reading order after switching between single- and multi-column layouts.
+- Verify keyboard/IME visibility for every editable request form and preserve user-entered values across rotation and window resizing.
+
+### Current implementation note
+
+The Active Request screen now applies the compact-height single-column rule and compact vertical spacing. This is a source-level implementation update; it is not evidence of emulator/device validation. The representative viewport matrix above remains to be exercised.
