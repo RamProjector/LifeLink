@@ -84,16 +84,19 @@ fun DonorRequestReviewScreen(
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
             ) {
                 if (expandedLayout) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
                         Column(
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).testTag("donor-request-review-details-pane"),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             DonorRequestReviewSummary(request)
                             DonorRequestReviewDetails(request)
                         }
                         Column(
-                            Modifier.weight(1f),
+                            Modifier.weight(1f).testTag("donor-request-review-actions-pane"),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             DonorRequestReviewLocation(
