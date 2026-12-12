@@ -87,7 +87,7 @@ class LifeLinkApplication : Application() {
     fun clearConversationVisible(conversationId: String) {
         val ownerId = authRepository.session.value?.userId ?: return
         ForegroundConversationTracker.deactivate(ownerId, conversationId)
-        if (visibleConversation == ownerId to conversationId) {
+        if (visibleConversation == Pair(ownerId, conversationId)) {
             visibleConversation = null
         }
     }
