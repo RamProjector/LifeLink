@@ -36,7 +36,7 @@ CREATE TRIGGER trg_lifelink_private_message_broadcast
     FOR EACH ROW
     EXECUTE FUNCTION lifelink_private.broadcast_conversation_message_created();
 
-ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+-- Supabase owns the realtime.messages table and keeps RLS enabled on it.
 
 DROP POLICY IF EXISTS lifelink_participants_receive_private_conversation_message_hints
     ON realtime.messages;
