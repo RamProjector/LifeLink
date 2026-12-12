@@ -8,11 +8,12 @@ import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
@@ -64,62 +65,31 @@ internal class ChatRealtimeClient(
     }
     private val channelMutex = Mutex()
 
-    @Suppress("TooGenericExceptionCaught") // The external Realtime transport may report protocol, socket, or decoding failures.
     fun observeConversation(conversationId: String): Flow<Unit> = channelFlow {
         if (conversationId.isBlank()) return@channelFlow
         val initialSession = sessionFlow.value ?: return@channelFlow
+        subscribeToConversation(conversationId, initialSession, this)
+    }
 
+    @Suppress("TooGenericExceptionCaught") // The transport may fail during handshake or channel cleanup.
+    private suspend fun subscribeToConversation(
+        conversationId: String,
+        initialSession: AuthSession,
+        scope: CoroutineScope,
+    ) {
         channelMutex.withLock {
-            val currentSession = sessionFlow.value
+            val activeSession = sessionFlow.value
                 ?.takeIf { it.sessionIdentity == initialSession.sessionIdentity }
                 ?: return@withLock
             val channel = client.channel(conversationRealtimeTopic(conversationId)) {
                 isPrivate = true
             }
-            val subscriptionJob = checkNotNull(currentCoroutineContext()[Job])
-            var latestAccessToken = currentSession.accessToken
-
-            val eventJob = launch {
-                try {
-                    channel.broadcastFlow<JsonObject>(CHAT_MESSAGE_CREATED_EVENT).collect { payload ->
-                        if (matchesConversationMessageBroadcast(conversationId, payload)) {
-                            // The event is only a hint. The UI fetches the full, authorized history.
-                            send(Unit)
-                        }
-                    }
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    Log.w(CHAT_REALTIME_TAG, "The conversation event stream stopped; history refresh remains active.", failure)
-                }
-            }
-            val sessionJob = launch {
-                sessionFlow.collect { session ->
-                    when {
-                        session == null || session.sessionIdentity != initialSession.sessionIdentity -> {
-                            subscriptionJob.cancel(
-                                CancellationException("The authenticated LifeLink session changed."),
-                            )
-                        }
-                        session.accessToken != latestAccessToken -> {
-                            latestAccessToken = session.accessToken
-                            try {
-                                channel.updateAuth(latestAccessToken)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (failure: Exception) {
-                                Log.w(CHAT_REALTIME_TAG, "The private channel token could not be refreshed.", failure)
-                                subscriptionJob.cancel(
-                                    CancellationException("The Realtime channel could not refresh its session token."),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            val subscriptionJob = checkNotNull(scope.coroutineContext[Job])
+            val eventJob = launchMessageEventCollector(scope, channel, conversationId)
+            val sessionJob = launchSessionTokenMonitor(scope, channel, initialSession, subscriptionJob)
 
             try {
-                client.realtime.setAuth(currentSession.accessToken)
+                client.realtime.setAuth(activeSession.accessToken)
                 channel.subscribe(blockUntilSubscribed = true)
                 Log.d(CHAT_REALTIME_TAG, "Subscribed to private message hints for the active conversation.")
                 awaitCancellation()
@@ -133,9 +103,77 @@ internal class ChatRealtimeClient(
                     eventJob.cancelAndJoin()
                     sessionJob.cancelAndJoin()
                     runCatching { client.realtime.removeChannel(channel) }
-                        .onFailure { Log.w(CHAT_REALTIME_TAG, "The private conversation channel could not be removed cleanly.", it) }
+                        .onFailure {
+                            Log.w(CHAT_REALTIME_TAG, "The private conversation channel could not be removed cleanly.", it)
+                        }
                 }
             }
         }
     }
+
+    @Suppress("TooGenericExceptionCaught") // The socket flow may fail with protocol or decoding exceptions.
+    private fun launchMessageEventCollector(
+        scope: CoroutineScope,
+        channel: io.github.jan.supabase.realtime.RealtimeChannel,
+        conversationId: String,
+        output: SendChannel<Unit>,
+    ): Job = scope.launch {
+        try {
+            channel.broadcastFlow<JsonObject>(CHAT_MESSAGE_CREATED_EVENT).collect { payload ->
+                if (matchesConversationMessageBroadcast(conversationId, payload)) {
+                    // The event is only a hint. The UI fetches the full, authorized history.
+                    output.send(Unit)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(
+                CHAT_REALTIME_TAG,
+                "The conversation event stream stopped; history refresh remains active.",
+                failure,
+            )
+        }
+    }
+
+    private fun launchSessionTokenMonitor(
+        scope: CoroutineScope,
+        channel: io.github.jan.supabase.realtime.RealtimeChannel,
+        initialSession: AuthSession,
+        subscriptionJob: Job,
+    ): Job = scope.launch {
+        var latestAccessToken = initialSession.accessToken
+        sessionFlow.collect { session ->
+            when {
+                session == null || session.sessionIdentity != initialSession.sessionIdentity -> {
+                    subscriptionJob.cancel(
+                        CancellationException("The authenticated LifeLink session changed."),
+                    )
+                }
+                session.accessToken != latestAccessToken -> {
+                    latestAccessToken = session.accessToken
+                    refreshChannelToken(channel, latestAccessToken, subscriptionJob)
+                }
+            }
+        }
+    }
+
+    @Suppress("TooGenericExceptionCaught") // The channel's auth refresh is owned by the external transport.
+    private suspend fun refreshChannelToken(
+        channel: io.github.jan.supabase.realtime.RealtimeChannel,
+        accessToken: String,
+        subscriptionJob: Job,
+    ) {
+        try {
+            channel.updateAuth(accessToken)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w(CHAT_REALTIME_TAG, "The private channel token could not be refreshed.", failure)
+            subscriptionJob.cancel(
+                CancellationException("The Realtime channel could not refresh its session token."),
+            )
+        }
+    }
+
 }
