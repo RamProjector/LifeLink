@@ -2,13 +2,13 @@ package com.lifelink.app
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.runtime.mutableStateOf
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.lifelink.app.core.auth.UserRole
@@ -41,17 +41,17 @@ class RequesterRequestDetailsTest {
             EmergencyRequestUiState(
                 requestHistory = listOf(
                     RequestHistoryItem(
-                                requestId = "request-details-1",
-                                status = ActiveRequestStatus.FULFILLED,
-                                createdAt = "2026-11-05T08:00:00Z",
-                                expiresAt = "2026-11-05T12:00:00Z",
-                                bloodType = "O+",
-                                units = 2,
-                                urgency = "Urgent",
-                                facilityName = "Manila General Hospital",
-                                area = "Quezon City",
-                                notificationsCreated = 4,
-                                matchesResponded = 2,
+                        requestId = "request-details-1",
+                        status = ActiveRequestStatus.FULFILLED,
+                        createdAt = "2026-11-05T08:00:00Z",
+                        expiresAt = "2026-11-05T12:00:00Z",
+                        bloodType = "O+",
+                        units = 2,
+                        urgency = "Urgent",
+                        facilityName = "Manila General Hospital",
+                        area = "Quezon City",
+                        notificationsCreated = 4,
+                        matchesResponded = 2,
                     ),
                 ),
             ),
