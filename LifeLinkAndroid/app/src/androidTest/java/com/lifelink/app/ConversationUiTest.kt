@@ -20,6 +20,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
+import com.lifelink.app.data.local.ChatOutboxEntity
+import com.lifelink.app.data.local.ChatOutboxStatus
 import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.Conversation
@@ -80,6 +82,62 @@ class ConversationUiTest {
 
         composeRule.onNodeWithText("I can still help.").assertExists()
         composeRule.onNodeWithText("Message").assertTextEquals("I can still help.")
+    }
+
+    @Test
+    fun queuedMessagesAreChronologicallyInterleavedWithServerHistory() {
+        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+        }
+        val queuedAt = timestamp.parse("2026-12-09T10:01:00Z")!!.time
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(
+                        conversationId = "conversation-1",
+                        messages = listOf(
+                            ChatMessage(
+                                messageId = "server-older",
+                                conversationId = "conversation-1",
+                                senderId = "requester-1",
+                                body = "Earlier server message",
+                                createdAt = "2026-12-09T10:00:00Z",
+                            ),
+                            ChatMessage(
+                                messageId = "server-newer",
+                                conversationId = "conversation-1",
+                                senderId = "requester-1",
+                                body = "Later server message",
+                                createdAt = "2026-12-09T10:02:00Z",
+                            ),
+                        ),
+                        outboxMessages = listOf(
+                            ChatOutboxEntity(
+                                ownerId = "requester-1",
+                                localId = "queued-middle",
+                                conversationId = "conversation-1",
+                                body = "Queued middle message",
+                                idempotencyKey = "queued-middle-key",
+                                status = ChatOutboxStatus.QUEUED,
+                                createdAtEpochMillis = queuedAt,
+                            ),
+                        ),
+                    ),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val earlier = composeRule.onNodeWithText("Earlier server message").fetchSemanticsNode().boundsInRoot.top
+        val queued = composeRule.onNodeWithText("Queued middle message").fetchSemanticsNode().boundsInRoot.top
+        val later = composeRule.onNodeWithText("Later server message").fetchSemanticsNode().boundsInRoot.top
+        assertTrue(earlier < queued)
+        assertTrue(queued < later)
     }
 
     @Test
