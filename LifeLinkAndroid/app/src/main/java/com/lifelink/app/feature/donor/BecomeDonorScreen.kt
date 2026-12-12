@@ -109,37 +109,37 @@ private fun BecomeDonorContent(
                     .padding(vertical = if (compactHeight) 10.dp else 16.dp),
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
             ) {
-            Text(
-                if (state.optedIn) "Manage your donor profile" else "Offer to donate",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "Your account is already created. Becoming a donor is optional and separate: fill in a donor " +
-                    "profile only when you want to help. You can pause or opt out at any time.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (state.optedIn) {
-                VerificationCard(state.draft)
-                AvailabilityCard(state.draft, state.saving, onAction)
-            }
-            DonorDetailsCard(state, onAction)
-            state.message?.let { message ->
-                LifeLinkFeedbackCard(
-                    title = "Donor profile",
-                    message = message,
-                    level = state.messageLevel,
-                    modifier = Modifier.testTag("donor-feedback"),
+                Text(
+                    if (state.optedIn) "Manage your donor profile" else "Offer to donate",
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
                 )
-            }
-            if (state.optedIn) {
-                OutlinedButton(
-                    onClick = { onAction(BecomeDonorAction.OptOut) },
-                    enabled = !state.saving,
-                    modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
-                ) { Text("Stop being a donor") }
-            }
+                Text(
+                    "Your account is already created. Becoming a donor is optional and separate: fill in a donor " +
+                        "profile only when you want to help. You can pause or opt out at any time.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (state.optedIn) {
+                    VerificationCard(state.draft)
+                    AvailabilityCard(state.draft, state.saving, onAction)
+                }
+                DonorDetailsCard(state, onAction)
+                state.message?.let { message ->
+                    LifeLinkFeedbackCard(
+                        title = "Donor profile",
+                        message = message,
+                        level = state.messageLevel,
+                        modifier = Modifier.testTag("donor-feedback"),
+                    )
+                }
+                if (state.optedIn) {
+                    OutlinedButton(
+                        onClick = { onAction(BecomeDonorAction.OptOut) },
+                        enabled = !state.saving,
+                        modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
+                    ) { Text("Stop being a donor") }
+                }
         }
     }
 }
