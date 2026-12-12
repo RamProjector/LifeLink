@@ -1,6 +1,7 @@
 package com.lifelink.app.data.realtime
 
 import android.util.Log
+import java.io.IOException
 import com.lifelink.app.core.auth.AuthSession
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.realtime.Realtime
@@ -8,10 +9,10 @@ import io.github.jan.supabase.realtime.broadcastFlow
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.SendChannel
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,6 +32,14 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val CHAT_REALTIME_TAG = "LifeLinkChatRealtime"
 private const val CHAT_MESSAGE_CREATED_EVENT = "message_created"
+private const val CHAT_REALTIME_INITIAL_RETRY_DELAY_MILLIS = 2_000L
+private const val CHAT_REALTIME_MAX_RETRY_DELAY_MILLIS = 30_000L
+
+internal fun chatRealtimeRetryDelayMillis(attempt: Long): Long {
+    val exponent = attempt.coerceIn(0L, 4L).toInt()
+    return (CHAT_REALTIME_INITIAL_RETRY_DELAY_MILLIS * (1L shl exponent))
+        .coerceAtMost(CHAT_REALTIME_MAX_RETRY_DELAY_MILLIS)
+}
 
 internal fun conversationRealtimeTopic(conversationId: String): String {
     require(conversationId.isNotBlank()) { "A conversation is required for a Realtime channel." }
@@ -66,13 +76,25 @@ internal class ChatRealtimeClient(
     }
     private val channelMutex = Mutex()
 
-    fun observeConversation(conversationId: String): Flow<Unit> = channelFlow {
-        if (conversationId.isBlank()) return@channelFlow
-        val initialSession = sessionFlow.value ?: return@channelFlow
-        subscribeToConversation(conversationId, initialSession, this)
-    }
+    fun observeConversation(conversationId: String): Flow<Unit> =
+        channelFlow {
+            if (conversationId.isBlank()) return@channelFlow
+            val initialSession = sessionFlow.value ?: return@channelFlow
+            subscribeToConversation(conversationId, initialSession, this)
+        }.retryWhen { failure, attempt ->
+            if (failure is CancellationException) {
+                false
+            } else {
+                Log.w(
+                    CHAT_REALTIME_TAG,
+                    "Private conversation events disconnected; retrying while history refresh remains active.",
+                    failure,
+                )
+                delay(chatRealtimeRetryDelayMillis(attempt))
+                true
+            }
+        }
 
-    @Suppress("TooGenericExceptionCaught") // The transport may fail during handshake or channel cleanup.
     private suspend fun subscribeToConversation(
         conversationId: String,
         initialSession: AuthSession,
@@ -93,12 +115,8 @@ internal class ChatRealtimeClient(
                 client.realtime.setAuth(activeSession.accessToken)
                 channel.subscribe(blockUntilSubscribed = true)
                 Log.d(CHAT_REALTIME_TAG, "Subscribed to private message hints for the active conversation.")
-                awaitCancellation()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // Polling and reconnect refresh remain active when Realtime is unavailable.
-                Log.w(CHAT_REALTIME_TAG, "Private conversation events are unavailable; using history refresh.", failure)
+                eventJob.join()
+                throw IOException("The private conversation event stream ended.")
             } finally {
                 withContext(NonCancellable) {
                     eventJob.cancelAndJoin()
@@ -129,11 +147,8 @@ internal class ChatRealtimeClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            Log.w(
-                CHAT_REALTIME_TAG,
-                "The conversation event stream stopped; history refresh remains active.",
-                failure,
-            )
+            Log.w(CHAT_REALTIME_TAG, "The conversation event stream stopped unexpectedly.", failure)
+            throw IOException("The private conversation event stream stopped.", failure)
         }
     }
 
@@ -153,7 +168,7 @@ internal class ChatRealtimeClient(
                 }
                 session.accessToken != latestAccessToken -> {
                     latestAccessToken = session.accessToken
-                    refreshChannelToken(channel, latestAccessToken, subscriptionJob)
+                    refreshChannelToken(channel, latestAccessToken)
                 }
             }
         }
@@ -163,7 +178,6 @@ internal class ChatRealtimeClient(
     private suspend fun refreshChannelToken(
         channel: io.github.jan.supabase.realtime.RealtimeChannel,
         accessToken: String,
-        subscriptionJob: Job,
     ) {
         try {
             channel.updateAuth(accessToken)
@@ -171,9 +185,7 @@ internal class ChatRealtimeClient(
             throw cancelled
         } catch (failure: Exception) {
             Log.w(CHAT_REALTIME_TAG, "The private channel token could not be refreshed.", failure)
-            subscriptionJob.cancel(
-                CancellationException("The Realtime channel could not refresh its session token."),
-            )
+            throw IOException("The private Realtime channel token could not be refreshed.", failure)
         }
     }
 
