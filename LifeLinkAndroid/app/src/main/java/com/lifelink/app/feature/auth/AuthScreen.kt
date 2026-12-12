@@ -146,6 +146,8 @@ fun AuthScreen(
     val emailValid = emailPattern.matcher(email.trim()).matches()
     val fullNameValid = fullName.trim().length in 2..160
     val phoneValid = e164PhonePattern.matches(phone.trim())
+    val codeSentForCurrentPhone =
+        phoneVerification?.codeSent == true && phone.trim() == phoneVerification.phone.trim()
     val passwordValid = password.length >= 6
     val passwordsMatch = !(createAccount || resetReady) || password == confirmPassword
     // Remind the user to accept the legal documents only once the rest of the form is otherwise valid.
@@ -327,7 +329,11 @@ fun AuthScreen(
                         )
                         OutlinedTextField(
                             value = phone,
-                            onValueChange = { phone = it.filterNot(Char::isWhitespace).take(16) },
+                            onValueChange = {
+                                val updatedPhone = it.filterNot(Char::isWhitespace).take(16)
+                                if (updatedPhone != phone) phoneCode = ""
+                                phone = updatedPhone
+                            },
                             enabled = !busy,
                             modifier = Modifier.fillMaxWidth().semantics { contentType = ContentType.PhoneNumber },
                             label = { Text("Mobile number") },
@@ -566,13 +572,16 @@ fun AuthScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                         )
                         Button(
-                            onClick = { onStartPhoneVerification(phone.trim()) },
+                            onClick = {
+                                phoneCode = ""
+                                onStartPhoneVerification(phone.trim())
+                            },
                             enabled = phoneValid && !busy,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            Text(if (phoneVerification.codeSent) "Resend SMS code" else "Send SMS code")
+                            Text(if (codeSentForCurrentPhone) "Resend SMS code" else "Send SMS code")
                         }
-                        if (phoneVerification.codeSent) {
+                        if (codeSentForCurrentPhone) {
                             OutlinedTextField(
                                 value = phoneCode,
                                 onValueChange = { phoneCode = it.filter(Char::isDigit).take(10) },
@@ -584,7 +593,7 @@ fun AuthScreen(
                             )
                             Button(
                                 onClick = { onVerifyPhone(phone.trim(), phoneCode.trim()) },
-                                enabled = phoneVerification.codeSent && phoneCode.length in 4..10 && !busy,
+                                enabled = codeSentForCurrentPhone && phoneCode.length in 4..10 && !busy,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("Verify phone")
