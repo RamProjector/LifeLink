@@ -3,6 +3,7 @@ package com.lifelink.app.feature.privacy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -109,46 +110,50 @@ fun MessagingScreen(
         modifier = Modifier.fillMaxSize().testTag("messaging-screen-surface"),
         color = MaterialTheme.colorScheme.background,
     ) {
-        if (!useListDetailLayout) {
-            ConversationListPane(
-                state = state,
-                selectedConversationId = null,
-                notificationTargetUnavailable = notificationTargetUnavailable,
-                onAction = onAction,
-                onSelectConversation = { conversation ->
-                    onOpenConversation(conversation.requestId, conversation.donorId)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
-            Row(Modifier.fillMaxSize()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Account for the actual content width after the shell's navigation rail.
+            val listPaneWidth = (maxWidth * 0.42f).coerceIn(280.dp, 360.dp)
+            if (!useListDetailLayout) {
                 ConversationListPane(
                     state = state,
-                    selectedConversationId = selectedConversationId,
+                    selectedConversationId = null,
                     notificationTargetUnavailable = notificationTargetUnavailable,
                     onAction = onAction,
-                    onSelectConversation = { selectedConversationId = it.conversationId },
-                    modifier = Modifier
-                        .width(360.dp)
-                        .fillMaxHeight()
-                        .semantics { paneTitle = "Conversations" }
-                        .testTag("conversation-list-pane"),
-                )
-                androidx.compose.material3.VerticalDivider()
-                ConversationDetailPane(
-                    state = state,
-                    selectedConversation = state.conversations.firstOrNull {
-                        it.conversationId == selectedConversationId
+                    onSelectConversation = { conversation ->
+                        onOpenConversation(conversation.requestId, conversation.donorId)
                     },
-                    currentUserId = currentUserId,
-                    onAction = onAction,
-                    onClearSelection = { selectedConversationId = null },
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .semantics { paneTitle = "Conversation details" }
-                        .testTag("conversation-detail-pane"),
+                    modifier = Modifier.fillMaxSize(),
                 )
+            } else {
+                Row(Modifier.fillMaxSize()) {
+                    ConversationListPane(
+                        state = state,
+                        selectedConversationId = selectedConversationId,
+                        notificationTargetUnavailable = notificationTargetUnavailable,
+                        onAction = onAction,
+                        onSelectConversation = { selectedConversationId = it.conversationId },
+                        modifier = Modifier
+                            .width(listPaneWidth)
+                            .fillMaxHeight()
+                            .semantics { paneTitle = "Conversations" }
+                            .testTag("conversation-list-pane"),
+                    )
+                    androidx.compose.material3.VerticalDivider()
+                    ConversationDetailPane(
+                        state = state,
+                        selectedConversation = state.conversations.firstOrNull {
+                            it.conversationId == selectedConversationId
+                        },
+                        currentUserId = currentUserId,
+                        onAction = onAction,
+                        onClearSelection = { selectedConversationId = null },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics { paneTitle = "Conversation details" }
+                            .testTag("conversation-detail-pane"),
+                    )
+                }
             }
         }
     }

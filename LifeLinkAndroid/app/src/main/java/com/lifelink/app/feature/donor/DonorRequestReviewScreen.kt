@@ -2,12 +2,14 @@ package com.lifelink.app.feature.donor
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,13 +66,20 @@ fun DonorRequestReviewScreen(
             )
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
+            val horizontalGutter = when {
+                maxWidth < 360.dp -> 12.dp
+                maxWidth < 600.dp -> 16.dp
+                else -> 24.dp
+            }
+            Column(
+                Modifier.align(androidx.compose.ui.Alignment.TopCenter)
+                    .widthIn(max = 680.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = horizontalGutter, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     "${request.bloodType} · ${request.units} unit${if (request.units == 1) "" else "s"}",
@@ -121,20 +130,37 @@ fun DonorRequestReviewScreen(
                 )
             }
             when (request.response) {
-                null -> Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Button(
-                        onClick = onAccept,
-                        enabled = !saving,
-                        modifier = Modifier.weight(1f).testTag("donor-request-review-accept"),
-                    ) { Text("Accept") }
-                    OutlinedButton(
-                        onClick = onDecline,
-                        enabled = !saving,
-                        modifier = Modifier.weight(1f).testTag("donor-request-review-decline"),
-                    ) { Text("Decline") }
+                null -> {
+                    if (maxWidth < 380.dp) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onAccept,
+                                enabled = !saving,
+                                modifier = Modifier.fillMaxWidth().testTag("donor-request-review-accept"),
+                            ) { Text("Accept") }
+                            OutlinedButton(
+                                onClick = onDecline,
+                                enabled = !saving,
+                                modifier = Modifier.fillMaxWidth().testTag("donor-request-review-decline"),
+                            ) { Text("Decline") }
+                        }
+                    } else {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Button(
+                                onClick = onAccept,
+                                enabled = !saving,
+                                modifier = Modifier.weight(1f).testTag("donor-request-review-accept"),
+                            ) { Text("Accept") }
+                            OutlinedButton(
+                                onClick = onDecline,
+                                enabled = !saving,
+                                modifier = Modifier.weight(1f).testTag("donor-request-review-decline"),
+                            ) { Text("Decline") }
+                        }
+                    }
                 }
                 DonorResponse.ACCEPTED, DonorResponse.ARRIVED -> Button(
                     onClick = onMessageRequester,
@@ -144,6 +170,7 @@ fun DonorRequestReviewScreen(
                     "You declined this request.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
             }
         }
     }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.RadioButton
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -818,7 +819,12 @@ private fun BottomBar(
         color = MaterialTheme.colorScheme.background,
         shadowElevation = 8.dp,
     ) {
-        Box(Modifier.fillMaxWidth()) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val gutter = when {
+                maxWidth < 360.dp -> 12.dp
+                maxWidth < 600.dp -> 16.dp
+                else -> 24.dp
+            }
             Column(
                 Modifier
                     .align(Alignment.Center)
@@ -826,12 +832,12 @@ private fun BottomBar(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = gutter, vertical = if (maxHeight < 480.dp) 8.dp else 12.dp)
                     .testTag("emergency-request-bottom-actions"),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (reviewStep) {
-                    ReviewBottomActions(submitting, onSave, onSubmit)
+                    ReviewBottomActions(submitting, onSave, onSubmit, stacked = maxWidth < 380.dp)
                 } else {
                     ContinueBottomAction(submitting, onContinue)
                 }
@@ -845,35 +851,62 @@ private fun ReviewBottomActions(
     submitting: Boolean,
     onSave: () -> Unit,
     onSubmit: () -> Unit,
+    stacked: Boolean,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OutlinedButton(
-            onClick = onSave,
-            modifier = Modifier.weight(1f).height(52.dp),
-            enabled = !submitting,
-            shape = MaterialTheme.shapes.medium,
-        ) {
-            Text("Save draft")
+    if (stacked) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onSubmit,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                enabled = !submitting,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                if (submitting) {
+                    CircularProgressIndicator(
+                        Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Submit request", fontWeight = FontWeight.SemiBold)
+                }
+            }
+            OutlinedButton(
+                onClick = onSave,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                enabled = !submitting,
+                shape = MaterialTheme.shapes.medium,
+            ) { Text("Save draft") }
         }
-        Button(
-            onClick = onSubmit,
-            modifier = Modifier.weight(1.2f).height(52.dp),
-            enabled = !submitting,
-            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-            shape = MaterialTheme.shapes.medium,
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (submitting) {
-                CircularProgressIndicator(
-                    Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                )
-            } else {
-                Text("Submit request", fontWeight = FontWeight.SemiBold)
+            OutlinedButton(
+                onClick = onSave,
+                modifier = Modifier.weight(1f).heightIn(min = 52.dp),
+                enabled = !submitting,
+                shape = MaterialTheme.shapes.medium,
+            ) { Text("Save draft") }
+            Button(
+                onClick = onSubmit,
+                modifier = Modifier.weight(1.2f).heightIn(min = 52.dp),
+                enabled = !submitting,
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                shape = MaterialTheme.shapes.medium,
+            ) {
+                if (submitting) {
+                    CircularProgressIndicator(
+                        Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary,
+                    )
+                } else {
+                    Text("Submit request", fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
