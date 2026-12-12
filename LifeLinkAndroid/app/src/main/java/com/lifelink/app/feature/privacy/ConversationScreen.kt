@@ -936,7 +936,7 @@ private fun conversationTimestampMillis(value: String): Long {
 
 private fun normalizeConversationTimestampFraction(value: String): String {
     val match = Regex("""\.(\d+)(?=Z|[+-]\d{2}:?\d{2}$)""").find(value) ?: return value
-    val milliseconds = match.groupValues[1].padEnd(3, '0').take(3)
+    val milliseconds = match.groupValues[1].padEnd(ISO_TIMESTAMP_MILLISECOND_DIGITS, '0').take(ISO_TIMESTAMP_MILLISECOND_DIGITS)
     return value.replaceRange(match.range, ".$milliseconds")
 }
 
@@ -975,6 +975,7 @@ private fun LazyListScope.conversationMessageItems(
 }
 
 // Field length limits for the message composer and the contact-share input.
+private const val ISO_TIMESTAMP_MILLISECOND_DIGITS = 3
 private const val MAX_MESSAGE_LENGTH = 2000
 private const val MAX_CONTACT_VALUE_LENGTH = 320
 
