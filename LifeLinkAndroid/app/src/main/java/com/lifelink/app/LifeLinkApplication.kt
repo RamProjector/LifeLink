@@ -33,6 +33,7 @@ import com.lifelink.app.data.remote.PushTokenRequest
 import com.lifelink.app.data.remote.LifeLinkApi
 import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.remote.SupabaseStorageApiFactory
+import com.lifelink.app.data.realtime.ChatRealtimeClient
 import com.lifelink.app.data.repository.ChatAttachmentNetworkDependencies
 import com.lifelink.app.data.repository.ChatAttachmentRepositoryImpl
 import com.lifelink.app.data.repository.runCatchingCancellable
@@ -73,6 +74,9 @@ class LifeLinkApplication : Application() {
         },
     )
     lateinit var authRepository: SupabaseAuthRepository
+        private set
+
+    internal var chatRealtimeClient: ChatRealtimeClient? = null
         private set
 
     private val accountData = AccountDataCoordinator { authRepository.session.value?.userId }
@@ -261,6 +265,15 @@ class LifeLinkApplication : Application() {
                 }
             },
         )
+        chatRealtimeClient = if (BuildConfig.LIFELINK_FAKE_BACKEND) {
+            null
+        } else {
+            ChatRealtimeClient(
+                supabaseUrl = BuildConfig.SUPABASE_URL,
+                publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
+                sessionFlow = authRepository.session,
+            )
+        }
         applicationScope.launch {
             // Resume staged attachment uploads after the account session is restored.
             authRepository.session
