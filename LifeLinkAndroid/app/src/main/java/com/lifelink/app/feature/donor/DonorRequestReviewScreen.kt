@@ -70,73 +70,134 @@ fun DonorRequestReviewScreen(
         BoxWithConstraints(Modifier.fillMaxSize().padding(padding)) {
             val availableWidth = maxWidth
             val horizontalGutter = donorReviewHorizontalGutter(availableWidth)
+            val compactHeight = maxHeight < 480.dp
+            val expandedLayout = availableWidth >= 840.dp && !compactHeight
             Column(
                 Modifier.align(androidx.compose.ui.Alignment.TopCenter)
-                    .widthIn(max = 680.dp)
-                    .fillMaxSize()
+                    .widthIn(max = if (expandedLayout) 960.dp else 680.dp)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = horizontalGutter, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .padding(
+                        horizontal = horizontalGutter,
+                        vertical = if (compactHeight) 12.dp else 16.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
             ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    "${request.bloodType} · ${request.units} unit${if (request.units == 1) "" else "s"}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    request.urgency.replaceFirstChar { it.titlecase() },
-                    style = MaterialTheme.typography.labelLarge,
-                    color = when (request.urgency.lowercase()) {
-                        "critical" -> MaterialTheme.colorScheme.error
-                        "urgent" -> MaterialTheme.colorScheme.tertiary
-                        else -> MaterialTheme.colorScheme.primary
-                    },
-                )
-            }
-            Card(
-                Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Text(
-                        "Request details",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
+                if (expandedLayout) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            DonorRequestReviewSummary(request)
+                            DonorRequestReviewDetails(request)
+                        }
+                        Column(
+                            Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            DonorRequestReviewLocation(
+                                canOpenMap = canOpenMap,
+                                locationLoading = locationLoading,
+                                onOpenMap = onOpenMap,
+                                onShowSharedLocation = onShowSharedLocation,
+                            )
+                            DonorRequestResponseActions(
+                                response = request.response,
+                                width = availableWidth,
+                                saving = saving,
+                                onAccept = onAccept,
+                                onDecline = onDecline,
+                                onMessageRequester = onMessageRequester,
+                            )
+                        }
+                    }
+                } else {
+                    DonorRequestReviewSummary(request)
+                    DonorRequestReviewDetails(request)
+                    DonorRequestReviewLocation(
+                        canOpenMap = canOpenMap,
+                        locationLoading = locationLoading,
+                        onOpenMap = onOpenMap,
+                        onShowSharedLocation = onShowSharedLocation,
                     )
-                    DetailRow("Facility", request.facilityName)
-                    DetailRow("Area", request.area)
-                    DetailRow("Distance", "${"%.1f".format(request.distanceKm)} km")
-                    DetailRow("Your response", request.response?.label ?: "Not responded")
+                    DonorRequestResponseActions(
+                        response = request.response,
+                        width = availableWidth,
+                        saving = saving,
+                        onAccept = onAccept,
+                        onDecline = onDecline,
+                        onMessageRequester = onMessageRequester,
+                    )
                 }
             }
-            OutlinedButton(
-                onClick = if (canOpenMap) onOpenMap else onShowSharedLocation,
-                enabled = !locationLoading,
-                modifier = Modifier.fillMaxWidth().testTag("donor-request-review-location"),
-                contentPadding = PaddingValues(vertical = 12.dp),
-            ) {
-                Icon(Icons.Default.LocationOn, contentDescription = null)
-                Text(
-                    when {
-                        locationLoading -> "Loading location…"
-                        canOpenMap -> "View on map"
-                        else -> "Open shared location"
-                    },
-                    Modifier.padding(start = 8.dp),
-                )
-            }
-            DonorRequestResponseActions(
-                response = request.response,
-                width = availableWidth,
-                saving = saving,
-                onAccept = onAccept,
-                onDecline = onDecline,
-                onMessageRequester = onMessageRequester,
-            )
-            }
         }
+    }
+}
+
+@Composable
+private fun DonorRequestReviewSummary(request: DonorRequest) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            "${request.bloodType} · ${request.units} unit${if (request.units == 1) "" else "s"}",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Text(
+            request.urgency.replaceFirstChar { it.titlecase() },
+            style = MaterialTheme.typography.labelLarge,
+            color = when (request.urgency.lowercase()) {
+                "critical" -> MaterialTheme.colorScheme.error
+                "urgent" -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.primary
+            },
+        )
+    }
+}
+
+@Composable
+private fun DonorRequestReviewDetails(request: DonorRequest) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(
+                "Request details",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
+            DetailRow("Facility", request.facilityName)
+            DetailRow("Area", request.area)
+            DetailRow("Distance", "${"%.1f".format(request.distanceKm)} km")
+            DetailRow("Your response", request.response?.label ?: "Not responded")
+        }
+    }
+}
+
+@Composable
+private fun DonorRequestReviewLocation(
+    canOpenMap: Boolean,
+    locationLoading: Boolean,
+    onOpenMap: () -> Unit,
+    onShowSharedLocation: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = if (canOpenMap) onOpenMap else onShowSharedLocation,
+        enabled = !locationLoading,
+        modifier = Modifier.fillMaxWidth().testTag("donor-request-review-location"),
+        contentPadding = PaddingValues(vertical = 12.dp),
+    ) {
+        Icon(Icons.Default.LocationOn, contentDescription = null)
+        Text(
+            when {
+                locationLoading -> "Loading location…"
+                canOpenMap -> "View on map"
+                else -> "Open shared location"
+            },
+            Modifier.padding(start = 8.dp),
+        )
     }
 }
 
