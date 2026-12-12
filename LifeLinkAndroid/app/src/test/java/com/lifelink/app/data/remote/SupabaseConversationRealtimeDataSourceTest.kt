@@ -1,14 +1,34 @@
 package com.lifelink.app.data.remote
 
+import com.lifelink.app.core.auth.AuthSession
 import com.lifelink.app.domain.ConversationRealtimeEvent
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
 class SupabaseConversationRealtimeDataSourceTest {
+    @Test
+    fun sameAccountSessionReplacementInvalidatesOldRealtimeSubscription() {
+        val initial = AuthSession(
+            accessToken = "access-1",
+            refreshToken = "refresh-1",
+            userId = "user-1",
+            email = "user@example.test",
+            sessionIdentity = "session-1",
+        )
+
+        assertTrue(isConversationSessionCurrent("user-1", "session-1", initial))
+        assertTrue(isConversationSessionCurrent("user-1", "session-1", initial.copy(accessToken = "access-2")))
+        assertFalse(isConversationSessionCurrent("user-1", "session-1", initial.copy(sessionIdentity = "session-2")))
+        assertFalse(isConversationSessionCurrent("user-2", "session-1", initial))
+        assertFalse(isConversationSessionCurrent("user-1", "session-1", null))
+    }
+
     @Test
     fun messageCreatedEventIsScopedToTheSubscribedConversation() {
         val payload = buildJsonObject {

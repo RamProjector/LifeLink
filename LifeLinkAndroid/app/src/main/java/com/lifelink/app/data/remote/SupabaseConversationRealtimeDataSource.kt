@@ -168,10 +168,7 @@ internal class SupabaseConversationRealtimeDataSource(
 
         val sessionJob = launch {
             session.collect { activeSession ->
-                if (
-                    activeSession?.userId != ownerId ||
-                    activeSession.sessionIdentity != initialSessionIdentity
-                ) {
+                if (!isConversationSessionCurrent(ownerId, initialSessionIdentity, activeSession)) {
                     this@channelFlow.cancel(
                         CancellationException("LifeLink authentication session changed during conversation subscription"),
                     )
@@ -198,6 +195,14 @@ internal class SupabaseConversationRealtimeDataSource(
         const val CHANNEL_SUBSCRIBE_TIMEOUT_SECONDS = 20L
     }
 }
+
+internal fun isConversationSessionCurrent(
+    ownerId: String,
+    initialSessionIdentity: String,
+    currentSession: AuthSession?,
+): Boolean =
+    currentSession?.userId == ownerId &&
+        currentSession.sessionIdentity == initialSessionIdentity
 
 internal fun parseConversationRealtimeEvent(
     event: String,
