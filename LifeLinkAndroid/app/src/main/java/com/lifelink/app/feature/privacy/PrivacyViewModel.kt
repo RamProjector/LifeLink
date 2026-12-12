@@ -922,7 +922,12 @@ class PrivacyViewModel(
         }
         val queueFailure = queued.exceptionOrNull()
             ?: return AttachmentSendResult(queued = true, message = null)
-        val cleanupFailure = attachments.deleteUnsent(attachment).exceptionOrNull()
+        // A failed outbox insert must not strand a registered private upload. The
+        // caller may already be cancelled (for example, after leaving the chat),
+        // so attempt metadata and storage cleanup before propagating cancellation.
+        val cleanupFailure = withContext(NonCancellable) {
+            attachments.deleteUnsent(attachment).exceptionOrNull()
+        }
         val error = userFacingError(queueFailure, "The image could not be queued for sending.")
         return AttachmentSendResult(
             queued = false,
