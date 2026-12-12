@@ -188,7 +188,8 @@ fun DonorRequestMapScreen(
                                 verticalArrangement = Arrangement.spacedBy(2.dp),
                             ) {
                                 Text(
-                                    "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"} · ${pin.urgency.replaceFirstChar { it.titlecase() }}",
+                                    "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"}" +
+                                        " · ${pin.urgency.replaceFirstChar { it.titlecase() }}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                 )
