@@ -112,30 +112,43 @@ private fun ConversationRefreshEffect(
     val lifecycleOwner = LocalLifecycleOwner.current
     val context = LocalContext.current
     val currentOnAction by rememberUpdatedState(onAction)
+    val refreshAfterReconnect = {
+        currentOnAction(PrivacyAction.RefreshConversation)
+        currentOnAction(PrivacyAction.LoadConversations)
+    }
     LaunchedEffect(conversationId, lifecycleOwner) {
         if (conversationId.isNullOrBlank()) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             // Refresh immediately on resume, then keep a bounded polling fallback.
-            currentOnAction(PrivacyAction.RefreshConversation)
+            refreshAfterReconnect()
             while (true) {
                 delay(8_000)
                 currentOnAction(PrivacyAction.RefreshConversation)
             }
         }
     }
-    DisposableEffect(conversationId, context) {
+    DisposableEffect(conversationId, context, lifecycleOwner) {
         if (conversationId.isNullOrBlank()) {
             onDispose { }
         } else {
             val connectivity = context.getSystemService(ConnectivityManager::class.java)
             var registered = false
             val callback = object : ConnectivityManager.NetworkCallback() {
+                @Volatile
+                private var hasValidatedNetwork = false
+
                 private fun refreshIfValidated(capabilities: NetworkCapabilities) {
+                    val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    if (!validated) {
+                        hasValidatedNetwork = false
+                        return
+                    }
                     if (
-                        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                        !hasValidatedNetwork &&
                         lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
                     ) {
-                        currentOnAction(PrivacyAction.RefreshConversation)
+                        hasValidatedNetwork = true
+                        refreshAfterReconnect()
                     }
                 }
 
@@ -145,6 +158,10 @@ private fun ConversationRefreshEffect(
 
                 override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                     refreshIfValidated(capabilities)
+                }
+
+                override fun onLost(network: Network) {
+                    hasValidatedNetwork = false
                 }
             }
             try {
