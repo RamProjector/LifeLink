@@ -150,6 +150,34 @@ class PrivacyViewModelTest {
         assertNull(viewModel.state.value.message)
     }
 
+    /** Retries a queued read cursor when a later successful history refresh confirms connectivity. */
+    @Test
+    fun successful_history_refresh_retries_a_previously_failed_read_cursor() = runTest {
+        var attempts = 0
+        repository.markRead = { _, _ ->
+            attempts++
+            if (attempts == 1) {
+                Result.failure(IllegalStateException("Network unavailable"))
+            } else {
+                Result.success(0)
+            }
+        }
+        viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
+        runCurrent()
+
+        viewModel.onAction(PrivacyAction.MarkConversationRead("message-last"))
+        runCurrent()
+        assertEquals(1, repository.readWrites.size)
+        assertEquals("Read status could not be synchronized.", viewModel.state.value.message)
+
+        viewModel.onAction(PrivacyAction.RefreshConversation)
+        runCurrent()
+
+        assertEquals(listOf("chat-old" to "message-last", "chat-old" to "message-last"), repository.readWrites)
+        assertEquals(2, attempts)
+        assertEquals(0, viewModel.state.value.conversations.firstOrNull()?.unreadCount ?: 0)
+    }
+
     @Test
     fun typing_indicator_uses_server_presence_and_clears_own_lease() = runTest {
         viewModel.onAction(PrivacyAction.OpenConversation("request-1", "donor-1"))
