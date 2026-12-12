@@ -1333,6 +1333,35 @@ def test_conversation_is_scoped_to_the_two_participants(pg_url, monkeypatch):
         donor_receipts = await client.get(f"/v1/conversations/{conversation_id}/messages")
         assert donor_receipts.status_code == 200, donor_receipts.text
         assert donor_receipts.json()[1]["read_by_recipient"] is True
+
+        # The resumed Android thread refreshes every eight seconds. Those
+        # repeated history reads are coalesced into one audit event per
+        # participant/conversation per minute, not one row per poll.
+        view_audits = await run_sql(
+            "SELECT actor_id, count(*) FROM audit_events "
+            "WHERE action = 'conversation_messages_viewed' "
+            f"AND request_id = '{created['request_id']}' "
+            f"AND donor_id = '{donor}' GROUP BY actor_id"
+        )
+        assert dict(view_audits) == {donor: 1, requester: 1}
+
+        # The throttle is time-bounded: a later intentional view is auditable.
+        await run_sql(
+            "UPDATE audit_events SET created_at = now() - interval '2 minutes' "
+            "WHERE action = 'conversation_messages_viewed' "
+            f"AND actor_id = '{donor}' AND request_id = '{created['request_id']}' "
+            f"AND donor_id = '{donor}'"
+        )
+        later_view = await client.get(f"/v1/conversations/{conversation_id}/messages")
+        assert later_view.status_code == 200, later_view.text
+        refreshed_view_audits = await run_sql(
+            "SELECT actor_id, count(*) FROM audit_events "
+            "WHERE action = 'conversation_messages_viewed' "
+            f"AND request_id = '{created['request_id']}' "
+            f"AND donor_id = '{donor}' GROUP BY actor_id"
+        )
+        assert dict(refreshed_view_audits) == {donor: 2, requester: 1}
+
         message_audits = await run_sql(
             "SELECT id FROM audit_events WHERE action = 'message_sent' ORDER BY created_at"
         )
