@@ -1,6 +1,9 @@
 @file:Suppress("TooManyFunctions")
 
 package com.lifelink.app.feature.privacy
+
+import com.lifelink.app.LifeLinkApplication
+import com.lifelink.app.data.realtime.ChatRealtimeClient
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -172,6 +175,28 @@ private fun ConversationRefreshEffect(
             }
             onDispose {
                 if (registered) runCatching { connectivity.unregisterNetworkCallback(callback) }
+            }
+        }
+    }
+}
+
+/**
+ * Private Realtime events only wake the existing server-history refresh. The
+ * lifecycle-scoped flow is removed when the thread leaves the resumed state.
+ */
+@Composable
+private fun ConversationRealtimeEffect(
+    conversationId: String?,
+    realtimeClient: ChatRealtimeClient?,
+    onAction: (PrivacyAction) -> Unit,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val currentOnAction by rememberUpdatedState(onAction)
+    LaunchedEffect(conversationId, realtimeClient, lifecycleOwner) {
+        if (conversationId.isNullOrBlank() || realtimeClient == null) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            realtimeClient.observeConversation(conversationId).collect {
+                currentOnAction(PrivacyAction.RefreshConversation)
             }
         }
     }
@@ -389,6 +414,7 @@ fun ConversationScreen(
     var initializedConversationKey by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     val conversationKey = "$requestId:$donorId"
     val context = LocalContext.current
+    val realtimeClient = (context.applicationContext as? LifeLinkApplication)?.chatRealtimeClient
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
     }
@@ -411,6 +437,7 @@ fun ConversationScreen(
         onAction = onAction,
     )
     ConversationRefreshEffect(state.conversationId, onAction)
+    ConversationRealtimeEffect(state.conversationId, realtimeClient, onAction)
     LaunchedEffect(state.downloadedAttachment) {
         val downloaded = state.downloadedAttachment ?: return@LaunchedEffect
         try {
