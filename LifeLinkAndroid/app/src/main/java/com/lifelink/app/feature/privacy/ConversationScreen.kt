@@ -914,6 +914,10 @@ internal fun conversationTimeline(
 
 private fun conversationTimestampMillis(value: String): Long {
     val formats = listOf(
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+        "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSSXX",
+        "yyyy-MM-dd'T'HH:mm:ssXX",
         "yyyy-MM-dd'T'HH:mm:ss.SSSX",
         "yyyy-MM-dd'T'HH:mm:ssX",
         "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
@@ -921,10 +925,12 @@ private fun conversationTimestampMillis(value: String): Long {
     )
     return formats.firstNotNullOfOrNull { pattern ->
         runCatching {
-            java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
+            val parser = java.text.SimpleDateFormat(pattern, java.util.Locale.US).apply {
                 timeZone = java.util.TimeZone.getTimeZone("UTC")
                 isLenient = false
-            }.parse(value)?.time
+            }
+            val position = java.text.ParsePosition(0)
+            parser.parse(value, position)?.takeIf { position.index == value.length }?.time
         }.getOrNull()
     } ?: 0L
 }
