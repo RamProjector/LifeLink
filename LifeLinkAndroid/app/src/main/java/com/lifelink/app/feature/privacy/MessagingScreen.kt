@@ -89,6 +89,25 @@ fun MessagingScreen(
     var handledNotificationKey by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     var selectedConversationId by rememberSaveable(currentUserId) { mutableStateOf<String?>(null) }
     var notificationTargetUnavailable by rememberSaveable(currentUserId) { mutableStateOf(false) }
+    LaunchedEffect(
+        currentUserId,
+        selectedConversationId,
+        state.conversations,
+        state.conversationsLoading,
+        state.conversationsError,
+    ) {
+        val selectedStillExists = state.conversations.any {
+            it.conversationId == selectedConversationId
+        }
+        if (
+            selectedConversationId != null &&
+            !selectedStillExists &&
+            !state.conversationsLoading &&
+            state.conversationsError == null
+        ) {
+            selectedConversationId = null
+        }
+    }
     LaunchedEffect(targetConversationId, targetConversationEventId) {
         notificationTargetUnavailable = false
     }
