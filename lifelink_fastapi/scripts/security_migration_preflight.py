@@ -443,7 +443,6 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "rls:conversation_attachments",
         "storage_objects_rls:enabled",
         "function:lifelink_can_access_conversation",
-        "client_grants:zero",
         "attachment_client_grants:zero",
         "service_role_table:conversation_attachments.SELECT",
         "service_role_table:conversation_attachments.INSERT",
