@@ -5,15 +5,15 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
-import com.lifelink.app.data.remote.AttachmentRegistrationRequest
-import com.lifelink.app.data.remote.LifeLinkApi
-import com.lifelink.app.data.remote.ChatStorageFunctionRequest
-import com.lifelink.app.data.remote.SupabaseStorageApi
 import com.lifelink.app.data.local.ChatAttachmentUploadEntity
 import com.lifelink.app.data.local.ChatAttachmentUploadJournalDao
 import com.lifelink.app.data.local.ChatAttachmentUploadState
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.enqueueChatAttachmentRecovery
+import com.lifelink.app.data.remote.AttachmentRegistrationRequest
+import com.lifelink.app.data.remote.ChatStorageFunctionRequest
+import com.lifelink.app.data.remote.LifeLinkApi
+import com.lifelink.app.data.remote.SupabaseStorageApi
 import com.lifelink.app.domain.ChatAttachment
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -24,8 +24,8 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 
