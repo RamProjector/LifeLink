@@ -140,6 +140,7 @@ private fun BecomeDonorContent(
                         modifier = Modifier.fillMaxWidth().testTag("donor-opt-out"),
                     ) { Text("Stop being a donor") }
                 }
+            }
         }
     }
 }
