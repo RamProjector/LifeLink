@@ -192,71 +192,58 @@ class ChatOutboxDaoTest {
     }
 
     @Test
-    fun attachment_acknowledgement_must_match_all_persisted_metadata() {
-        val queued = message(owner = "alice", id = "image-message")
-        val attachment = ChatAttachment(
-            attachmentId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-            conversationId = queued.conversationId,
-            uploaderId = "alice",
-            storagePath = "conversation-1/alice/other.jpg",
-            fileName = "other.jpg",
-            mimeType = "image/jpeg",
-            sizeBytes = 128,
-            sha256 = "b".repeat(64),
-        )
-        val attachmentQueued = queued.copy(
-            attachmentId = attachment.attachmentId,
-            attachmentStoragePath = attachment.storagePath,
-            attachmentFileName = attachment.fileName,
-            attachmentMimeType = attachment.mimeType,
-            attachmentSizeBytes = attachment.sizeBytes,
-            attachmentSha256 = attachment.sha256,
-        )
-        val attachmentMessage = valid.copy(attachment = attachment)
-
-        assertTrue(matchesQueuedChatAcknowledgement(attachmentQueued, "alice", attachmentMessage))
+    fun attachment_acknowledgement_rejects_path_and_filename_changes() {
+        val fixture = attachmentAcknowledgementFixture()
+        assertTrue(matchesQueuedChatAcknowledgement(fixture.queued, "alice", fixture.message))
         assertFalse(
             matchesQueuedChatAcknowledgement(
-                attachmentQueued,
+                fixture.queued,
                 "alice",
-                attachmentMessage.copy(
-                    attachment = attachment.copy(storagePath = "conversation-1/alice/tampered.jpg"),
+                fixture.message.copy(
+                    attachment = fixture.attachment.copy(storagePath = "conversation-1/alice/tampered.jpg"),
                 ),
             ),
         )
         assertFalse(
             matchesQueuedChatAcknowledgement(
-                attachmentQueued,
+                fixture.queued,
                 "alice",
-                attachmentMessage.copy(attachment = attachment.copy(fileName = "different.jpg")),
+                fixture.message.copy(attachment = fixture.attachment.copy(fileName = "different.jpg")),
+            ),
+        )
+    }
+
+    @Test
+    fun attachment_acknowledgement_rejects_type_size_digest_and_incomplete_metadata() {
+        val fixture = attachmentAcknowledgementFixture()
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                fixture.queued,
+                "alice",
+                fixture.message.copy(attachment = fixture.attachment.copy(mimeType = "image/png")),
             ),
         )
         assertFalse(
             matchesQueuedChatAcknowledgement(
-                attachmentQueued,
+                fixture.queued,
                 "alice",
-                attachmentMessage.copy(attachment = attachment.copy(mimeType = "image/png")),
+                fixture.message.copy(
+                    attachment = fixture.attachment.copy(sizeBytes = fixture.attachment.sizeBytes + 1),
+                ),
             ),
         )
         assertFalse(
             matchesQueuedChatAcknowledgement(
-                attachmentQueued,
+                fixture.queued,
                 "alice",
-                attachmentMessage.copy(attachment = attachment.copy(sizeBytes = attachment.sizeBytes + 1)),
+                fixture.message.copy(attachment = fixture.attachment.copy(sha256 = "c".repeat(64))),
             ),
         )
         assertFalse(
             matchesQueuedChatAcknowledgement(
-                attachmentQueued,
+                fixture.queued.copy(attachmentSha256 = null),
                 "alice",
-                attachmentMessage.copy(attachment = attachment.copy(sha256 = "c".repeat(64))),
-            ),
-        )
-        assertFalse(
-            matchesQueuedChatAcknowledgement(
-                attachmentQueued.copy(attachmentSha256 = null),
-                "alice",
-                attachmentMessage,
+                fixture.message,
             ),
         )
     }
@@ -288,6 +275,43 @@ class ChatOutboxDaoTest {
         assertEquals(null, complete.copy(attachmentMimeType = null).toChatAttachment())
         assertEquals(null, complete.copy(attachmentSizeBytes = null).toChatAttachment())
         assertEquals(null, complete.copy(attachmentSha256 = null).toChatAttachment())
+    }
+
+    private data class AttachmentAcknowledgementFixture(
+        val queued: ChatOutboxEntity,
+        val attachment: ChatAttachment,
+        val message: ChatMessage,
+    )
+
+    private fun attachmentAcknowledgementFixture(): AttachmentAcknowledgementFixture {
+        val queued = message(owner = "alice", id = "image-message")
+        val attachment = ChatAttachment(
+            attachmentId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            conversationId = queued.conversationId,
+            uploaderId = "alice",
+            storagePath = "conversation-1/alice/other.jpg",
+            fileName = "other.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 128,
+            sha256 = "b".repeat(64),
+        )
+        val attachmentQueued = queued.copy(
+            attachmentId = attachment.attachmentId,
+            attachmentStoragePath = attachment.storagePath,
+            attachmentFileName = attachment.fileName,
+            attachmentMimeType = attachment.mimeType,
+            attachmentSizeBytes = attachment.sizeBytes,
+            attachmentSha256 = attachment.sha256,
+        )
+        val sent = ChatMessage(
+            messageId = "server-image-1",
+            conversationId = queued.conversationId,
+            senderId = "alice",
+            body = queued.body,
+            createdAt = "2026-12-12T00:00:00Z",
+            attachment = attachment,
+        )
+        return AttachmentAcknowledgementFixture(attachmentQueued, attachment, sent)
     }
 
     private fun message(owner: String, id: String, createdAt: Long = 1) = ChatOutboxEntity(
