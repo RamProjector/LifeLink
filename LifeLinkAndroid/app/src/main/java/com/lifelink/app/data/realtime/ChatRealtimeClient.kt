@@ -13,6 +13,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.SendChannel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,7 +76,7 @@ internal class ChatRealtimeClient(
     private suspend fun subscribeToConversation(
         conversationId: String,
         initialSession: AuthSession,
-        scope: CoroutineScope,
+        scope: ProducerScope<Unit>,
     ) {
         channelMutex.withLock {
             val activeSession = sessionFlow.value
@@ -85,7 +86,7 @@ internal class ChatRealtimeClient(
                 isPrivate = true
             }
             val subscriptionJob = checkNotNull(scope.coroutineContext[Job])
-            val eventJob = launchMessageEventCollector(scope, channel, conversationId)
+            val eventJob = launchMessageEventCollector(scope, channel, conversationId, scope)
             val sessionJob = launchSessionTokenMonitor(scope, channel, initialSession, subscriptionJob)
 
             try {
