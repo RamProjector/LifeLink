@@ -854,59 +854,86 @@ internal fun chatMessageDeliveryStatus(message: ChatMessage, mine: Boolean): Str
         else -> "Sent"
     }
 
+internal data class ConversationTimelineEntry(
+    val message: ChatMessage,
+    val deliveryStatus: String?,
+    val outboxRow: com.lifelink.app.data.local.ChatOutboxEntity? = null,
+)
+
+internal fun conversationTimeline(
+    state: PrivacyUiState,
+    currentUserId: String,
+): List<ConversationTimelineEntry> {
+    val remoteIds = state.messages.mapTo(mutableSetOf()) { it.messageId }
+    val remoteEntries = state.messages.map { message ->
+        ConversationTimelineEntry(
+            message = message,
+            deliveryStatus = chatMessageDeliveryStatus(message, message.senderId == currentUserId),
+        )
+    }
+    val localEntries = state.outboxMessages
+        .filterNot { row -> row.serverMessageId != null && row.serverMessageId in remoteIds }
+        .map { row ->
+            val delivery = when (row.status) {
+                ChatOutboxStatus.QUEUED -> "Queued"
+                ChatOutboxStatus.SENDING -> "Sending"
+                ChatOutboxStatus.FAILED -> "Not sent"
+                ChatOutboxStatus.ACKNOWLEDGED -> "Sent · syncing"
+                else -> "Queued"
+            }
+            ConversationTimelineEntry(
+                message = ChatMessage(
+                    messageId = "local:${row.localId}",
+                    conversationId = row.conversationId,
+                    senderId = currentUserId,
+                    body = row.body,
+                    createdAt = row.serverCreatedAt ?: formatOutboxTimestamp(row.createdAtEpochMillis),
+                    attachment = row.toChatAttachment(),
+                ),
+                deliveryStatus = delivery,
+                outboxRow = row,
+            )
+        }
+    return (remoteEntries + localEntries).sortedWith(
+        compareBy<ConversationTimelineEntry> { conversationTimestampMillis(it.message.createdAt) }
+            .thenBy { it.message.messageId },
+    )
+}
+
+private fun conversationTimestampMillis(value: String): Long =
+    runCatching {
+        java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US).apply {
+            timeZone = java.util.TimeZone.getTimeZone("UTC")
+            isLenient = false
+        }.parse(value)?.time
+    }.getOrNull() ?: 0L
+
 private fun LazyListScope.conversationMessageItems(
     state: PrivacyUiState,
     currentUserId: String,
     chatReady: Boolean,
     onAction: (PrivacyAction) -> Unit,
 ) {
-    items(state.messages, key = { it.messageId }) { message ->
-        val mine = message.senderId == currentUserId
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (mine) Alignment.End else Alignment.Start) {
-            MessageBubble(
-                message = message,
-                mine = mine,
-                deliveryStatus = chatMessageDeliveryStatus(message, mine),
-                actions = MessageBubbleActions(
-                    onToggleSaved = { onAction(PrivacyAction.ToggleSavedMessage(message.messageId)) },
-                    saveActionEnabled = chatReady,
-                    onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
-                    downloadingAttachmentId = state.downloadingAttachmentId,
-                ),
-            )
-        }
-    }
     items(
-        state.outboxMessages.filterNot { row ->
-            row.serverMessageId != null && state.messages.any { it.messageId == row.serverMessageId }
-        },
-        key = { "outbox-${it.localId}" },
-    ) { row ->
-        val delivery = when (row.status) {
-            ChatOutboxStatus.QUEUED -> "Queued"
-            ChatOutboxStatus.SENDING -> "Sending"
-            ChatOutboxStatus.FAILED -> "Not sent"
-            ChatOutboxStatus.ACKNOWLEDGED -> "Sent · syncing"
-            else -> "Queued"
-        }
+        conversationTimeline(state, currentUserId),
+        key = { it.message.messageId },
+    ) { entry ->
+        val message = entry.message
+        val outboxRow = entry.outboxRow
+        val mine = message.senderId == currentUserId
         MessageBubble(
-            message = ChatMessage(
-                messageId = "local:${row.localId}",
-                conversationId = row.conversationId,
-                senderId = currentUserId,
-                body = row.body,
-                createdAt = row.serverCreatedAt ?: formatOutboxTimestamp(row.createdAtEpochMillis),
-                attachment = row.toChatAttachment(),
-            ),
-            mine = true,
-            deliveryStatus = delivery,
+            message = message,
+            mine = mine,
+            deliveryStatus = entry.deliveryStatus,
             actions = MessageBubbleActions(
-                onToggleSaved = {},
-                saveActionEnabled = false,
+                onToggleSaved = {
+                    if (outboxRow == null) onAction(PrivacyAction.ToggleSavedMessage(message.messageId))
+                },
+                saveActionEnabled = chatReady && outboxRow == null,
                 onDownloadAttachment = { onAction(PrivacyAction.DownloadAttachment(it)) },
                 downloadingAttachmentId = state.downloadingAttachmentId,
-                onRetry = if (row.status == ChatOutboxStatus.FAILED) {
-                    { onAction(PrivacyAction.RetryQueuedMessage(row.localId)) }
+                onRetry = if (outboxRow?.status == ChatOutboxStatus.FAILED) {
+                    { onAction(PrivacyAction.RetryQueuedMessage(outboxRow.localId)) }
                 } else {
                     null
                 },
