@@ -239,6 +239,7 @@ def test_048_requires_private_realtime_authorization_and_broadcast_triggers():
         "realtime_rls:messages",
         "realtime_policy:lifelink_participants_receive_private_conversation_message_hints",
         "private_function:can_receive_conversation_broadcast",
+        "private_function:broadcast_conversation_read_state",
         "trigger:trg_lifelink_conversation_access_revoked_broadcast",
     }))
 
@@ -248,6 +249,7 @@ def test_048_requires_private_realtime_authorization_and_broadcast_triggers():
         "realtime_rls:messages",
         "realtime_policy:lifelink_participants_receive_private_conversation_message_hints",
         "private_function:can_receive_conversation_broadcast",
+        "private_function:broadcast_conversation_read_state",
         "trigger:trg_lifelink_conversation_access_revoked_broadcast",
     ]
 
