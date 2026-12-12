@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -543,6 +544,7 @@ fun ConversationScreen(
                             "Message not sent. Tap Retry to safely try again.",
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
                         )
                     }
                     MessageComposer(
@@ -911,7 +913,10 @@ private fun MessageComposer(
             modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
         ) {
             if (state.uploadingAttachment) {
-                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                CircularProgressIndicator(
+                    Modifier.size(18.dp).semantics { contentDescription = "Uploading image" },
+                    strokeWidth = 2.dp,
+                )
             } else {
                 Icon(Icons.Filled.AttachFile, contentDescription = "Attach an image")
             }
