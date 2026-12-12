@@ -146,7 +146,8 @@ fun DonorRequestMapScreen(
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            val compactMapHeight = maxHeight < 480.dp
             if (centerLatitude != null && centerLongitude != null) {
                 MapLibrePrivacySafeDonorMap(
                     latitude = centerLatitude,
@@ -172,45 +173,76 @@ fun DonorRequestMapScreen(
                 Card(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .padding(horizontal = 12.dp, vertical = if (compactMapHeight) 6.dp else 12.dp)
                         .testTag("donor-request-map-preview"),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (compactMapHeight) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text(
-                                "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"}",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                pin.urgency.replaceFirstChar { it.titlecase() },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (pin.urgency.equals("critical", ignoreCase = true)) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.tertiary
+                            Column(
+                                Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"} · ${pin.urgency.replaceFirstChar { it.titlecase() }}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(pin.facilityName, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    "${pin.area} · ${"%.1f".format(pin.distanceKm)} km",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Button(
+                                onClick = {
+                                    selectRequest(pin.requestId)
+                                    onOpenRequests(pin.requestId)
                                 },
-                            )
+                            ) { Text("Review") }
                         }
-                        Text(pin.facilityName, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "${pin.area} · ${"%.1f".format(pin.distanceKm)} km away",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            onClick = {
-                                selectRequest(pin.requestId)
-                                onOpenRequests(pin.requestId)
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text("Review request")
+                    } else {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    "${pin.bloodType} · ${pin.units} unit${if (pin.units == 1) "" else "s"}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                                Text(
+                                    pin.urgency.replaceFirstChar { it.titlecase() },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (pin.urgency.equals("critical", ignoreCase = true)) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.tertiary
+                                    },
+                                )
+                            }
+                            Text(pin.facilityName, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "${pin.area} · ${"%.1f".format(pin.distanceKm)} km away",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Button(
+                                onClick = {
+                                    selectRequest(pin.requestId)
+                                    onOpenRequests(pin.requestId)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text("Review request")
+                            }
                         }
                     }
                 }
@@ -223,13 +255,18 @@ fun DonorRequestMapScreen(
                         .padding(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
                 ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Column(
+                        Modifier.padding(if (compactMapHeight) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compactMapHeight) 4.dp else 6.dp),
+                    ) {
                         Text("No mapped requests", fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "Requests without a verified facility destination remain available in Available Requests.",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        if (!compactMapHeight) {
+                            Text(
+                                "Requests without a verified facility destination remain available in Available Requests.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                         OutlinedButton(onClick = { onOpenRequests(null) }) {
                             Text("View available requests")
                         }
