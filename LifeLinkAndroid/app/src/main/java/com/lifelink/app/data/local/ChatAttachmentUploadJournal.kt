@@ -20,6 +20,8 @@ import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import java.util.concurrent.TimeUnit
 
+private const val CHAT_ATTACHMENT_RECOVERY_BACKOFF_SECONDS = 30L
+
 internal object ChatAttachmentUploadState {
     const val STAGED = "STAGED"
     const val UPLOADED = "UPLOADED"
@@ -117,7 +119,7 @@ internal fun enqueueChatAttachmentRecovery(context: Context, ownerId: String) {
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build(),
         )
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, CHAT_ATTACHMENT_RECOVERY_BACKOFF_SECONDS, TimeUnit.SECONDS)
         .addTag("lifelink-account-$ownerId")
         .build()
     WorkManager.getInstance(context).enqueueUniqueWork(
