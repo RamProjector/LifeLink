@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -1866,6 +1867,7 @@ private fun SettingsSectionIcon(section: SettingsSection) {
 }
 
 /** Answers common safety, matching, notification, and account-recovery questions. */
+@Suppress("LongMethod") // Keep the existing single-screen FAQ content grouping intact.
 @Composable
 private fun HelpFaqContent() {
     val faqs =
@@ -2119,7 +2121,9 @@ private fun PrivacyCapabilityCard(title: String, status: String, body: String) {
 }
 
 /** Displays accessible theme choices and reports the selected mode through [onThemeModeChange]. */
-@Composable private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
+@Suppress("LongMethod") // Keep the existing single-screen theme content grouping intact.
+@Composable
+private fun ThemeContent(themeMode: ThemeMode, onThemeModeChange: (ThemeMode) -> Unit) {
     Column(
         Modifier
             .fillMaxSize()
