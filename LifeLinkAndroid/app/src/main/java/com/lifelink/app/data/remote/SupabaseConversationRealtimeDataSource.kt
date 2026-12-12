@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonObject
@@ -81,6 +82,7 @@ internal class SupabaseConversationRealtimeDataSource(
         }
     }
 
+    @Suppress("LongMethod") // Owns the paired-channel lifecycle and cancellation cleanup.
     override fun observeConversation(
         conversationId: String,
         ownerId: String,
