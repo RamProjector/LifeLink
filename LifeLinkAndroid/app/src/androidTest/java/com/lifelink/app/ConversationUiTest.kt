@@ -129,14 +129,14 @@ class ConversationUiTest {
                                 conversationId = "conversation-1",
                                 senderId = "requester-1",
                                 body = "Earlier server message",
-                                createdAt = "2026-12-09T12:01:00.100+02:00",
+                                createdAt = "2026-12-09T12:01:00.100100+02:00",
                             ),
                             ChatMessage(
                                 messageId = "server-newer",
                                 conversationId = "conversation-1",
                                 senderId = "requester-1",
                                 body = "Later server message",
-                                createdAt = "2026-12-09T12:01:00.900+02:00",
+                                createdAt = "2026-12-09T12:01:00.900900+02:00",
                             ),
                         ),
                         outboxMessages = listOf(
