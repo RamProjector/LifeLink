@@ -1940,6 +1940,8 @@ def test_048_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
         conn = await connect(pg_url)
         try:
             await reset_database(conn)
+            await conn.execute("DROP SCHEMA IF EXISTS realtime CASCADE")
+            await conn.execute("DROP SCHEMA IF EXISTS lifelink_private CASCADE")
             await conn.execute(
                 "CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE "
                 "AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$"
@@ -1988,6 +1990,8 @@ def test_048_private_conversation_realtime_broadcasts_are_participant_scoped(pg_
             await conn.execute(
                 "GRANT EXECUTE ON FUNCTION lifelink_private.can_access_conversation(text) TO authenticated"
             )
+            await apply(conn, "048_private_conversation_realtime_events.sql")
+            # Replaying the migration must not duplicate triggers or policies.
             await apply(conn, "048_private_conversation_realtime_events.sql")
             requester = "00000000-0000-0000-0000-000000000001"
             donor = "00000000-0000-0000-0000-000000000002"
