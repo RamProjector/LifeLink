@@ -91,7 +91,13 @@ class ChatAttachmentRepositoryImpl(
     override suspend fun recoverPendingUploads(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
             journalDao.pendingForOwner(ownerId).forEach { entry ->
-                processJournalEntry(entry, UUID.randomUUID().toString())
+                val processed = processJournalEntry(entry, UUID.randomUUID().toString())
+                if (processed == null) {
+                    val current = journalDao.find(ownerId, entry.attachmentId)
+                    if (current != null && current.leaseUntilEpochMillis > System.currentTimeMillis()) {
+                        throw IOException("A chat attachment upload is still active and will be retried.")
+                    }
+                }
             }
             Unit
         }
