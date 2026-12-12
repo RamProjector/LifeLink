@@ -9,6 +9,7 @@ import com.lifelink.app.data.local.toChatAttachment
 import com.lifelink.app.domain.ChatAttachment
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.isPermanentChatSendFailure
+import com.lifelink.app.data.local.matchesQueuedChatAcknowledgement
 import com.lifelink.app.data.repository.ChatSendHttpException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -127,6 +128,51 @@ class ChatOutboxDaoTest {
 
         assertEquals(attachment, persisted.toChatAttachment())
         assertEquals(entity.idempotencyKey, persisted.idempotencyKey)
+    }
+
+    @Test
+    fun server_acknowledgement_must_match_owner_conversation_body_and_attachment() {
+        val queued = message(owner = "alice", id = "local-1")
+        val valid = com.lifelink.app.domain.ChatMessage(
+            messageId = "server-1",
+            conversationId = queued.conversationId,
+            senderId = "alice",
+            body = queued.body,
+            createdAt = "2026-12-12T00:00:00Z",
+        )
+
+        assertTrue(matchesQueuedChatAcknowledgement(queued, "alice", valid))
+        assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(senderId = "bob")))
+        assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(body = "Different message")))
+        assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(conversationId = "other-conversation")))
+        assertFalse(matchesQueuedChatAcknowledgement(queued, "bob", valid))
+        assertFalse(matchesQueuedChatAcknowledgement(queued, "alice", valid.copy(attachment = com.lifelink.app.domain.ChatAttachment(
+            attachmentId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            conversationId = queued.conversationId,
+            uploaderId = "alice",
+            storagePath = "conversation-1/alice/image.jpg",
+            fileName = "image.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 128,
+            sha256 = "a".repeat(64),
+        )))
+
+        val attachment = com.lifelink.app.domain.ChatAttachment(
+            attachmentId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            conversationId = queued.conversationId,
+            uploaderId = "alice",
+            storagePath = "conversation-1/alice/other.jpg",
+            fileName = "other.jpg",
+            mimeType = "image/jpeg",
+            sizeBytes = 128,
+            sha256 = "b".repeat(64),
+        )
+        val attachmentQueued = queued.copy(attachmentId = attachment.attachmentId)
+        assertTrue(matchesQueuedChatAcknowledgement(
+            attachmentQueued,
+            "alice",
+            valid.copy(attachment = attachment),
+        ))
     }
 
     @Test
