@@ -224,12 +224,14 @@ private fun ActiveRequestBody(
             maxWidth < 600.dp -> 16.dp
             else -> 24.dp
         }
+        val compactHeight = maxHeight < 560.dp
+        val sectionSpacing = if (compactHeight) 12.dp else 16.dp
         val pageModifier = Modifier
             .align(Alignment.TopCenter)
             .widthIn(max = 1_120.dp)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = horizontalGutter, vertical = 20.dp)
+            .padding(horizontal = horizontalGutter, vertical = if (compactHeight) 12.dp else 20.dp)
         if (maxWidth >= 840.dp) {
             ActiveRequestExpandedColumns(
                 modifier = pageModifier,
@@ -243,7 +245,7 @@ private fun ActiveRequestBody(
         } else {
             Column(
                 pageModifier.testTag("active-request-compact-layout"),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                verticalArrangement = Arrangement.spacedBy(sectionSpacing),
             ) {
                 StatusCard(active)
                 requestDetails?.let { RequestDetailsCard(it) }
