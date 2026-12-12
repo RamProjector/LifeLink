@@ -50,6 +50,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -240,9 +242,12 @@ class LifeLinkApplication : Application() {
         )
         applicationScope.launch {
             // Resume staged attachment uploads after the account session is restored.
-            authRepository.session.collect { session ->
-                session?.userId?.let { enqueueChatAttachmentRecovery(this@LifeLinkApplication, it) }
-            }
+            authRepository.session
+                .map { it?.userId }
+                .distinctUntilChanged()
+                .collect { ownerId ->
+                    ownerId?.let { enqueueChatAttachmentRecovery(this@LifeLinkApplication, it) }
+                }
         }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
