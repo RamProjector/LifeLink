@@ -176,6 +176,7 @@ class PrivacyViewModel(
     private var outboxObservationJob: kotlinx.coroutines.Job? = null
     private val acknowledgedRefreshes = mutableSetOf<String>()
     private val pendingReadCursors = mutableMapOf<String, String>()
+    private val readCursorErrors = mutableMapOf<String, String>()
     private val readCursorJobs = mutableMapOf<String, Job>()
     private val lastReadCursorByConversation = mutableMapOf<String, String>()
     private var readCountRevision = 0L
@@ -661,18 +662,24 @@ class PrivacyViewModel(
                     // Keep its cursor queued for a later retry, but never surface its error
                     // inside the conversation that is now active.
                     if (_state.value.conversationId == conversationId) {
-                        _state.value = _state.value.copy(
-                            message = result.exceptionOrNull()?.let { error ->
-                                userFacingError(error, "Read status could not be synchronized.")
-                            } ?: "Read status could not be synchronized.",
-                        )
+                        val readError = result.exceptionOrNull()?.let { error ->
+                            userFacingError(error, "Read status could not be synchronized.")
+                        } ?: "Read status could not be synchronized."
+                        readCursorErrors[conversationId] = readError
+                        _state.value = _state.value.copy(message = readError)
                     }
                     break
                 }
                 val unreadCount = result.getOrNull() ?: 0
                 lastReadCursorByConversation[conversationId] = targetMessageId
                 confirmedUnreadCounts[conversationId] = (++readCountRevision) to unreadCount
+                val readError = readCursorErrors.remove(conversationId)
                 _state.value = _state.value.copy(
+                    message = if (_state.value.conversationId == conversationId && _state.value.message == readError) {
+                        null
+                    } else {
+                        _state.value.message
+                    },
                     conversations = _state.value.conversations.map { conversation ->
                         if (conversation.conversationId == conversationId) {
                             conversation.copy(unreadCount = unreadCount)
