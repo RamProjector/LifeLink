@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -218,10 +219,17 @@ private fun ActiveRequestBody(
         else -> 0
     }
     BoxWithConstraints(modifier.fillMaxSize()) {
+        val horizontalGutter = when {
+            maxWidth < 360.dp -> 12.dp
+            maxWidth < 600.dp -> 16.dp
+            else -> 24.dp
+        }
         val pageModifier = Modifier
-            .fillMaxSize()
+            .align(Alignment.TopCenter)
+            .widthIn(max = 1_120.dp)
+            .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(vertical = 20.dp)
+            .padding(horizontal = horizontalGutter, vertical = 20.dp)
         if (maxWidth >= 840.dp) {
             ActiveRequestExpandedColumns(
                 modifier = pageModifier,
