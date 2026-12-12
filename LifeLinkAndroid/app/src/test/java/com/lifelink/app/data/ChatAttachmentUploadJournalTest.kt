@@ -71,6 +71,16 @@ class ChatAttachmentUploadJournalTest {
 
         assertEquals(1, dao.claim("alice", "attachment-a", "old-process", 1_000, 100))
         assertEquals(1, dao.claim("alice", "attachment-a", "new-process", 2_000, 1_001))
+        assertEquals(
+            0,
+            dao.updateState(
+                "alice",
+                "attachment-a",
+                "old-process",
+                ChatAttachmentUploadState.UPLOADED,
+            ),
+        )
+        dao.release("alice", "attachment-a", "old-process")
         assertNull(dao.find("bob", "attachment-a"))
         assertEquals("new-process", dao.find("alice", "attachment-a")?.processorId)
     }
