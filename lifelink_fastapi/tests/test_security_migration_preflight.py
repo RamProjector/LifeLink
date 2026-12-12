@@ -46,7 +46,10 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         ],
         "client_table_privileges": [
             item for item in present if item.startswith("client_grant:")
-        ],
+        ] + (
+            ["authenticated.conversation_attachments.SELECT"]
+            if "attachment_client_grants:zero" not in present else []
+        ),
         "client_sequence_privileges": [],
         "sequences": [
             "lifelink_push_delivery_outcomes_delivery_id_seq"
@@ -452,3 +455,13 @@ def test_044_does_not_require_storage_bucket_or_policies_owned_by_the_edge_funct
     # authenticated Edge Function, which creates/validates the private bucket.
     assert report["migrations"]["044"]["status"] == "PRESENT"
     assert report["migrations"]["044"]["missing"] == []
+
+
+def test_044_flags_client_access_to_private_attachment_metadata():
+    data = snapshot()
+    data["client_table_privileges"] = ["authenticated.conversation_attachments.SELECT"]
+
+    report = classify(data)
+
+    assert report["migrations"]["044"]["status"] == "PARTIAL"
+    assert "attachment_client_grants:zero" in report["migrations"]["044"]["missing"]
