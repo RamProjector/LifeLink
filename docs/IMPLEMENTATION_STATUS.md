@@ -1,8 +1,19 @@
 # LifeLink Implementation Status
 
-**Status date:** 11 December 2026
+**Status date:** 12 December 2026
 **Repository:** `RamProjector/LifeLink`  
 **Source of live-state confirmation:** repository verification plus user confirmation in the project chat.
+
+## Verified source, CI, and production state — 2026-12-12
+
+This dated section supersedes older statements below where they conflict with the latest exact-head checks.
+
+- Repository `main` was checked at `f05d16598cf12d871543a2f4d19fd3cc36811bed` (12 December 2026). The latest source commit adds a polite live-region announcement and heading semantics to the requester home request-status label.
+- All four GitHub Actions workflows triggered by that exact `main` commit completed successfully: Security scan, CodeQL, Validate cloud package, and Build Android APKs. This confirms those workflows passed for the commit; it does not replace physical-device acceptance.
+- The live Supabase migration ledger was re-read. It records 042 (conversation read states), 043 (typing states), 045 (FCM delivery retry schedule), and 044 (conversation attachments) as applied. The recorded order places 045 before 044; both are present in the ledger.
+- Supabase Edge Function `lifelink-chat-attachments` is ACTIVE at version 3 with JWT verification enabled.
+- The latest listed live Render API deployment remains commit `c3a82345bcee55d6e1b424ada88b745d6417a408` (deployment `dep-dcdv8c2dlg0s73bl93kg`). The newer `main` head has not been confirmed deployed to Render. Do not equate a successful GitHub workflow with a Render deployment.
+- No authenticated physical-device verification of chat attachment transfer, FCM notification display, chat-channel sound playback, GPS/map behavior, or accessibility/performance has been performed in this check.
 
 ## Verified production updates — 2026-12-11
 
@@ -11,7 +22,7 @@ This dated section supersedes older statements below where they conflict with th
 - Supabase migration ledger now records 042 (conversation read states), 043 (typing states), 045 (FCM delivery retry schedule), and 044 (conversation attachment metadata). The ledger records both 045 and 044 as applied.
 - The live attachment metadata table and `messages.attachment_id` exist. The metadata table has RLS enabled and no direct client grants; the Edge Function uses its server-side privileged context only after participant authorization.
 - The live `lifelink-chat-attachments` Storage bucket is private, limited to 10,485,760 bytes, and accepts only JPEG, PNG, and WebP. Supabase-managed `storage.objects` RLS remains enabled; no application policies or ownership changes were added to that table.
-- Supabase Edge Function `lifelink-chat-attachments` is ACTIVE, version 2, with JWT verification enabled. It creates signed upload URLs, issues 90-second signed download URLs, and restricts cleanup to unregistered objects owned by the requesting participant.
+- Supabase Edge Function `lifelink-chat-attachments` was ACTIVE at version 2 at the time of this 2026-12-11 snapshot; the 2026-12-12 live check above confirms version 3. It creates signed upload URLs, issues 90-second signed download URLs, and restricts cleanup to unregistered objects owned by the requesting participant.
 - Render's environment-variable inventory confirms `FIREBASE_SERVICE_ACCOUNT_JSON` is configured for FCM. The Render API does not contain a Supabase service-role/secret key; privileged Storage actions stay inside the Supabase Edge Function's managed server context. Secret values were not read or copied.
 - The disposable PostgreSQL migration-rehearsal workflow passed on commit `e09a4d9` after the metadata-only attachment migration and the updated Storage-RLS-preservation assertions.
 - Render API deployment for commit `022b460` is live. Its deployment completed successfully and repeated `GET /health` checks returned HTTP 200. That commit contains the mobile FCM transient-retry worker and the backend signed-URL verification path; later attachment hardening commits changed Android and the Edge Function, not the Render API.
