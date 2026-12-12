@@ -35,6 +35,17 @@ internal fun isPermanentChatSendFailure(failure: Throwable?): Boolean {
     return statusCode in PERMANENT_CHAT_SEND_HTTP_ERRORS
 }
 
+internal fun matchesQueuedChatAcknowledgement(
+    queued: ChatOutboxEntity,
+    ownerId: String,
+    sent: ChatMessage,
+): Boolean =
+    sent.messageId.isNotBlank() &&
+        sent.senderId == ownerId &&
+        sent.conversationId == queued.conversationId &&
+        sent.body == queued.body &&
+        sent.attachment?.attachmentId == queued.attachmentId
+
 internal object ChatOutboxStatus {
     const val QUEUED = "QUEUED"
     const val SENDING = "SENDING"
@@ -328,10 +339,7 @@ class ChatOutboxWorker(context: Context, params: WorkerParameters) : CoroutineWo
         queued: ChatOutboxEntity,
         sent: ChatMessage,
     ) {
-        val confirmationMatches = sent.messageId.isNotBlank() &&
-            sent.conversationId == queued.conversationId &&
-            sent.attachment?.attachmentId == queued.attachmentId
-        if (confirmationMatches) {
+        if (matchesQueuedChatAcknowledgement(queued, ownerId, sent)) {
             dao.markAcknowledged(ownerId, queued.localId, sent.messageId, sent.createdAt)
         } else {
             dao.markFailed(
