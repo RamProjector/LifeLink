@@ -314,6 +314,36 @@ class ChatOutboxDaoTest {
         return AttachmentAcknowledgementFixture(attachmentQueued, attachment, sent)
     }
 
+    @Test
+    fun pendingAttachmentCleanupIncludesOnlyUnacknowledgedAttachmentsForTheOwner() = runBlocking {
+        val dao = database.chatOutboxDao()
+        fun attachmentMessage(owner: String, id: String, status: String) = message(owner, id).copy(
+            status = status,
+            attachmentId = id,
+            attachmentStoragePath = "conversation-1/$owner/$id.jpg",
+            attachmentFileName = "image.jpg",
+            attachmentMimeType = "image/jpeg",
+            attachmentSizeBytes = 128,
+            attachmentSha256 = "a".repeat(64),
+        )
+        dao.insert(attachmentMessage("alice", "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", ChatOutboxStatus.QUEUED))
+        dao.insert(attachmentMessage("alice", "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", ChatOutboxStatus.SENDING))
+        dao.insert(attachmentMessage("alice", "cccccccc-cccc-4ccc-8ccc-cccccccccccc", ChatOutboxStatus.FAILED))
+        dao.insert(attachmentMessage("alice", "dddddddd-dddd-4ddd-8ddd-dddddddddddd", ChatOutboxStatus.ACKNOWLEDGED))
+        dao.insert(attachmentMessage("bob", "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee", ChatOutboxStatus.QUEUED))
+
+        val pending = dao.pendingAttachmentsForOwner("alice")
+
+        assertEquals(
+            setOf(
+                "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+                "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            ),
+            pending.mapNotNull { it.attachmentId }.toSet(),
+        )
+    }
+
     private fun message(owner: String, id: String, createdAt: Long = 1) = ChatOutboxEntity(
         ownerId = owner,
         localId = id,

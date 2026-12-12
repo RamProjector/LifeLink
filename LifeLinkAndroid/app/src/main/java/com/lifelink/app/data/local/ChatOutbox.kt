@@ -105,6 +105,13 @@ interface ChatOutboxDao {
     @Query("SELECT * FROM chat_outbox WHERE ownerId = :ownerId AND idempotencyKey = :idempotencyKey LIMIT 1")
     suspend fun findByIdempotencyKey(ownerId: String, idempotencyKey: String): ChatOutboxEntity?
 
+    @Query(
+        "SELECT * FROM chat_outbox WHERE ownerId = :ownerId " +
+            "AND status IN ('QUEUED', 'SENDING', 'FAILED') AND attachmentId IS NOT NULL " +
+            "ORDER BY createdAtEpochMillis ASC, localId ASC",
+    )
+    suspend fun pendingAttachmentsForOwner(ownerId: String): List<ChatOutboxEntity>
+
     @Query("UPDATE chat_outbox SET status = 'QUEUED' WHERE ownerId = :ownerId AND status = 'SENDING'")
     suspend fun recoverInterrupted(ownerId: String)
 
@@ -251,6 +258,9 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
             ?.toChatAttachment()
             ?.takeIf { it.attachmentId == attachmentId }
     }
+
+    suspend fun pendingAttachmentsForCleanup(): List<ChatAttachment> =
+        dao.pendingAttachmentsForOwner(ownerId).mapNotNull { it.toChatAttachment() }
 
     suspend fun confirmRemoteMessage(localId: String, serverMessageId: String) {
         dao.deleteAfterServerConfirmation(ownerId, localId, serverMessageId)

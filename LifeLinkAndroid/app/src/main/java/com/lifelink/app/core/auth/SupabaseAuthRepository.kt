@@ -24,7 +24,7 @@ import retrofit2.http.PUT
 import retrofit2.http.Query
 
 class PushRegistrationRevocationException(cause: Throwable) :
-    IllegalStateException("You are signed out, but this device notification registration could not be revoked.", cause)
+    IllegalStateException("You are signed out, but some remote account cleanup could not be completed.", cause)
 
 class SupabaseAuthRepository(
     private val sessionStore: AuthSessionStore,

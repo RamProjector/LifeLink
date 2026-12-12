@@ -230,17 +230,35 @@ class LifeLinkApplication : Application() {
                 applicationScope.launch { clearLocalAccountData(ownerId) }
             },
             revokePushRegistration = { activeSession ->
-                // Stop queued registration before revoking the current device token.
+                // Stop queued sends/uploads before pruning this account's unsent remote images.
                 WorkManager.getInstance(this).cancelAllWorkByTag(
                     "lifelink-account-${activeSession.userId}",
                 ).await()
+                var attachmentCleanupFailure: Throwable? = null
+                try {
+                    val cleanup = accountContainer(activeSession.userId)
+                        .chatAttachmentRepository
+                        .cleanupPendingUnsentAttachments()
+                    attachmentCleanupFailure = cleanup.exceptionOrNull()
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    attachmentCleanupFailure = failure
+                }
+
+                // Device-token revocation still runs when a private attachment could not be pruned.
                 val deviceToken = FirebaseMessaging.getInstance().token.await()
                 val response = RetrofitProvider.create(
                     tokenProvider = { activeSession.accessToken },
                     onUnauthorized = { authRepository.refreshAccessToken() },
                 ).unregisterPushToken(PushTokenRequest(deviceToken))
                 if (!response.isSuccessful) {
-                    throw IOException("Push registration revocation returned HTTP ${response.code()}.")
+                    val failure = IOException("Push registration revocation returned HTTP ${response.code()}.")
+                    attachmentCleanupFailure?.let(failure::addSuppressed)
+                    throw failure
+                }
+                attachmentCleanupFailure?.let {
+                    throw IOException("Some unsent chat images could not be removed before sign-out.", it)
                 }
             },
         )

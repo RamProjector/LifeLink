@@ -38,6 +38,7 @@ private const val MAX_ATTACHMENT_PIXELS = 20_000_000L
 private const val MAX_DECODED_IMAGE_PIXELS = 8_000_000L
 private const val STREAM_BUFFER_SIZE_BYTES = 8 * 1024
 private const val HTTP_NOT_FOUND = 404
+private const val HTTP_CONFLICT = 409
 private const val JPEG_SIGNATURE_LENGTH = 3
 private const val PNG_SIGNATURE_LENGTH = 8
 private const val WEBP_HEADER_LENGTH = 12
@@ -127,6 +128,7 @@ interface ChatAttachmentRepository {
     suspend fun recoverPendingUploads(): Result<Unit>
     suspend fun downloadToCache(attachment: ChatAttachment): Result<File>
     suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit>
+    suspend fun cleanupPendingUnsentAttachments(): Result<Unit> = Result.success(Unit)
 }
 
 internal data class ChatAttachmentNetworkDependencies(
@@ -242,6 +244,9 @@ internal object ChatAttachmentImageSupport {
 
 // This coordinator owns the durable upload, registration, and outbox transition sequence.
 @Suppress("TooManyFunctions")
+internal class ChatAttachmentAlreadySentException :
+    IOException("This image is already attached to a sent message and was kept.")
+
 internal class ChatAttachmentUploadCoordinator(
     network: ChatAttachmentNetworkDependencies,
     upload: ChatAttachmentUploadDependencies,
@@ -276,6 +281,37 @@ internal class ChatAttachmentUploadCoordinator(
             Unit
         }
     }
+
+    suspend fun cleanupPendingUnsentAttachments(
+        cleanupAttachment: suspend (ChatAttachment) -> Unit,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatchingCancellable {
+            val sessionIsCurrent = runAccountWrite {
+                val candidates = (
+                    journalDao.pendingForOwner(ownerId).map { it.toChatAttachment() } +
+                        chatOutbox.pendingAttachmentsForCleanup()
+                    ).distinctBy { it.attachmentId }
+                var firstFailure: Exception? = null
+                candidates.forEach { attachment ->
+                    try {
+                        cleanupAttachment(attachment)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: ChatAttachmentAlreadySentException) {
+                        // The server confirms this image is already attached to a sent message.
+                    } catch (failure: Exception) {
+                        if (firstFailure == null) firstFailure = failure
+                    }
+                }
+                firstFailure?.let {
+                    throw IOException("Some pending chat images could not be removed from private storage.", it)
+                }
+            }
+            check(sessionIsCurrent) { "The signed-in account changed during pending attachment cleanup." }
+        }
+    }
+
+    suspend fun runForActiveAccount(block: suspend () -> Unit): Boolean = runAccountWrite(block)
 
     private suspend fun pruneUnjournaledStagedFiles() {
         val sessionIsCurrent = runAccountWrite {
@@ -520,13 +556,18 @@ internal class ChatAttachmentUploadCoordinator(
     ): ChatAttachmentUploadEntity {
         if (entry.uploadState != ChatAttachmentUploadState.STAGED) return entry
         val prepared = entry.toPreparedChatImage()
-        uploadToStorage(
-            prepared = prepared,
-            storagePath = entry.storagePath,
-            conversationId = entry.conversationId,
-            attachmentId = entry.attachmentId,
-            token = token,
-        ).getOrThrow()
+        val uploadCompletedForCurrentSession = runAccountWrite {
+            uploadToStorage(
+                prepared = prepared,
+                storagePath = entry.storagePath,
+                conversationId = entry.conversationId,
+                attachmentId = entry.attachmentId,
+                token = token,
+            ).getOrThrow()
+        }
+        check(uploadCompletedForCurrentSession) {
+            "The signed-in session changed before the image upload completed."
+        }
         var updated = 0
         val savedForCurrentSession = runAccountWrite {
             updated = journalDao.updateState(
@@ -547,12 +588,19 @@ internal class ChatAttachmentUploadCoordinator(
         processorId: String,
     ): ChatAttachmentUploadEntity {
         if (entry.uploadState != ChatAttachmentUploadState.UPLOADED) return entry
-        registerUploadedAttachment(
-            conversationId = entry.conversationId,
-            attachmentId = entry.attachmentId,
-            storagePath = entry.storagePath,
-            prepared = entry.toPreparedChatImage(),
-        ).getOrThrow()
+        var registeredAttachment: ChatAttachment? = null
+        val registrationCompletedForCurrentSession = runAccountWrite {
+            registeredAttachment = registerUploadedAttachment(
+                conversationId = entry.conversationId,
+                attachmentId = entry.attachmentId,
+                storagePath = entry.storagePath,
+                prepared = entry.toPreparedChatImage(),
+            ).getOrThrow()
+        }
+        check(registrationCompletedForCurrentSession) {
+            "The signed-in session changed before the image could be registered."
+        }
+        checkNotNull(registeredAttachment)
         var updated = 0
         val savedForCurrentSession = runAccountWrite {
             updated = journalDao.updateState(
@@ -801,6 +849,9 @@ internal class ChatAttachmentRepositoryImpl(
     override suspend fun recoverPendingUploads(): Result<Unit> =
         uploadCoordinator.recoverPendingUploads()
 
+    override suspend fun cleanupPendingUnsentAttachments(): Result<Unit> =
+        uploadCoordinator.cleanupPendingUnsentAttachments(::deleteUnsentNow)
+
     override suspend fun downloadToCache(attachment: ChatAttachment): Result<File> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
@@ -854,39 +905,48 @@ internal class ChatAttachmentRepositoryImpl(
     override suspend fun deleteUnsent(attachment: ChatAttachment): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                val extension = ChatAttachmentImageSupport.extensionFor(attachment.mimeType)
-                    ?: throw IOException("This image type cannot be removed from chat storage.")
-                require(
-                    attachment.uploaderId == ownerId &&
-                        attachment.storagePath ==
-                        "${attachment.conversationId}/${ownerId}/${attachment.attachmentId}.$extension"
-                ) {
-                    "This image does not belong to this account or conversation."
+                val currentSession = uploadCoordinator.runForActiveAccount {
+                    deleteUnsentNow(attachment)
                 }
-                val token = requireToken()
-                val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
-                if (!metadata.isSuccessful && metadata.code() != HTTP_NOT_FOUND) {
-                    metadata.errorBody()?.close()
-                    throw IOException("The unsent image could not be removed from the conversation.")
-                }
-                metadata.errorBody()?.close()
-                val stored = storageApi.attachmentFunction(
-                    "Bearer $token",
-                    publishableKey,
-                    ChatStorageFunctionRequest(
-                        action = "delete-unregistered",
-                        conversationId = attachment.conversationId,
-                        storagePath = attachment.storagePath,
-                    ),
-                )
-                if (!stored.isSuccessful && stored.code() != HTTP_NOT_FOUND) {
-                    stored.errorBody()?.close()
-                    throw IOException("The unsent image could not be removed from private storage.")
-                }
-                stored.errorBody()?.close()
-                Unit
+                check(currentSession) { "The signed-in account changed before the image could be removed." }
             }
         }
+
+    private suspend fun deleteUnsentNow(attachment: ChatAttachment) {
+        val extension = ChatAttachmentImageSupport.extensionFor(attachment.mimeType)
+            ?: throw IOException("This image type cannot be removed from chat storage.")
+        require(
+            attachment.uploaderId == ownerId &&
+                attachment.storagePath ==
+                "${attachment.conversationId}/${ownerId}/${attachment.attachmentId}.$extension"
+        ) {
+            "This image does not belong to this account or conversation."
+        }
+        val token = requireToken()
+        val metadata = api.deleteAttachment(attachment.conversationId, attachment.attachmentId)
+        val metadataCode = metadata.code()
+        metadata.errorBody()?.close()
+        if (!metadata.isSuccessful && metadataCode == HTTP_CONFLICT) {
+            throw ChatAttachmentAlreadySentException()
+        }
+        if (!metadata.isSuccessful && metadataCode != HTTP_NOT_FOUND) {
+            throw IOException("The unsent image could not be removed from the conversation (HTTP $metadataCode).")
+        }
+        val stored = storageApi.attachmentFunction(
+            "Bearer $token",
+            publishableKey,
+            ChatStorageFunctionRequest(
+                action = "delete-unregistered",
+                conversationId = attachment.conversationId,
+                storagePath = attachment.storagePath,
+            ),
+        )
+        val storageCode = stored.code()
+        stored.errorBody()?.close()
+        if (!stored.isSuccessful && storageCode != HTTP_NOT_FOUND) {
+            throw IOException("The unsent image could not be removed from private storage (HTTP $storageCode).")
+        }
+    }
 
     private fun requireToken(): String =
         accessTokenProvider()?.takeIf { it.isNotBlank() }
