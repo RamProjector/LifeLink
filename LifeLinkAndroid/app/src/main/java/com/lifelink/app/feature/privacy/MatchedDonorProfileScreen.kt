@@ -93,13 +93,16 @@ private fun MatchedDonorProfileBody(
     ) { contentModifier ->
         BoxWithConstraints(contentModifier) {
             val expandedLayout = maxWidth >= 840.dp
+            val compactHeight = maxHeight < 560.dp
+            val sectionSpacing = if (compactHeight) 12.dp else 16.dp
+            val verticalGutter = if (compactHeight) 10.dp else 16.dp
             if (expandedLayout) {
                 Column(
                     Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 16.dp)
+                        .padding(vertical = verticalGutter)
                         .testTag("matched-donor-profile-expanded"),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -126,9 +129,9 @@ private fun MatchedDonorProfileBody(
                 Column(
                     Modifier.fillMaxSize()
                         .verticalScroll(rememberScrollState())
-                        .padding(vertical = 16.dp)
+                        .padding(vertical = verticalGutter)
                         .testTag("matched-donor-profile-compact"),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(sectionSpacing),
                 ) {
                     MatchedDonorIdentityCard(donor)
                     MatchedDonorMatchDetails(donor)

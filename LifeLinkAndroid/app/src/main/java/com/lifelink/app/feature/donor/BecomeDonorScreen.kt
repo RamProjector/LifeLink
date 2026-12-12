@@ -3,6 +3,7 @@ package com.lifelink.app.feature.donor
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -99,13 +100,15 @@ private fun BecomeDonorContent(
         compactMaxWidth = 760.dp,
         expandedMaxWidth = 880.dp,
     ) { contentModifier ->
-        Column(
-            contentModifier
-                .verticalScroll(rememberScrollState())
-                .imePadding()
-                .padding(vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
+        BoxWithConstraints(contentModifier) {
+            val compactHeight = maxHeight < 560.dp
+            Column(
+                Modifier.fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(vertical = if (compactHeight) 10.dp else 16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 16.dp),
+            ) {
             Text(
                 if (state.optedIn) "Manage your donor profile" else "Offer to donate",
                 Modifier.semantics { heading() },
