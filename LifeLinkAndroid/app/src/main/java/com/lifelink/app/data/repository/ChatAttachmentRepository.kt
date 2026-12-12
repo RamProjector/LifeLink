@@ -1,6 +1,7 @@
 package com.lifelink.app.data.repository
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -228,6 +229,7 @@ internal class ChatAttachmentUploadCoordinator(
     private val ownerId = upload.ownerId
     private val journalDao = upload.journalDao
     private val chatOutbox = upload.chatOutbox
+    private val runAccountWrite = upload.runAccountWrite
 
     suspend fun upload(conversationId: String, uri: Uri): Result<ChatAttachment> =
         withContext(Dispatchers.IO) {
@@ -266,22 +268,24 @@ internal class ChatAttachmentUploadCoordinator(
         var stagedFile: File? = null
         var entry: ChatAttachmentUploadEntity? = null
         val inserted = try {
-            upload.runAccountWrite {
-                val file = persistStagedImage(attachmentId, prepared)
-                stagedFile = file
-                val candidate = ChatAttachmentUploadEntity(
-                    ownerId = ownerId,
-                    attachmentId = attachmentId,
-                    conversationId = conversationId,
-                    storagePath = storagePath,
-                    fileName = prepared.fileName,
-                    mimeType = prepared.mimeType,
-                    sizeBytes = prepared.bytes.size.toLong(),
-                    sha256 = prepared.sha256,
-                    stagedFilePath = file.absolutePath,
-                )
-                entry = candidate
-                runCatchingCancellable { journalDao.insert(candidate) }.getOrThrow()
+            runCatchingCancellable {
+                runAccountWrite {
+                    val file = persistStagedImage(attachmentId, prepared)
+                    stagedFile = file
+                    val candidate = ChatAttachmentUploadEntity(
+                        ownerId = ownerId,
+                        attachmentId = attachmentId,
+                        conversationId = conversationId,
+                        storagePath = storagePath,
+                        fileName = prepared.fileName,
+                        mimeType = prepared.mimeType,
+                        sizeBytes = prepared.bytes.size.toLong(),
+                        sha256 = prepared.sha256,
+                        stagedFilePath = file.absolutePath,
+                    )
+                    entry = candidate
+                    journalDao.insert(candidate)
+                }
             }
         } catch (cancelled: CancellationException) {
             val savedEntry = entry
@@ -290,18 +294,19 @@ internal class ChatAttachmentUploadCoordinator(
                 cleanupStagedFileAfterJournalFailure(savedEntry, savedFile)
             }
             throw cancelled
-        } catch (failure: Exception) {
+        }
+        if (inserted.isFailure) {
             val savedEntry = entry
             val savedFile = stagedFile
             if (savedEntry != null && savedFile != null) {
                 cleanupStagedFileAfterJournalFailure(savedEntry, savedFile)
             }
-            throw failure
+            inserted.getOrThrow()
         }
-        if (!inserted) {
-            throw IOException("The signed-in session changed before the image could be queued.")
+        check(inserted.getOrNull() == true) {
+            "The signed-in session changed before the image could be queued."
         }
-        return entry ?: throw IOException("The image could not be saved for upload.")
+        return checkNotNull(entry) { "The image could not be saved for upload." }
     }
 
     private suspend fun cleanupStagedFileAfterJournalFailure(
@@ -309,11 +314,11 @@ internal class ChatAttachmentUploadCoordinator(
         stagedFile: File,
     ) {
         withContext(NonCancellable) {
-            upload.runAccountWrite {
+            runAccountWrite {
                 var lookupSucceeded = false
                 val existing = try {
                     journalDao.find(ownerId, entry.attachmentId).also { lookupSucceeded = true }
-                } catch (_: Exception) {
+                } catch (_: SQLiteException) {
                     null
                 }
                 val stagedFileStillReferenced =
@@ -364,7 +369,7 @@ internal class ChatAttachmentUploadCoordinator(
         processorId: String,
     ) {
         withContext(NonCancellable) {
-            upload.runAccountWrite {
+            runAccountWrite {
                 journalDao.release(ownerId, entry.attachmentId, processorId)
                 enqueueChatAttachmentRecovery(context, ownerId)
             }
@@ -426,7 +431,7 @@ internal class ChatAttachmentUploadCoordinator(
     ): ChatAttachment? {
         val now = System.currentTimeMillis()
         var claimed = 0
-        val currentSession = upload.runAccountWrite {
+        val currentSession = runAccountWrite {
             claimed = journalDao.claim(
                 ownerId = ownerId,
                 attachmentId = initial.attachmentId,
@@ -451,23 +456,21 @@ internal class ChatAttachmentUploadCoordinator(
         initial: ChatAttachmentUploadEntity,
         processorId: String,
     ): ChatAttachment {
-        val entry = journalDao.find(ownerId, initial.attachmentId)
-            ?: throw IOException("The pending image record is no longer available.")
-        val token = requireToken()
-        val uploaded = uploadStagedEntryIfNeeded(entry, processorId, token)
+        val entry = checkNotNull(journalDao.find(ownerId, initial.attachmentId)) {
+            "The pending image record is no longer available."
+        }
+        val uploaded = uploadStagedEntryIfNeeded(entry, processorId, requireToken())
         val registered = registerUploadedEntryIfNeeded(uploaded, processorId)
-        if (registered.uploadState != ChatAttachmentUploadState.REGISTERED) {
-            throw IOException("The image upload has an unsupported recovery state.")
+        check(registered.uploadState == ChatAttachmentUploadState.REGISTERED) {
+            "The image upload has an unsupported recovery state."
         }
         val attachment = registered.toChatAttachment()
-        val finalized = upload.runAccountWrite {
+        val finalized = runAccountWrite {
             chatOutbox.enqueueAttachmentOnce(registered.conversationId, attachment)
             deleteStagedImage(registered)
             journalDao.delete(ownerId, registered.attachmentId, processorId)
         }
-        if (!finalized) {
-            throw IOException("The signed-in session changed before the image could be queued.")
-        }
+        check(finalized) { "The signed-in session changed before the image could be queued." }
         return attachment
     }
 
@@ -486,7 +489,7 @@ internal class ChatAttachmentUploadCoordinator(
             token = token,
         ).getOrThrow()
         var updated = 0
-        val savedForCurrentSession = upload.runAccountWrite {
+        val savedForCurrentSession = runAccountWrite {
             updated = journalDao.updateState(
                 ownerId,
                 entry.attachmentId,
@@ -512,7 +515,7 @@ internal class ChatAttachmentUploadCoordinator(
             prepared = entry.toPreparedChatImage(),
         ).getOrThrow()
         var updated = 0
-        val savedForCurrentSession = upload.runAccountWrite {
+        val savedForCurrentSession = runAccountWrite {
             updated = journalDao.updateState(
                 ownerId,
                 entry.attachmentId,
@@ -544,7 +547,7 @@ internal class ChatAttachmentUploadCoordinator(
 
     private suspend fun releaseAttachmentProcessor(attachmentId: String, processorId: String) {
         withContext(NonCancellable) {
-            upload.runAccountWrite {
+            runAccountWrite {
                 journalDao.release(ownerId, attachmentId, processorId)
             }
         }
