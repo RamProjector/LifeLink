@@ -56,11 +56,18 @@ internal class SupabaseConversationRealtimeDataSource(
     init {
         applicationScope.launch {
             var previousUserId: String? = session.value?.userId
+            var previousSessionIdentity: String? = session.value?.sessionIdentity
             var previousAccessToken: String? = session.value?.accessToken
             session.collect { activeSession ->
                 val activeUserId = activeSession?.userId
+                val activeSessionIdentity = activeSession?.sessionIdentity
                 val activeAccessToken = activeSession?.accessToken
-                if (activeUserId != previousUserId) {
+                // A same-account sign-out/sign-in is still a new security boundary.
+                // Tear down channels before the replacement session can reuse them.
+                if (
+                    activeUserId != previousUserId ||
+                    activeSessionIdentity != previousSessionIdentity
+                ) {
                     runCatching { client.realtime.removeAllChannels() }
                     client.realtime.disconnect()
                 }
@@ -77,6 +84,7 @@ internal class SupabaseConversationRealtimeDataSource(
                     }
                 }
                 previousUserId = activeUserId
+                previousSessionIdentity = activeSessionIdentity
                 previousAccessToken = activeAccessToken
             }
         }
@@ -87,14 +95,16 @@ internal class SupabaseConversationRealtimeDataSource(
         conversationId: String,
         ownerId: String,
     ): Flow<ConversationRealtimeEvent> = channelFlow {
+        val initialSession = session.value
         if (
             conversationId.isBlank() ||
             ownerId.isBlank() ||
-            session.value?.userId != ownerId
+            initialSession?.userId != ownerId
         ) {
             return@channelFlow
         }
 
+        val initialSessionIdentity = initialSession.sessionIdentity
         val conversationChannel = client.channel("conversation:$conversationId") {
             isPrivate = true
         }
@@ -158,9 +168,12 @@ internal class SupabaseConversationRealtimeDataSource(
 
         val sessionJob = launch {
             session.collect { activeSession ->
-                if (activeSession?.userId != ownerId) {
+                if (
+                    activeSession?.userId != ownerId ||
+                    activeSession.sessionIdentity != initialSessionIdentity
+                ) {
                     this@channelFlow.cancel(
-                        CancellationException("LifeLink account changed during conversation subscription"),
+                        CancellationException("LifeLink authentication session changed during conversation subscription"),
                     )
                 }
             }
