@@ -95,45 +95,52 @@ fun DonorRequestMapScreen(
         modifier = Modifier.fillMaxSize().testTag("donor-request-map-screen"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (!embeddedInShell) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val compactHeader = maxWidth < 400.dp
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (!embeddedInShell) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Request map", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "${requestPins.size} mapped request${if (requestPins.size == 1) "" else "s"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (!compactHeader) {
+                        DonorRequestMapActions(
+                            requestCount = requestPins.size,
+                            hasSavedLocation = state.profile.latitude != null && state.profile.longitude != null,
+                            loading = state.requestMapLoading,
+                            onOpenRequests = { showRequestDrawer = true },
+                            onCenter = { selectRequest(null) },
+                            onRefresh = { onAction(DonorAction.LoadRequestMap) },
+                        )
+                    }
                 }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Request map", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Text(
-                    "${requestPins.size} mapped request${if (requestPins.size == 1) "" else "s"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            OutlinedButton(
-                onClick = { showRequestDrawer = true },
-                enabled = requestPins.isNotEmpty(),
-                modifier = Modifier.testTag("open-donor-request-drawer"),
-            ) {
-                Text("Requests (${requestPins.size})")
-            }
-            IconButton(
-                onClick = { selectRequest(null) },
-                enabled = state.profile.latitude != null && state.profile.longitude != null,
-            ) {
-                Icon(Icons.Default.MyLocation, contentDescription = "Center on saved donor location")
-            }
-            IconButton(
-                onClick = { onAction(DonorAction.LoadRequestMap) },
-                enabled = !state.requestMapLoading,
-            ) {
-                if (state.requestMapLoading) {
-                    CircularProgressIndicator()
-                } else {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh request map")
+                if (compactHeader) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        DonorRequestMapActions(
+                            requestCount = requestPins.size,
+                            hasSavedLocation = state.profile.latitude != null && state.profile.longitude != null,
+                            loading = state.requestMapLoading,
+                            onOpenRequests = { showRequestDrawer = true },
+                            onCenter = { selectRequest(null) },
+                            onRefresh = { onAction(DonorAction.LoadRequestMap) },
+                        )
+                    }
                 }
             }
         }
@@ -284,6 +291,35 @@ fun DonorRequestMapScreen(
                         )
                     }
                 }
+            }
+        }
+    }
+}
+@Composable
+private fun DonorRequestMapActions(
+    requestCount: Int,
+    hasSavedLocation: Boolean,
+    loading: Boolean,
+    onOpenRequests: () -> Unit,
+    onCenter: () -> Unit,
+    onRefresh: () -> Unit,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onOpenRequests,
+            enabled = requestCount > 0,
+            modifier = Modifier.testTag("open-donor-request-drawer"),
+        ) {
+            Text("Requests ($requestCount)")
+        }
+        IconButton(onClick = onCenter, enabled = hasSavedLocation) {
+            Icon(Icons.Default.MyLocation, contentDescription = "Center on saved donor location")
+        }
+        IconButton(onClick = onRefresh, enabled = !loading) {
+            if (loading) {
+                CircularProgressIndicator()
+            } else {
+                Icon(Icons.Default.Refresh, contentDescription = "Refresh request map")
             }
         }
     }
