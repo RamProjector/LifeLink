@@ -180,12 +180,56 @@ class ChatOutboxDaoTest {
             sizeBytes = 128,
             sha256 = "b".repeat(64),
         )
-        val attachmentQueued = queued.copy(attachmentId = attachment.attachmentId)
-        assertTrue(
+        val attachmentQueued = queued.copy(
+            attachmentId = attachment.attachmentId,
+            attachmentStoragePath = attachment.storagePath,
+            attachmentFileName = attachment.fileName,
+            attachmentMimeType = attachment.mimeType,
+            attachmentSizeBytes = attachment.sizeBytes,
+            attachmentSha256 = attachment.sha256,
+        )
+        val attachmentMessage = valid.copy(attachment = attachment)
+        assertTrue(matchesQueuedChatAcknowledgement(attachmentQueued, "alice", attachmentMessage))
+        assertFalse(
             matchesQueuedChatAcknowledgement(
                 attachmentQueued,
                 "alice",
-                valid.copy(attachment = attachment),
+                attachmentMessage.copy(attachment = attachment.copy(storagePath = "conversation-1/alice/tampered.jpg")),
+            ),
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued,
+                "alice",
+                attachmentMessage.copy(attachment = attachment.copy(fileName = "different.jpg")),
+            ),
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued,
+                "alice",
+                attachmentMessage.copy(attachment = attachment.copy(mimeType = "image/png")),
+            ),
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued,
+                "alice",
+                attachmentMessage.copy(attachment = attachment.copy(sizeBytes = attachment.sizeBytes + 1)),
+            ),
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued,
+                "alice",
+                attachmentMessage.copy(attachment = attachment.copy(sha256 = "c".repeat(64))),
+            ),
+        )
+        assertFalse(
+            matchesQueuedChatAcknowledgement(
+                attachmentQueued.copy(attachmentSha256 = null),
+                "alice",
+                attachmentMessage,
             ),
         )
     }
