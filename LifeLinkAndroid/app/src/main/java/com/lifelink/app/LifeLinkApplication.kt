@@ -35,6 +35,7 @@ import com.lifelink.app.data.remote.RetrofitProvider
 import com.lifelink.app.data.remote.SupabaseStorageApiFactory
 import com.lifelink.app.data.repository.ChatAttachmentNetworkDependencies
 import com.lifelink.app.data.repository.ChatAttachmentRepositoryImpl
+import com.lifelink.app.data.repository.runCatchingCancellable
 import com.lifelink.app.data.repository.ChatAttachmentUploadDependencies
 import com.lifelink.app.data.repository.DonorProfileRepositoryImpl
 import com.lifelink.app.data.repository.DonorRepositoryImpl
@@ -234,17 +235,15 @@ class LifeLinkApplication : Application() {
                 WorkManager.getInstance(this).cancelAllWorkByTag(
                     "lifelink-account-${activeSession.userId}",
                 ).await()
-                var attachmentCleanupFailure: Throwable? = null
-                try {
-                    val cleanup = accountContainer(activeSession.userId)
+                val cleanupAttempt = runCatchingCancellable {
+                    accountContainer(activeSession.userId)
                         .chatAttachmentRepository
                         .cleanupPendingUnsentAttachments()
-                    attachmentCleanupFailure = cleanup.exceptionOrNull()
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (failure: Exception) {
-                    attachmentCleanupFailure = failure
                 }
+                val attachmentCleanupFailure = cleanupAttempt.fold(
+                    onSuccess = { it.exceptionOrNull() },
+                    onFailure = { it },
+                )
 
                 // Device-token revocation still runs when a private attachment could not be pruned.
                 val deviceToken = FirebaseMessaging.getInstance().token.await()
