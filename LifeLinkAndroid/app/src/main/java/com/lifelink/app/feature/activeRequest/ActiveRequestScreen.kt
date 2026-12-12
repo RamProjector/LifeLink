@@ -224,7 +224,10 @@ private fun ActiveRequestBody(
             maxWidth < 600.dp -> 16.dp
             else -> 24.dp
         }
-        val compactHeight = maxHeight < 560.dp
+        // Android's compact-height window class is below 480dp. On short,
+        // wide landscape windows, keep the request flow in one scrollable column.
+        val compactHeight = maxHeight < 480.dp
+        val useTwoColumns = maxWidth >= 840.dp && !compactHeight
         val sectionSpacing = if (compactHeight) 12.dp else 16.dp
         val pageModifier = Modifier
             .align(Alignment.TopCenter)
@@ -232,7 +235,7 @@ private fun ActiveRequestBody(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = horizontalGutter, vertical = if (compactHeight) 12.dp else 20.dp)
-        if (maxWidth >= 840.dp) {
+        if (useTwoColumns) {
             ActiveRequestExpandedColumns(
                 modifier = pageModifier,
                 state = state,
