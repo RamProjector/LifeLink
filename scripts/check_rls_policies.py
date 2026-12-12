@@ -111,8 +111,8 @@ QUALIFIED_TABLE_SCHEMA_RE = re.compile(
 # to it, but must never create or replace the managed Realtime table.
 ALLOWED_EXTERNAL_DDL = {("realtime", "messages")}
 EXTERNAL_CREATE_TABLE_RE = re.compile(
-    r"CREATE\\s+TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?"
-    r"([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\.\\s*([a-zA-Z_][a-zA-Z0-9_]*)",
+    r"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+    r"([a-zA-Z_][a-zA-Z0-9_]*)\s*\.\s*([a-zA-Z_][a-zA-Z0-9_]*)",
     re.IGNORECASE,
 )
 

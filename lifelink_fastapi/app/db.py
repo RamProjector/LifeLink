@@ -166,7 +166,7 @@ async def verify_production_schema() -> None:
         ("audit_events", "trg_lifelink_normalize_audit_event"),
         ("lifelink_security_alerts", "trg_lifelink_alert_admin_push"),
         ("lifelink_role_security_findings", "trg_lifelink_role_finding_admin_push"),
-        ("messages", "trg_lifelink_conversation_message_broadcast"),
+        ("messages", "trg_lifelink_private_message_broadcast"),
         ("conversation_read_states", "trg_lifelink_conversation_read_state_broadcast"),
         ("conversation_typing_states", "trg_lifelink_conversation_typing_state_broadcast"),
         ("conversation_blocks", "trg_lifelink_conversation_access_revoked_broadcast"),
@@ -174,6 +174,9 @@ async def verify_production_schema() -> None:
     required_private_functions = {
         "can_receive_conversation_broadcast",
         "can_receive_conversation_access_event",
+        "broadcast_conversation_read_state",
+        "broadcast_conversation_typing_state",
+        "broadcast_conversation_access_revoked",
     }
     required_tables = {
         "lifelink_profiles",
@@ -446,7 +449,7 @@ async def verify_production_schema() -> None:
         realtime_policy_exists = await connection.scalar(text(
             "SELECT EXISTS (SELECT 1 FROM pg_policies "
             "WHERE schemaname = 'realtime' AND tablename = 'messages' "
-            "AND policyname = 'lifelink_conversation_participant_broadcast_read' "
+            "AND policyname = 'lifelink_participants_receive_private_conversation_message_hints' "
             "AND cmd = 'SELECT' AND roles @> ARRAY['authenticated']::name[])"
         ))
         if not realtime_policy_exists:

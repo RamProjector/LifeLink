@@ -62,6 +62,9 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
     required_private_functions = {
         "can_receive_conversation_broadcast",
         "can_receive_conversation_access_event",
+        "broadcast_conversation_read_state",
+        "broadcast_conversation_typing_state",
+        "broadcast_conversation_access_revoked",
     }
     required_indexes = {
         "ix_conversation_read_states_user_conversation",
@@ -153,6 +156,6 @@ def test_production_schema_requires_conversation_state_migrations(monkeypatch):
     assert "private_function:can_receive_conversation_access_event" in message
     assert "realtime_function:realtime.send" in message
     assert "realtime_rls:messages" in message
-    assert "realtime_policy:lifelink_conversation_participant_broadcast_read" in message
+    assert "realtime_policy:lifelink_participants_receive_private_conversation_message_hints" in message
     assert "realtime_authorization_grants:participant_only" in message
 
