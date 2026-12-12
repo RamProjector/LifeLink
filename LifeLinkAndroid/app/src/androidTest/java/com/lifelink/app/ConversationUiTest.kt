@@ -26,6 +26,7 @@ import com.lifelink.app.core.ui.theme.ThemeMode
 import com.lifelink.app.domain.ChatMessage
 import com.lifelink.app.domain.Conversation
 import com.lifelink.app.feature.privacy.ConversationScreen
+import com.lifelink.app.feature.privacy.conversationLastMessageListIndex
 import com.lifelink.app.feature.privacy.MessagingScreen
 import com.lifelink.app.feature.privacy.PrivacyAction
 import com.lifelink.app.feature.privacy.PrivacyUiState
@@ -82,6 +83,33 @@ class ConversationUiTest {
 
         composeRule.onNodeWithText("I can still help.").assertExists()
         composeRule.onNodeWithText("Message").assertTextEquals("I can still help.")
+    }
+
+    @Test
+    fun conversationAutoScrollIndexAccountsForLoadingStatusRow() {
+        val state = PrivacyUiState(
+            conversationId = "conversation-1",
+            chatLoading = true,
+            messages = listOf(
+                ChatMessage(
+                    messageId = "message-1",
+                    conversationId = "conversation-1",
+                    senderId = "requester-1",
+                    body = "Earlier message",
+                    createdAt = "2026-12-09T10:00:00Z",
+                ),
+                ChatMessage(
+                    messageId = "message-2",
+                    conversationId = "conversation-1",
+                    senderId = "donor-1",
+                    body = "Latest message",
+                    createdAt = "2026-12-09T10:01:00Z",
+                ),
+            ),
+        )
+
+        assertTrue(conversationLastMessageListIndex(state, "requester-1") == 2)
+        assertTrue(conversationLastMessageListIndex(state.copy(chatLoading = false), "requester-1") == 1)
     }
 
     @Test
