@@ -125,7 +125,6 @@ class MainActivity : ComponentActivity() {
                         },
                     )
                 }
-                if (!BuildConfig.LIFELINK_FAKE_BACKEND) RequestNotificationPermissionIfNeeded()
                 val authViewModel: AuthViewModel =
                     viewModel(
                         factory = AuthViewModelFactory(app.authRepository),
@@ -149,6 +148,7 @@ class MainActivity : ComponentActivity() {
                 }
                 val roleSyncScope = rememberCoroutineScope()
                 val signedInSession = (authState as AuthState.SignedIn).session
+                if (!BuildConfig.LIFELINK_FAKE_BACKEND) RequestNotificationPermissionIfNeeded()
                 val accountUserId = signedInSession.userId
                 var roleLoadError by remember(accountUserId) { mutableStateOf<String?>(null) }
                 var roleAttempt by remember(accountUserId) { mutableStateOf(0) }
