@@ -249,7 +249,7 @@ private class ChatAttachmentStagingFiles(
     private val context: Context,
     private val ownerId: String,
 ) {
-    fun stagingFiles.persistStagedImage(attachmentId: String, prepared: PreparedChatImage): File {
+    fun persistStagedImage(attachmentId: String, prepared: PreparedChatImage): File {
         val directory = chatAttachmentStagingDirectory(context, ownerId)
         if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("The image could not be saved securely for upload.")
@@ -271,7 +271,7 @@ private class ChatAttachmentStagingFiles(
     }
 
 
-    fun stagingFiles.readStagedImage(entry: ChatAttachmentUploadEntity): ByteArray {
+    fun readStagedImage(entry: ChatAttachmentUploadEntity): ByteArray {
         val stagedFile = resolveChatAttachmentStagedFile(
             chatAttachmentStagingDirectory(context, ownerId),
             ownerId,
@@ -289,7 +289,7 @@ private class ChatAttachmentStagingFiles(
     }
 
 
-    fun stagingFiles.deleteStagedImage(entry: ChatAttachmentUploadEntity) {
+    fun deleteStagedImage(entry: ChatAttachmentUploadEntity) {
         val stagedFile = resolveChatAttachmentStagedFile(
             chatAttachmentStagingDirectory(context, ownerId),
             ownerId,
@@ -343,7 +343,7 @@ private class ChatAttachmentUploadTransport(
     private val accessTokenProvider = network.accessTokenProvider
 
     @Suppress("ReturnCount") // Each failure path closes the response and cleans up its uploaded object.
-    suspend fun uploadTransport.uploadToStorage(
+    suspend fun uploadToStorage(
         prepared: PreparedChatImage,
         storagePath: String,
         conversationId: String,
@@ -406,7 +406,7 @@ private class ChatAttachmentUploadTransport(
     }
 
 
-    suspend fun uploadTransport.registerUploadedAttachment(
+    suspend fun registerUploadedAttachment(
         conversationId: String,
         attachmentId: String,
         storagePath: String,
@@ -488,7 +488,7 @@ private class ChatAttachmentUploadTransport(
     }
 
 
-    fun uploadTransport.requireToken(): String =
+    fun requireToken(): String =
         accessTokenProvider()?.takeIf { it.isNotBlank() }
             ?: throw IOException("Sign in again before using chat attachments.")
 
@@ -883,7 +883,7 @@ internal class ChatAttachmentRepositoryImpl(
                 require(attachment.storagePath.startsWith("${attachment.conversationId}/")) {
                     "This attachment does not belong to the current conversation."
                 }
-                val token = uploadTransport.requireToken()
+                val token = requireToken()
                 val signed = storageApi.attachmentFunction(
                     "Bearer $token",
                     publishableKey,
@@ -939,7 +939,7 @@ internal class ChatAttachmentRepositoryImpl(
 
     private suspend fun deleteUnsentNow(attachment: ChatAttachment) {
         validateUnsentAttachmentOwnership(attachment)
-        val token = uploadTransport.requireToken()
+        val token = requireToken()
         deleteUnsentAttachmentMetadata(attachment)
         deleteUnsentAttachmentObject(attachment, token)
     }
@@ -985,7 +985,7 @@ internal class ChatAttachmentRepositoryImpl(
         }
     }
 
-    private fun uploadTransport.requireToken(): String =
+    private fun requireToken(): String =
         accessTokenProvider()?.takeIf { it.isNotBlank() }
             ?: throw IOException("Sign in again before using chat attachments.")
 }
