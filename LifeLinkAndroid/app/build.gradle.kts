@@ -319,6 +319,8 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.11.0")
+    implementation("io.github.jan-tennert.supabase:realtime-kt:3.2.6")
+    implementation("io.ktor:ktor-client-cio:3.3.1")
     implementation("com.google.android.gms:play-services-location:21.4.0")
     implementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.7.1")
     implementation("com.squareup.retrofit2:retrofit:3.0.0")
