@@ -185,9 +185,26 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration11To12,
                 LifeLinkDatabase.migration12To13,
                 LifeLinkDatabase.migration13To14,
+                LifeLinkDatabase.migration14To15,
             )
             .allowMainThreadQueries()
             .build()
+
+    @Test
+    fun migrationCreatesAnEmptyAccountScopedChatAttachmentUploadJournal() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "migration-chat-attachment-journal.db"
+        context.deleteDatabase(name)
+        createLegacyDatabase(context, name, 8, ownedLegacyRows = true)
+        val migrated = openMigratedDatabase(context, name)
+        try {
+            assertEquals(0, migrated.chatAttachmentUploadJournalDao().countForOwner("alice"))
+            assertEquals(0, migrated.chatAttachmentUploadJournalDao().countForOwner("bob"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test
     fun version12MigrationCreatesAnEmptyAccountScopedChatOutbox() = runBlocking {
