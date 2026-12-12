@@ -86,3 +86,37 @@ Additional official references:
 ### Current implementation note
 
 The Active Request screen now applies the compact-height single-column rule and compact vertical spacing. This is a source-level implementation update; it is not evidence of emulator/device validation. The representative viewport matrix above remains to be exercised.
+
+
+## Structural integrity: fixed versus transformable viewports
+
+A viewport is a temporary constraint, not a device identity. LifeLink should use **transformable layouts**: the same screen can reflow between compact, medium, expanded, landscape, split-screen, and foldable postures without losing its meaning or current work.
+
+### Structural invariants
+
+- Preserve task hierarchy and semantic order when columns become rows or panes. Reflow content; do not duplicate actions or create a second competing navigation path.
+- Keep critical actions reachable. When vertical space contracts, reduce decorative spacing and move content into a scroll container; do not shrink touch targets or clip form controls.
+- Keep text and controls bounded on wide windows. Use readable maximum content widths and multi-pane composition instead of stretching cards, paragraphs, or buttons across desktop-sized windows.
+- Keep user work outside transient layout branches. Draft values, selected step, submission state, and navigation origin must remain owned by the screen state/ViewModel or saveable state—not recreated from width/height conditions.
+- Treat width and height independently. Expanded width alone does not justify a two-pane composition when height is compact; the Active Request screen keeps one scroll column below 480dp.
+- Avoid device-model conditionals, hard-coded pixel dimensions, orientation locks, aspect-ratio locks, and manual configuration-change handling that prevents normal activity recreation.
+
+### Manifest and implementation audit
+
+The current Android manifest does not declare a fixed screen orientation, min/max aspect-ratio restriction, or resizeableActivity=false restriction. It also does not opt the main activity out of normal configuration recreation with a configChanges override. Keep this baseline: let Android deliver window/configuration changes and make Compose layouts respond to current window constraints.
+
+### Transformability checks to add to screen reviews
+
+For each major flow, compare the same in-progress state across these transitions:
+
+1. Portrait phone → landscape phone → portrait again.
+2. Folded cover display → unfolded inner display → folded again.
+3. Full window → narrow split-screen → wide split-screen.
+4. Normal font scale → 1.3× → 2.0× while the IME is open.
+5. Compact single-column → expanded list/detail or supporting-pane composition.
+
+Pass criteria: no lost draft text/selections, no reset to the first wizard step, no clipped primary action, no horizontal overflow, no duplicated navigation controls, no stretched text columns, and a sensible TalkBack order after each reflow. Automated screenshot coverage and real fold/resize interaction remain required; source-level responsiveness is not proof of device compatibility.
+
+### Request wizard implementation
+
+The emergency-request wizard now reads available content height and tightens only its vertical list padding and section spacing below 480dp. Its LazyColumn remains scrollable and the existing ViewModel-owned draft continues to be the source of truth. This keeps short landscape and split windows usable without introducing a separate fixed-layout version of the form.
