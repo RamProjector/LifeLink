@@ -2110,12 +2110,17 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
             """)
             await conn.execute("GRANT USAGE ON SCHEMA auth TO authenticated")
             await conn.execute("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated")
+            await conn.execute("ALTER TABLE public.conversations ENABLE ROW LEVEL SECURITY")
+            await conn.execute("ALTER TABLE public.donors ENABLE ROW LEVEL SECURITY")
+            await conn.execute("GRANT SELECT ON public.conversations, public.donors TO authenticated")
             await conn.execute("""
                 CREATE FUNCTION public.lifelink_can_access_conversation(target_conversation_id text)
                 RETURNS boolean
-                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
-                AS $$
-                    SELECT EXISTS (
+                LANGUAGE plpgsql STABLE SECURITY DEFINER
+                SET search_path = pg_catalog, public, auth
+                AS $
+                BEGIN
+                    RETURN EXISTS (
                         SELECT 1
                         FROM public.conversations AS conversation
                         WHERE conversation.id = target_conversation_id
@@ -2127,8 +2132,9 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
                                     AND COALESCE(donor.user_id, donor.id) = auth.uid()::text
                               )
                           )
-                    )
-                $$
+                    );
+                END;
+                $
             """)
             await conn.execute(
                 "GRANT EXECUTE ON FUNCTION public.lifelink_can_access_conversation(text) TO authenticated"
