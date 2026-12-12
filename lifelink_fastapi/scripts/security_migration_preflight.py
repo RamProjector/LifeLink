@@ -103,7 +103,8 @@ SELECT
     FROM pg_policies
     WHERE schemaname = 'realtime'
       AND tablename = 'messages'
-      AND policyname = 'lifelink_participants_receive_private_conversation_message_hints'),
+      -- PostgreSQL stores at most 63 identifier bytes; this is the truncated catalog name.
+      AND policyname = 'lifelink_participants_receive_private_conversation_message_hint'),
     ARRAY[]::text[]) AS policies,
   COALESCE((SELECT array_agg(conname::text ORDER BY conname)
     FROM pg_constraint WHERE connamespace = 'public'::regnamespace), ARRAY[]::text[]) AS constraints,
