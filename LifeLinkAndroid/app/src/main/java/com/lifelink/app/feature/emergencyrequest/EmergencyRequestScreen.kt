@@ -223,28 +223,31 @@ fun EmergencyRequestScreen(
             compactMaxWidth = 760.dp,
             expandedMaxWidth = 900.dp,
         ) { contentModifier ->
-            LazyColumn(
-                modifier = contentModifier,
-                contentPadding = PaddingValues(vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
-            ) {
-                item { Progress(step = state.step.index, total = RequestStep.entries.size) }
-                if (state.submission is SubmissionState.Error) {
-                    item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
-                }
-                item {
-                    when (state.step) {
-                        RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
-                        RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
-                        RequestStep.LOCATION ->
-                            LocationStep(
-                                draft = state.draft,
-                                nearbyFacilities = state.nearbyFacilities,
-                                nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
-                                nearbyFacilitiesError = state.nearbyFacilitiesError,
-                                onAction = onAction,
-                            )
-                        RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
+            BoxWithConstraints(modifier = contentModifier) {
+                val compactHeight = maxHeight < 480.dp
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(vertical = if (compactHeight) 12.dp else 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 18.dp),
+                ) {
+                    item { Progress(step = state.step.index, total = RequestStep.entries.size) }
+                    if (state.submission is SubmissionState.Error) {
+                        item { ErrorBanner((state.submission as SubmissionState.Error).message) { onAction(EmergencyRequestAction.Retry) } }
+                    }
+                    item {
+                        when (state.step) {
+                            RequestStep.BLOOD_NEED -> BloodNeedStep(state.draft, onAction)
+                            RequestStep.URGENCY -> UrgencyStep(state.draft, onAction)
+                            RequestStep.LOCATION ->
+                                LocationStep(
+                                    draft = state.draft,
+                                    nearbyFacilities = state.nearbyFacilities,
+                                    nearbyFacilitiesLoading = state.nearbyFacilitiesLoading,
+                                    nearbyFacilitiesError = state.nearbyFacilitiesError,
+                                    onAction = onAction,
+                                )
+                            RequestStep.REVIEW -> ReviewStep(state.draft, onAction)
+                        }
                     }
                 }
             }
