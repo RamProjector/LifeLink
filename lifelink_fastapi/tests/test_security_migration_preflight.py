@@ -37,6 +37,7 @@ def snapshot(*, legacy_assignments: int = 0, missing: set[str] | None = None):
         ],
         "triggers": [item.split(":", 1)[1] for item in present if item.startswith("trigger:")],
         "functions": [item.split(":", 1)[1] for item in present if item.startswith("function:")],
+        "policies": [item.split(":", 1)[1] for item in present if item.startswith("policy:")],
         "constraints": [item.split(":", 1)[1] for item in present if item.startswith("constraint:")],
         "rls_tables": [item.split(":", 1)[1] for item in present if item.startswith("rls:")],
         "storage_objects_rls": "storage_objects_rls:enabled" in present,
@@ -434,7 +435,6 @@ def test_044_requires_the_schema_objects_created_by_the_attachment_migration():
         "column:messages.attachment_id",
         "rls:conversation_attachments",
         "storage_objects_rls:enabled",
-        "function:lifelink_can_access_conversation",
         "constraint:conversation_attachments_size_bytes_check",
         "service_role_table:conversation_attachments.INSERT",
     }))
@@ -446,6 +446,19 @@ def test_044_requires_the_schema_objects_created_by_the_attachment_migration():
     assert "constraint:conversation_attachments_size_bytes_check" in missing
     assert "storage_objects_rls:enabled" in missing
     assert "service_role_table:conversation_attachments.INSERT" in missing
+
+
+def test_047_requires_a_private_realtime_authorization_helper_and_policy():
+    report = classify(snapshot(missing={
+        "function:lifelink_private.can_access_conversation",
+        "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints",
+    }))
+
+    assert report["migrations"]["047"]["status"] == "PARTIAL"
+    assert "function:lifelink_private.can_access_conversation" in report["migrations"]["047"]["missing"]
+    assert "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hints" in (
+        report["migrations"]["047"]["missing"]
+    )
 
 
 def test_044_does_not_require_storage_bucket_or_policies_owned_by_the_edge_function():
