@@ -253,15 +253,18 @@ class ChatAttachmentRepositoryImpl(
         }
         val destination = File(directory, "$attachmentId.${prepared.extension}")
         val temporary = File(directory, "$attachmentId.tmp")
-        FileOutputStream(temporary).use { stream ->
-            stream.write(prepared.bytes)
-            stream.fd.sync()
-        }
-        if (!temporary.renameTo(destination)) {
+        try {
+            FileOutputStream(temporary).use { stream ->
+                stream.write(prepared.bytes)
+                stream.fd.sync()
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IOException("The image could not be staged safely for upload.")
+            }
+            return destination
+        } finally {
             temporary.delete()
-            throw IOException("The image could not be staged safely for upload.")
         }
-        return destination
     }
 
     private fun readStagedImage(entry: ChatAttachmentUploadEntity): ByteArray {
