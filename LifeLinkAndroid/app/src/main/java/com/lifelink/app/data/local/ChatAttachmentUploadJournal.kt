@@ -14,6 +14,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.ListenableWorker.Result as WorkResult
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
@@ -127,8 +128,8 @@ internal fun enqueueChatAttachmentRecovery(context: Context, ownerId: String) {
 }
 
 class ChatAttachmentUploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
-    override suspend fun doWork(): Result {
-        val application = applicationContext as? LifeLinkApplication ?: return Result.failure()
+    override suspend fun doWork(): WorkResult {
+        val application = applicationContext as? LifeLinkApplication ?: return WorkResult.failure()
         val ownerId = inputData.getString(OWNER_ID)?.takeIf { it.isNotBlank() } ?: return Result.failure()
         if (application.authRepository.session.value?.userId != ownerId) return Result.failure()
         val recovery = application.accountContainer(ownerId).chatAttachmentRepository.recoverPendingUploads()
