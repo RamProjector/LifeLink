@@ -44,7 +44,10 @@ internal fun matchesQueuedChatAcknowledgement(
         sent.senderId == ownerId &&
         sent.conversationId == queued.conversationId &&
         sent.body == queued.body &&
-        sent.attachment?.attachmentId == queued.attachmentId
+        when {
+            queued.attachmentId == null -> sent.attachment == null
+            else -> queued.toChatAttachment()?.let { expected -> sent.attachment == expected } == true
+        }
 
 internal object ChatOutboxStatus {
     const val QUEUED = "QUEUED"
