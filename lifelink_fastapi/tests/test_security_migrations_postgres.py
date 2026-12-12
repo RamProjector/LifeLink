@@ -2036,3 +2036,217 @@ def test_044_private_conversation_attachments_migration_is_replayable_and_scoped
             await conn.close()
 
     asyncio.run(scenario())
+
+def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            await conn.execute("DROP SCHEMA IF EXISTS realtime CASCADE")
+            await conn.execute("DROP SCHEMA IF EXISTS lifelink_private CASCADE")
+            await conn.execute("""
+                CREATE TABLE public.conversations (
+                    id varchar(128) PRIMARY KEY,
+                    requester_id varchar(128) NOT NULL,
+                    donor_id varchar(128) NOT NULL
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE public.donors (
+                    id varchar(128) PRIMARY KEY,
+                    user_id varchar(128)
+                )
+            """)
+            await conn.execute("""
+                CREATE TABLE public.messages (
+                    id varchar(128) PRIMARY KEY,
+                    conversation_id varchar(128) NOT NULL REFERENCES public.conversations(id),
+                    sender_id varchar(128) NOT NULL,
+                    body text NOT NULL,
+                    created_at timestamptz NOT NULL DEFAULT now()
+                )
+            """)
+            await conn.execute("CREATE SCHEMA realtime")
+            await conn.execute("GRANT USAGE ON SCHEMA public, realtime TO anon, authenticated")
+            await conn.execute("""
+                CREATE TABLE realtime.messages (
+                    topic text NOT NULL,
+                    extension text NOT NULL,
+                    payload jsonb,
+                    event text,
+                    private boolean,
+                    updated_at timestamp NOT NULL DEFAULT now(),
+                    inserted_at timestamp NOT NULL DEFAULT now(),
+                    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+                    binary_payload bytea,
+                    skip_broadcast boolean NOT NULL DEFAULT false,
+                    expires_at timestamp
+                )
+            """)
+            await conn.execute("ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY")
+            await conn.execute("GRANT SELECT, INSERT, UPDATE ON realtime.messages TO anon, authenticated")
+            await conn.execute("""
+                CREATE FUNCTION realtime.topic() RETURNS text
+                LANGUAGE sql STABLE AS $$
+                    SELECT NULLIF(current_setting('realtime.topic', true), '')
+                $$
+            """)
+            await conn.execute("""
+                CREATE FUNCTION realtime.send(jsonb, text, text, boolean) RETURNS void
+                LANGUAGE plpgsql SECURITY DEFINER
+                SET search_path = pg_catalog, public, realtime
+                AS $$
+                BEGIN
+                    INSERT INTO realtime.messages (topic, extension, payload, event, private)
+                    VALUES ($3, 'broadcast', $1, $2, $4);
+                END;
+                $$
+            """)
+            await conn.execute("""
+                CREATE FUNCTION auth.uid() RETURNS uuid
+                LANGUAGE sql STABLE AS $$
+                    SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid
+                $$
+            """)
+            await conn.execute("GRANT USAGE ON SCHEMA auth TO authenticated")
+            await conn.execute("GRANT EXECUTE ON FUNCTION auth.uid() TO authenticated")
+            await conn.execute("""
+                CREATE FUNCTION public.lifelink_can_access_conversation(target_conversation_id text)
+                RETURNS boolean
+                LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+                AS $$
+                    SELECT EXISTS (
+                        SELECT 1
+                        FROM public.conversations AS conversation
+                        WHERE conversation.id = target_conversation_id
+                          AND (
+                              conversation.requester_id = auth.uid()::text
+                              OR EXISTS (
+                                  SELECT 1 FROM public.donors AS donor
+                                  WHERE donor.id = conversation.donor_id
+                                    AND COALESCE(donor.user_id, donor.id) = auth.uid()::text
+                              )
+                          )
+                    )
+                $$
+            """)
+            await conn.execute(
+                "GRANT EXECUTE ON FUNCTION public.lifelink_can_access_conversation(text) TO authenticated"
+            )
+
+            requester_a = "11111111-1111-4111-8111-111111111111"
+            donor_user_a = "22222222-2222-4222-8222-222222222222"
+            requester_b = "33333333-3333-4333-8333-333333333333"
+            await conn.executemany(
+                "INSERT INTO public.donors (id, user_id) VALUES ($1, $2)",
+                [("donor-a", donor_user_a), ("donor-b", "44444444-4444-4444-8444-444444444444")],
+            )
+            await conn.executemany(
+                "INSERT INTO public.conversations (id, requester_id, donor_id) VALUES ($1, $2, $3)",
+                [
+                    ("conversation-a", requester_a, "donor-a"),
+                    ("conversation-b", requester_b, "donor-b"),
+                ],
+            )
+
+            migration = "046_private_conversation_message_broadcast.sql"
+            await apply(conn, migration)
+            await apply(conn, migration)
+
+            await conn.executemany(
+                """
+                INSERT INTO public.messages (id, conversation_id, sender_id, body)
+                VALUES ($1, $2, $3, $4)
+                """,
+                [
+                    ("message-a", "conversation-a", requester_a, "private body A"),
+                    ("message-b", "conversation-b", requester_b, "private body B"),
+                ],
+            )
+
+            assert await conn.fetchval("""
+                SELECT count(*) FROM realtime.messages
+                WHERE extension = 'broadcast' AND private IS TRUE
+                  AND event = 'message_created'
+            """) == 2
+            assert await conn.fetchval("""
+                SELECT payload = jsonb_build_object(
+                    'conversation_id', 'conversation-a',
+                    'message_id', 'message-a'
+                )
+                FROM realtime.messages
+                WHERE topic = 'conversation:conversation-a'
+            """) is True
+            assert await conn.fetchval("""
+                SELECT count(*) FROM realtime.messages
+                WHERE payload ?| ARRAY['body', 'attachment_id', 'storage_path', 'file_name']
+            """) == 0
+            assert await conn.fetchval("""
+                SELECT relrowsecurity FROM pg_class
+                WHERE oid = 'realtime.messages'::regclass
+            """) is True
+            assert await conn.fetchval("""
+                SELECT has_schema_privilege('authenticated', 'lifelink_private', 'USAGE')
+            """) is False
+            assert await conn.fetchval("""
+                SELECT has_function_privilege(
+                    'authenticated',
+                    'lifelink_private.broadcast_conversation_message_created()',
+                    'EXECUTE'
+                )
+            """) is False
+            assert await conn.fetchval("""
+                SELECT has_function_privilege(
+                    'anon',
+                    'lifelink_private.broadcast_conversation_message_created()',
+                    'EXECUTE'
+                )
+            """) is False
+
+            await conn.execute("SET ROLE authenticated")
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", requester_a)
+            await conn.execute(
+                "SELECT set_config('realtime.topic', 'conversation:conversation-a', false)"
+            )
+            assert await conn.fetchval("SELECT count(*) FROM realtime.messages") == 1
+
+            # Donors are matched through donors.user_id, not the legacy donor row ID.
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", donor_user_a)
+            assert await conn.fetchval("SELECT count(*) FROM realtime.messages") == 1
+
+            # A participant in another conversation cannot receive this topic.
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", requester_b)
+            assert await conn.fetchval("SELECT count(*) FROM realtime.messages") == 0
+
+            # The same user cannot switch the topic to another participant's thread.
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", requester_a)
+            await conn.execute(
+                "SELECT set_config('realtime.topic', 'conversation:conversation-b', false)"
+            )
+            assert await conn.fetchval("SELECT count(*) FROM realtime.messages") == 0
+
+            # Clients may subscribe/read under RLS, but cannot forge trigger-owned messages.
+            with pytest.raises(asyncpg.exceptions.InsufficientPrivilegeError):
+                await conn.execute("""
+                    INSERT INTO realtime.messages (topic, extension, event, private, payload)
+                    VALUES (
+                        'conversation:conversation-a',
+                        'broadcast',
+                        'message_created',
+                        true,
+                        '{"conversation_id":"conversation-a","message_id":"forged"}'::jsonb
+                    )
+                """)
+            await conn.execute("RESET ROLE")
+
+            # Anonymous sessions receive no private conversation events.
+            await conn.execute("SET ROLE anon")
+            await conn.execute(
+                "SELECT set_config('realtime.topic', 'conversation:conversation-a', false)"
+            )
+            assert await conn.fetchval("SELECT count(*) FROM realtime.messages") == 0
+            await conn.execute("RESET ROLE")
+        finally:
+            await conn.close()
+
+    asyncio.run(scenario())
