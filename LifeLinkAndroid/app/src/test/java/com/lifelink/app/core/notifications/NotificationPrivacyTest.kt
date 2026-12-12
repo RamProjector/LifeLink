@@ -2,6 +2,7 @@ package com.lifelink.app.core.notifications
 
 import com.lifelink.app.domain.UpdateType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -17,6 +18,61 @@ class NotificationPrivacyTest {
         assertTrue(tag.startsWith("lifelink-account-"))
         assertTrue(tag.removePrefix("lifelink-account-").matches(Regex("[0-9a-f]{64}")))
         assertNotEquals(tag, LifeLinkNotifications.notificationAccountTag("another-private-auth-user-id"))
+    }
+
+    @Test
+    fun only_the_visible_account_conversation_suppresses_chat_alerts() {
+        val ownerId = "active-account"
+        val conversationId = "active-conversation"
+        ForegroundConversationTracker.activate(ownerId, conversationId)
+        try {
+            assertTrue(ForegroundConversationTracker.isViewing(ownerId, conversationId))
+            assertTrue(
+                shouldSuppressForegroundChatNotification(
+                    ownerId,
+                    UpdateType.MESSAGE,
+                    conversationId,
+                ),
+            )
+            assertFalse(
+                shouldSuppressForegroundChatNotification(
+                    ownerId,
+                    UpdateType.MESSAGE,
+                    "another-conversation",
+                ),
+            )
+            assertFalse(
+                shouldSuppressForegroundChatNotification(
+                    "another-account",
+                    UpdateType.MESSAGE,
+                    conversationId,
+                ),
+            )
+            assertFalse(
+                shouldSuppressForegroundChatNotification(
+                    ownerId,
+                    UpdateType.REQUEST_STATUS,
+                    conversationId,
+                ),
+            )
+        } finally {
+            ForegroundConversationTracker.deactivate(ownerId, conversationId)
+        }
+    }
+
+    @Test
+    fun disposing_an_old_conversation_cannot_clear_a_newer_active_conversation() {
+        val ownerId = "active-account"
+        val previous = "previous-conversation"
+        val current = "current-conversation"
+        ForegroundConversationTracker.activate(ownerId, previous)
+        ForegroundConversationTracker.activate(ownerId, current)
+        try {
+            ForegroundConversationTracker.deactivate(ownerId, previous)
+            assertTrue(ForegroundConversationTracker.isViewing(ownerId, current))
+        } finally {
+            ForegroundConversationTracker.deactivate(ownerId, current)
+        }
     }
 
     @Test
