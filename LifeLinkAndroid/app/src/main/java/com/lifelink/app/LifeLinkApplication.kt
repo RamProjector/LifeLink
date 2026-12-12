@@ -17,6 +17,7 @@ import androidx.work.await
 import androidx.work.workDataOf
 import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
+import com.lifelink.app.core.auth.matchesAccountSession
 import com.lifelink.app.core.auth.AuthSessionStore
 import com.lifelink.app.core.auth.SupabaseAuthRepository
 import com.lifelink.app.core.location.LocationCaptureResult
@@ -276,6 +277,10 @@ class LifeLinkApplication : Application() {
 
     fun accountContainer(ownerId: String): LifeLinkAccountContainer {
         require(ownerId.isNotBlank())
+        val accountSessionIdentity = authRepository.session.value
+            ?.takeIf { it.userId == ownerId }
+            ?.sessionIdentity
+            ?: throw IOException("The signed-in account has changed.")
         val database = LifeLinkDatabase.getInstance(this)
         val storageApi = SupabaseStorageApiFactory.create(BuildConfig.SUPABASE_URL)
         val workManager = WorkManager.getInstance(this)
@@ -283,13 +288,17 @@ class LifeLinkApplication : Application() {
         // A retained ViewModel or worker must never borrow another account's token.
         val api = RetrofitProvider.create(
             tokenProvider = {
-                authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+                authRepository.session.value
+                    ?.takeIf { matchesAccountSession(ownerId, accountSessionIdentity, it) }
+                    ?.accessToken
                     ?: throw IOException("The signed-in account has changed.")
             },
             onUnauthorized = {
-                if (authRepository.session.value?.userId == ownerId) {
+                if (matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)) {
                     authRepository.refreshAccessToken()
-                        ?.takeIf { authRepository.session.value?.userId == ownerId }
+                        ?.takeIf {
+                            matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)
+                        }
                 } else {
                     null
                 }
@@ -302,13 +311,25 @@ class LifeLinkApplication : Application() {
                 storageApi = storageApi,
                 publishableKey = BuildConfig.SUPABASE_PUBLISHABLE_KEY,
                 accessTokenProvider = {
-                    authRepository.session.value?.takeIf { it.userId == ownerId }?.accessToken
+                    authRepository.session.value
+                        ?.takeIf { matchesAccountSession(ownerId, accountSessionIdentity, it) }
+                        ?.accessToken
                 },
             ),
             upload = ChatAttachmentUploadDependencies(
                 ownerId = ownerId,
                 journalDao = database.chatAttachmentUploadJournalDao(),
                 chatOutbox = chatOutbox,
+                runAccountWrite = { block ->
+                    var executed = false
+                    accountData.runForOwner(ownerId) {
+                        if (matchesAccountSession(ownerId, accountSessionIdentity, authRepository.session.value)) {
+                            block()
+                            executed = true
+                        }
+                    }
+                    executed
+                },
             ),
         )
         return LifeLinkAccountContainer(

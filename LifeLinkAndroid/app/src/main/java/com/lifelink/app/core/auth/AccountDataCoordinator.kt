@@ -13,3 +13,13 @@ internal class AccountDataCoordinator(private val currentOwner: () -> String?) {
 
     suspend fun cleanup(block: suspend () -> Unit) = mutex.withLock { block() }
 }
+
+internal fun matchesAccountSession(
+    expectedOwnerId: String,
+    expectedSessionIdentity: String,
+    currentSession: AuthSession?,
+): Boolean =
+    expectedOwnerId.isNotBlank() &&
+        expectedSessionIdentity.isNotBlank() &&
+        currentSession?.userId == expectedOwnerId &&
+        currentSession.sessionIdentity == expectedSessionIdentity

@@ -33,6 +33,22 @@ class AccountDataCoordinatorTest {
     }
 
     @Test
+    fun accountWritesRejectAReauthenticatedSessionForTheSameUser() {
+        val original = AuthSession(
+            accessToken = "old-access",
+            refreshToken = "old-refresh",
+            userId = "alice",
+            email = "alice@example.com",
+            sessionIdentity = "session-one",
+        )
+
+        assertTrue(matchesAccountSession("alice", "session-one", original))
+        assertFalse(matchesAccountSession("alice", "session-two", original))
+        assertFalse(matchesAccountSession("bob", "session-one", original))
+        assertFalse(matchesAccountSession("alice", "session-one", null))
+    }
+
+    @Test
     fun cleanupWaitsForInFlightWriteAndRejectsLateWrite() = runBlocking {
         var owner: String? = "alice"
         val coordinator = AccountDataCoordinator { owner }

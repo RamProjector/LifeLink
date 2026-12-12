@@ -241,6 +241,17 @@ class ChatOutboxRepository(private val ownerId: String, private val dao: ChatOut
         return saved
     }
 
+    suspend fun findAttachmentOnce(attachmentId: String): ChatAttachment? {
+        val idempotencyKey = attachmentId.replace("-", "").lowercase()
+        if (
+            idempotencyKey.length != ATTACHMENT_IDEMPOTENCY_KEY_LENGTH ||
+            idempotencyKey.any { it !in "0123456789abcdef" }
+        ) return null
+        return dao.findByIdempotencyKey(ownerId, idempotencyKey)
+            ?.toChatAttachment()
+            ?.takeIf { it.attachmentId == attachmentId }
+    }
+
     suspend fun confirmRemoteMessage(localId: String, serverMessageId: String) {
         dao.deleteAfterServerConfirmation(ownerId, localId, serverMessageId)
     }
