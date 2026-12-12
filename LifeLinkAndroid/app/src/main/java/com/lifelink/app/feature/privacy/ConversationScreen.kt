@@ -3,6 +3,7 @@
 package com.lifelink.app.feature.privacy
 
 import com.lifelink.app.LifeLinkApplication
+import com.lifelink.app.core.notifications.ForegroundConversationTracker
 import com.lifelink.app.data.realtime.ChatRealtimeClient
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -86,6 +87,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.lifelink.app.core.ui.LifeLinkAdaptiveContent
@@ -392,6 +394,41 @@ private fun ConversationAutoScrollEffect(
     }
 }
 
+@Composable
+private fun ActiveConversationNotificationEffect(
+    ownerId: String,
+    conversationId: String?,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(ownerId, conversationId, lifecycleOwner) {
+        if (ownerId.isBlank() || conversationId.isNullOrBlank()) {
+            onDispose { }
+        } else {
+            val deactivate = {
+                ForegroundConversationTracker.deactivate(ownerId, conversationId)
+            }
+            val observer = LifecycleEventObserver { _, event ->
+                when (event) {
+                    Lifecycle.Event.ON_RESUME ->
+                        ForegroundConversationTracker.activate(ownerId, conversationId)
+                    Lifecycle.Event.ON_PAUSE,
+                    Lifecycle.Event.ON_STOP,
+                    Lifecycle.Event.ON_DESTROY -> deactivate()
+                    else -> Unit
+                }
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                ForegroundConversationTracker.activate(ownerId, conversationId)
+            }
+            onDispose {
+                lifecycleOwner.lifecycle.removeObserver(observer)
+                deactivate()
+            }
+        }
+    }
+}
+
 /**
  * In-app conversation between the requester and donor of one request. Messages
  * are stored server-side and readable only by those two users. Phone and email
@@ -415,6 +452,7 @@ fun ConversationScreen(
     val conversationKey = "$requestId:$donorId"
     val context = LocalContext.current
     val realtimeClient = (context.applicationContext as? LifeLinkApplication)?.chatRealtimeClient
+    ActiveConversationNotificationEffect(currentUserId, state.conversationId)
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri?.let { onAction(PrivacyAction.SendAttachment(it)) }
     }
