@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -55,6 +56,30 @@ class ConversationUiTest {
         val surface = composeRule.onNodeWithTag("conversation-screen-surface").fetchSemanticsNode()
         assertTrue(surface.boundsInRoot.width > 0f)
         assertTrue(surface.boundsInRoot.height > 0f)
+    }
+
+    @Test
+    fun unsentMessageDraftSurvivesActivityRecreation() {
+        composeRule.activity.setContent {
+            LifeLinkTheme(themeMode = ThemeMode.LIGHT) {
+                ConversationScreen(
+                    state = PrivacyUiState(conversationId = "conversation-1"),
+                    requestId = "request-1",
+                    donorId = "donor-1",
+                    currentUserId = "requester-1",
+                    onAction = {},
+                    onBack = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Message").performTextInput("I can still help.")
+        composeRule.activityRule.scenario.recreate()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("I can still help.").assertExists()
+        composeRule.onNodeWithText("Message").assertTextEquals("I can still help.")
     }
 
     @Test
