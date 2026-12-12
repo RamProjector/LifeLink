@@ -325,26 +325,38 @@ private fun ConversationReadCursorEffect(
     }
 }
 
+internal fun conversationLastMessageListIndex(
+    state: PrivacyUiState,
+    currentUserId: String,
+): Int {
+    val timelineSize = conversationTimeline(state, currentUserId).size
+    val statusItemCount = if (
+        state.chatLoading || state.conversationId == null ||
+        (state.messages.isEmpty() && state.outboxMessages.isEmpty())
+    ) {
+        1
+    } else {
+        0
+    }
+    return statusItemCount + timelineSize - 1
+}
+
 @Composable
 private fun ConversationAutoScrollEffect(
-    conversationId: String?,
-    messages: List<ChatMessage>,
-    outboxMessages: List<com.lifelink.app.data.local.ChatOutboxEntity>,
+    state: PrivacyUiState,
+    currentUserId: String,
     listState: LazyListState,
 ) {
-    var didInitialScroll by rememberSaveable(conversationId) { mutableStateOf(false) }
-    val visibleOutboxCount = outboxMessages.count { row ->
-        row.serverMessageId == null || messages.none { it.messageId == row.serverMessageId }
-    }
-    val lastMessageIndex = (messages.size + visibleOutboxCount - 1).coerceAtLeast(0)
+    var didInitialScroll by rememberSaveable(state.conversationId) { mutableStateOf(false) }
+    val timeline = conversationTimeline(state, currentUserId)
+    val lastMessageIndex = conversationLastMessageListIndex(state, currentUserId)
     LaunchedEffect(
-        conversationId,
-        messages.size,
-        messages.lastOrNull()?.messageId,
-        visibleOutboxCount,
-        outboxMessages.lastOrNull()?.localId,
+        state.conversationId,
+        timeline.size,
+        timeline.lastOrNull()?.message?.messageId,
+        state.chatLoading,
     ) {
-        if (messages.isEmpty() && visibleOutboxCount == 0) return@LaunchedEffect
+        if (timeline.isEmpty()) return@LaunchedEffect
         if (!didInitialScroll) {
             listState.scrollToItem(lastMessageIndex)
             didInitialScroll = true
@@ -457,7 +469,7 @@ fun ConversationScreen(
     val listState = rememberLazyListState()
     val chatReady = !state.chatLoading && state.conversationId != null
     // Keep the newest message in view as the thread grows.
-    ConversationAutoScrollEffect(state.conversationId, state.messages, state.outboxMessages, listState)
+    ConversationAutoScrollEffect(state, currentUserId, listState)
     ConversationReadCursorEffect(state.conversationId, state.messages.lastOrNull()?.messageId, listState, onAction)
     LaunchedEffect(draftRevision, state.conversationId) {
         if (draft.isBlank()) {
