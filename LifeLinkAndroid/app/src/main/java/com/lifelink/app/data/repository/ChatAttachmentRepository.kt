@@ -69,6 +69,31 @@ internal fun chatAttachmentStagingDirectory(context: Context, ownerId: String): 
     return File(context.noBackupFilesDir, "chat-attachment-uploads/$key")
 }
 
+internal fun pruneUnjournaledChatAttachmentStagingFiles(
+    directory: File,
+    journaledFilePaths: Set<String>,
+): Int {
+    if (!directory.isDirectory) return 0
+    val canonicalDirectory = directory.canonicalFile
+    val referencedPaths = journaledFilePaths.mapNotNull { path ->
+        runCatching { File(path).canonicalPath }.getOrNull()
+    }.toSet()
+    var removed = 0
+    directory.listFiles()?.forEach { candidate ->
+        if (!candidate.isFile) return@forEach
+        val canonical = candidate.canonicalFile
+        if (canonical.parentFile != canonicalDirectory || canonical.path in referencedPaths) return@forEach
+        val name = candidate.name
+        val extension = name.substringAfterLast('.', missingDelimiterValue = "")
+        if (extension !in setOf("jpg", "png", "webp", "tmp")) return@forEach
+        val id = name.substringBeforeLast('.', missingDelimiterValue = "")
+        val canonicalId = runCatching { UUID.fromString(id).toString() }.getOrNull()
+        if (!canonicalId.equals(id, ignoreCase = true)) return@forEach
+        if (candidate.delete()) removed += 1
+    }
+    return removed
+}
+
 internal fun resolveChatAttachmentStagedFile(
     directory: File,
     ownerId: String,
@@ -238,6 +263,7 @@ internal class ChatAttachmentUploadCoordinator(
 
     suspend fun recoverPendingUploads(): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
+            pruneUnjournaledStagedFiles()
             journalDao.pendingForOwner(ownerId).forEach { entry ->
                 val processed = processJournalEntry(entry, UUID.randomUUID().toString())
                 if (processed == null) {
@@ -249,6 +275,19 @@ internal class ChatAttachmentUploadCoordinator(
             }
             Unit
         }
+    }
+
+    private suspend fun pruneUnjournaledStagedFiles() {
+        val sessionIsCurrent = runAccountWrite {
+            val journaledPaths = journalDao.pendingForOwner(ownerId)
+                .map { it.stagedFilePath }
+                .toSet()
+            pruneUnjournaledChatAttachmentStagingFiles(
+                chatAttachmentStagingDirectory(context, ownerId),
+                journaledPaths,
+            )
+        }
+        check(sessionIsCurrent) { "The signed-in account changed during attachment recovery." }
     }
 
     private suspend fun uploadImage(conversationId: String, uri: Uri): ChatAttachment {
