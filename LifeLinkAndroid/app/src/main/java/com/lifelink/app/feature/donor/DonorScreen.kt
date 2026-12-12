@@ -71,6 +71,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
@@ -661,7 +662,12 @@ private fun DonorRequestsContent(
                         ) {
                             Text(
                                 state.requests.size.toString(),
-                                Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                Modifier
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    .semantics {
+                                        contentDescription = "${state.requests.size} available requests"
+                                        liveRegion = LiveRegionMode.Polite
+                                    },
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSecondaryContainer,
                                 fontWeight = FontWeight.SemiBold,
