@@ -87,6 +87,27 @@ class LifeLinkApplication : Application() {
     internal fun launchAccountWrite(ownerId: String, block: suspend () -> Unit) =
         applicationScope.launch { accountData.runForOwner(ownerId, block) }
 
+    internal fun enqueueNotificationInboxSync(ownerId: String) {
+        if (ownerId.isBlank()) return
+        val work = OneTimeWorkRequestBuilder<NotificationInboxSyncWorker>()
+            .setInputData(workDataOf(NotificationInboxSyncWorker.OWNER_ID to ownerId))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build(),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .addTag("lifelink-account-$ownerId")
+            .build()
+        applicationScope.launch {
+            WorkManager.getInstance(this@LifeLinkApplication).enqueueUniqueWork(
+                "lifelink-notification-inbox-sync-$ownerId",
+                ExistingWorkPolicy.KEEP,
+                work,
+            ).await()
+        }
+    }
+
     internal fun enqueueIncomingPushNotification(
         ownerId: String,
         eventId: String,

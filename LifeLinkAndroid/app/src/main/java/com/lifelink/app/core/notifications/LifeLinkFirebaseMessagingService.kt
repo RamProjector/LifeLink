@@ -15,6 +15,13 @@ class LifeLinkFirebaseMessagingService : FirebaseMessagingService() {
         app.enqueuePushTokenRegistration(ownerId, token)
     }
 
+    override fun onDeletedMessages() {
+        super.onDeletedMessages()
+        val app = application as? LifeLinkApplication ?: return
+        val ownerId = app.authRepository.session.value?.userId ?: return
+        app.enqueueNotificationInboxSync(ownerId)
+    }
+
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val app = application as? LifeLinkApplication ?: return

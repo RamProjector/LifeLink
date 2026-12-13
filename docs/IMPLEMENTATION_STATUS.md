@@ -273,3 +273,4 @@ This section supersedes earlier statements that the requester map must not show 
 - If a worker is retried after posting but before marking, it checks Android's active notifications using the stable account tag and notification ID before posting again.
 - Notification permission denial leaves the event in the inbox without claiming an alert was posted. Foreground chat suppression is recorded as handled.
 - This does not prove provider delivery, Android OS presentation, sound audibility, or behavior on every OEM/device. Automated migration/worker tests and physical-device verification remain required.
+- Firebase's deleted-message callback now schedules a network-constrained, account-guarded durable inbox sync. It restores missed entries to Updates; it does not fabricate a fresh sound/banner for messages Firebase explicitly dropped.
