@@ -4,10 +4,10 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ListenableWorker.Result as WorkResult
 import androidx.work.WorkerParameters
-import com.lifelink.app.LifeLinkApplication
 import com.google.firebase.messaging.FirebaseMessaging
-import kotlinx.coroutines.tasks.await
+import com.lifelink.app.LifeLinkApplication
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.tasks.await
 import retrofit2.Response
 import java.io.IOException
 
