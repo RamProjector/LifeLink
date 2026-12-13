@@ -1,5 +1,6 @@
 package com.lifelink.app.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
@@ -18,7 +19,7 @@ data class UpdateEntity(
     val requestId: String?,
     val actionKey: String?,
     val isRead: Boolean,
-    val notificationPosted: Boolean = true
+    @ColumnInfo(defaultValue = "1") val notificationPosted: Boolean = true
 )
 
 @Dao
