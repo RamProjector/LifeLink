@@ -305,13 +305,15 @@ def main() -> None:
 
     if (
         "internal fun notificationAccountTag(ownerId: String)" not in android_notifications
+        or "internal fun notificationEventTag(ownerId: String, eventId: String)" not in android_notifications
         or "manager.activeNotifications" not in android_notifications
-        or "filter { it.tag == accountTag }" not in android_notifications
-        or "notify(notificationAccountTag(ownerId)" not in android_notifications
+        or 'filter { it.tag?.startsWith("$accountTag-") == true }' not in android_notifications
+        or "notificationEventTag(details.ownerId, details.eventId)" not in android_notifications
+        or "manager.notify(notificationTag, notificationId, notification)" not in android_notifications
         or "notify(ownerId," in android_notifications
         or "it.tag == ownerId" in android_notifications
     ):
-        fail("Android notification cleanup must use opaque account-scoped tags, not raw Auth user IDs")
+        fail("Android notification cleanup must use opaque account-and-event-scoped tags, not raw Auth user IDs")
 
     if "createElementNS(NS" not in icons or "currentColor" not in icons:
         fail("SVG icons must be created with the SVG DOM API and inherit currentColor")
