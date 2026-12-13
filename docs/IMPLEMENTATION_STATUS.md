@@ -2,19 +2,19 @@
 
 ## Android notification recovery update — 2026-12-13 (latest main)
 
-This section supersedes the earlier FCM reliability audit below where the implementation status differs. Source was reviewed on `main` at `9f3e8c111bb59542fe9ea0a429ec92ef7e5ecd73`.
+This section supersedes the earlier FCM reliability audit below where the implementation status differs. Source was reviewed on `main` at `dbac4a94a453563e73673ec9e8bd4bbe51e27ef0`.
 
 - Incoming FCM events are processed by uniquely keyed WorkManager jobs rather than an application-scope coroutine launched from the Firebase callback.
-- The local Room inbox stores an explicit `notificationPosted` delivery marker separately from row existence. The worker inserts idempotently, checks the active account, posts the system notification, and marks delivery complete. A retry checks active notifications by an opaque account tag before reposting, covering the process-interruption window between `notify()` and marker persistence.
+- The local Room inbox stores an explicit `notificationPosted` delivery marker separately from row existence. The worker inserts idempotently, checks the active account, posts the system notification, and marks delivery complete. A retry checks active notifications by an opaque account-and-event SHA-256 tag before reposting, covering the process-interruption window between `notify()` and marker persistence. PendingIntent data also includes the event identity so separate events cannot overwrite each other's navigation intent.
 - Android notification permission denial leaves the alert pending. Pending recent alerts are replayed when the app resumes; the replay checks app notification permission, channel importance, account ownership, and foreground-chat suppression.
 - FCM deleted-message recovery synchronizes the durable server inbox and then replays eligible recent alerts. Restoring an authenticated session also schedules inbox reconciliation, so missed pushes can be recovered from the durable inbox.
 - The server-sync path preserves the local delivery marker on existing rows; recent newly discovered inbox rows remain eligible for replay, while historical rows outside the 24-hour alert window are not replayed.
-- Event types retain their specific update categories for request status, account, contact, donor, location, and message events. Notification copy remains generic and does not expose private message/contact payload text.
-- Exact-head GitHub Actions for this commit all completed successfully: Android APK build, cloud package validation, CodeQL, and security scan. This is CI verification, not physical-device delivery verification.
+- Event types retain their specific update categories for request status, account, contact, donor, location, and message events. Notification copy remains generic and does not expose private message/contact payload text. Account cleanup recognizes both the legacy account-only tag and the newer event-scoped tag prefix.
+- Exact-head GitHub Actions for code commit `4ed5987dc916b82bab6fe4b77908200ded6625f8` completed with Android APK build, CodeQL, and security scan successful; cloud-package validation was cancelled and is not counted as a pass. The latest documentation-only commit `dbac4a94a453563e73673ec9e8bd4bbe51e27ef0` has a successful security scan. This is CI verification, not physical-device delivery verification.
 
 ### Remaining notification acceptance work
 
-- Add integration-level tests for inbox sync followed by replay, account switching during queued replay, duplicate delivery across process restart, permission restoration, and the 50-row replay batch boundary.
+- The 50-row replay batch boundary, same-timestamp cursor ordering, account isolation, and already-handled-row pagination are covered by Room SQLite tests. Still add integration-level tests for inbox sync followed by replay, account switching during queued replay, duplicate delivery across process restart, and permission restoration. Current workers carry an owner ID, replay/posting is guarded by `runForActiveAccount`, and API token providers re-check the captured session identity. This is source-level protection, not a substitute for the remaining integration tests.
 - Verify notification channel configuration on an actual Android device, including banner visibility, ringtone, vibration, Android 13+ permission, app-level settings, and Do Not Disturb behavior.
 - A successful FCM provider response still does not prove that a physical device received or displayed the alert. Do not mark banner/ringtone delivery as device-verified until that test is performed.
 
