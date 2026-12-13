@@ -24,6 +24,7 @@ import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
+import com.lifelink.app.core.notifications.IncomingPushNotificationWorker
 import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.LifeLinkDatabase
@@ -85,6 +86,36 @@ class LifeLinkApplication : Application() {
 
     internal fun launchAccountWrite(ownerId: String, block: suspend () -> Unit) =
         applicationScope.launch { accountData.runForOwner(ownerId, block) }
+
+    internal fun enqueueIncomingPushNotification(
+        ownerId: String,
+        eventId: String,
+        type: String,
+        requestId: String?,
+        conversationId: String?,
+    ) {
+        if (ownerId.isBlank() || eventId.isBlank()) return
+        val work = OneTimeWorkRequestBuilder<IncomingPushNotificationWorker>()
+            .setInputData(
+                workDataOf(
+                    IncomingPushNotificationWorker.OWNER_ID to ownerId,
+                    IncomingPushNotificationWorker.EVENT_ID to eventId,
+                    IncomingPushNotificationWorker.TYPE to type,
+                    IncomingPushNotificationWorker.REQUEST_ID to requestId,
+                    IncomingPushNotificationWorker.CONVERSATION_ID to conversationId,
+                ),
+            )
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
+            .addTag("lifelink-account-$ownerId")
+            .build()
+        applicationScope.launch {
+            WorkManager.getInstance(this@LifeLinkApplication).enqueueUniqueWork(
+                "lifelink-notification-$ownerId-$eventId",
+                ExistingWorkPolicy.KEEP,
+                work,
+            ).await()
+        }
+    }
 
     internal fun enqueuePushTokenRegistration(ownerId: String, token: String) {
         if (ownerId.isBlank() || token.isBlank()) return
@@ -389,6 +420,17 @@ class LifeLinkApplication : Application() {
                 runAccountWrite = { block -> executeAccountWrite(ownerId, sessionIdentity, block) },
             ),
         )
+    }
+
+    internal suspend fun runForActiveAccount(
+        ownerId: String,
+        block: suspend () -> Unit,
+    ): Boolean {
+        val sessionIdentity = authRepository.session.value
+            ?.takeIf { it.userId == ownerId }
+            ?.sessionIdentity
+            ?: return false
+        return executeAccountWrite(ownerId, sessionIdentity, block)
     }
 
     internal suspend fun registerPushTokenForAccount(

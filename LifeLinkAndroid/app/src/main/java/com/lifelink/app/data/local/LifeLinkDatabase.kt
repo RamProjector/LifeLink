@@ -55,7 +55,7 @@ interface EmergencyRequestDraftDao {
         ChatOutboxEntity::class,
         ChatAttachmentUploadEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = false,
 )
 abstract class LifeLinkDatabase : RoomDatabase() {
@@ -96,6 +96,7 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                     migration12To13,
                     migration13To14,
                     migration14To15,
+                    migration15To16,
                 ).fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5).build().also {
                     instance =
                         it
@@ -249,6 +250,15 @@ abstract class LifeLinkDatabase : RoomDatabase() {
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentMimeType TEXT")
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSizeBytes INTEGER")
                 database.execSQL("ALTER TABLE chat_outbox ADD COLUMN attachmentSha256 TEXT")
+            }
+        }
+
+        internal val migration15To16 = object : Migration(15, 16) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                // Existing inbox history must not be replayed as fresh system alerts.
+                database.execSQL(
+                    "ALTER TABLE updates ADD COLUMN notificationPosted INTEGER NOT NULL DEFAULT 1",
+                )
             }
         }
 

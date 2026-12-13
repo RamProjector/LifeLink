@@ -264,3 +264,12 @@ This section supersedes earlier statements that the requester map must not show 
 - Added Android image selection, normalization/re-encoding, authenticated upload/download, integrity verification, FileProvider opening, account-scoped cache cleanup, and attachment persistence in the Room chat outbox (migration 13→14) so retries reuse the same message idempotency key.
 - Added backend image verification, privacy-flow, migration, preflight, and Room migration regression tests. They have not been run in the consolidated Chat 6 validation phase.
 - Live Supabase migration application, actual device Storage upload/download, and physical-device notification/audio behavior are not claimed verified.
+
+## Android FCM durable notification processing — 2026-12-13
+
+- FCM data messages are now handed to uniquely named WorkManager jobs instead of launching untracked application-scope work from the Firebase service callback.
+- The Updates row carries a `notificationPosted` marker. The Room 15→16 migration defaults historical rows to handled, preventing old inbox history from being replayed as new alerts.
+- Incoming events are inserted as not-yet-posted; the worker checks the active account/session under the account write coordinator, persists the privacy-safe inbox entry, posts the local notification, and then marks delivery handled.
+- If a worker is retried after posting but before marking, it checks Android's active notifications using the stable account tag and notification ID before posting again.
+- Notification permission denial leaves the event in the inbox without claiming an alert was posted. Foreground chat suppression is recorded as handled.
+- This does not prove provider delivery, Android OS presentation, sound audibility, or behavior on every OEM/device. Automated migration/worker tests and physical-device verification remain required.

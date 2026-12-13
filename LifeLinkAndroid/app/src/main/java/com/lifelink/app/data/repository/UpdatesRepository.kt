@@ -37,6 +37,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
         requestId: String? = null,
         actionKey: String? = null,
         createdAtEpochMillis: Long = System.currentTimeMillis(),
+        notificationPosted: Boolean = true,
     ): Boolean =
         dao.insertIfAbsent(
             UpdateEntity(
@@ -49,6 +50,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
                 requestId = requestId,
                 actionKey = actionKey,
                 isRead = false,
+                notificationPosted = notificationPosted,
             ),
         ) != -1L
 

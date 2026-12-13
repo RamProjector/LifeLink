@@ -1,23 +1,24 @@
 package com.lifelink.app.core.notifications
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.media.AudioAttributes
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import com.google.firebase.messaging.RemoteMessage
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
-import com.lifelink.app.data.repository.UpdatesRepository
+import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
+import java.io.IOException
 import java.security.MessageDigest
 
 internal fun privacySafeNotificationContent(
@@ -37,13 +38,12 @@ internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Lo
 }
 
 object LifeLinkNotifications {
-    // A new ID is required because Android keeps the sound/importance settings of
-    // an existing channel and ignores attempts to change them after creation.
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
     const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v2"
 
     internal fun notificationChannelFor(type: UpdateType): String =
         if (type == UpdateType.MESSAGE) CHAT_CHANNEL_ID else EMERGENCY_CHANNEL_ID
+
     fun createChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
@@ -92,24 +92,18 @@ object LifeLinkNotifications {
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    fun showRemoteMessage(context: Context, message: RemoteMessage) {
-        val canPostNotification =
-            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                ContextCompat.checkSelfPermission(
-                    context,
-                    "android.permission.POST_NOTIFICATIONS",
-                ) == PackageManager.PERMISSION_GRANTED
-        createChannels(context)
-        val data = message.data
-        val requestId = data["request_id"]
-        val conversationId = data["conversation_id"]?.takeIf { it.isNotBlank() }
-        val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
-            ?: message.messageId?.takeIf { it.isNotBlank() }
-            ?: fallbackNotificationEventId(data, message.sentTime)
-        val updateType = when (data["type"]?.lowercase()) {
-            "contact_request" -> UpdateType.CONTACT_STATUS
+    internal suspend fun processRemoteEvent(
+        context: Context,
+        ownerId: String,
+        eventId: String,
+        rawType: String,
+        requestId: String?,
+        conversationId: String?,
+    ): Boolean {
+        val app = context.applicationContext as? LifeLinkApplication ?: return false
+        val type = when (rawType.lowercase()) {
+            "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
             "donor_response" -> UpdateType.DONOR_RESPONSE
-            "contact_status" -> UpdateType.CONTACT_STATUS
             "message" -> UpdateType.MESSAGE
             "contact_share" -> UpdateType.CONTACT_SHARE
             "location_share" -> UpdateType.LOCATION_SHARE
@@ -117,44 +111,82 @@ object LifeLinkNotifications {
             "request_status" -> UpdateType.REQUEST_STATUS
             else -> UpdateType.SYSTEM
         }
-        val (safeTitle, safeBody) = privacySafeNotificationContent(updateType)
-        val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
-        val app = context.applicationContext as? LifeLinkApplication ?: return
-        if (ownerId != app.authRepository.session.value?.userId) return
-        app.launchAccountWrite(ownerId) {
-            val inserted = UpdatesRepository(
-                LifeLinkDatabase.getInstance(context).updateDao(),
-                ownerId,
-            ).recordIfAbsent(
-                id = eventId,
-                type = updateType,
-                requestId = requestId,
-                actionKey = if (requestId != null) "request" else "updates",
-            )
-            // FCM may redeliver an event after a reconnect or process restart.
-            // The local insert is the atomic deduplication gate for both inbox and sound.
-            if (!inserted || !canPostNotification) return@launchAccountWrite
-            if (shouldSuppressForegroundChatNotification(ownerId, updateType, conversationId)) {
-                return@launchAccountWrite
+        val (title, body) = privacySafeNotificationContent(type)
+        return app.runForActiveAccount(ownerId) {
+            val dao = LifeLinkDatabase.getInstance(context).updateDao()
+            if (dao.findById(ownerId, eventId) == null) {
+                dao.insertIfAbsent(
+                    UpdateEntity(
+                        ownerId = ownerId,
+                        id = eventId,
+                        type = type.name,
+                        title = title,
+                        body = body,
+                        createdAtEpochMillis = System.currentTimeMillis(),
+                        requestId = requestId,
+                        actionKey = if (requestId != null) "request" else "updates",
+                        isRead = false,
+                        notificationPosted = false,
+                    ),
+                )
             }
-            val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
-            postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
+            val update = dao.findById(ownerId, eventId)
+                ?: throw IOException("Notification inbox write did not persist.")
+            if (update.notificationPosted) return@runForActiveAccount
+
+            val permissionGranted =
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED
+            if (!permissionGranted) return@runForActiveAccount
+
+            if (shouldSuppressForegroundChatNotification(ownerId, type, conversationId)) {
+                dao.markNotificationPosted(ownerId, eventId)
+                return@runForActiveAccount
+            }
+
+            val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
+                ?: throw IOException("Android notification service is unavailable.")
+            val tag = notificationAccountTag(ownerId)
+            val notificationId = eventId.hashCode()
+            val alreadyVisible = manager.activeNotifications.any {
+                it.tag == tag && it.id == notificationId
+            }
+            if (!alreadyVisible) {
+                val pendingIntent = buildNotificationIntent(context, requestId, conversationId, eventId)
+                val channelId = notificationChannelFor(type)
+                val notification = NotificationCompat.Builder(context, channelId)
+                    .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
+                    .setContentTitle(title)
+                    .setContentText(body)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setCategory(
+                        if (type == UpdateType.MESSAGE) NotificationCompat.CATEGORY_MESSAGE
+                        else NotificationCompat.CATEGORY_EVENT,
+                    )
+                    .setOnlyAlertOnce(true)
+                    .setAutoCancel(true)
+                    .setContentIntent(pendingIntent)
+                    .build()
+                manager.notify(tag, notificationId, notification)
+            }
+            dao.markNotificationPosted(ownerId, eventId)
         }
     }
 
     private fun buildNotificationIntent(
         context: Context,
-        data: Map<String, String>,
         requestId: String?,
+        conversationId: String?,
         eventId: String,
     ): PendingIntent {
-        val conversationId = data["conversation_id"]?.takeIf { it.isNotBlank() }
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra("notification_event_id", eventId)
             when {
-                conversationId != null -> putExtra("conversation_id", conversationId)
-                requestId != null -> putExtra("request_id", requestId)
+                !conversationId.isNullOrBlank() -> putExtra("conversation_id", conversationId)
+                !requestId.isNullOrBlank() -> putExtra("request_id", requestId)
                 else -> putExtra("open_updates", true)
             }
         }
@@ -164,30 +196,6 @@ object LifeLinkNotifications {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-    }
-
-    private fun postNotification(
-        context: Context,
-        ownerId: String,
-        title: String,
-        body: String,
-        eventId: String,
-        channelId: String,
-        pendingIntent: PendingIntent,
-    ) {
-        val notification = NotificationCompat.Builder(context, channelId)
-            .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
-            .setContentTitle(title)
-            .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(if (channelId == CHAT_CHANNEL_ID) NotificationCompat.CATEGORY_MESSAGE else NotificationCompat.CATEGORY_EVENT)
-            .setOnlyAlertOnce(true)
-            .setAutoCancel(true)
-            .setContentIntent(pendingIntent)
-            .build()
-        ContextCompat.getSystemService(context, NotificationManager::class.java)
-            ?.notify(notificationAccountTag(ownerId), eventId.hashCode(), notification)
     }
 
     private fun sha256(value: String): String =
