@@ -232,6 +232,19 @@ class DatabaseMigrationTest {
             )
             dao.insertIfAbsent(pending)
             assertEquals(false, dao.findById("alice", "new-fcm-event")?.notificationPosted)
+            dao.updateFromServer(
+                ownerId = "alice",
+                id = "new-fcm-event",
+                type = "MESSAGE",
+                title = "New LifeLink message",
+                body = "Open LifeLink to view this update.",
+                createdAtEpochMillis = 11L,
+                requestId = null,
+                actionKey = "updates",
+                isRead = false,
+            )
+            // A concurrent inbox refresh must not erase the pending alert marker.
+            assertEquals(false, dao.findById("alice", "new-fcm-event")?.notificationPosted)
             dao.markNotificationPosted("alice", "new-fcm-event")
             assertEquals(true, dao.findById("alice", "new-fcm-event")?.notificationPosted)
         } finally {
