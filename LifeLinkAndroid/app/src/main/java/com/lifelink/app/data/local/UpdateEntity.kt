@@ -36,6 +36,7 @@ interface UpdateDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(update: UpdateEntity): Long
 
+    @Suppress("LongParameterList")
     @Query(
         """
         UPDATE updates SET
