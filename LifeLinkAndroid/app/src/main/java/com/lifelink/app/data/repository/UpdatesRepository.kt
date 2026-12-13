@@ -13,6 +13,17 @@ private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
 private const val RECENT_NOTIFICATION_ALERT_WINDOW_MILLIS = 24L * 60L * 60L * 1000L
 private const val HTTP_NOT_FOUND = 404
 
+internal fun updateTypeForEventType(eventType: String): UpdateType = when (eventType.lowercase()) {
+    "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
+    "donor_response" -> UpdateType.DONOR_RESPONSE
+    "location_share" -> UpdateType.LOCATION_SHARE
+    "message" -> UpdateType.MESSAGE
+    "contact_share" -> UpdateType.CONTACT_SHARE
+    "request_status" -> UpdateType.REQUEST_STATUS
+    "account" -> UpdateType.ACCOUNT
+    else -> UpdateType.SYSTEM
+}
+
 internal fun UpdateType.safeTitle(): String = when (this) {
     UpdateType.REQUEST_STATUS -> "Request status updated"
     UpdateType.DONOR_RESPONSE -> "A donor responded"
@@ -88,14 +99,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
         val remoteItems = response.body()
             ?: throw IOException("Notifications returned an empty response.")
         remoteItems.forEach { remote ->
-            val type = when (remote.eventType.lowercase()) {
-                "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
-                "donor_response" -> UpdateType.DONOR_RESPONSE
-                "location_share" -> UpdateType.LOCATION_SHARE
-                "message" -> UpdateType.MESSAGE
-                "contact_share" -> UpdateType.CONTACT_SHARE
-                else -> UpdateType.SYSTEM
-            }
+            val type = updateTypeForEventType(remote.eventType)
             val title = type.safeTitle()
             val actionKey = if (remote.requestId != null) "request" else "updates"
             // New, recent server inbox rows remain eligible for their matching FCM

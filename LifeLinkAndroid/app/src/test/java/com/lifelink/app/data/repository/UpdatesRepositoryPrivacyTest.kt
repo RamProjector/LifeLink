@@ -54,6 +54,14 @@ class UpdatesRepositoryPrivacyTest {
     }
 
     @Test
+    fun serverEventTypesRetainTheirSpecificUpdateCategories() {
+        assertEquals(UpdateType.REQUEST_STATUS, updateTypeForEventType("request_status"))
+        assertEquals(UpdateType.ACCOUNT, updateTypeForEventType("account"))
+        assertEquals(UpdateType.CONTACT_STATUS, updateTypeForEventType("contact_request"))
+        assertEquals(UpdateType.SYSTEM, updateTypeForEventType("unknown_event"))
+    }
+
+    @Test
     fun repositoryOnlyObservesRowsForItsOwner() = runBlocking {
         val dao = FakeUpdateDao()
         dao.upsert(
