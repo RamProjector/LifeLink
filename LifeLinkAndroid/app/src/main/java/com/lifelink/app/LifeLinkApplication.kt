@@ -391,6 +391,21 @@ class LifeLinkApplication : Application() {
         )
     }
 
+    internal suspend fun registerPushTokenForAccount(
+        ownerId: String,
+        token: String,
+    ): retrofit2.Response<Unit>? {
+        val sessionIdentity = authRepository.session.value
+            ?.takeIf { it.userId == ownerId }
+            ?.sessionIdentity
+            ?: return null
+        var response: retrofit2.Response<Unit>? = null
+        val executed = executeAccountWrite(ownerId, sessionIdentity) {
+            response = accountContainer(ownerId).api.registerPushToken(PushTokenRequest(token))
+        }
+        return response.takeIf { executed }
+    }
+
     private suspend fun executeAccountWrite(
         ownerId: String,
         sessionIdentity: String,
