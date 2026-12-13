@@ -6,7 +6,6 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.await
 import androidx.work.workDataOf
 import com.lifelink.app.LifeLinkApplication
 import java.util.concurrent.TimeUnit
@@ -32,13 +31,11 @@ internal object LifeLinkNotificationWork {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, NETWORK_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag("lifelink-account-$ownerId")
             .build()
-        application.launchAccountWrite(ownerId) {
-            WorkManager.getInstance(application).enqueueUniqueWork(
-                "lifelink-push-token-$ownerId",
-                ExistingWorkPolicy.REPLACE,
-                work,
-            ).await()
-        }
+        WorkManager.getInstance(application).enqueueUniqueWork(
+            "lifelink-push-token-$ownerId",
+            ExistingWorkPolicy.REPLACE,
+            work,
+        )
     }
 
     fun enqueueIncomingPushNotification(
@@ -63,13 +60,11 @@ internal object LifeLinkNotificationWork {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, NOTIFICATION_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag("lifelink-account-$ownerId")
             .build()
-        application.launchAccountWrite(ownerId) {
-            WorkManager.getInstance(application).enqueueUniqueWork(
-                "lifelink-notification-$ownerId-$eventId",
-                ExistingWorkPolicy.KEEP,
-                work,
-            ).await()
-        }
+        WorkManager.getInstance(application).enqueueUniqueWork(
+            "lifelink-notification-$ownerId-$eventId",
+            ExistingWorkPolicy.KEEP,
+            work,
+        )
     }
 
     fun enqueueNotificationInboxSync(application: LifeLinkApplication, ownerId: String) {
@@ -84,12 +79,10 @@ internal object LifeLinkNotificationWork {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, NETWORK_BACKOFF_SECONDS, TimeUnit.SECONDS)
             .addTag("lifelink-account-$ownerId")
             .build()
-        application.launchAccountWrite(ownerId) {
-            WorkManager.getInstance(application).enqueueUniqueWork(
-                "lifelink-notification-inbox-sync-$ownerId",
-                ExistingWorkPolicy.KEEP,
-                work,
-            ).await()
-        }
+        WorkManager.getInstance(application).enqueueUniqueWork(
+            "lifelink-notification-inbox-sync-$ownerId",
+            ExistingWorkPolicy.KEEP,
+            work,
+        )
     }
 }

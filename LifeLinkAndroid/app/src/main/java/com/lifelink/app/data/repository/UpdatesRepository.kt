@@ -74,6 +74,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
                 requestId = requestId,
                 actionKey = actionKey,
                 isRead = existing?.isRead ?: false,
+                notificationPosted = existing?.notificationPosted ?: true,
             ),
         )
     }

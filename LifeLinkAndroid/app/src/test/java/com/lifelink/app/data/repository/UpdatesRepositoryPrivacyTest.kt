@@ -29,6 +29,7 @@ class UpdatesRepositoryPrivacyTest {
                 requestId = "request-1",
                 actionKey = "request",
                 isRead = true,
+                notificationPosted = false,
             ),
         )
 
@@ -47,6 +48,7 @@ class UpdatesRepositoryPrivacyTest {
         assertEquals("request-1", stored.requestId)
         assertEquals("request", stored.actionKey)
         assertTrue(stored.isRead)
+        assertFalse(stored.notificationPosted)
         assertFalse(stored.title.contains("Facility"))
         assertFalse(stored.body.contains("medical"))
     }
@@ -107,6 +109,36 @@ class UpdatesRepositoryPrivacyTest {
             rows[key] = update
             state.value = rows.values.toList()
             return 1L
+        }
+
+        override suspend fun updateFromServer(
+            ownerId: String,
+            id: String,
+            type: String,
+            title: String,
+            body: String,
+            createdAtEpochMillis: Long,
+            requestId: String?,
+            actionKey: String?,
+            isRead: Boolean,
+        ) {
+            rows[ownerId to id]?.let { existing ->
+                rows[ownerId to id] = existing.copy(
+                    type = type,
+                    title = title,
+                    body = body,
+                    createdAtEpochMillis = createdAtEpochMillis,
+                    requestId = requestId,
+                    actionKey = actionKey,
+                    isRead = isRead,
+                )
+            }
+            state.value = rows.values.toList()
+        }
+
+        override suspend fun markNotificationPosted(ownerId: String, id: String) {
+            rows[ownerId to id]?.let { rows[ownerId to id] = it.copy(notificationPosted = true) }
+            state.value = rows.values.toList()
         }
 
         override suspend fun markRead(ownerId: String, id: String) {
