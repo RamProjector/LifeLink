@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -55,6 +56,15 @@ internal fun notificationDeliveryDecision(
     !notificationsAllowed -> NotificationDeliveryDecision.KEEP_PENDING
     suppressForForeground -> NotificationDeliveryDecision.MARK_HANDLED
     else -> NotificationDeliveryDecision.POST
+}
+
+internal fun notificationIntentUri(eventId: String): Uri {
+    require(eventId.isNotBlank())
+    return Uri.Builder()
+        .scheme("lifelink")
+        .authority("notification")
+        .appendPath(eventId)
+        .build()
 }
 
 private data class NotificationDetails(
@@ -337,7 +347,7 @@ object LifeLinkNotifications {
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            data = android.net.Uri.parse("lifelink://notification/$eventId")
+            data = notificationIntentUri(eventId)
             putExtra("notification_event_id", eventId)
             when {
                 !conversationId.isNullOrBlank() -> putExtra("conversation_id", conversationId)
