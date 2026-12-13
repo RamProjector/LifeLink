@@ -154,7 +154,7 @@ def test_send_and_record_fcm_cleans_and_persists_outcomes(monkeypatch):
     calls = []
 
     async def send(_recipients, _title, _body, _data):
-        calls.append(("send", list(_recipients)))
+        calls.append(("send", list(_recipients), dict(_data)))
         return [outcome]
 
     async def clear(_session, _recipients, outcomes):
@@ -176,12 +176,16 @@ def test_send_and_record_fcm_cleans_and_persists_outcomes(monkeypatch):
             recipients=recipients,
             title="New message",
             body="Open LifeLink",
-            data={"type": "message"},
+            data={"type": "message", "event_id": "untrusted-client-event"},
         )
     )
 
     assert [item[0] for item in calls] == ["send", "clear", "persist"]
     assert calls[0][1] == recipients
+    # The server-generated event identity must override any client-supplied value
+    # and remain stable across the initial delivery and the retry ledger key.
+    assert calls[0][2]["event_id"] == "message:message-123"
+    assert calls[0][2]["type"] == "message"
     assert calls[1][1] == [outcome]
     assert calls[2][1]["event_type"] == "message"
     assert calls[2][1]["event_key"] == "message-123"
