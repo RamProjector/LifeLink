@@ -12,6 +12,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
@@ -127,6 +128,45 @@ object LifeLinkNotifications {
                 dao,
                 NotificationDetails(ownerId, eventId, type, title, body, requestId, conversationId),
             )
+        }
+    }
+
+    internal suspend fun replayPendingNotifications(context: Context, ownerId: String): Boolean {
+        val app = context.applicationContext as? LifeLinkApplication ?: return false
+        if (!canPostNotification(context) || !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+            return false
+        }
+        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return false
+        val dao = LifeLinkDatabase.getInstance(context).updateDao()
+        return app.runForActiveAccount(ownerId) {
+            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            dao.findPendingNotifications(ownerId, cutoff).forEach { update ->
+                val type = runCatching { UpdateType.valueOf(update.type) }.getOrDefault(UpdateType.SYSTEM)
+                val channelId = notificationChannelFor(type)
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    manager.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE
+                ) {
+                    return@forEach
+                }
+                if (shouldSuppressForegroundChatNotification(ownerId, type, null)) {
+                    dao.markNotificationPosted(ownerId, update.id)
+                    return@forEach
+                }
+                postNotificationIfMissing(
+                    context,
+                    dao,
+                    NotificationDetails(
+                        ownerId = ownerId,
+                        eventId = update.id,
+                        type = type,
+                        title = update.title,
+                        body = update.body,
+                        requestId = update.requestId,
+                        conversationId = null,
+                    ),
+                )
+            }
         }
     }
 

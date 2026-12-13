@@ -67,6 +67,19 @@ internal object LifeLinkNotificationWork {
         )
     }
 
+    fun enqueuePendingNotificationReplay(application: LifeLinkApplication, ownerId: String) {
+        if (ownerId.isBlank()) return
+        val work = OneTimeWorkRequestBuilder<PendingNotificationReplayWorker>()
+            .setInputData(workDataOf(PendingNotificationReplayWorker.OWNER_ID to ownerId))
+            .addTag("lifelink-account-$ownerId")
+            .build()
+        WorkManager.getInstance(application).enqueueUniqueWork(
+            "lifelink-pending-notification-replay-$ownerId",
+            ExistingWorkPolicy.KEEP,
+            work,
+        )
+    }
+
     fun enqueueNotificationInboxSync(application: LifeLinkApplication, ownerId: String) {
         if (ownerId.isBlank()) return
         val work = OneTimeWorkRequestBuilder<NotificationInboxSyncWorker>()

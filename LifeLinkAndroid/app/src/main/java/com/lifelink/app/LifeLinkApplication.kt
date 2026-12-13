@@ -256,7 +256,13 @@ class LifeLinkApplication : Application() {
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedActivityCount += 1
-                if (startedActivityCount == 1 && !BuildConfig.LIFELINK_FAKE_BACKEND) startDonorPresenceHeartbeat()
+                if (startedActivityCount == 1 && !BuildConfig.LIFELINK_FAKE_BACKEND) {
+                    startDonorPresenceHeartbeat()
+                    authRepository.session.value?.userId?.let { ownerId ->
+                        com.lifelink.app.core.notifications.LifeLinkNotificationWork
+                            .enqueuePendingNotificationReplay(this@LifeLinkApplication, ownerId)
+                    }
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {

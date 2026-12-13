@@ -30,6 +30,18 @@ interface UpdateDao {
     @Query("SELECT * FROM updates WHERE ownerId = :ownerId AND id = :id LIMIT 1")
     suspend fun findById(ownerId: String, id: String): UpdateEntity?
 
+    @Query(
+        """
+        SELECT * FROM updates
+        WHERE ownerId = :ownerId
+          AND notificationPosted = 0
+          AND createdAtEpochMillis >= :cutoffEpochMillis
+        ORDER BY createdAtEpochMillis ASC
+        LIMIT 50
+        """,
+    )
+    suspend fun findPendingNotifications(ownerId: String, cutoffEpochMillis: Long): List<UpdateEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(update: UpdateEntity)
 

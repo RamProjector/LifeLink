@@ -106,6 +106,17 @@ class UpdatesRepositoryPrivacyTest {
         override suspend fun findById(ownerId: String, id: String): UpdateEntity? =
             rows[ownerId to id]
 
+        override suspend fun findPendingNotifications(
+            ownerId: String,
+            cutoffEpochMillis: Long,
+        ): List<UpdateEntity> = rows.values
+            .filter {
+                it.ownerId == ownerId && !it.notificationPosted &&
+                    it.createdAtEpochMillis >= cutoffEpochMillis
+            }
+            .sortedBy { it.createdAtEpochMillis }
+            .take(50)
+
         override suspend fun upsert(update: UpdateEntity) {
             rows[update.ownerId to update.id] = update
             state.value = rows.values.toList()
