@@ -21,6 +21,7 @@ import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
 import java.io.IOException
+import java.time.Duration
 import java.security.MessageDigest
 
 internal fun privacySafeNotificationContent(
@@ -139,7 +140,7 @@ object LifeLinkNotifications {
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return false
         val dao = LifeLinkDatabase.getInstance(context).updateDao()
         return app.runForActiveAccount(ownerId) {
-            val cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            val cutoff = System.currentTimeMillis() - Duration.ofDays(1).toMillis()
             dao.findPendingNotifications(ownerId, cutoff).forEach { update ->
                 val type = runCatching { UpdateType.valueOf(update.type) }.getOrDefault(UpdateType.SYSTEM)
                 val channelId = notificationChannelFor(type)
