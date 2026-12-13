@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.lifelink.app.data.local.LifeLinkDatabase
+import com.lifelink.app.data.local.UpdateEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -186,6 +187,7 @@ class DatabaseMigrationTest {
                 LifeLinkDatabase.migration12To13,
                 LifeLinkDatabase.migration13To14,
                 LifeLinkDatabase.migration14To15,
+                LifeLinkDatabase.migration15To16,
             )
             .allowMainThreadQueries()
             .build()
@@ -200,6 +202,38 @@ class DatabaseMigrationTest {
         try {
             assertEquals(0, migrated.chatAttachmentUploadJournalDao().countForOwner("alice"))
             assertEquals(0, migrated.chatAttachmentUploadJournalDao().countForOwner("bob"))
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun notificationDeliveryStateSurvivesInsertAndLegacyRowsDefaultToHandled() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "migration-notification-delivery-state.db"
+        context.deleteDatabase(name)
+        createLegacyDatabase(context, name, 8, ownedLegacyRows = true)
+        val migrated = openMigratedDatabase(context, name)
+        try {
+            val dao = migrated.updateDao()
+            assertEquals(true, dao.findById("alice", "legacy-event")?.notificationPosted)
+            val pending = UpdateEntity(
+                ownerId = "alice",
+                id = "new-fcm-event",
+                type = "MESSAGE",
+                title = "New LifeLink message",
+                body = "Open LifeLink to view this update.",
+                createdAtEpochMillis = 10L,
+                requestId = null,
+                actionKey = "updates",
+                isRead = false,
+                notificationPosted = false,
+            )
+            dao.insertIfAbsent(pending)
+            assertEquals(false, dao.findById("alice", "new-fcm-event")?.notificationPosted)
+            dao.markNotificationPosted("alice", "new-fcm-event")
+            assertEquals(true, dao.findById("alice", "new-fcm-event")?.notificationPosted)
         } finally {
             migrated.close()
             context.deleteDatabase(name)
@@ -250,6 +284,7 @@ class DatabaseMigrationTest {
         assertEquals("Open LifeLink to view this update.", legacySystemUpdate?.body)
         assertEquals(1L, legacySystemUpdate?.createdAtEpochMillis)
         assertEquals(false, legacySystemUpdate?.isRead)
+        assertEquals(true, legacySystemUpdate?.notificationPosted)
         val redactedPrivateUpdate = migrated.updateDao().findById(legacyOwner, "legacy-private-event")
         assertNotNull(redactedPrivateUpdate)
         assertEquals("New LifeLink message", redactedPrivateUpdate?.title)
