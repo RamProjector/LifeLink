@@ -1,6 +1,6 @@
 # LifeLink Implementation Status
 
-**Status date:** 12 December 2026
+**Status date:** 13 December 2026
 **Repository:** `RamProjector/LifeLink`  
 **Source of live-state confirmation:** exact-head GitHub Actions results and read-only Supabase/Render/Edge Function checks recorded in the dated sections below.
 
@@ -14,6 +14,35 @@ This dated section supersedes older statements below where they conflict with th
 - Supabase Edge Function `lifelink-chat-attachments` is ACTIVE at version 3 with JWT verification enabled.
 - The latest listed live Render API deployment remains commit `c3a82345bcee55d6e1b424ada88b745d6417a408` (deployment `dep-dcdv8c2dlg0s73bl93kg`). The newer `main` head has not been confirmed deployed to Render. Do not equate a successful GitHub workflow with a Render deployment.
 - No authenticated physical-device verification of chat attachment transfer, FCM notification display, chat-channel sound playback, GPS/map behavior, or accessibility/performance has been performed in this check.
+
+## Android FCM notification reliability audit — 2026-12-13
+
+This source review was performed against `main` at commit `e62347711a5a174e8346c9c0c78948523eac7b65`. It is a code-path review, not a claim of successful device delivery or Android test execution.
+
+### Confirmed architecture
+
+- FastAPI persists account-scoped notification inbox rows before attempting high-priority FCM delivery. The Android message payload is data-only, so Android must execute the app's notification-posting code.
+- The backend retries transient FCM provider failures through the migration-045 delivery ledger. Provider acceptance is not proof that the device received the message, posted a notification, or played a sound.
+- Android maps the FCM event to privacy-safe copy, checks the recipient against the active Supabase session, inserts a local Room update using an atomic insert-if-absent operation, and posts through a high-importance notification channel.
+- Android 13+ notification permission is checked before posting. Android channel importance, sound settings, app-level notification settings, Do Not Disturb, and device policy remain OS-controlled.
+- The app's Updates screen synchronizes the durable server inbox while that screen's ViewModel is active. That supports eventual inbox recovery when the user opens Updates; it is not a background notification replay mechanism.
+
+### Confirmed Android reliability gap
+
+`LifeLinkFirebaseMessagingService.onMessageReceived` calls `LifeLinkNotifications.showRemoteMessage`, which starts work through the application-wide coroutine scope and returns before the Room write and notification post complete. The callback therefore does not wait for local processing to finish.
+
+There is also a crash window inside the launched coroutine: the local update is inserted before `NotificationManager.notify`. If the process stops after the insert but before the post, a redelivered copy sees the existing row and is treated as already handled, so it can skip the missing banner/sound. The local deduplication gate currently couples inbox insertion and alert delivery without a durable "alert posted" state.
+
+### Required implementation before calling push alerts reliable
+
+1. Move incoming FCM processing to uniquely keyed, durable WorkManager work, carrying only the allowlisted event fields needed for routing and never private message/contact text.
+2. Keep recipient/session ownership checks inside the worker immediately before local writes and notification posting.
+3. Separate "inbox row exists" from "system alert has been posted" using an explicit, account-scoped delivery state or an equivalent crash-safe protocol. Preserve idempotency and avoid replaying sound for an already-active alert.
+4. Handle FCM deleted-message callbacks by scheduling a durable inbox reconciliation, and decide explicitly whether recovered inbox items should produce a delayed system alert or only appear in Updates.
+5. Add tests for process interruption between persistence and posting, duplicate delivery, account switching, notification permission denial, and channel routing.
+6. Run the exact-head Android unit tests, lint, Detekt, Spotless, and debug build; then validate banners and channel sound on a real Android device with permission and channel settings checked.
+
+No production database migration, provider change, Render deployment, or physical-device test was performed as part of this audit.
 
 ## Verified production updates — 2026-12-11
 
