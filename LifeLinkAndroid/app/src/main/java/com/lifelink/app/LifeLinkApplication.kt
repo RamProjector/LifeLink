@@ -59,6 +59,7 @@ private const val DONOR_PRESENCE_INTERVAL_MILLIS = 5 * 60 * 1000L
 private const val MIN_DONOR_LOCATION_PRECISION_METERS = 1
 private const val MAX_DONOR_LOCATION_PRECISION_METERS = 10_000
 
+@Suppress("TooManyFunctions") // Application owns lifecycle, account scoping, and shared service construction.
 class LifeLinkApplication : Application() {
     private val applicationScope = CoroutineScope(
         SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, throwable ->

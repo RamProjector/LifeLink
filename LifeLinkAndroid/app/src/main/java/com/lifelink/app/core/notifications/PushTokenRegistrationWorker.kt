@@ -42,11 +42,19 @@ internal class PushTokenRegistrationProcessor(
     private val register: suspend (ownerId: String, token: String) -> Response<Unit>,
 ) {
     suspend fun process(ownerId: String?, token: String?): WorkResult {
-        val accountId = ownerId?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()
-        if (!isCurrentAccount(accountId)) return WorkResult.success()
-        val resolvedToken = resolveToken(token) ?: return WorkResult.retry()
-        if (!isCurrentAccount(accountId)) return WorkResult.success()
-        return registerToken(accountId, resolvedToken)
+        val accountId = ownerId?.takeIf { it.isNotBlank() }
+        return when {
+            accountId == null -> WorkResult.failure()
+            !isCurrentAccount(accountId) -> WorkResult.success()
+            else -> {
+                val resolvedToken = resolveToken(token)
+                when {
+                    resolvedToken == null -> WorkResult.retry()
+                    !isCurrentAccount(accountId) -> WorkResult.success()
+                    else -> registerToken(accountId, resolvedToken)
+                }
+            }
+        }
     }
 
     private fun isCurrentAccount(ownerId: String): Boolean = currentUserId() == ownerId

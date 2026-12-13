@@ -51,6 +51,7 @@ import com.lifelink.app.core.auth.RoleSwitcher
 import com.lifelink.app.core.auth.UserRole
 import com.lifelink.app.core.auth.UserRoleStore
 import com.lifelink.app.core.navigation.LifeLinkShell
+import com.lifelink.app.core.notifications.LifeLinkNotificationWork
 import com.lifelink.app.core.notifications.RequestNotificationPermissionIfNeeded
 import com.lifelink.app.core.ui.theme.LifeLinkTheme
 import com.lifelink.app.core.ui.theme.ThemeStore
@@ -292,7 +293,7 @@ class MainActivity : ComponentActivity() {
                         }
                         if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
                             runCatching { fetchFirebaseToken() }
-                                .onSuccess { token -> app.enqueuePushTokenRegistration(accountUserId, token) }
+                                .onSuccess { token -> LifeLinkNotificationWork.enqueuePushTokenRegistration(app, accountUserId, token) }
                         }
                     }
                 }
