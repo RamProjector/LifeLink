@@ -254,6 +254,70 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    fun pendingNotificationCursorUsesRealRoomSqlAndKeepsAccountBoundaries() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, LifeLinkDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = database.updateDao()
+            repeat(51) { index ->
+                dao.upsert(
+                    UpdateEntity(
+                        ownerId = "account-a",
+                        id = "event-${index.toString().padStart(2, '0')}",
+                        type = "SYSTEM",
+                        title = "LifeLink update",
+                        body = "Open LifeLink to view this update.",
+                        createdAtEpochMillis = 100L,
+                        requestId = null,
+                        actionKey = null,
+                        isRead = false,
+                        notificationPosted = false,
+                    ),
+                )
+            }
+            dao.upsert(
+                UpdateEntity(
+                    ownerId = "account-b",
+                    id = "other-account",
+                    type = "SYSTEM",
+                    title = "LifeLink update",
+                    body = "Open LifeLink to view this update.",
+                    createdAtEpochMillis = 100L,
+                    requestId = null,
+                    actionKey = null,
+                    isRead = false,
+                    notificationPosted = false,
+                ),
+            )
+
+            val firstBatch = dao.findPendingNotifications("account-a", 0L, null, null)
+            assertEquals(50, firstBatch.size)
+            assertEquals("event-49", firstBatch.last().id)
+
+            val secondBatch = dao.findPendingNotifications(
+                "account-a",
+                0L,
+                firstBatch.last().createdAtEpochMillis,
+                firstBatch.last().id,
+            )
+            assertEquals(listOf("event-50"), secondBatch.map { it.id })
+            assertTrue(secondBatch.all { it.ownerId == "account-a" })
+            assertTrue(
+                dao.findPendingNotifications(
+                    "account-a",
+                    101L,
+                    null,
+                    null,
+                ).isEmpty(),
+            )
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
     fun version12MigrationCreatesAnEmptyAccountScopedChatOutbox() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "migration-12-chat-outbox.db"
