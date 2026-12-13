@@ -246,20 +246,20 @@ object LifeLinkNotifications {
     }
 
     private fun canPostNotification(context: Context, type: UpdateType): Boolean {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
-        if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return false
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return false
-            val channel = manager.getNotificationChannel(notificationChannelFor(type)) ?: return false
-            if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
-        }
-        return true
+        val appNotificationsEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
+        val runtimePermissionGranted =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+        val channelEnabled =
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                true
+            } else {
+                val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
+                manager?.getNotificationChannel(notificationChannelFor(type))?.importance
+                    ?.let { it != NotificationManager.IMPORTANCE_NONE } ?: false
+            }
+        return appNotificationsEnabled && runtimePermissionGranted && channelEnabled
     }
 
     private suspend fun postNotificationIfMissing(
