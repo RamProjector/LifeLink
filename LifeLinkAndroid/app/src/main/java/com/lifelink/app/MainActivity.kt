@@ -45,7 +45,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.R
 import com.lifelink.app.core.auth.RoleSwitcher
 import com.lifelink.app.core.auth.UserRole
@@ -75,7 +74,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.tasks.await
 
 private const val MIN_PROFILE_NAME_LENGTH = 2
 private const val MAX_PROFILE_NAME_LENGTH = 160
@@ -291,8 +289,8 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
-                            runCatching { fetchFirebaseToken() }
-                                .onSuccess { token -> app.enqueuePushTokenRegistration(accountUserId, token) }
+                            // Token acquisition and registration are retried by WorkManager.
+                            app.enqueuePushTokenRegistration(accountUserId)
                         }
                     }
                 }
@@ -639,9 +637,6 @@ class MainActivity : ComponentActivity() {
         notificationOpenUpdates = intent.getBooleanExtra("open_updates", false)
     }
 }
-
-@Suppress("DEPRECATION")
-private suspend fun fetchFirebaseToken(): String = FirebaseMessaging.getInstance().getToken().await()
 
 /**
  * Animated LifeLink icon shown while the app loads. It pulses and slowly rotates;
