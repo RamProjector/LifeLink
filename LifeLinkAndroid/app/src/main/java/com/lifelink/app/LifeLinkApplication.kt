@@ -271,7 +271,15 @@ class LifeLinkApplication : Application() {
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) {
+                // Re-check after returning from Android notification settings or a permission prompt.
+                if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
+                    authRepository.session.value?.userId?.let { ownerId ->
+                        com.lifelink.app.core.notifications.LifeLinkNotificationWork
+                            .enqueuePendingNotificationReplay(this@LifeLinkApplication, ownerId)
+                    }
+                }
+            }
             override fun onActivityPaused(activity: Activity) = Unit
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
             override fun onActivityDestroyed(activity: Activity) = Unit
