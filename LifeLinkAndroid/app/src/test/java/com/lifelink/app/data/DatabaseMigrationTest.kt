@@ -261,7 +261,7 @@ class DatabaseMigrationTest {
             .build()
         try {
             val dao = database.updateDao()
-            repeat(51) { index ->
+            repeat(52) { index ->
                 dao.upsert(
                     UpdateEntity(
                         ownerId = "account-a",
@@ -292,9 +292,12 @@ class DatabaseMigrationTest {
                 ),
             )
 
+            // A previously delivered row must not re-enter the replay cursor.
+            dao.markNotificationPosted("account-a", "event-00")
+
             val firstBatch = dao.findPendingNotifications("account-a", 0L, null, null)
             assertEquals(50, firstBatch.size)
-            assertEquals("event-49", firstBatch.last().id)
+            assertEquals("event-50", firstBatch.last().id)
 
             val secondBatch = dao.findPendingNotifications(
                 "account-a",
@@ -302,7 +305,7 @@ class DatabaseMigrationTest {
                 firstBatch.last().createdAtEpochMillis,
                 firstBatch.last().id,
             )
-            assertEquals(listOf("event-50"), secondBatch.map { it.id })
+            assertEquals(listOf("event-51"), secondBatch.map { it.id })
             assertTrue(secondBatch.all { it.ownerId == "account-a" })
             assertTrue(
                 dao.findPendingNotifications(
