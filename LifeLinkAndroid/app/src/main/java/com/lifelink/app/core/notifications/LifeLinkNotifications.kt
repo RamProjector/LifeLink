@@ -206,7 +206,7 @@ object LifeLinkNotifications {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
-            manager.notify(tag, notificationId, notification)
+            manager.notify(notificationAccountTag(details.ownerId), notificationId, notification)
         }
         // If the process dies after notify(), a retry sees the active notification
         // and completes this marker without emitting a second alert.
