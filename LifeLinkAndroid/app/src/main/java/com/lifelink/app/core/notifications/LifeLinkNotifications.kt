@@ -39,6 +39,24 @@ internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Lo
         .joinToString("") { "%02x".format(it) }
 }
 
+internal enum class NotificationDeliveryDecision {
+    POST,
+    MARK_HANDLED,
+    KEEP_PENDING,
+    ALREADY_HANDLED,
+}
+
+internal fun notificationDeliveryDecision(
+    alreadyPosted: Boolean,
+    notificationsAllowed: Boolean,
+    suppressForForeground: Boolean,
+): NotificationDeliveryDecision = when {
+    alreadyPosted -> NotificationDeliveryDecision.ALREADY_HANDLED
+    !notificationsAllowed -> NotificationDeliveryDecision.KEEP_PENDING
+    suppressForForeground -> NotificationDeliveryDecision.MARK_HANDLED
+    else -> NotificationDeliveryDecision.POST
+}
+
 private data class NotificationDetails(
     val ownerId: String,
     val eventId: String,
@@ -120,16 +138,26 @@ object LifeLinkNotifications {
         return app.runForActiveAccount(ownerId) {
             val dao = LifeLinkDatabase.getInstance(context).updateDao()
             val update = ensureNotificationRecord(dao, ownerId, eventId, type, title, body, requestId)
-            if (update.notificationPosted || !canPostNotification(context)) return@runForActiveAccount
-            if (shouldSuppressForegroundChatNotification(ownerId, type, conversationId)) {
-                dao.markNotificationPosted(ownerId, eventId)
-                return@runForActiveAccount
+            when (
+                notificationDeliveryDecision(
+                    alreadyPosted = update.notificationPosted,
+                    notificationsAllowed = canPostNotification(context),
+                    suppressForForeground = shouldSuppressForegroundChatNotification(ownerId, type, conversationId),
+                )
+            ) {
+                NotificationDeliveryDecision.ALREADY_HANDLED,
+                NotificationDeliveryDecision.KEEP_PENDING,
+                -> return@runForActiveAccount
+                NotificationDeliveryDecision.MARK_HANDLED -> {
+                    dao.markNotificationPosted(ownerId, eventId)
+                    return@runForActiveAccount
+                }
+                NotificationDeliveryDecision.POST -> postNotificationIfMissing(
+                    context,
+                    dao,
+                    NotificationDetails(ownerId, eventId, type, title, body, requestId, conversationId),
+                )
             }
-            postNotificationIfMissing(
-                context,
-                dao,
-                NotificationDetails(ownerId, eventId, type, title, body, requestId, conversationId),
-            )
         }
     }
 
@@ -151,23 +179,31 @@ object LifeLinkNotifications {
                 ) {
                     return@forEach
                 }
-                if (shouldSuppressForegroundChatNotification(ownerId, type, null)) {
-                    dao.markNotificationPosted(ownerId, update.id)
-                    return@forEach
+                when (
+                    notificationDeliveryDecision(
+                        alreadyPosted = update.notificationPosted,
+                        notificationsAllowed = canPostNotification(context),
+                        suppressForForeground = shouldSuppressForegroundChatNotification(ownerId, type, null),
+                    )
+                ) {
+                    NotificationDeliveryDecision.ALREADY_HANDLED,
+                    NotificationDeliveryDecision.KEEP_PENDING,
+                    -> return@forEach
+                    NotificationDeliveryDecision.MARK_HANDLED -> dao.markNotificationPosted(ownerId, update.id)
+                    NotificationDeliveryDecision.POST -> postNotificationIfMissing(
+                        context,
+                        dao,
+                        NotificationDetails(
+                            ownerId = ownerId,
+                            eventId = update.id,
+                            type = type,
+                            title = update.title,
+                            body = update.body,
+                            requestId = update.requestId,
+                            conversationId = null,
+                        ),
+                    )
                 }
-                postNotificationIfMissing(
-                    context,
-                    dao,
-                    NotificationDetails(
-                        ownerId = ownerId,
-                        eventId = update.id,
-                        type = type,
-                        title = update.title,
-                        body = update.body,
-                        requestId = update.requestId,
-                        conversationId = null,
-                    ),
-                )
             }
         }
     }

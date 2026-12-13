@@ -9,6 +9,54 @@ import org.junit.Test
 
 class NotificationPrivacyTest {
     @Test
+    fun duplicate_delivery_never_posts_an_already_handled_notification() {
+        assertEquals(
+            NotificationDeliveryDecision.ALREADY_HANDLED,
+            notificationDeliveryDecision(
+                alreadyPosted = true,
+                notificationsAllowed = true,
+                suppressForForeground = false,
+            ),
+        )
+    }
+
+    @Test
+    fun denied_notification_permission_keeps_the_alert_pending_for_replay() {
+        assertEquals(
+            NotificationDeliveryDecision.KEEP_PENDING,
+            notificationDeliveryDecision(
+                alreadyPosted = false,
+                notificationsAllowed = false,
+                suppressForForeground = false,
+            ),
+        )
+    }
+
+    @Test
+    fun foreground_chat_suppression_marks_the_event_handled_without_posting() {
+        assertEquals(
+            NotificationDeliveryDecision.MARK_HANDLED,
+            notificationDeliveryDecision(
+                alreadyPosted = false,
+                notificationsAllowed = true,
+                suppressForForeground = true,
+            ),
+        )
+    }
+
+    @Test
+    fun eligible_unhandled_event_is_posted() {
+        assertEquals(
+            NotificationDeliveryDecision.POST,
+            notificationDeliveryDecision(
+                alreadyPosted = false,
+                notificationsAllowed = true,
+                suppressForForeground = false,
+            ),
+        )
+    }
+
+    @Test
     fun notificationAccountTagsAreStableAndDoNotExposeAccountIdentifiers() {
         val ownerId = "private-auth-user-id"
         val tag = LifeLinkNotifications.notificationAccountTag(ownerId)
