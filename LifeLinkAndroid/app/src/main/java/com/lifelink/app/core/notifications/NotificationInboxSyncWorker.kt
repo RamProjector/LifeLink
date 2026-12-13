@@ -17,6 +17,9 @@ class NotificationInboxSyncWorker(
             application.runForActiveAccount(ownerId) {
                 application.accountContainer(ownerId).updatesRepository.sync()
             }
+            // A deleted-message callback can restore inbox rows without a matching
+            // onMessageReceived callback. Replay newly recovered recent alerts now.
+            LifeLinkNotifications.replayPendingNotifications(application, ownerId)
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
