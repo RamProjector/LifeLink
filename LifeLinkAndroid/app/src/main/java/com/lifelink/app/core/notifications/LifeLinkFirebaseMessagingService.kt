@@ -12,14 +12,14 @@ class LifeLinkFirebaseMessagingService : FirebaseMessagingService() {
         super.onNewToken(token)
         val app = application as? LifeLinkApplication ?: return
         val ownerId = app.authRepository.session.value?.userId ?: return
-        app.enqueuePushTokenRegistration(ownerId, token)
+        LifeLinkNotificationWork.enqueuePushTokenRegistration(app, ownerId, token)
     }
 
     override fun onDeletedMessages() {
         super.onDeletedMessages()
         val app = application as? LifeLinkApplication ?: return
         val ownerId = app.authRepository.session.value?.userId ?: return
-        app.enqueueNotificationInboxSync(ownerId)
+        LifeLinkNotificationWork.enqueueNotificationInboxSync(app, ownerId)
     }
 
     override fun onMessageReceived(message: RemoteMessage) {
@@ -30,7 +30,8 @@ class LifeLinkFirebaseMessagingService : FirebaseMessagingService() {
         val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
             ?: message.messageId?.takeIf { it.isNotBlank() }
             ?: fallbackNotificationEventId(data, message.sentTime)
-        app.enqueueIncomingPushNotification(
+        LifeLinkNotificationWork.enqueueIncomingPushNotification(
+            application = app,
             ownerId = ownerId,
             eventId = eventId,
             type = data["type"].orEmpty(),

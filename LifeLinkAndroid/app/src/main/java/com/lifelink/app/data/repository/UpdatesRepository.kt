@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.map
 import java.io.IOException
 
 private const val SAFE_UPDATE_BODY = "Open LifeLink to view this update."
+private const val RECENT_NOTIFICATION_ALERT_WINDOW_MILLIS = 24L * 60L * 60L * 1000L
 private const val HTTP_NOT_FOUND = 404
 
 internal fun UpdateType.safeTitle(): String = when (this) {
@@ -100,7 +101,7 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
             // alert. Historical rows are considered handled, and updates to existing
             // rows never overwrite the worker's delivery marker.
             val notificationAlreadyStale =
-                remote.createdAtEpochMillis < System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                remote.createdAtEpochMillis < System.currentTimeMillis() - RECENT_NOTIFICATION_ALERT_WINDOW_MILLIS
             dao.insertIfAbsent(
                 UpdateEntity(
                     ownerId = ownerId,

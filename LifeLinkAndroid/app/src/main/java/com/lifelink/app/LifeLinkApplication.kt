@@ -7,14 +7,7 @@ import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.os.Bundle
 import android.util.Log
-import androidx.work.BackoffPolicy
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.await
-import androidx.work.workDataOf
 import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
 import com.lifelink.app.core.auth.AuthSessionStore
@@ -24,8 +17,7 @@ import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
-import com.lifelink.app.core.notifications.IncomingPushNotificationWorker
-import com.lifelink.app.core.notifications.PushTokenRegistrationWorker
+import com.lifelink.app.core.notifications.LifeLinkNotificationWork
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.enqueueChatAttachmentRecovery
@@ -62,7 +54,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.util.concurrent.TimeUnit
 
 private const val DONOR_PRESENCE_INTERVAL_MILLIS = 5 * 60 * 1000L
 private const val MIN_DONOR_LOCATION_PRECISION_METERS = 1
@@ -86,84 +77,6 @@ class LifeLinkApplication : Application() {
 
     internal fun launchAccountWrite(ownerId: String, block: suspend () -> Unit) =
         applicationScope.launch { accountData.runForOwner(ownerId, block) }
-
-    internal fun enqueueNotificationInboxSync(ownerId: String) {
-        if (ownerId.isBlank()) return
-        val work = OneTimeWorkRequestBuilder<NotificationInboxSyncWorker>()
-            .setInputData(workDataOf(NotificationInboxSyncWorker.OWNER_ID to ownerId))
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .addTag("lifelink-account-$ownerId")
-            .build()
-        applicationScope.launch {
-            WorkManager.getInstance(this@LifeLinkApplication).enqueueUniqueWork(
-                "lifelink-notification-inbox-sync-$ownerId",
-                ExistingWorkPolicy.KEEP,
-                work,
-            ).await()
-        }
-    }
-
-    internal fun enqueueIncomingPushNotification(
-        ownerId: String,
-        eventId: String,
-        type: String,
-        requestId: String?,
-        conversationId: String?,
-    ) {
-        if (ownerId.isBlank() || eventId.isBlank()) return
-        val work = OneTimeWorkRequestBuilder<IncomingPushNotificationWorker>()
-            .setInputData(
-                workDataOf(
-                    IncomingPushNotificationWorker.OWNER_ID to ownerId,
-                    IncomingPushNotificationWorker.EVENT_ID to eventId,
-                    IncomingPushNotificationWorker.TYPE to type,
-                    IncomingPushNotificationWorker.REQUEST_ID to requestId,
-                    IncomingPushNotificationWorker.CONVERSATION_ID to conversationId,
-                ),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10, TimeUnit.SECONDS)
-            .addTag("lifelink-account-$ownerId")
-            .build()
-        applicationScope.launch {
-            WorkManager.getInstance(this@LifeLinkApplication).enqueueUniqueWork(
-                "lifelink-notification-$ownerId-$eventId",
-                ExistingWorkPolicy.KEEP,
-                work,
-            ).await()
-        }
-    }
-
-    internal fun enqueuePushTokenRegistration(ownerId: String, token: String) {
-        if (ownerId.isBlank() || token.isBlank()) return
-        val work = OneTimeWorkRequestBuilder<PushTokenRegistrationWorker>()
-            .setInputData(
-                workDataOf(
-                    PushTokenRegistrationWorker.OWNER_ID to ownerId,
-                    PushTokenRegistrationWorker.TOKEN to token,
-                ),
-            )
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .build(),
-            )
-            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-            .addTag("lifelink-account-$ownerId")
-            .build()
-        launchAccountWrite(ownerId) {
-            // Finish scheduling under the cleanup lock before sign-out can cancel this work.
-            WorkManager.getInstance(this@LifeLinkApplication).enqueueUniqueWork(
-                "lifelink-push-token-$ownerId",
-                ExistingWorkPolicy.REPLACE,
-                work,
-            ).await()
-        }
-    }
 
     // Catch unexpected JSON/provider runtime failures at this background boundary.
     // Cancellation is rethrown below; other failures must not terminate the app process.

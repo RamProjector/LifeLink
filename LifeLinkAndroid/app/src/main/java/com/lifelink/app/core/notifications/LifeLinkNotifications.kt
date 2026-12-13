@@ -16,6 +16,7 @@ import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.UpdateEntity
+import com.lifelink.app.data.local.UpdateDao
 import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
 import java.io.IOException
@@ -101,78 +102,102 @@ object LifeLinkNotifications {
         conversationId: String?,
     ): Boolean {
         val app = context.applicationContext as? LifeLinkApplication ?: return false
-        val type = when (rawType.lowercase()) {
-            "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
-            "donor_response" -> UpdateType.DONOR_RESPONSE
-            "message" -> UpdateType.MESSAGE
-            "contact_share" -> UpdateType.CONTACT_SHARE
-            "location_share" -> UpdateType.LOCATION_SHARE
-            "account" -> UpdateType.ACCOUNT
-            "request_status" -> UpdateType.REQUEST_STATUS
-            else -> UpdateType.SYSTEM
-        }
+        val type = updateTypeFor(rawType)
         val (title, body) = privacySafeNotificationContent(type)
         return app.runForActiveAccount(ownerId) {
             val dao = LifeLinkDatabase.getInstance(context).updateDao()
-            if (dao.findById(ownerId, eventId) == null) {
-                dao.insertIfAbsent(
-                    UpdateEntity(
-                        ownerId = ownerId,
-                        id = eventId,
-                        type = type.name,
-                        title = title,
-                        body = body,
-                        createdAtEpochMillis = System.currentTimeMillis(),
-                        requestId = requestId,
-                        actionKey = if (requestId != null) "request" else "updates",
-                        isRead = false,
-                        notificationPosted = false,
-                    ),
-                )
-            }
-            val update = dao.findById(ownerId, eventId)
-                ?: throw IOException("Notification inbox write did not persist.")
-            if (update.notificationPosted) return@runForActiveAccount
-
-            val permissionGranted =
-                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-                    ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-                    PackageManager.PERMISSION_GRANTED
-            if (!permissionGranted) return@runForActiveAccount
-
+            val update = ensureNotificationRecord(dao, ownerId, eventId, type, title, body, requestId)
+            if (update.notificationPosted || !canPostNotification(context)) return@runForActiveAccount
             if (shouldSuppressForegroundChatNotification(ownerId, type, conversationId)) {
                 dao.markNotificationPosted(ownerId, eventId)
                 return@runForActiveAccount
             }
-
-            val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
-                ?: throw IOException("Android notification service is unavailable.")
-            val tag = notificationAccountTag(ownerId)
-            val notificationId = eventId.hashCode()
-            val alreadyVisible = manager.activeNotifications.any {
-                it.tag == tag && it.id == notificationId
-            }
-            if (!alreadyVisible) {
-                val pendingIntent = buildNotificationIntent(context, requestId, conversationId, eventId)
-                val channelId = notificationChannelFor(type)
-                val notification = NotificationCompat.Builder(context, channelId)
-                    .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
-                    .setContentTitle(title)
-                    .setContentText(body)
-                    .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                    .setPriority(NotificationCompat.PRIORITY_HIGH)
-                    .setCategory(
-                        if (type == UpdateType.MESSAGE) NotificationCompat.CATEGORY_MESSAGE
-                        else NotificationCompat.CATEGORY_EVENT,
-                    )
-                    .setOnlyAlertOnce(true)
-                    .setAutoCancel(true)
-                    .setContentIntent(pendingIntent)
-                    .build()
-                manager.notify(tag, notificationId, notification)
-            }
-            dao.markNotificationPosted(ownerId, eventId)
+            postNotificationIfMissing(context, dao, ownerId, eventId, type, title, body, requestId, conversationId)
         }
+    }
+
+    private fun updateTypeFor(rawType: String): UpdateType = when (rawType.lowercase()) {
+        "contact_request", "contact_status" -> UpdateType.CONTACT_STATUS
+        "donor_response" -> UpdateType.DONOR_RESPONSE
+        "message" -> UpdateType.MESSAGE
+        "contact_share" -> UpdateType.CONTACT_SHARE
+        "location_share" -> UpdateType.LOCATION_SHARE
+        "account" -> UpdateType.ACCOUNT
+        "request_status" -> UpdateType.REQUEST_STATUS
+        else -> UpdateType.SYSTEM
+    }
+
+    private suspend fun ensureNotificationRecord(
+        dao: UpdateDao,
+        ownerId: String,
+        eventId: String,
+        type: UpdateType,
+        title: String,
+        body: String,
+        requestId: String?,
+    ): UpdateEntity {
+        dao.findById(ownerId, eventId)?.let { return it }
+        dao.insertIfAbsent(
+            UpdateEntity(
+                ownerId = ownerId,
+                id = eventId,
+                type = type.name,
+                title = title,
+                body = body,
+                createdAtEpochMillis = System.currentTimeMillis(),
+                requestId = requestId,
+                actionKey = if (requestId != null) "request" else "updates",
+                isRead = false,
+                notificationPosted = false,
+            ),
+        )
+        return dao.findById(ownerId, eventId)
+            ?: throw IOException("Notification inbox write did not persist.")
+    }
+
+    private fun canPostNotification(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+
+    private suspend fun postNotificationIfMissing(
+        context: Context,
+        dao: UpdateDao,
+        ownerId: String,
+        eventId: String,
+        type: UpdateType,
+        title: String,
+        body: String,
+        requestId: String?,
+        conversationId: String?,
+    ) {
+        val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
+            ?: throw IOException("Android notification service is unavailable.")
+        val tag = notificationAccountTag(ownerId)
+        val notificationId = eventId.hashCode()
+        val alreadyVisible = manager.activeNotifications.any { it.tag == tag && it.id == notificationId }
+        if (!alreadyVisible) {
+            val pendingIntent = buildNotificationIntent(context, requestId, conversationId, eventId)
+            val channelId = notificationChannelFor(type)
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(
+                    if (type == UpdateType.MESSAGE) NotificationCompat.CATEGORY_MESSAGE
+                    else NotificationCompat.CATEGORY_EVENT,
+                )
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+                .build()
+            manager.notify(tag, notificationId, notification)
+        }
+        // If the process dies after notify(), a retry sees the active notification
+        // and completes this marker without emitting a second alert.
+        dao.markNotificationPosted(ownerId, eventId)
     }
 
     private fun buildNotificationIntent(

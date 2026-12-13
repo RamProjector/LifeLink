@@ -13,7 +13,7 @@ import java.io.IOException
 
 class PushTokenRegistrationWorker(
     context: Context,
-    params: WorkerParameters
+    params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val application = applicationContext as? LifeLinkApplication ?: return Result.failure()
@@ -23,10 +23,10 @@ class PushTokenRegistrationWorker(
             register = { ownerId, token ->
                 application.registerPushTokenForAccount(ownerId, token)
                     ?: Response.success(Unit)
-            }
+            },
         ).process(
             ownerId = inputData.getString(OWNER_ID),
-            token = inputData.getString(TOKEN)
+            token = inputData.getString(TOKEN),
         )
     }
 
@@ -39,25 +39,32 @@ class PushTokenRegistrationWorker(
 internal class PushTokenRegistrationProcessor(
     private val currentUserId: () -> String?,
     private val fetchToken: suspend () -> String,
-    private val register: suspend (ownerId: String, token: String) -> Response<Unit>
+    private val register: suspend (ownerId: String, token: String) -> Response<Unit>,
 ) {
     suspend fun process(ownerId: String?, token: String?): WorkResult {
-        if (ownerId.isNullOrBlank()) return WorkResult.failure()
-        if (currentUserId() != ownerId) return WorkResult.success()
+        val accountId = ownerId?.takeIf { it.isNotBlank() } ?: return WorkResult.failure()
+        if (!isCurrentAccount(accountId)) return WorkResult.success()
+        val resolvedToken = resolveToken(token) ?: return WorkResult.retry()
+        if (!isCurrentAccount(accountId)) return WorkResult.success()
+        return registerToken(accountId, resolvedToken)
+    }
 
-        val resolvedToken = token?.takeIf { it.isNotBlank() } ?: try {
-            fetchToken().takeIf { it.isNotBlank() } ?: return WorkResult.retry()
+    private fun isCurrentAccount(ownerId: String): Boolean = currentUserId() == ownerId
+
+    private suspend fun resolveToken(token: String?): String? {
+        token?.takeIf { it.isNotBlank() }?.let { return it }
+        return try {
+            fetchToken().takeIf { it.isNotBlank() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return WorkResult.retry()
+            null
         }
+    }
 
-        // The account may have changed while Firebase was resolving its token.
-        if (currentUserId() != ownerId) return WorkResult.success()
-
-        return try {
-            val response = register(ownerId, resolvedToken)
+    private suspend fun registerToken(ownerId: String, token: String): WorkResult =
+        try {
+            val response = register(ownerId, token)
             when {
                 response.isSuccessful -> WorkResult.success()
                 response.code() == 408 || response.code() == 429 || response.code() >= 500 -> WorkResult.retry()
@@ -70,5 +77,4 @@ internal class PushTokenRegistrationProcessor(
         } catch (_: Exception) {
             WorkResult.failure()
         }
-    }
 }
