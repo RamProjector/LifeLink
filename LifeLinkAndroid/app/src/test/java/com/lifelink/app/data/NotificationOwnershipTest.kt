@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.firebase.messaging.RemoteMessage
 import com.lifelink.app.core.notifications.LifeLinkNotifications
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -15,7 +16,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], application = android.app.Application::class)
 class NotificationOwnershipTest {
     @Test
-    fun unownedOrForeignMessagesAreNotDisplayedWhileSignedOut() {
+    fun unownedOrForeignMessagesAreNotDisplayedWhileSignedOut() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancelAll()
