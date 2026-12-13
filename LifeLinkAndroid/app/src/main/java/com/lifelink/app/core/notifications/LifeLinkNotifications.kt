@@ -182,7 +182,7 @@ object LifeLinkNotifications {
                     notificationDeliveryDecision(
                         alreadyPosted = update.notificationPosted,
                         notificationsAllowed = canPostNotification(context),
-                        suppressForForeground = shouldSuppressForegroundChatNotification(ownerId, type, null),
+                        suppressForForeground = shouldSuppressForegroundChatReplay(ownerId, type),
                     )
                 ) {
                     NotificationDeliveryDecision.ALREADY_HANDLED,

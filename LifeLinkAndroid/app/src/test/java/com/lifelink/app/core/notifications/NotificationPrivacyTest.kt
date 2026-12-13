@@ -109,6 +109,19 @@ class NotificationPrivacyTest {
     }
 
     @Test
+    fun replayed_chat_alerts_are_suppressed_while_any_chat_for_the_account_is_visible() {
+        val ownerId = "active-account"
+        ForegroundConversationTracker.activate(ownerId, "visible-conversation")
+        try {
+            assertTrue(shouldSuppressForegroundChatReplay(ownerId, UpdateType.MESSAGE))
+            assertFalse(shouldSuppressForegroundChatReplay("another-account", UpdateType.MESSAGE))
+            assertFalse(shouldSuppressForegroundChatReplay(ownerId, UpdateType.REQUEST_STATUS))
+        } finally {
+            ForegroundConversationTracker.deactivate(ownerId, "visible-conversation")
+        }
+    }
+
+    @Test
     fun disposing_an_old_conversation_cannot_clear_a_newer_active_conversation() {
         val ownerId = "active-account"
         val previous = "previous-conversation"

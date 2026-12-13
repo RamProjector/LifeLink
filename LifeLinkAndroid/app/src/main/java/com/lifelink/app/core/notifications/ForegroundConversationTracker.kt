@@ -32,6 +32,10 @@ internal object ForegroundConversationTracker {
         ownerId.isNotBlank() &&
             conversationId.isNotBlank() &&
             activeConversation == ActiveConversation(ownerId, conversationId)
+
+    @Synchronized
+    fun isViewingAnyConversation(ownerId: String): Boolean =
+        ownerId.isNotBlank() && activeConversation?.ownerId == ownerId
 }
 
 internal fun shouldSuppressForegroundChatNotification(
@@ -41,3 +45,14 @@ internal fun shouldSuppressForegroundChatNotification(
 ): Boolean =
     updateType == UpdateType.MESSAGE &&
         conversationId?.let { ForegroundConversationTracker.isViewing(ownerId, it) } == true
+
+/**
+ * Replayed inbox rows do not retain a conversation ID. Suppress chat alerts
+ * while any conversation for this account is visible rather than replaying
+ * a sound into an already-open chat.
+ */
+internal fun shouldSuppressForegroundChatReplay(
+    ownerId: String,
+    updateType: UpdateType,
+): Boolean =
+    updateType == UpdateType.MESSAGE && ForegroundConversationTracker.isViewingAnyConversation(ownerId)
