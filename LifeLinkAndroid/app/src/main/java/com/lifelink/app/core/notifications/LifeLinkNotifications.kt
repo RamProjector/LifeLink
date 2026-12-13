@@ -92,7 +92,12 @@ object LifeLinkNotifications {
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
-    fun showRemoteMessage(context: Context, message: RemoteMessage) {
+    /**
+     * Process the received event before the Firebase service finishes its bounded
+     * goAsync() window. The service awaits this function so the process cannot
+     * silently outlive the callback while the notification is still being posted.
+     */
+    suspend fun showRemoteMessage(context: Context, message: RemoteMessage) {
         val canPostNotification =
             Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(
@@ -139,7 +144,7 @@ object LifeLinkNotifications {
             }
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
             postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
-        }
+        }.join()
     }
 
     private fun buildNotificationIntent(
