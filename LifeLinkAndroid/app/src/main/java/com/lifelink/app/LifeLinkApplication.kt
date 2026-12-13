@@ -250,7 +250,13 @@ class LifeLinkApplication : Application() {
                 .map { it?.userId }
                 .distinctUntilChanged()
                 .collect { ownerId ->
-                    ownerId?.let { enqueueChatAttachmentRecovery(this@LifeLinkApplication, it) }
+                    ownerId?.let {
+                        enqueueChatAttachmentRecovery(this@LifeLinkApplication, it)
+                        if (!BuildConfig.LIFELINK_FAKE_BACKEND) {
+                            com.lifelink.app.core.notifications.LifeLinkNotificationWork
+                                .enqueueNotificationInboxSync(this@LifeLinkApplication, it)
+                        }
+                    }
                 }
         }
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
