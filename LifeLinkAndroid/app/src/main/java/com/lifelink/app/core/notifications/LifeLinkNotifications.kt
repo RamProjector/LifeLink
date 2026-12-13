@@ -146,8 +146,7 @@ object LifeLinkNotifications {
                 )
             ) {
                 NotificationDeliveryDecision.ALREADY_HANDLED,
-                NotificationDeliveryDecision.KEEP_PENDING,
-                -> return@runForActiveAccount
+                NotificationDeliveryDecision.KEEP_PENDING -> return@runForActiveAccount
                 NotificationDeliveryDecision.MARK_HANDLED -> {
                     dao.markNotificationPosted(ownerId, eventId)
                     return@runForActiveAccount
@@ -187,8 +186,7 @@ object LifeLinkNotifications {
                     )
                 ) {
                     NotificationDeliveryDecision.ALREADY_HANDLED,
-                    NotificationDeliveryDecision.KEEP_PENDING,
-                    -> return@forEach
+                    NotificationDeliveryDecision.KEEP_PENDING -> return@forEach
                     NotificationDeliveryDecision.MARK_HANDLED -> dao.markNotificationPosted(ownerId, update.id)
                     NotificationDeliveryDecision.POST -> postNotificationIfMissing(
                         context,
