@@ -206,11 +206,20 @@ object LifeLinkNotifications {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
-            manager.notify(notificationAccountTag(details.ownerId), notificationId, notification)
+            notifyAccountNotification(manager, details.ownerId, notificationId, notification)
         }
         // If the process dies after notify(), a retry sees the active notification
         // and completes this marker without emitting a second alert.
         dao.markNotificationPosted(details.ownerId, details.eventId)
+    }
+
+    private fun notifyAccountNotification(
+        manager: NotificationManager,
+        ownerId: String,
+        notificationId: Int,
+        notification: android.app.Notification,
+    ) {
+        manager.notify(notificationAccountTag(ownerId), notificationId, notification)
     }
 
     private fun buildNotificationIntent(
