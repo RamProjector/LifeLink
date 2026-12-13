@@ -116,12 +116,17 @@ object LifeLinkNotifications {
         return "lifelink-account-${sha256(ownerId)}"
     }
 
+    internal fun notificationEventTag(ownerId: String, eventId: String): String {
+        require(eventId.isNotBlank())
+        return "${notificationAccountTag(ownerId)}-${sha256(eventId)}"
+    }
+
     fun cancelForAccount(context: Context, ownerId: String) {
         if (ownerId.isBlank()) return
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
         val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag == accountTag }
+            .filter { it.tag?.startsWith("$accountTag-") == true }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 
@@ -278,8 +283,8 @@ object LifeLinkNotifications {
     ) {
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?: throw IOException("Android notification service is unavailable.")
-        val tag = notificationAccountTag(details.ownerId)
-        val notificationId = details.eventId.hashCode()
+        val tag = notificationEventTag(details.ownerId, details.eventId)
+        val notificationId = 0
         val alreadyVisible = manager.activeNotifications.any { it.tag == tag && it.id == notificationId }
         if (!alreadyVisible) {
             val pendingIntent = buildNotificationIntent(
@@ -303,7 +308,7 @@ object LifeLinkNotifications {
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
-            notifyAccountNotification(manager, details.ownerId, notificationId, notification)
+            notifyAccountNotification(manager, tag, notificationId, notification)
         }
         // If the process dies after notify(), a retry sees the active notification
         // and completes this marker without emitting a second alert.
@@ -312,11 +317,11 @@ object LifeLinkNotifications {
 
     private fun notifyAccountNotification(
         manager: NotificationManager,
-        ownerId: String,
+        notificationTag: String,
         notificationId: Int,
         notification: android.app.Notification,
     ) {
-        manager.notify(notificationAccountTag(ownerId), notificationId, notification)
+        manager.notify(notificationTag, notificationId, notification)
     }
 
     private fun buildNotificationIntent(
@@ -327,6 +332,7 @@ object LifeLinkNotifications {
     ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = android.net.Uri.parse("lifelink://notification/$eventId")
             putExtra("notification_event_id", eventId)
             when {
                 !conversationId.isNullOrBlank() -> putExtra("conversation_id", conversationId)
@@ -336,7 +342,7 @@ object LifeLinkNotifications {
         }
         return PendingIntent.getActivity(
             context,
-            eventId.hashCode(),
+            0,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

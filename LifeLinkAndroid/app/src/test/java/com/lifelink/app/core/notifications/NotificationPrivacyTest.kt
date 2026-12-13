@@ -69,6 +69,19 @@ class NotificationPrivacyTest {
     }
 
     @Test
+    fun notificationTagsAreUniquePerEventAndRemainScopedToTheirAccount() {
+        val ownerId = "private-auth-user-id"
+        val first = LifeLinkNotifications.notificationEventTag(ownerId, "event-one")
+        val second = LifeLinkNotifications.notificationEventTag(ownerId, "event-two")
+        val otherAccount = LifeLinkNotifications.notificationEventTag("another-account", "event-one")
+
+        assertNotEquals(first, second)
+        assertNotEquals(first, otherAccount)
+        assertTrue(first.startsWith("${LifeLinkNotifications.notificationAccountTag(ownerId)}-"))
+        assertEquals(first, LifeLinkNotifications.notificationEventTag(ownerId, "event-one"))
+    }
+
+    @Test
     fun only_the_visible_account_conversation_suppresses_chat_alerts() {
         val ownerId = "active-account"
         val conversationId = "active-conversation"
