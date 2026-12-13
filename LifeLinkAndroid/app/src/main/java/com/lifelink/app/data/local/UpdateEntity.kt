@@ -36,6 +36,31 @@ interface UpdateDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(update: UpdateEntity): Long
 
+    @Query(
+        """
+        UPDATE updates SET
+            type = :type,
+            title = :title,
+            body = :body,
+            createdAtEpochMillis = :createdAtEpochMillis,
+            requestId = :requestId,
+            actionKey = :actionKey,
+            isRead = :isRead
+        WHERE ownerId = :ownerId AND id = :id
+        """,
+    )
+    suspend fun updateFromServer(
+        ownerId: String,
+        id: String,
+        type: String,
+        title: String,
+        body: String,
+        createdAtEpochMillis: Long,
+        requestId: String?,
+        actionKey: String?,
+        isRead: Boolean,
+    )
+
     @Query("UPDATE updates SET notificationPosted = 1 WHERE ownerId = :ownerId AND id = :id")
     suspend fun markNotificationPosted(ownerId: String, id: String)
 

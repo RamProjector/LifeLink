@@ -94,18 +94,37 @@ class UpdatesRepository(private val dao: UpdateDao, private val ownerId: String,
                 "contact_share" -> UpdateType.CONTACT_SHARE
                 else -> UpdateType.SYSTEM
             }
-            dao.upsert(
+            val title = type.safeTitle()
+            val actionKey = if (remote.requestId != null) "request" else "updates"
+            // New, recent server inbox rows remain eligible for their matching FCM
+            // alert. Historical rows are considered handled, and updates to existing
+            // rows never overwrite the worker's delivery marker.
+            val notificationAlreadyStale =
+                remote.createdAtEpochMillis < System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+            dao.insertIfAbsent(
                 UpdateEntity(
                     ownerId = ownerId,
                     id = remote.id,
                     type = type.name,
-                    title = type.safeTitle(),
+                    title = title,
                     body = SAFE_UPDATE_BODY,
                     createdAtEpochMillis = remote.createdAtEpochMillis,
                     requestId = remote.requestId,
-                    actionKey = if (remote.requestId != null) "request" else "updates",
+                    actionKey = actionKey,
                     isRead = remote.isRead,
+                    notificationPosted = notificationAlreadyStale,
                 ),
+            )
+            dao.updateFromServer(
+                ownerId = ownerId,
+                id = remote.id,
+                type = type.name,
+                title = title,
+                body = SAFE_UPDATE_BODY,
+                createdAtEpochMillis = remote.createdAtEpochMillis,
+                requestId = remote.requestId,
+                actionKey = actionKey,
+                isRead = remote.isRead,
             )
         }
     }
