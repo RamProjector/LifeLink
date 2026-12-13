@@ -86,13 +86,13 @@ class LifeLinkApplication : Application() {
     internal fun launchAccountWrite(ownerId: String, block: suspend () -> Unit) =
         applicationScope.launch { accountData.runForOwner(ownerId, block) }
 
-    internal fun enqueuePushTokenRegistration(ownerId: String, token: String) {
-        if (ownerId.isBlank() || token.isBlank()) return
+    internal fun enqueuePushTokenRegistration(ownerId: String, token: String? = null) {
+        if (ownerId.isBlank()) return
         val work = OneTimeWorkRequestBuilder<PushTokenRegistrationWorker>()
             .setInputData(
                 workDataOf(
                     PushTokenRegistrationWorker.OWNER_ID to ownerId,
-                    PushTokenRegistrationWorker.TOKEN to token,
+                    PushTokenRegistrationWorker.TOKEN to token.orEmpty(),
                 ),
             )
             .setConstraints(
