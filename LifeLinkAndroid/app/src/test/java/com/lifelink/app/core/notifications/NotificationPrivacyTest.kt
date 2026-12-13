@@ -79,6 +79,10 @@ class NotificationPrivacyTest {
         assertNotEquals(first, otherAccount)
         assertTrue(first.startsWith("${LifeLinkNotifications.notificationAccountTag(ownerId)}-"))
         assertEquals(first, LifeLinkNotifications.notificationEventTag(ownerId, "event-one"))
+        assertTrue(LifeLinkNotifications.belongsToNotificationAccount(LifeLinkNotifications.notificationAccountTag(ownerId), ownerId))
+        assertTrue(LifeLinkNotifications.belongsToNotificationAccount(first, ownerId))
+        assertFalse(LifeLinkNotifications.belongsToNotificationAccount(first, "another-account"))
+        assertFalse(LifeLinkNotifications.belongsToNotificationAccount(null, ownerId))
     }
 
     @Test

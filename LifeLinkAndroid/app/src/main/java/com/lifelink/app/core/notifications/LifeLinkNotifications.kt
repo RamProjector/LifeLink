@@ -121,12 +121,18 @@ object LifeLinkNotifications {
         return "${notificationAccountTag(ownerId)}-${sha256(eventId)}"
     }
 
+    internal fun belongsToNotificationAccount(tag: String?, ownerId: String): Boolean {
+        if (tag == null || ownerId.isBlank()) return false
+        val accountTag = notificationAccountTag(ownerId)
+        return tag == accountTag || tag.startsWith("$accountTag-")
+    }
+
     fun cancelForAccount(context: Context, ownerId: String) {
         if (ownerId.isBlank()) return
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return
         val accountTag = notificationAccountTag(ownerId)
         manager.activeNotifications
-            .filter { it.tag?.startsWith("$accountTag-") == true }
+            .filter { belongsToNotificationAccount(it.tag, ownerId) }
             .forEach { manager.cancel(it.tag, it.id) }
     }
 

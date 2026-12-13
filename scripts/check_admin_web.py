@@ -307,7 +307,7 @@ def main() -> None:
         "internal fun notificationAccountTag(ownerId: String)" not in android_notifications
         or "internal fun notificationEventTag(ownerId: String, eventId: String)" not in android_notifications
         or "manager.activeNotifications" not in android_notifications
-        or 'filter { it.tag?.startsWith("$accountTag-") == true }' not in android_notifications
+        or "belongsToNotificationAccount(it.tag, ownerId)" not in android_notifications
         or "notificationEventTag(details.ownerId, details.eventId)" not in android_notifications
         or "manager.notify(notificationTag, notificationId, notification)" not in android_notifications
         or "notify(ownerId," in android_notifications
