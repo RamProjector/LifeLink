@@ -21,7 +21,7 @@ class NotificationOwnershipTest {
         val first = notificationIntentUri("event/with?reserved#characters")
         val second = notificationIntentUri("event/with")
 
-        assertEquals(listOf("event/with?reserved#characters"), first.pathSegments.drop(1))
+        assertEquals(listOf("event/with?reserved#characters"), first.pathSegments)
         assertFalse("Distinct event IDs must not collapse to the same PendingIntent URI.", first == second)
         assertEquals("notification", first.authority)
     }
