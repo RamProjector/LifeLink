@@ -1,5 +1,25 @@
 # LifeLink Implementation Status
 
+## Android notification recovery update — 2026-12-13 (latest main)
+
+This section supersedes the earlier FCM reliability audit below where the implementation status differs. Source was reviewed on `main` at `9f3e8c111bb59542fe9ea0a429ec92ef7e5ecd73`.
+
+- Incoming FCM events are processed by uniquely keyed WorkManager jobs rather than an application-scope coroutine launched from the Firebase callback.
+- The local Room inbox stores an explicit `notificationPosted` delivery marker separately from row existence. The worker inserts idempotently, checks the active account, posts the system notification, and marks delivery complete. A retry checks active notifications by an opaque account tag before reposting, covering the process-interruption window between `notify()` and marker persistence.
+- Android notification permission denial leaves the alert pending. Pending recent alerts are replayed when the app resumes; the replay checks app notification permission, channel importance, account ownership, and foreground-chat suppression.
+- FCM deleted-message recovery synchronizes the durable server inbox and then replays eligible recent alerts. Restoring an authenticated session also schedules inbox reconciliation, so missed pushes can be recovered from the durable inbox.
+- The server-sync path preserves the local delivery marker on existing rows; recent newly discovered inbox rows remain eligible for replay, while historical rows outside the 24-hour alert window are not replayed.
+- Event types retain their specific update categories for request status, account, contact, donor, location, and message events. Notification copy remains generic and does not expose private message/contact payload text.
+- Exact-head GitHub Actions for this commit all completed successfully: Android APK build, cloud package validation, CodeQL, and security scan. This is CI verification, not physical-device delivery verification.
+
+### Remaining notification acceptance work
+
+- Add integration-level tests for inbox sync followed by replay, account switching during queued replay, duplicate delivery across process restart, permission restoration, and the 50-row replay batch boundary.
+- Verify notification channel configuration on an actual Android device, including banner visibility, ringtone, vibration, Android 13+ permission, app-level settings, and Do Not Disturb behavior.
+- A successful FCM provider response still does not prove that a physical device received or displayed the alert. Do not mark banner/ringtone delivery as device-verified until that test is performed.
+
+No production Supabase migration, Render configuration change, or live user-data modification was made for this notification work.
+
 **Status date:** 13 December 2026
 **Repository:** `RamProjector/LifeLink`  
 **Source of live-state confirmation:** exact-head GitHub Actions results and read-only Supabase/Render/Edge Function checks recorded in the dated sections below.
