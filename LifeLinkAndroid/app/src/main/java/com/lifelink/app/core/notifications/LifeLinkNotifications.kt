@@ -69,6 +69,7 @@ private data class NotificationDetails(
 
 object LifeLinkNotifications {
     private const val NOTIFICATION_REPLAY_WINDOW_MILLIS = 86_400_000L
+    private const val NOTIFICATION_REPLAY_BATCH_SIZE = 50
 
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
     const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v2"
@@ -169,40 +170,48 @@ object LifeLinkNotifications {
         val dao = LifeLinkDatabase.getInstance(context).updateDao()
         return app.runForActiveAccount(ownerId) {
             val cutoff = System.currentTimeMillis() - NOTIFICATION_REPLAY_WINDOW_MILLIS
-            dao.findPendingNotifications(ownerId, cutoff).forEach { update ->
-                val type = runCatching { UpdateType.valueOf(update.type) }.getOrDefault(UpdateType.SYSTEM)
-                val channelId = notificationChannelFor(type)
-                if (
-                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-                    manager.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE
-                ) {
-                    return@forEach
+            var cursorCreatedAt: Long? = null
+            var cursorId: String? = null
+            do {
+                val batch = dao.findPendingNotifications(ownerId, cutoff, cursorCreatedAt, cursorId)
+                batch.forEach { update ->
+                    val type = runCatching { UpdateType.valueOf(update.type) }.getOrDefault(UpdateType.SYSTEM)
+                    val channelId = notificationChannelFor(type)
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                        manager.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE
+                    ) {
+                        return@forEach
+                    }
+                    when (
+                        notificationDeliveryDecision(
+                            alreadyPosted = update.notificationPosted,
+                            notificationsAllowed = canPostNotification(context, type),
+                            suppressForForeground = shouldSuppressForegroundChatReplay(ownerId, type),
+                        )
+                    ) {
+                        NotificationDeliveryDecision.ALREADY_HANDLED,
+                        NotificationDeliveryDecision.KEEP_PENDING -> return@forEach
+                        NotificationDeliveryDecision.MARK_HANDLED -> dao.markNotificationPosted(ownerId, update.id)
+                        NotificationDeliveryDecision.POST -> postNotificationIfMissing(
+                            context,
+                            dao,
+                            NotificationDetails(
+                                ownerId = ownerId,
+                                eventId = update.id,
+                                type = type,
+                                title = update.title,
+                                body = update.body,
+                                requestId = update.requestId,
+                                conversationId = null,
+                            ),
+                        )
+                    }
                 }
-                when (
-                    notificationDeliveryDecision(
-                        alreadyPosted = update.notificationPosted,
-                        notificationsAllowed = canPostNotification(context, type),
-                        suppressForForeground = shouldSuppressForegroundChatReplay(ownerId, type),
-                    )
-                ) {
-                    NotificationDeliveryDecision.ALREADY_HANDLED,
-                    NotificationDeliveryDecision.KEEP_PENDING -> return@forEach
-                    NotificationDeliveryDecision.MARK_HANDLED -> dao.markNotificationPosted(ownerId, update.id)
-                    NotificationDeliveryDecision.POST -> postNotificationIfMissing(
-                        context,
-                        dao,
-                        NotificationDetails(
-                            ownerId = ownerId,
-                            eventId = update.id,
-                            type = type,
-                            title = update.title,
-                            body = update.body,
-                            requestId = update.requestId,
-                            conversationId = null,
-                        ),
-                    )
-                }
-            }
+                val last = batch.lastOrNull()
+                cursorCreatedAt = last?.createdAtEpochMillis
+                cursorId = last?.id
+            } while (batch.size == NOTIFICATION_REPLAY_BATCH_SIZE)
         }
     }
 

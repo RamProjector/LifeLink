@@ -54,6 +54,52 @@ class UpdatesRepositoryPrivacyTest {
     }
 
     @Test
+    fun pendingNotificationBatchesUseStableAccountScopedCursor() = runBlocking {
+        val dao = FakeUpdateDao()
+        repeat(51) { index ->
+            dao.upsert(
+                UpdateEntity(
+                    ownerId = "account-a",
+                    id = "event-${index.toString().padStart(2, '0')}",
+                    type = UpdateType.SYSTEM.name,
+                    title = "LifeLink update",
+                    body = "Open LifeLink to view this update.",
+                    createdAtEpochMillis = 100,
+                    requestId = null,
+                    actionKey = null,
+                    isRead = false,
+                    notificationPosted = false,
+                ),
+            )
+        }
+        dao.upsert(
+            UpdateEntity(
+                ownerId = "account-b",
+                id = "other-account",
+                type = UpdateType.SYSTEM.name,
+                title = "LifeLink update",
+                body = "Open LifeLink to view this update.",
+                createdAtEpochMillis = 100,
+                requestId = null,
+                actionKey = null,
+                isRead = false,
+                notificationPosted = false,
+            ),
+        )
+
+        val firstBatch = dao.findPendingNotifications("account-a", 0, null, null)
+        assertEquals(50, firstBatch.size)
+        val last = firstBatch.last()
+        val secondBatch = dao.findPendingNotifications(
+            "account-a",
+            0,
+            last.createdAtEpochMillis,
+            last.id,
+        )
+
+        assertEquals(listOf("event-50"), secondBatch.map { it.id })
+    }
+    @Test
     fun serverEventTypesRetainTheirSpecificUpdateCategories() {
         assertEquals(UpdateType.REQUEST_STATUS, updateTypeForEventType("request_status"))
         assertEquals(UpdateType.ACCOUNT, updateTypeForEventType("account"))
@@ -109,12 +155,19 @@ class UpdatesRepositoryPrivacyTest {
         override suspend fun findPendingNotifications(
             ownerId: String,
             cutoffEpochMillis: Long,
+            cursorCreatedAt: Long?,
+            cursorId: String?,
         ): List<UpdateEntity> = rows.values
             .filter {
                 it.ownerId == ownerId && !it.notificationPosted &&
-                    it.createdAtEpochMillis >= cutoffEpochMillis
+                    it.createdAtEpochMillis >= cutoffEpochMillis &&
+                    (
+                        cursorCreatedAt == null ||
+                            it.createdAtEpochMillis > cursorCreatedAt ||
+                            (it.createdAtEpochMillis == cursorCreatedAt && it.id > cursorId.orEmpty())
+                    )
             }
-            .sortedBy { it.createdAtEpochMillis }
+            .sortedWith(compareBy<UpdateEntity> { it.createdAtEpochMillis }.thenBy { it.id })
             .take(50)
 
         override suspend fun upsert(update: UpdateEntity) {

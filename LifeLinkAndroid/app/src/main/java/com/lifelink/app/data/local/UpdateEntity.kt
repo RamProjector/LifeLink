@@ -36,11 +36,21 @@ interface UpdateDao {
         WHERE ownerId = :ownerId
           AND notificationPosted = 0
           AND createdAtEpochMillis >= :cutoffEpochMillis
-        ORDER BY createdAtEpochMillis ASC
+          AND (
+              :cursorCreatedAt IS NULL
+              OR createdAtEpochMillis > :cursorCreatedAt
+              OR (createdAtEpochMillis = :cursorCreatedAt AND id > :cursorId)
+          )
+        ORDER BY createdAtEpochMillis ASC, id ASC
         LIMIT 50
         """,
     )
-    suspend fun findPendingNotifications(ownerId: String, cutoffEpochMillis: Long): List<UpdateEntity>
+    suspend fun findPendingNotifications(
+        ownerId: String,
+        cutoffEpochMillis: Long,
+        cursorCreatedAt: Long?,
+        cursorId: String?,
+    ): List<UpdateEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(update: UpdateEntity)
