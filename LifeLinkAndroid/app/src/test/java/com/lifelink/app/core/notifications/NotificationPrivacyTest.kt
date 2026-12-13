@@ -188,6 +188,36 @@ class NotificationPrivacyTest {
     }
 
     @Test
+    fun server_event_id_takes_precedence_over_firebase_message_id() {
+        val data = mapOf("event_id" to "message:stable-server-key")
+        assertEquals(
+            "message:stable-server-key",
+            resolveNotificationEventId(data, "firebase-message-id", 123456L),
+        )
+    }
+
+    @Test
+    fun firebase_message_id_is_used_when_server_event_id_is_missing_or_blank() {
+        assertEquals(
+            "firebase-message-id",
+            resolveNotificationEventId(emptyMap(), "firebase-message-id", 123456L),
+        )
+        assertEquals(
+            "firebase-message-id",
+            resolveNotificationEventId(mapOf("event_id" to "  "), "firebase-message-id", 123456L),
+        )
+    }
+
+    @Test
+    fun deterministic_fallback_is_used_only_when_both_event_ids_are_missing() {
+        val data = mapOf("type" to "message", "conversation_id" to "conversation-1")
+        val expected = fallbackNotificationEventId(data, 123456L)
+        assertEquals(expected, resolveNotificationEventId(data, null, 123456L))
+        assertEquals(expected, resolveNotificationEventId(data, "", 123456L))
+        assertEquals(expected, resolveNotificationEventId(data + ("event_id" to ""), " ", 123456L))
+    }
+
+    @Test
     fun fallbackEventIdIsStableAndDoesNotDependOnPrivateText() {
         val data = mapOf(
             "type" to "message",

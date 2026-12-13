@@ -27,9 +27,7 @@ class LifeLinkFirebaseMessagingService : FirebaseMessagingService() {
         val app = application as? LifeLinkApplication ?: return
         val data = message.data
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
-        val eventId = data["event_id"]?.takeIf { it.isNotBlank() }
-            ?: message.messageId?.takeIf { it.isNotBlank() }
-            ?: fallbackNotificationEventId(data, message.sentTime)
+        val eventId = resolveNotificationEventId(data, message.messageId, message.sentTime)
         LifeLinkNotificationWork.enqueueIncomingPushNotification(
             application = app,
             ownerId = ownerId,

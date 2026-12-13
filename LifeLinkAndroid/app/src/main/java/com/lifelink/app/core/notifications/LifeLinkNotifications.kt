@@ -28,6 +28,14 @@ internal fun privacySafeNotificationContent(
     type: UpdateType,
 ): Pair<String, String> = type.safeTitle() to "Open LifeLink to view this update."
 
+internal fun resolveNotificationEventId(
+    data: Map<String, String>,
+    messageId: String?,
+    sentTime: Long,
+): String = data["event_id"]?.takeIf { it.isNotBlank() }
+    ?: messageId?.takeIf { it.isNotBlank() }
+    ?: fallbackNotificationEventId(data, sentTime)
+
 internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Long): String {
     val stableParts = listOf(
         data["type"].orEmpty(),
