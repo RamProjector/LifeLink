@@ -38,6 +38,16 @@ internal fun fallbackNotificationEventId(data: Map<String, String>, sentTime: Lo
         .joinToString("") { "%02x".format(it) }
 }
 
+private data class NotificationDetails(
+    val ownerId: String,
+    val eventId: String,
+    val type: UpdateType,
+    val title: String,
+    val body: String,
+    val requestId: String?,
+    val conversationId: String?,
+)
+
 object LifeLinkNotifications {
     const val EMERGENCY_CHANNEL_ID = "lifelink_emergency_requests_v2"
     const val CHAT_CHANNEL_ID = "lifelink_chat_messages_v2"
@@ -112,7 +122,11 @@ object LifeLinkNotifications {
                 dao.markNotificationPosted(ownerId, eventId)
                 return@runForActiveAccount
             }
-            postNotificationIfMissing(context, dao, ownerId, eventId, type, title, body, requestId, conversationId)
+            postNotificationIfMissing(
+                context,
+                dao,
+                NotificationDetails(ownerId, eventId, type, title, body, requestId, conversationId),
+            )
         }
     }
 
@@ -163,30 +177,29 @@ object LifeLinkNotifications {
     private suspend fun postNotificationIfMissing(
         context: Context,
         dao: UpdateDao,
-        ownerId: String,
-        eventId: String,
-        type: UpdateType,
-        title: String,
-        body: String,
-        requestId: String?,
-        conversationId: String?,
+        details: NotificationDetails,
     ) {
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java)
             ?: throw IOException("Android notification service is unavailable.")
-        val tag = notificationAccountTag(ownerId)
-        val notificationId = eventId.hashCode()
+        val tag = notificationAccountTag(details.ownerId)
+        val notificationId = details.eventId.hashCode()
         val alreadyVisible = manager.activeNotifications.any { it.tag == tag && it.id == notificationId }
         if (!alreadyVisible) {
-            val pendingIntent = buildNotificationIntent(context, requestId, conversationId, eventId)
-            val channelId = notificationChannelFor(type)
+            val pendingIntent = buildNotificationIntent(
+                context,
+                details.requestId,
+                details.conversationId,
+                details.eventId,
+            )
+            val channelId = notificationChannelFor(details.type)
             val notification = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(com.lifelink.app.R.drawable.lifelink_icon)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setContentTitle(details.title)
+                .setContentText(details.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(details.body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(
-                    if (type == UpdateType.MESSAGE) NotificationCompat.CATEGORY_MESSAGE
+                    if (details.type == UpdateType.MESSAGE) NotificationCompat.CATEGORY_MESSAGE
                     else NotificationCompat.CATEGORY_EVENT,
                 )
                 .setOnlyAlertOnce(true)
@@ -197,7 +210,7 @@ object LifeLinkNotifications {
         }
         // If the process dies after notify(), a retry sees the active notification
         // and completes this marker without emitting a second alert.
-        dao.markNotificationPosted(ownerId, eventId)
+        dao.markNotificationPosted(details.ownerId, details.eventId)
     }
 
     private fun buildNotificationIntent(

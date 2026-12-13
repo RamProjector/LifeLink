@@ -8,6 +8,7 @@ import android.net.ConnectivityManager
 import android.os.Bundle
 import android.util.Log
 import androidx.work.WorkManager
+import androidx.work.await
 import com.google.firebase.messaging.FirebaseMessaging
 import com.lifelink.app.core.auth.AccountDataCoordinator
 import com.lifelink.app.core.auth.AuthSessionStore
@@ -17,7 +18,6 @@ import com.lifelink.app.core.location.LocationCaptureResult
 import com.lifelink.app.core.location.LocationProvider
 import com.lifelink.app.core.location.shouldRefreshDonorPresence
 import com.lifelink.app.core.notifications.LifeLinkNotifications
-import com.lifelink.app.core.notifications.LifeLinkNotificationWork
 import com.lifelink.app.data.local.ChatOutboxRepository
 import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.local.enqueueChatAttachmentRecovery
