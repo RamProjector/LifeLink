@@ -18,7 +18,11 @@ import com.lifelink.app.data.local.LifeLinkDatabase
 import com.lifelink.app.data.repository.UpdatesRepository
 import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
+import kotlinx.coroutines.CancellationException
 import java.security.MessageDigest
+
+internal fun isMessageForSignedInAccount(messageOwnerId: String?, currentOwnerId: String?): Boolean =
+    !messageOwnerId.isNullOrBlank() && !currentOwnerId.isNullOrBlank() && messageOwnerId == currentOwnerId
 
 internal fun privacySafeNotificationContent(
     type: UpdateType,
@@ -125,8 +129,8 @@ object LifeLinkNotifications {
         val (safeTitle, safeBody) = privacySafeNotificationContent(updateType)
         val ownerId = data["user_id"]?.takeIf { it.isNotBlank() } ?: return
         val app = context.applicationContext as? LifeLinkApplication ?: return
-        if (ownerId != app.authRepository.session.value?.userId) return
-        app.launchAccountWrite(ownerId) {
+        if (!isMessageForSignedInAccount(ownerId, app.authRepository.session.value?.userId)) return
+        val processingJob = app.launchAccountWrite(ownerId) {
             val inserted = UpdatesRepository(
                 LifeLinkDatabase.getInstance(context).updateDao(),
                 ownerId,
@@ -144,7 +148,13 @@ object LifeLinkNotifications {
             }
             val pendingIntent = buildNotificationIntent(context, data, requestId, eventId)
             postNotification(context, ownerId, safeTitle, safeBody, eventId, notificationChannelFor(updateType), pendingIntent)
-        }.join()
+        }
+        try {
+            processingJob.join()
+        } catch (cancelled: CancellationException) {
+            processingJob.cancel()
+            throw cancelled
+        }
     }
 
     private fun buildNotificationIntent(
