@@ -141,7 +141,7 @@ object LifeLinkNotifications {
             when (
                 notificationDeliveryDecision(
                     alreadyPosted = update.notificationPosted,
-                    notificationsAllowed = canPostNotification(context),
+                    notificationsAllowed = canPostNotification(context, type),
                     suppressForForeground = shouldSuppressForegroundChatNotification(ownerId, type, conversationId),
                 )
             ) {
@@ -162,7 +162,7 @@ object LifeLinkNotifications {
 
     internal suspend fun replayPendingNotifications(context: Context, ownerId: String): Boolean {
         val app = context.applicationContext as? LifeLinkApplication ?: return false
-        if (!canPostNotification(context) || !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             return false
         }
         val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return false
@@ -181,7 +181,7 @@ object LifeLinkNotifications {
                 when (
                     notificationDeliveryDecision(
                         alreadyPosted = update.notificationPosted,
-                        notificationsAllowed = canPostNotification(context),
+                        notificationsAllowed = canPostNotification(context, type),
                         suppressForForeground = shouldSuppressForegroundChatReplay(ownerId, type),
                     )
                 ) {
@@ -245,10 +245,22 @@ object LifeLinkNotifications {
             ?: throw IOException("Notification inbox write did not persist.")
     }
 
-    private fun canPostNotification(context: Context): Boolean =
-        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+    private fun canPostNotification(context: Context, type: UpdateType): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
+        ) {
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = ContextCompat.getSystemService(context, NotificationManager::class.java) ?: return false
+            val channel = manager.getNotificationChannel(notificationChannelFor(type)) ?: return false
+            if (channel.importance == NotificationManager.IMPORTANCE_NONE) return false
+        }
+        return true
+    }
 
     private suspend fun postNotificationIfMissing(
         context: Context,
