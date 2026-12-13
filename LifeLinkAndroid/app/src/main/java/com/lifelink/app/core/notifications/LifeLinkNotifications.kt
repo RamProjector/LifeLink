@@ -15,8 +15,8 @@ import androidx.core.content.ContextCompat
 import com.lifelink.app.LifeLinkApplication
 import com.lifelink.app.MainActivity
 import com.lifelink.app.data.local.LifeLinkDatabase
-import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.local.UpdateDao
+import com.lifelink.app.data.local.UpdateEntity
 import com.lifelink.app.data.repository.safeTitle
 import com.lifelink.app.domain.UpdateType
 import java.io.IOException
