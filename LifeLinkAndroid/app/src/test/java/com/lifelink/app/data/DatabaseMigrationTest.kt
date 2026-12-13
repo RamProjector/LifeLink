@@ -253,6 +253,7 @@ class DatabaseMigrationTest {
         }
     }
 
+    @Suppress("LongMethod") // Exercises Room's generated SQL across paging and ownership boundaries.
     @Test
     fun pendingNotificationCursorUsesRealRoomSqlAndKeepsAccountBoundaries() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
