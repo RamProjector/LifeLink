@@ -489,3 +489,30 @@ def test_044_ignores_client_grants_on_unrelated_tables():
 
     assert report["migrations"]["044"]["status"] == "PRESENT"
     assert report["migrations"]["044"]["missing"] == []
+
+
+def test_045_requires_durable_retry_schedule_index_and_privilege_contract():
+    missing = {
+        "column:lifelink_push_delivery_outcomes.next_attempt_at",
+        "column:lifelink_push_delivery_outcomes.claimed_until",
+        "index:ix_lifelink_push_delivery_outcomes_due",
+        "valid_index:ix_lifelink_push_delivery_outcomes_due",
+        "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
+    }
+    data = snapshot(missing=missing)
+    data["client_delivery_table_privileges"] = [
+        "anon.lifelink_push_delivery_outcomes.SELECT"
+    ]
+
+    report = classify(data)
+
+    assert report["migrations"]["045"]["status"] == "PARTIAL"
+    assert report["migrations"]["045"]["missing"] == [
+        "column:lifelink_push_delivery_outcomes.next_attempt_at",
+        "column:lifelink_push_delivery_outcomes.claimed_until",
+        "index:ix_lifelink_push_delivery_outcomes_due",
+        "valid_index:ix_lifelink_push_delivery_outcomes_due",
+        "client_delivery_grants:zero",
+        "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
+    ]
+
