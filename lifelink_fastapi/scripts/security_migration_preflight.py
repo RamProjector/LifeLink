@@ -436,6 +436,17 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
         "service_role_table:conversation_typing_states.UPDATE",
         "service_role_table:conversation_typing_states.DELETE",
     ),
+    "045": (
+        "column:lifelink_push_delivery_outcomes.next_attempt_at",
+        "column:lifelink_push_delivery_outcomes.claimed_until",
+        "index:ix_lifelink_push_delivery_outcomes_due",
+        "valid_index:ix_lifelink_push_delivery_outcomes_due",
+        "rls:lifelink_push_delivery_outcomes",
+        "client_delivery_grants:zero",
+        "service_role_table:lifelink_push_delivery_outcomes.SELECT",
+        "service_role_table:lifelink_push_delivery_outcomes.INSERT",
+        "service_role_table:lifelink_push_delivery_outcomes.UPDATE",
+    ),
     "044": (
         "table:conversation_attachments",
         "column:conversation_attachments.id",

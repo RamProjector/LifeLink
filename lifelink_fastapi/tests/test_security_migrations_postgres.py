@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-036 and 038-043.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-047.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -176,6 +176,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (32, "admin_push_worker_heartbeats"),
                 (33, "push_delivery_outcomes"),
                 (34, "security_subject_block_uuid_identity"),
+                (45, "fcm_delivery_retry_schedule"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -204,7 +205,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     )
                 await apply(conn, filename)
 
-            # All thirteen migrations must be safe to replay on the same schema.
+            # All fourteen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
             # Named subject-block constraints are part of the security contract.
@@ -382,6 +383,51 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     "SELECT has_table_privilege('service_role', $1, 'UPDATE')",
                     f"public.{table}",
                 ) is True, f"service_role cannot UPDATE {table}"
+            retry_columns = await conn.fetch(
+                """
+                SELECT column_name, data_type
+                FROM information_schema.columns
+                WHERE table_schema = 'public'
+                  AND table_name = 'lifelink_push_delivery_outcomes'
+                  AND column_name IN ('next_attempt_at', 'claimed_until')
+                ORDER BY column_name
+                """
+            )
+            assert [(row["column_name"], row["data_type"]) for row in retry_columns] == [
+                ("claimed_until", "timestamp with time zone"),
+                ("next_attempt_at", "timestamp with time zone"),
+            ]
+
+            retry_index = await conn.fetchrow(
+                """
+                SELECT pg_get_indexdef(i.indexrelid) AS definition,
+                       i.indisvalid AS is_valid,
+                       i.indisready AS is_ready
+                FROM pg_index i
+                JOIN pg_class idx ON idx.oid = i.indexrelid
+                WHERE idx.relname = 'ix_lifelink_push_delivery_outcomes_due'
+                """
+            )
+            assert retry_index is not None
+            assert retry_index["is_valid"] is True
+            assert retry_index["is_ready"] is True
+            assert "next_attempt_at, delivery_id" in retry_index["definition"]
+            assert "transient_failure" in retry_index["definition"]
+            assert await conn.fetchval(
+                "SELECT relrowsecurity FROM pg_class "
+                "WHERE oid = 'public.lifelink_push_delivery_outcomes'::regclass"
+            ) is True
+            for role in ("anon", "authenticated"):
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege($1, 'public.lifelink_push_delivery_outcomes', 'SELECT')",
+                    role,
+                ) is False
+            for privilege in ("SELECT", "INSERT", "UPDATE"):
+                assert await conn.fetchval(
+                    "SELECT has_table_privilege('service_role', 'public.lifelink_push_delivery_outcomes', $1)",
+                    privilege,
+                ) is True
+
             assert await conn.fetchval(
                 "SELECT has_sequence_privilege('service_role', $1, 'USAGE')",
                 "public.lifelink_push_delivery_outcomes_delivery_id_seq",
