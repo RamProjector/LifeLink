@@ -205,7 +205,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     )
                 await apply(conn, filename)
 
-            # All fourteen migrations must be safe to replay on the same schema.
+            # All fifteen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
             # Named subject-block constraints are part of the security contract.
