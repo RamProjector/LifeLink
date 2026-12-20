@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only preflight for LifeLink security migrations 021-034 and 042-047.
+"""Read-only preflight for LifeLink security migrations 021-034 and 042-048.
 
 Usage (from lifelink_fastapi):
     LIFELINK_DATABASE_URL='postgresql+asyncpg://...' python scripts/security_migration_preflight.py
@@ -476,6 +476,14 @@ REQUIREMENTS: dict[str, tuple[str, ...]] = {
     "047": (
         "function:lifelink_private.can_access_conversation",
         "policy:realtime.messages.lifelink_participants_receive_private_conversation_message_hint",
+    ),
+    "048": (
+        "index:ix_lifelink_admin_mfa_recovery_approvals_operator_user_id",
+        "valid_index:ix_lifelink_admin_mfa_recovery_approvals_operator_user_id",
+        "index:ix_lifelink_admin_mfa_recovery_approvals_target_user_id",
+        "valid_index:ix_lifelink_admin_mfa_recovery_approvals_target_user_id",
+        "index:ix_lifelink_admin_notification_deliveries_subscription_id",
+        "valid_index:ix_lifelink_admin_notification_deliveries_subscription_id",
     ),
 }
 

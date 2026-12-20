@@ -177,6 +177,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (33, "push_delivery_outcomes"),
                 (34, "security_subject_block_uuid_identity"),
                 (45, "fcm_delivery_retry_schedule"),
+                (48, "admin_foreign_key_indexes"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -205,7 +206,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     )
                 await apply(conn, filename)
 
-            # All fifteen migrations must be safe to replay on the same schema.
+            # All sixteen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
             # Named subject-block constraints are part of the security contract.
@@ -413,6 +414,40 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
             assert retry_index["is_ready"] is True
             assert "next_attempt_at, delivery_id" in retry_index["definition"]
             assert "transient_failure" in retry_index["definition"]
+
+            fk_indexes = await conn.fetch("""
+                SELECT idx.relname AS index_name,
+                       tbl.relname AS table_name,
+                       array_agg(att.attname ORDER BY key_col.ordinality) AS key_columns,
+                       i.indisvalid AS is_valid,
+                       i.indisready AS is_ready
+                FROM pg_index i
+                JOIN pg_class idx ON idx.oid = i.indexrelid
+                JOIN pg_class tbl ON tbl.oid = i.indrelid
+                JOIN pg_namespace ns ON ns.oid = tbl.relnamespace
+                JOIN LATERAL unnest(i.indkey::smallint[]) WITH ORDINALITY
+                    AS key_col(attnum, ordinality)
+                    ON key_col.ordinality <= i.indnkeyatts
+                JOIN pg_attribute att
+                    ON att.attrelid = tbl.oid AND att.attnum = key_col.attnum
+                WHERE ns.nspname = 'public'
+                  AND idx.relname IN (
+                    'ix_lifelink_admin_mfa_recovery_approvals_operator_user_id',
+                    'ix_lifelink_admin_mfa_recovery_approvals_target_user_id',
+                    'ix_lifelink_admin_notification_deliveries_subscription_id'
+                  )
+                GROUP BY idx.relname, tbl.relname, i.indisvalid, i.indisready
+                ORDER BY idx.relname
+            """)
+            assert [(row["index_name"], row["table_name"], row["key_columns"]) for row in fk_indexes] == [
+                ("ix_lifelink_admin_mfa_recovery_approvals_operator_user_id",
+                 "lifelink_admin_mfa_recovery_approvals", ["operator_user_id"]),
+                ("ix_lifelink_admin_mfa_recovery_approvals_target_user_id",
+                 "lifelink_admin_mfa_recovery_approvals", ["target_user_id"]),
+                ("ix_lifelink_admin_notification_deliveries_subscription_id",
+                 "lifelink_admin_notification_deliveries", ["subscription_id"]),
+            ]
+            assert all(row["is_valid"] and row["is_ready"] for row in fk_indexes)
             assert await conn.fetchval(
                 "SELECT relrowsecurity FROM pg_class "
                 "WHERE oid = 'public.lifelink_push_delivery_outcomes'::regclass"
