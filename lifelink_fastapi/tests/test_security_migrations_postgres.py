@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-049.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-048.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -178,8 +178,9 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (34, "security_subject_block_uuid_identity"),
                 (45, "fcm_delivery_retry_schedule"),
                 (48, "admin_foreign_key_indexes"),
-                (49, "rls_auth_initplan_optimization"),
             )]
+            # Migration 049 targets the core application tables and policies;
+            # its dedicated test below builds those prerequisites explicitly.
             for filename in migrations[:6]:
                 await apply(conn, filename)
 
