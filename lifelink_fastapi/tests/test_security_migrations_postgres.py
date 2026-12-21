@@ -1,4 +1,4 @@
-"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-047.
+"""Real PostgreSQL integration tests for selected LifeLink security migrations 021-049.
 
 Run locally from lifelink_fastapi with:
     pip install -r requirements-dev.txt
@@ -178,6 +178,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                 (34, "security_subject_block_uuid_identity"),
                 (45, "fcm_delivery_retry_schedule"),
                 (48, "admin_foreign_key_indexes"),
+                (49, "rls_auth_initplan_optimization"),
             )]
             for filename in migrations[:6]:
                 await apply(conn, filename)
@@ -206,7 +207,7 @@ def test_security_migrations_apply_twice_and_enforce_contracts(pg_url):
                     )
                 await apply(conn, filename)
 
-            # All sixteen migrations must be safe to replay on the same schema.
+            # All seventeen migrations must be safe to replay on the same schema.
             for filename in migrations:
                 await apply(conn, filename)
             # Named subject-block constraints are part of the security contract.
@@ -2406,6 +2407,7 @@ def test_049_auth_rls_initplan_policies_preserve_row_ownership(pg_url):
                           AND d.user_id::text = auth.uid()::text
                     )
                 );
+                GRANT USAGE ON SCHEMA public TO authenticated;
                 GRANT SELECT, INSERT, UPDATE, DELETE ON public.lifelink_profiles, public.emergency_requests, public.donors, public.donor_contact_requests TO authenticated;
                 INSERT INTO public.lifelink_profiles VALUES ('10000000-0000-0000-0000-000000000001'), ('20000000-0000-0000-0000-000000000002');
                 INSERT INTO public.emergency_requests VALUES ('10000000-0000-0000-0000-000000000001'), ('20000000-0000-0000-0000-000000000002');
