@@ -2367,3 +2367,68 @@ def test_046_private_message_broadcast_is_id_only_and_participant_scoped(pg_url)
             await conn.close()
 
     asyncio.run(scenario())
+
+
+def test_049_auth_rls_initplan_policies_preserve_row_ownership(pg_url):
+    async def scenario():
+        conn = await connect(pg_url)
+        try:
+            await reset_database(conn)
+            await conn.execute("""
+                CREATE OR REPLACE FUNCTION auth.uid()
+                RETURNS uuid LANGUAGE sql STABLE
+                AS $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid $$
+            """)
+            await conn.execute("""
+                CREATE TABLE public.lifelink_profiles (user_id text NOT NULL);
+                CREATE TABLE public.emergency_requests (requester_id text NOT NULL);
+                CREATE TABLE public.donors (id text NOT NULL, user_id text NOT NULL);
+                CREATE TABLE public.donor_contact_requests (requester_id text NOT NULL, donor_id text NOT NULL);
+                ALTER TABLE public.lifelink_profiles ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE public.emergency_requests ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE public.donors ENABLE ROW LEVEL SECURITY;
+                ALTER TABLE public.donor_contact_requests ENABLE ROW LEVEL SECURITY;
+                CREATE POLICY "Users can create their own LifeLink profile" ON public.lifelink_profiles FOR INSERT TO authenticated WITH CHECK (user_id::text = auth.uid()::text);
+                CREATE POLICY "Users can read their own LifeLink profile" ON public.lifelink_profiles FOR SELECT TO authenticated USING (user_id::text = auth.uid()::text);
+                CREATE POLICY "Users can update their own LifeLink profile" ON public.lifelink_profiles FOR UPDATE TO authenticated USING (user_id::text = auth.uid()::text) WITH CHECK (user_id::text = auth.uid()::text);
+                CREATE POLICY "Requesters can create their own emergency requests" ON public.emergency_requests FOR INSERT TO authenticated WITH CHECK (requester_id::text = auth.uid()::text);
+                CREATE POLICY "Requesters can delete their own emergency requests" ON public.emergency_requests FOR DELETE TO authenticated USING (requester_id::text = auth.uid()::text);
+                CREATE POLICY "Requesters can read their own emergency requests" ON public.emergency_requests FOR SELECT TO authenticated USING (requester_id::text = auth.uid()::text);
+                CREATE POLICY "Requesters can update their own emergency requests" ON public.emergency_requests FOR UPDATE TO authenticated USING (requester_id::text = auth.uid()::text) WITH CHECK (requester_id::text = auth.uid()::text);
+                CREATE POLICY "Donors can create their own donor profile" ON public.donors FOR INSERT TO authenticated WITH CHECK (user_id::text = auth.uid()::text);
+                CREATE POLICY "Donors can delete their own donor profile" ON public.donors FOR DELETE TO authenticated USING (user_id::text = auth.uid()::text);
+                CREATE POLICY "Donors can read their own donor profile" ON public.donors FOR SELECT TO authenticated USING (user_id::text = auth.uid()::text);
+                CREATE POLICY "Donors can update their own donor profile" ON public.donors FOR UPDATE TO authenticated USING (user_id::text = auth.uid()::text) WITH CHECK (user_id::text = auth.uid()::text);
+                CREATE POLICY "Users can read their own contact requests" ON public.donor_contact_requests FOR SELECT TO authenticated USING (
+                    requester_id::text = auth.uid()::text OR EXISTS (
+                        SELECT 1 FROM public.donors d
+                        WHERE d.id::text = donor_contact_requests.donor_id::text
+                          AND d.user_id::text = auth.uid()::text
+                    )
+                );
+                GRANT SELECT, INSERT, UPDATE, DELETE ON public.lifelink_profiles, public.emergency_requests, public.donors, public.donor_contact_requests TO authenticated;
+                INSERT INTO public.lifelink_profiles VALUES ('10000000-0000-0000-0000-000000000001'), ('20000000-0000-0000-0000-000000000002');
+                INSERT INTO public.emergency_requests VALUES ('10000000-0000-0000-0000-000000000001'), ('20000000-0000-0000-0000-000000000002');
+                INSERT INTO public.donors VALUES ('donor-a', '10000000-0000-0000-0000-000000000001'), ('donor-b', '20000000-0000-0000-0000-000000000002');
+                INSERT INTO public.donor_contact_requests VALUES
+                    ('10000000-0000-0000-0000-000000000001', 'donor-b'),
+                    ('20000000-0000-0000-0000-000000000002', 'donor-a'),
+                    ('20000000-0000-0000-0000-000000000002', 'donor-b');
+            """)
+            await apply(conn, "049_rls_auth_initplan_optimization.sql")
+            await apply(conn, "049_rls_auth_initplan_optimization.sql")
+            await conn.execute("SET ROLE authenticated")
+            await conn.execute("SELECT set_config('request.jwt.claim.sub', $1, false)", "10000000-0000-0000-0000-000000000001")
+            assert await conn.fetchval("SELECT count(*) FROM public.lifelink_profiles") == 1
+            assert await conn.fetchval("SELECT count(*) FROM public.emergency_requests") == 1
+            assert await conn.fetchval("SELECT count(*) FROM public.donors") == 1
+            assert await conn.fetchval("SELECT count(*) FROM public.donor_contact_requests") == 2
+            with pytest.raises(asyncpg.InsufficientPrivilegeError):
+                await conn.execute("""
+                    UPDATE public.lifelink_profiles
+                    SET user_id = '20000000-0000-0000-0000-000000000002'
+                    WHERE user_id = '10000000-0000-0000-0000-000000000001'
+                """)
+        finally:
+            await conn.close()
+    asyncio.run(scenario())
