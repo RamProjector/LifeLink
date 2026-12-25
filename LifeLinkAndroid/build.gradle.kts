@@ -8,5 +8,5 @@ plugins {
     id("com.google.gms.google-services") version "4.6.0" apply false
     // Static analysis / formatting. Applied in :app so the tasks run per module.
     id("io.gitlab.arturbosch.detekt") version "1.23.8" apply false
-    id("com.diffplug.spotless") version "8.11.0" apply false
+    id("com.diffplug.spotless") version "8.12.0" apply false
 }
